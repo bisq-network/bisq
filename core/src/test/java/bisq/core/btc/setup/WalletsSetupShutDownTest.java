@@ -47,6 +47,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
@@ -183,6 +184,27 @@ class WalletsSetupShutDownTest {
         assertNull(walletsSetup.getPeerGroup());
         assertNull(walletsSetup.getBtcWallet());
         assertNull(walletsSetup.getBsqWallet());
+    }
+
+    // OpenOfferManager, DisputeManager, GUIUtil and others call these on the user thread, which keeps running while
+    // the WalletConfig stops.
+    @Test
+    void chainAndBroadcastChecksDoNotThrowWhileTheWalletConfigStops() {
+        walletsSetup.walletConfig = startedWalletConfig(this::awaitRelease);
+        walletsSetup.shutDown();
+        assertEquals(Service.State.STOPPING, walletsSetup.walletConfig.state());
+
+        assertFalse(assertDoesNotThrow(() -> walletsSetup.isChainHeightSyncedWithinTolerance()));
+        assertFalse(assertDoesNotThrow(() -> walletsSetup.hasSufficientPeersForBroadcast()),
+                "a stopping wallet config cannot broadcast");
+    }
+
+    // The failed listener of the WalletConfig sets walletConfig to null.
+    @Test
+    void chainAndBroadcastChecksDoNotThrowWithoutWalletConfig() {
+        assertFalse(assertDoesNotThrow(() -> walletsSetup.isChainHeightSyncedWithinTolerance()));
+        assertFalse(assertDoesNotThrow(() -> walletsSetup.hasSufficientPeersForBroadcast()));
+        assertDoesNotThrow(() -> walletsSetup.getMinBroadcastConnections());
     }
 
     @Test

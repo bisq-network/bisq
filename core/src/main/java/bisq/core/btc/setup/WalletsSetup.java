@@ -591,6 +591,7 @@ public class WalletsSetup {
 
     @Nullable
     public BlockChain getChain() {
+        WalletConfig walletConfig = this.walletConfig;
         return walletConfig != null && walletConfig.stateStartingOrRunning() ? walletConfig.chain() : null;
     }
 
@@ -629,8 +630,14 @@ public class WalletsSetup {
     }
 
     public boolean isChainHeightSyncedWithinTolerance() {
+        // The user thread keeps running while the WalletConfig stops, so this is also called then.
+        BlockChain chain = getChain();
+        if (chain == null) {
+            log.warn("The wallet is not running, we cannot tell if our chain height is in sync with peer nodes");
+            return false;
+        }
         int peersChainHeight = PeerGroup.getMostCommonChainHeight(connectedPeers.get());
-        int bestChainHeight = walletConfig.chain().getBestChainHeight();
+        int bestChainHeight = chain.getBestChainHeight();
         if (params.getId().equals(NetworkParameters.ID_REGTEST)) {
             // Regtest mines blocks in bursts far faster than bitcoinj refreshes a peer's
             // tracked best height, so our own downloaded chain height routinely runs AHEAD of
@@ -668,12 +675,17 @@ public class WalletsSetup {
                 .collect(Collectors.toSet());
     }
 
+    // A stopping or failed WalletConfig cannot broadcast, whatever the number of peers.
     public boolean hasSufficientPeersForBroadcast() {
-        return numPeers.get() >= getMinBroadcastConnections();
+        WalletConfig walletConfig = this.walletConfig;
+        return walletConfig != null && walletConfig.stateStartingOrRunning() &&
+                numPeers.get() >= walletConfig.getMinBroadcastConnections();
     }
 
+    // walletConfig is null after a failure of the WalletConfig.
     public int getMinBroadcastConnections() {
-        return walletConfig.getMinBroadcastConnections();
+        WalletConfig walletConfig = this.walletConfig;
+        return walletConfig != null ? walletConfig.getMinBroadcastConnections() : 0;
     }
 
 
