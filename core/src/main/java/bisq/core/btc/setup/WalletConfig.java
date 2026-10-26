@@ -511,13 +511,17 @@ public class WalletConfig extends AbstractIdleService {
         try {
             Context.propagate(context);
 
-            // We stop the PeerGroup first so that no further block is written to the SPV file or applied to the
-            // wallets while we save the wallets and close the SPV file. PeerGroup.stop has no timeout and can take
-            // very long (10 sec. in a test), so we wait only for PEER_GROUP_STOP_TIMEOUT_SEC, unless
-            // stopPeerGroupWithoutTimeout was set. After a timeout a block can still arrive until the PeerGroup has
-            // stopped and then hits the closed SPV file, as it did before for every shutdown. If the stop without
-            // timeout fails, we re-throw after closing the SPV file, so that this service fails and
-            // WalletsSetup.restoreSeedWords does not open the same files again.
+            // We stop the PeerGroup first so that incoming blocks are no longer written to the SPV file or applied
+            // to the wallets while we save the wallets and close the SPV file. Without a proxy the message handling
+            // runs on the selector thread the stop waits for, so after the stop nothing is written anymore. With a
+            // Tor proxy we use a BlockingClientManager, which closes the peer sockets but does not join the
+            // per-peer reader threads, so a block which was already read can still be applied for a few ms after
+            // the stop completed. PeerGroup.stop has no timeout and can take very long (10 sec. in a test), so we
+            // wait only for PEER_GROUP_STOP_TIMEOUT_SEC, unless stopPeerGroupWithoutTimeout was set. After a
+            // timeout a block can still arrive until the PeerGroup has stopped and then hits the closed SPV file,
+            // as it did before for every shutdown. If the stop without timeout fails, we re-throw after closing the
+            // SPV file, so that this service fails and WalletsSetup.restoreSeedWords does not open the same files
+            // again.
             try {
                 if (vPeerGroup != null && vPeerGroup.isRunning()) {
                     if (stopPeerGroupWithoutTimeout) {

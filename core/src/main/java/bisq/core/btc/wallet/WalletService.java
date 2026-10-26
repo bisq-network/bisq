@@ -18,6 +18,7 @@
 package bisq.core.btc.wallet;
 
 import bisq.core.btc.exceptions.TransactionVerificationException;
+import bisq.core.btc.exceptions.TxBroadcastException;
 import bisq.core.btc.exceptions.WalletException;
 import bisq.core.btc.listeners.AddressConfidenceListener;
 import bisq.core.btc.listeners.BalanceListener;
@@ -29,6 +30,7 @@ import bisq.core.crypto.LowRSigningKey;
 import bisq.core.provider.fee.FeeService;
 import bisq.core.user.Preferences;
 
+import bisq.common.UserThread;
 import bisq.common.config.Config;
 import bisq.common.handlers.ErrorMessageHandler;
 import bisq.common.handlers.ResultHandler;
@@ -41,6 +43,7 @@ import org.bitcoinj.core.Context;
 import org.bitcoinj.core.ECKey;
 import org.bitcoinj.core.InsufficientMoneyException;
 import org.bitcoinj.core.NetworkParameters;
+import org.bitcoinj.core.PeerGroup;
 import org.bitcoinj.core.Sha256Hash;
 import org.bitcoinj.core.Transaction;
 import org.bitcoinj.core.TransactionConfidence;
@@ -448,11 +451,31 @@ public abstract class WalletService {
     ///////////////////////////////////////////////////////////////////////////////////////////
 
     public void broadcastTx(Transaction tx, TxBroadcaster.Callback callback) {
-        TxBroadcaster.broadcastTx(wallet, walletsSetup.getPeerGroup(), tx, callback);
+        PeerGroup peerGroup = getPeerGroupOrFail(tx, callback);
+        if (peerGroup != null) {
+            TxBroadcaster.broadcastTx(wallet, peerGroup, tx, callback);
+        }
     }
 
     public void broadcastTx(Transaction tx, TxBroadcaster.Callback callback, int timeOut) {
-        TxBroadcaster.broadcastTx(wallet, walletsSetup.getPeerGroup(), tx, callback, timeOut);
+        PeerGroup peerGroup = getPeerGroupOrFail(tx, callback);
+        if (peerGroup != null) {
+            TxBroadcaster.broadcastTx(wallet, peerGroup, tx, callback, timeOut);
+        }
+    }
+
+    // The PeerGroup is null while the wallet config is stopping. TxBroadcaster commits the tx to the wallet before it
+    // uses the PeerGroup, so we must fail here, before the tx is committed without any attempt to broadcast it.
+    @Nullable
+    private PeerGroup getPeerGroupOrFail(Transaction tx, TxBroadcaster.Callback callback) {
+        PeerGroup peerGroup = walletsSetup.getPeerGroup();
+        if (peerGroup == null) {
+            String txId = tx.getTxId().toString();
+            log.warn("The wallet is not running, we do not broadcast tx {}", txId);
+            UserThread.execute(() -> callback.onFailure(new TxBroadcastException("The wallet is not running, " +
+                    "the tx was not broadcast. txId=" + txId, txId)));
+        }
+        return peerGroup;
     }
 
 

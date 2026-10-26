@@ -29,6 +29,7 @@ import bisq.core.trade.protocol.bisq_v1.tasks.taker.TakerPublishFeeTx;
 
 import bisq.common.taskrunner.TaskRunner;
 
+import org.bitcoinj.core.PeerGroup;
 import org.bitcoinj.core.Transaction;
 import org.bitcoinj.core.TransactionInput;
 import org.bitcoinj.wallet.Wallet;
@@ -54,6 +55,7 @@ import static org.mockito.Mockito.when;
 class BsqWalletServiceCheckpointTest {
     private final DaoStateMonitoringService monitor = mock(DaoStateMonitoringService.class);
     private final Wallet wallet = mock(Wallet.class);
+    private final PeerGroup peerGroup = mock(PeerGroup.class);
     private final BsqWalletService walletService = walletService();
 
     @Test
@@ -135,8 +137,8 @@ class BsqWalletServiceCheckpointTest {
             walletService.broadcastTx(transaction, callback);
             walletService.broadcastTx(transaction, callback, 1);
 
-            broadcaster.verify(() -> TxBroadcaster.broadcastTx(wallet, null, transaction, callback));
-            broadcaster.verify(() -> TxBroadcaster.broadcastTx(wallet, null, transaction, callback, 1));
+            broadcaster.verify(() -> TxBroadcaster.broadcastTx(wallet, peerGroup, transaction, callback));
+            broadcaster.verify(() -> TxBroadcaster.broadcastTx(wallet, peerGroup, transaction, callback, 1));
         }
     }
 
@@ -172,7 +174,9 @@ class BsqWalletServiceCheckpointTest {
     }
 
     private BsqWalletService walletService(DaoStateMonitoringService monitoringService) {
-        BsqWalletService service = new BsqWalletService(mock(WalletsSetup.class), null,
+        WalletsSetup walletsSetup = mock(WalletsSetup.class);
+        when(walletsSetup.getPeerGroup()).thenReturn(peerGroup);
+        BsqWalletService service = new BsqWalletService(walletsSetup, null,
                 mock(NonBsqCoinSelector.class), mock(DaoStateService.class), monitoringService,
                 null, null, null, null, null);
         service.wallet = wallet;
