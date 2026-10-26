@@ -451,14 +451,14 @@ public abstract class WalletService {
     ///////////////////////////////////////////////////////////////////////////////////////////
 
     public void broadcastTx(Transaction tx, TxBroadcaster.Callback callback) {
-        PeerGroup peerGroup = getPeerGroupOrFail(tx, callback);
+        PeerGroup peerGroup = getPeerGroupOrFail(walletsSetup, tx, callback);
         if (peerGroup != null) {
             TxBroadcaster.broadcastTx(wallet, peerGroup, tx, callback);
         }
     }
 
     public void broadcastTx(Transaction tx, TxBroadcaster.Callback callback, int timeOut) {
-        PeerGroup peerGroup = getPeerGroupOrFail(tx, callback);
+        PeerGroup peerGroup = getPeerGroupOrFail(walletsSetup, tx, callback);
         if (peerGroup != null) {
             TxBroadcaster.broadcastTx(wallet, peerGroup, tx, callback, timeOut);
         }
@@ -466,8 +466,9 @@ public abstract class WalletService {
 
     // The PeerGroup is null while the wallet config is stopping. TxBroadcaster commits the tx to the wallet before it
     // uses the PeerGroup, so we must fail here, before the tx is committed without any attempt to broadcast it.
+    // Also used by TradeWalletService.
     @Nullable
-    private PeerGroup getPeerGroupOrFail(Transaction tx, TxBroadcaster.Callback callback) {
+    static PeerGroup getPeerGroupOrFail(WalletsSetup walletsSetup, Transaction tx, TxBroadcaster.Callback callback) {
         PeerGroup peerGroup = walletsSetup.getPeerGroup();
         if (peerGroup == null) {
             String txId = tx.getTxId().toString();
