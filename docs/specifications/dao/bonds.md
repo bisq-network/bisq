@@ -162,6 +162,36 @@ same bonded-asset hash, and it does not by itself permanently revoke the bonded 
 proposal UI. See [bonded-roles.md](bonded-roles.md) §7 and
 [bonded-reputation.md](bonded-reputation.md) §1.1 for currently unmet cases.
 
+### 4.1 A confiscated bond is not spendable BSQ
+
+Confiscation does not move the Bitcoin output; the owner's key still controls it. The parser enforces
+the confiscation when the output is spent: the spending transaction gets no BSQ value from that input,
+and the output stays in the DAO UTXO set as unspent.
+
+So the DAO UTXO set alone does not tell whether an output is BSQ which can be spent.
+
+**Requirement:** code which decides whether an output is spendable BSQ, such as the coin selection of
+the BSQ wallet and the check of the buyer's BSQ inputs in a BSQ swap, must answer no for the lockup
+output and for the unlock output of a confiscated bond, also after the lock time has passed. Otherwise
+the owner's wallet offers the output as BSQ, and the peer of a BSQ swap signs its BTC for an input which
+carries no BSQ.
+
+The unlock transaction of a confiscated bond is found from the confiscated lockup output: it is the
+transaction which spent that output, as in the confiscation itself. This does not depend on the
+position of the lockup output among the inputs of the unlock transaction.
+
+**Known gap (consensus):** the parser looks for the lockup transaction of an unlock output only at the
+first input of the unlock transaction. A canonical unlock transaction may carry the lockup output at
+another input (§2), which a hand-built transaction can do. If the DAO confiscates such a bond while it
+is unlocking, the confiscation is recorded and the bond is `CONFISCATED`, but the parser takes a spend
+of the unlock output after the lock time as an ordinary BSQ transfer, so the collateral is back in
+circulation. Closing the gap changes which transactions carry BSQ, so it is a consensus change and
+needs its own activation decision. The mainnet DAO state up to height 971800 contains no confiscated
+bond, so no transaction of the mainnet history depends on it.
+
+Until the gap is closed, the requirement above still holds for such an output: the wallet does not
+select it and a BSQ swap peer does not accept it. A hand-built transfer of it is not prevented.
+
 ## 5. Freshness and fail-closed rebuilds
 
 The DAO state can be rolled back and rebuilt (reorg, resync, snapshot restore). Bond collections are

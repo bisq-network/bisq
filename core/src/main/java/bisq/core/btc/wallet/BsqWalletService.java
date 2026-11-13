@@ -304,6 +304,7 @@ public class BsqWalletService extends WalletService implements DaoStateListener 
         unlockingBondsBalance = Coin.valueOf(daoStateService.getUnspentUnlockingTxOutputsStream()
                 .filter(txOutput -> confirmedTxIdSet.contains(txOutput.getTxId()))
                 .filter(txOutput -> !daoStateService.isConfiscatedUnlockTxOutput(txOutput.getTxId()))
+                .filter(txOutput -> !daoStateService.isUnlockTxOfConfiscatedBond(txOutput.getTxId()))
                 .mapToLong(TxOutput::getValue)
                 .sum());
 
