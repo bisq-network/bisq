@@ -200,6 +200,11 @@ circulation. Closing the gap changes which transactions carry BSQ, so it is a co
 needs its own activation decision. The mainnet DAO state up to height 971800 contains no confiscated
 bond, so no transaction of the mainnet history depends on it.
 
+**Open item `dao-confiscation-evasion-later-input`:** close this gap with a parser rule which takes effect
+from a hard fork activation height and finds the bond of an unlock output from the spend of the lockup
+output, as the confiscation itself does. Until then, a bonded party who expects a confiscation can keep
+the collateral with a hand-built unlock transaction which carries the lockup output at another input.
+
 Until the gap is closed, the requirement above still holds for such an output: the wallet does not
 select it and a BSQ swap peer does not accept it. A hand-built transfer of it is not prevented.
 
