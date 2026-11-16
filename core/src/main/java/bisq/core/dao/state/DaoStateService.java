@@ -943,6 +943,7 @@ public class DaoStateService implements DaoSetupService {
     public long getTotalAmountOfUnLockingTxOutputs() {
         return getUnspentUnlockingTxOutputsStream()
                 .filter(txOutput -> !isConfiscatedUnlockTxOutput(txOutput.getTxId()))
+                .filter(txOutput -> !isUnlockTxOfConfiscatedBond(txOutput.getTxId()))
                 .mapToLong(TxOutput::getValue)
                 .sum();
     }
@@ -1003,6 +1004,7 @@ public class DaoStateService implements DaoSetupService {
     public Stream<TxOutput> getUnlockedTxOutputsStream() {
         return getTxOutputsByTxOutputType(TxOutputType.UNLOCK_OUTPUT).stream()
                 .filter(txOutput -> !isConfiscatedUnlockTxOutput(txOutput.getTxId()))
+                .filter(txOutput -> !isUnlockTxOfConfiscatedBond(txOutput.getTxId()))
                 .filter(this::isLockTimeOverForUnlockTxOutput);
     }
 
@@ -1092,7 +1094,7 @@ public class DaoStateService implements DaoSetupService {
     // output, as confiscateBond does. isConfiscatedUnlockTxOutput looks for the lockup tx only at the first input of
     // the unlock tx and misses an unlock tx with the lockup output at another input.
     // The parser must not use this method, as that would change the DAO consensus rules. It is for wallet and trade
-    // code, which must not take the output of a confiscated bond as BSQ.
+    // code, which must not take the output of a confiscated bond as BSQ, and for the totals of bonded BSQ.
     public boolean isUnlockTxOfConfiscatedBond(String unlockTxId) {
         return daoState.getConfiscatedLockupTxList().stream()
                 .flatMap(lockupTxId -> getLockupTxOutput(lockupTxId).stream())

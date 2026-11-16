@@ -180,6 +180,12 @@ The unlock transaction of a confiscated bond is found from the confiscated locku
 transaction which spent that output, as in the confiscation itself. This does not depend on the
 position of the lockup output among the inputs of the unlock transaction.
 
+The totals of bonded BSQ which the DAO shows (locked up, unlocking, unlocked and confiscated) count a
+confiscated bond only as confiscated, with its unlock transaction found in the same way. The locked up
+total is the BSQ of all lockup outputs except the confiscated ones, minus the unlocking and the
+unlocked BSQ. If the output of a confiscated bond counted as unlocking or unlocked, the bond would be
+subtracted from the locked up total a second time.
+
 **Known gap (consensus):** the parser looks for the lockup transaction of an unlock output only at the
 first input of the unlock transaction. A canonical unlock transaction may carry the lockup output at
 another input (§2), which a hand-built transaction can do. If the DAO confiscates such a bond while it

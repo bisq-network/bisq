@@ -30,6 +30,8 @@ import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -41,7 +43,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * be reported as spendable: who accepts it as BSQ gets none.
  * <p>
  * The tests also pin what the parser does with a spend of such an output, as the spendability must change without
- * any change of the DAO state.
+ * any change of the DAO state. The totals of the supply view count such a bond only as confiscated.
  */
 public class ConfiscatedBondSpendabilityTest extends LockupOutputSpendTestBase {
     private static final TxOutputKey UNLOCK_OUTPUT = new TxOutputKey("unlockTx", 0);
@@ -128,6 +130,36 @@ public class ConfiscatedBondSpendabilityTest extends LockupOutputSpendTestBase {
         assertFalse(daoStateService.isTxOutputSpendable(lockupOutput));
         assertFalse(daoStateService.isTxOutputSpendable(UNLOCK_OUTPUT));
         assertFalse(daoStateService.isUnlockTxOfConfiscatedBond("unlockTx"));
+    }
+
+    // The supply view subtracts the unlocking and the unlocked BSQ from the BSQ of all lockup outputs, which leaves out
+    // a confiscated bond. So the unlock output of a confiscated bond must count as neither, wherever the lockup output
+    // is among the inputs of the unlock tx.
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    public void theTotalsCountAConfiscatedBondOnlyAsConfiscated(boolean lockupIsFirstInput) throws IOException {
+        addLockupTx("lockupTx", GENESIS_TX_ID, 0, GENESIS_SUPPLY);
+        TxInput lockupInput = new TxInput("lockupTx", 0, null);
+        addUnlockTx(lockupIsFirstInput ?
+                List.of(lockupInput) :
+                List.of(new TxInput("btcFeeInput", 0, null), lockupInput));
+        assertEquals(LOCKUP_AMOUNT, daoStateService.getTotalAmountOfUnLockingTxOutputs());
+        assertEquals(0, daoStateService.getTotalLockupAmount());
+        assertTrue(canConfiscate("lockupTx"));
+
+        assertCountedOnlyAsConfiscated();
+
+        parseBlocksUntilTheLockTimeHasPassed();
+
+        assertCountedOnlyAsConfiscated();
+    }
+
+    private void assertCountedOnlyAsConfiscated() {
+        assertEquals(LOCKUP_AMOUNT, daoStateService.getTotalAmountOfConfiscatedTxOutputs());
+        assertEquals(0, daoStateService.getTotalAmountOfLockupTxOutputs());
+        assertEquals(0, daoStateService.getTotalAmountOfUnLockingTxOutputs());
+        assertEquals(0, daoStateService.getTotalAmountOfUnLockedTxOutputs());
+        assertEquals(0, daoStateService.getTotalLockupAmount());
     }
 
     private void addUnlockTx(List<TxInput> inputs) {
