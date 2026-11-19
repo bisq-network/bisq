@@ -91,9 +91,13 @@ import java.io.File;
 import java.io.IOException;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.ResourceBundle;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -153,6 +157,9 @@ public abstract class Overlay<T extends Overlay<T>> {
 
     protected final static double DEFAULT_WIDTH = 668;
     private static final Pattern HYPERLINK_PATTERN = Pattern.compile("\\[HYPERLINK:(.*?)\\]");
+    // The link tags of our own texts, for the resource bundle they were collected from
+    private static ResourceBundle resourceBundleOfLinkTags;
+    private static Set<String> linkTagsOfOwnTexts = Set.of();
     protected Stage stage;
     protected GridPane gridPane;
     protected Pane owner;
@@ -1122,16 +1129,40 @@ public abstract class Overlay<T extends Overlay<T>> {
     // hyperlinks are distinguished by [HYPERLINK:] tag
     // referenced in order from within the message via [1], [2] etc.
     // e.g. [HYPERLINK:https://bisq.wiki]
+    // Only a tag which one of our own texts contains becomes a link. A message can contain text of others, for
+    // example the error of a trade or a reject message of a Bitcoin node, and a tag in such a text stays plain text
+    // (docs/specifications/application/popup-links.md).
     protected static String extractHyperlinks(String message, List<String> hyperlinks) {
         Matcher matcher = HYPERLINK_PATTERN.matcher(message);
         StringBuilder work = new StringBuilder();
         while (matcher.find()) {  // extract hyperlinks & store in array
-            hyperlinks.add(matcher.group(1));
-            // replace hyperlink in message with [n] reference
-            matcher.appendReplacement(work, String.format("[%d]", hyperlinks.size()));
+            String replacement = matcher.group();
+            if (getLinkTagsOfOwnTexts().contains(matcher.group())) {
+                hyperlinks.add(matcher.group(1));
+                // replace hyperlink in message with [n] reference
+                replacement = String.format("[%d]", hyperlinks.size());
+            }
+            matcher.appendReplacement(work, Matcher.quoteReplacement(replacement));
         }
         matcher.appendTail(work);
         return work.toString();
+    }
+
+    // Our texts write their link tags literally, without a placeholder, so a shown text has the same tags
+    private static synchronized Set<String> getLinkTagsOfOwnTexts() {
+        ResourceBundle resourceBundle = Res.getResourceBundle();
+        if (resourceBundle != resourceBundleOfLinkTags) {
+            Set<String> linkTags = new HashSet<>();
+            for (String key : Collections.list(resourceBundle.getKeys())) {
+                Matcher matcher = HYPERLINK_PATTERN.matcher(Res.get(key));
+                while (matcher.find()) {
+                    linkTags.add(matcher.group());
+                }
+            }
+            linkTagsOfOwnTexts = linkTags;
+            resourceBundleOfLinkTags = resourceBundle;
+        }
+        return linkTagsOfOwnTexts;
     }
 
     protected double getDuration(double duration) {
