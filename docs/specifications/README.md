@@ -76,6 +76,7 @@ specification says so explicitly instead of describing the implementation as if 
 |---|---|
 | [`network/bisq2-bridge-block-continuity.md`](network/bisq2-bridge-block-continuity.md) | Snapshot and live-stream continuity for DAO block data exported to Bisq 2 oracle nodes. |
 | [`network/connection-out-of-memory.md`](network/connection-out-of-memory.md) | What the input handler of a connection does at an `OutOfMemoryError`: it passes the error on, so that a headless node shuts down. |
+| [`network/get-data-request-completion.md`](network/get-data-request-completion.md) | Which response completes a pending data request: the one with the request nonce on the outbound connection to the requested node; responses on other connections are ignored. |
 | [`network/get-data-response-size-limit.md`](network/get-data-response-size-limit.md) | How the size limit of a `GetDataResponse` decides which items it holds, when it is marked as truncated, and that an item above the limit is left out. |
 | [`network/initial-data-process-once.md`](network/initial-data-process-once.md) | From which response of the initial data a node applies account age witnesses, signed witnesses and trade statistics. |
 | [`network/inventory-requests.md`](network/inventory-requests.md) | How often a node counts its data for the inventory request of any peer: at most once in 10 seconds. |

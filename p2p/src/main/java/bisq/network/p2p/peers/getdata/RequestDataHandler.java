@@ -193,13 +193,12 @@ class RequestDataHandler implements MessageListener {
                     connection.getPeersNodeAddressOptional().get().equals(peersNodeAddress)) {
                 if (!stopped) {
                     long ts1 = System.currentTimeMillis();
-                    boolean isTrustedSeedNodeResponse = isTrustedSeedNodeResponse(connection);
-
-                    if (isSeedNode && !isTrustedSeedNodeResponse) {
-                        handleFault("We received a GetDataResponse for seed node " + peersNodeAddress +
-                                        " from a non-outbound connection. We ignore it.",
-                                peersNodeAddress,
-                                CloseConnectionReason.RULE_VIOLATION);
+                    // We sent the request on an outbound connection, and the peer answers on it. Any peer can claim
+                    // the address of another node on an inbound connection, so its response must neither complete
+                    // nor end the request.
+                    if (!isRequestConnection(connection)) {
+                        log.warn("We received a GetDataResponse for {} from a non-outbound connection. We ignore it.",
+                                peersNodeAddress);
                         return;
                     }
 
@@ -216,9 +215,10 @@ class RequestDataHandler implements MessageListener {
                             return;
                         }
 
+                        // The response of a seed node on the request connection is the trusted one
                         dataStorage.processGetDataResponse(getDataResponse,
                                 connection.getPeersNodeAddressOptional().get(),
-                                isTrustedSeedNodeResponse);
+                                isSeedNode);
 
                         cleanup();
                         listener.onComplete(getDataResponse.isWasTruncated());
@@ -243,16 +243,17 @@ class RequestDataHandler implements MessageListener {
         cleanup();
     }
 
-    ///////////////////////////////////////////////////////////////////////////////////////////
-    // Private
-    ///////////////////////////////////////////////////////////////////////////////////////////
-
-    private boolean isTrustedSeedNodeResponse(Connection connection) {
-        return isSeedNode &&
-                connection instanceof OutboundConnection &&
+    // The request goes out on an outbound connection to the requested address, which binds that address before it
+    // reads from the peer. An inbound connection has the address which the peer claims.
+    boolean isRequestConnection(Connection connection) {
+        return connection instanceof OutboundConnection &&
                 connection.getPeersNodeAddressOptional().isPresent() &&
                 connection.getPeersNodeAddressOptional().get().equals(peersNodeAddress);
     }
+
+    ///////////////////////////////////////////////////////////////////////////////////////////
+    // Private
+    ///////////////////////////////////////////////////////////////////////////////////////////
 
     private GetDataResponse filterSeedNodeOnlyInitialDataResponsePayloads(GetDataResponse getDataResponse) {
         Set<PersistableNetworkPayload> persistableNetworkPayloadSet = getDataResponse.getPersistableNetworkPayloadSet().stream()
