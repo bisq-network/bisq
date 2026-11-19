@@ -25,6 +25,8 @@ import bisq.network.p2p.storage.HashMapChangedListener;
 import bisq.network.p2p.storage.payload.ProtectedStorageEntry;
 import bisq.network.p2p.storage.payload.ProtectedStoragePayload;
 
+import bisq.common.Timer;
+import bisq.common.UserThread;
 import bisq.common.app.DevEnv;
 import bisq.common.config.Config;
 import bisq.common.crypto.KeyRing;
@@ -40,6 +42,8 @@ import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.ReadOnlyObjectProperty;
 import javafx.beans.property.SimpleObjectProperty;
 
+import java.time.Clock;
+
 import java.nio.charset.StandardCharsets;
 
 import java.math.BigInteger;
@@ -49,23 +53,34 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
+import java.util.OptionalLong;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+
+import javax.annotation.Nullable;
 
 import static org.bitcoinj.core.Utils.HEX;
 
 public class AlertManager {
     private static final Logger log = LoggerFactory.getLogger(AlertManager.class);
+    // The clocks of the publishing node and of the receiving node may differ, as for filters
+    private static final long MAX_ALERT_DATE_DRIFT = TimeUnit.HOURS.toMillis(2);
+    private static final Comparator<Map.Entry<Alert, Long>> BY_SIGNED_DATE_THEN_STATEMENT =
+            Map.Entry.<Alert, Long>comparingByValue()
+                    .thenComparing(entry -> AlertSignature.getMessage(entry.getKey()));
 
     private final P2PService p2PService;
     private final KeyRing keyRing;
     private final User user;
+    private final Clock clock;
     private final ObjectProperty<Alert> alertMessageProperty = new SimpleObjectProperty<>();
-    private final Map<Alert, Long> addedAlerts = new HashMap<>();
+    private final Map<Alert, Long> signedDatesByAlert = new HashMap<>();
     private final boolean ignoreDevMsg;
-    private long alertMessageCreationTimeStamp = Long.MIN_VALUE;
+    @Nullable
+    private Timer endOfLifetimeTimer;
 
     // Pub key for developer global alert message
     private final String pubKeyAsHex;
@@ -81,11 +96,13 @@ public class AlertManager {
     public AlertManager(P2PService p2PService,
                         KeyRing keyRing,
                         User user,
+                        Clock clock,
                         @Named(Config.IGNORE_DEV_MSG) boolean ignoreDevMsg,
                         @Named(Config.USE_DEV_PRIVILEGE_KEYS) boolean useDevPrivilegeKeys) {
         this.p2PService = p2PService;
         this.keyRing = keyRing;
         this.user = user;
+        this.clock = clock;
 
         if (!ignoreDevMsg) {
             p2PService.addHashSetChangedListener(new HashMapChangedListener() {
@@ -101,12 +118,7 @@ public class AlertManager {
 
                 @Override
                 public void onRemoved(Collection<ProtectedStorageEntry> protectedStorageEntries) {
-                    protectedStorageEntries.forEach(protectedStorageEntry -> {
-                        ProtectedStoragePayload protectedStoragePayload = protectedStorageEntry.getProtectedStoragePayload();
-                        if (protectedStoragePayload instanceof Alert alert) {
-                            onAlertRemoved(alert);
-                        }
-                    });
+                    onAlertsRemoved(protectedStorageEntries);
                 }
             });
         }
@@ -134,7 +146,6 @@ public class AlertManager {
 
         p2PService.getDataMap().values().stream()
                 .filter(entry -> entry.getProtectedStoragePayload() instanceof Alert)
-                .sorted(Comparator.comparingLong(ProtectedStorageEntry::getCreationTimeStamp))
                 .forEach(this::onAlertAdded);
     }
 
@@ -161,7 +172,7 @@ public class AlertManager {
     }
 
     public boolean hasAnyAlert() {
-        return !addedAlerts.isEmpty() || hasDevelopersAlert();
+        return !signedDatesByAlert.isEmpty() || hasDevelopersAlert();
     }
 
     public boolean removeDeveloperAlert(String privKeyString) {
@@ -184,7 +195,7 @@ public class AlertManager {
             return false;
         }
 
-        Set<Alert> alertsToRemove = new HashSet<>(addedAlerts.keySet());
+        Set<Alert> alertsToRemove = new HashSet<>(signedDatesByAlert.keySet());
         Alert developersAlert = user.getDevelopersAlert();
         if (developersAlert != null) {
             user.setDevelopersAlert(null);
@@ -215,45 +226,75 @@ public class AlertManager {
                     log.warn("Ignoring a software update alert with an invalid version. alert={}", alert);
                     return;
                 }
-                long creationTimeStamp = protectedStorageEntry.getCreationTimeStamp();
-                log.info("Alert added: {}, creationTimeStamp={}", alert, creationTimeStamp);
-                Long previousCreationTimeStamp = addedAlerts.get(alert);
-                if (previousCreationTimeStamp == null || creationTimeStamp > previousCreationTimeStamp) {
-                    addedAlerts.put(alert, creationTimeStamp);
+                // The peer that delivers the storage entry sets its creation date. So only the signed date decides
+                // which alert is the newest and how long it is shown.
+                OptionalLong signedDate = alert.getSignedDate();
+                if (signedDate.isEmpty()) {
+                    log.warn("Ignoring an alert without a valid signed date. alert={}", alert);
+                    return;
                 }
-
-                if (creationTimeStamp > alertMessageCreationTimeStamp) {
-                    setAlertMessage(alert, creationTimeStamp);
+                long now = clock.millis();
+                if (!isWithinSignedLifetime(signedDate.getAsLong(), now)) {
+                    log.warn("Ignoring an alert outside of its signed lifetime. alert={}", alert);
+                    return;
                 }
+                log.info("Alert added: {}", alert);
+                signedDatesByAlert.put(alert, signedDate.getAsLong());
+                setNewestAlertMessage(now);
             } else {
                 log.warn("Signature verification failed at adding alert {}", alert);
             }
         }
     }
 
-    private void onAlertRemoved(Alert alert) {
-        if (verifySignature(alert)) {
-            log.info("Alert removed: {}", alert);
-            addedAlerts.remove(alert);
-            if (alert.equals(alertMessageProperty.get())) {
-                setNewestAlertMessage();
+    private void onAlertsRemoved(Collection<ProtectedStorageEntry> entries) {
+        for (ProtectedStorageEntry entry : entries) {
+            if (entry.getProtectedStoragePayload() instanceof Alert alert) {
+                if (verifySignature(alert)) {
+                    log.info("Alert removed: {}", alert);
+                    signedDatesByAlert.remove(alert);
+                } else {
+                    log.warn("Signature verification failed at removing alert {}", alert);
+                }
             }
-        } else {
-            log.warn("Signature verification failed at removing alert {}", alert);
+        }
+        Alert shown = alertMessageProperty.get();
+        if (shown != null && !signedDatesByAlert.containsKey(shown)) {
+            setNewestAlertMessage(clock.millis());
         }
     }
 
-    private void setNewestAlertMessage() {
-        addedAlerts.entrySet().stream()
-                .max(Map.Entry.comparingByValue())
+    // The one place that chooses the shown alert, for an added alert, a removed alert and the end of a lifetime alike
+    private void setNewestAlertMessage(long now) {
+        signedDatesByAlert.entrySet().stream()
+                .filter(entry -> isWithinSignedLifetime(entry.getValue(), now))
+                .max(BY_SIGNED_DATE_THEN_STATEMENT)
                 .ifPresentOrElse(
-                        entry -> setAlertMessage(entry.getKey(), entry.getValue()),
-                        () -> setAlertMessage(null, Long.MIN_VALUE));
+                        entry -> setAlertMessage(entry.getKey(), entry.getValue(), now),
+                        () -> setAlertMessage(null, 0, now));
     }
 
-    private void setAlertMessage(Alert alert, long creationTimeStamp) {
+    // The end of the lifetime is counted from the same time as the check that the alert is within it, so the delay is
+    // at least 1 ms. The timer is set before the listeners of the property run.
+    private void setAlertMessage(@Nullable Alert alert, long signedDate, long now) {
+        if (endOfLifetimeTimer != null) {
+            endOfLifetimeTimer.stop();
+            endOfLifetimeTimer = null;
+        }
+        if (alert != null) {
+            // A peer can send the alert again shortly before the end of its lifetime with a new entry date, which keeps
+            // it in the P2P store for another TTL. So the shown alert is chosen again when its lifetime ends.
+            long untilEndOfLifetime = Alert.TTL - (now - signedDate) + 1;
+            endOfLifetimeTimer = UserThread.runAfter(() -> setNewestAlertMessage(clock.millis()), untilEndOfLifetime,
+                    TimeUnit.MILLISECONDS);
+        }
         alertMessageProperty.set(alert);
-        alertMessageCreationTimeStamp = creationTimeStamp;
+    }
+
+    // From MAX_ALERT_DATE_DRIFT before the signed date until Alert.TTL after it. A storage entry expires after
+    // Alert.TTL as well, but counted from its creation date.
+    private static boolean isWithinSignedLifetime(long signedDate, long now) {
+        return now >= signedDate - MAX_ALERT_DATE_DRIFT && now - signedDate <= Alert.TTL;
     }
 
     private boolean isKeyValid(String privKeyString) {
@@ -266,6 +307,8 @@ public class AlertManager {
     }
 
     private void signAndAddSignatureToAlertMessage(Alert alert) {
+        // Set before the alert signature, which covers it
+        alert.setSignedDate(clock.millis());
         // Compatibility with v1.10.11 and earlier: these nodes accept an alert by the message signature only. Once they
         // are not supported, it can be left out, but Alert.fromProto and the canonical encoding of Alert must then
         // accept an alert without it.
