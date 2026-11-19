@@ -152,6 +152,7 @@ public abstract class Overlay<T extends Overlay<T>> {
     }
 
     protected final static double DEFAULT_WIDTH = 668;
+    private static final Pattern HYPERLINK_PATTERN = Pattern.compile("\\[HYPERLINK:(.*?)\\]");
     protected Stage stage;
     protected GridPane gridPane;
     protected Pane owner;
@@ -1122,15 +1123,15 @@ public abstract class Overlay<T extends Overlay<T>> {
     // referenced in order from within the message via [1], [2] etc.
     // e.g. [HYPERLINK:https://bisq.wiki]
     protected static String extractHyperlinks(String message, List<String> hyperlinks) {
-        Pattern pattern = Pattern.compile("\\[HYPERLINK:(.*?)\\]");
-        Matcher matcher = pattern.matcher(message);
-        String work = message;
+        Matcher matcher = HYPERLINK_PATTERN.matcher(message);
+        StringBuilder work = new StringBuilder();
         while (matcher.find()) {  // extract hyperlinks & store in array
             hyperlinks.add(matcher.group(1));
             // replace hyperlink in message with [n] reference
-            work = work.replaceFirst(pattern.toString(), String.format("[%d]", hyperlinks.size()));
+            matcher.appendReplacement(work, String.format("[%d]", hyperlinks.size()));
         }
-        return work;
+        matcher.appendTail(work);
+        return work.toString();
     }
 
     protected double getDuration(double duration) {
