@@ -235,17 +235,21 @@ public final class Alert implements ProtectedStoragePayload, ExpirablePayload {
     }
 
     void setAlertSignature(String alertSignature) {
-        TreeMap<String, String> newExtraDataMap = extraDataMap == null ?
-                new TreeMap<>() :
-                new TreeMap<>(extraDataMap);
-        newExtraDataMap.put(AlertSignature.EXTRA_DATA_KEY, alertSignature);
-        ExtraDataMapValidator.validate(newExtraDataMap);
-        extraDataMap = newExtraDataMap;
+        putExtraData(AlertSignature.EXTRA_DATA_KEY, alertSignature);
     }
 
     @Nullable
     String getAlertSignature() {
         return extraDataMap == null ? null : extraDataMap.get(AlertSignature.EXTRA_DATA_KEY);
+    }
+
+    private void putExtraData(String key, String value) {
+        TreeMap<String, String> newExtraDataMap = extraDataMap == null ?
+                new TreeMap<>() :
+                new TreeMap<>(extraDataMap);
+        newExtraDataMap.put(key, value);
+        ExtraDataMapValidator.validate(newExtraDataMap);
+        extraDataMap = newExtraDataMap;
     }
 
     public boolean isNewVersion(Preferences preferences) {
