@@ -112,9 +112,11 @@ public class CliMain {
         var helpOpt = parser.accepts(OPT_HELP, "Print this help text")
                 .forHelp();
 
+        // The daemon listens on 127.0.0.1 by default. The CLI sends the password to whichever process accepts the
+        // connection, and the name localhost can resolve to ::1, where another local process can listen.
         var hostOpt = parser.accepts(OPT_HOST, "rpc server hostname or ip")
                 .withRequiredArg()
-                .defaultsTo("localhost");
+                .defaultsTo("127.0.0.1");
 
         var portOpt = parser.accepts(OPT_PORT, "rpc server port")
                 .withRequiredArg()
