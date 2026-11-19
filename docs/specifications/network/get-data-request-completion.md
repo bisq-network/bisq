@@ -4,7 +4,7 @@
 
 At startup, and again after standby or after it lost all connections, a node requests the data it
 lacks from seed nodes, and from other peers if no seed node answers. This specification defines
-which response completes such a pending request and what fails it.
+which response completes such a pending request and what fails or ends it.
 
 ## Rules
 
@@ -18,6 +18,9 @@ which response completes such a pending request and what fails it.
    complete nor fail the request, which keeps waiting for the response of the requested node.
 4. Only the timeout of the request or a failure to send it fails the request. The node then asks
    the next node.
+5. When the outbound connection to the requested node closes, the request ends. The close of another
+   connection with the requested address, such as an inbound connection whose peer claimed it, does
+   not change the request.
 
 ## Rationale
 
@@ -29,10 +32,13 @@ onion service of the node could claim the address of a seed node and so end a pe
 the node marked the seed node as faulty, dropped the genuine response of the seed node, and asked
 other nodes. Peers which are no seed nodes do not provide the witnesses older than one day, so an
 account could show as new or as not signed until the next start. Ignoring such a response keeps the
-seed-node-only payloads from other peers just as well.
+seed-node-only payloads from other peers just as well. The close of any connection with the
+requested address ended the request as well, without asking another node, so a peer could end a
+pending request to any node by claiming its address on an inbound connection and closing it.
 
 Bisq 2 binds a request to the connection which carries it: only a response with the ID of the
-request on that connection completes it, and a response with another ID is logged and ignored. A
+request on that connection completes it, a response with another ID is logged and ignored, and the
+close of that connection ends the request. A
 node of Bisq 1 does not know that connection when it sends the request, as the connection is created
 asynchronously, so it takes the outbound connection to the requested address.
 
@@ -41,3 +47,9 @@ asynchronously, so it takes the outbound connection to the requested address.
 No message changes. A node answers a data request on the connection of the request, so the
 responses of honest nodes complete requests as before. A response of a peer which is no seed node
 on an inbound connection, which no node sends, no longer completes a request either.
+
+## Known gaps
+
+When the outbound connection to the requested node closes before the response arrives, the request
+ends without a failure, so the node does not ask the next node for it (unchanged). The node requests
+data again after it lost all its connections or woke up from standby.

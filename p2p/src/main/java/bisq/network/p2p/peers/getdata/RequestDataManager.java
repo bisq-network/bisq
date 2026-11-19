@@ -532,8 +532,11 @@ public class RequestDataManager implements MessageListener, ConnectionListener, 
         Optional<NodeAddress> peersNodeAddressOptional = connection.getPeersNodeAddressOptional();
         if (peersNodeAddressOptional.isPresent()) {
             NodeAddress nodeAddress = peersNodeAddressOptional.get();
-            if (handlerMap.containsKey(nodeAddress)) {
-                handlerMap.get(nodeAddress).cancel();
+            RequestDataHandler handler = handlerMap.get(nodeAddress);
+            // Only the close of the connection which carries the request ends it. Any peer can claim the address of
+            // another node on an inbound connection.
+            if (handler != null && handler.isRequestConnection(connection)) {
+                handler.cancel();
                 handlerMap.remove(nodeAddress);
             }
         } else {
