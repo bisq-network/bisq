@@ -1043,10 +1043,10 @@ public class P2PDataStorage implements MessageListener, ConnectionListener, Pers
             return false;
         }
 
-        // This is an updated entry. Record it and signal listeners.
+        // This is an updated entry. We complete the add before we signal listeners, as a listener can change the
+        // entry: the receiver of a mailbox entry removes it at once, and its removal must have a higher sequence
+        // number than the add and follow the broadcast of the add.
         map.put(hashOfPayload, protectedStorageEntry);
-        List<ProtectedStorageEntry> addedEntries = Collections.singletonList(protectedStorageEntry);
-        notifyListeners(hashMapChangedListeners, hashMapChangedListener -> hashMapChangedListener.onAdded(addedEntries));
 
         // Record the updated sequence number and persist it. Higher delay so we can batch more items.
         sequenceNumberMap.put(hashOfPayload, new MapValue(protectedStorageEntry.getSequenceNumber(), this.clock.millis()));
@@ -1062,6 +1062,9 @@ public class P2PDataStorage implements MessageListener, ConnectionListener, Pers
         // Persist ProtectedStorageEntries carrying PersistablePayload payloads
         if (protectedStoragePayload instanceof PersistablePayload)
             protectedDataStoreService.put(hashOfPayload, protectedStorageEntry);
+
+        List<ProtectedStorageEntry> addedEntries = Collections.singletonList(protectedStorageEntry);
+        notifyListeners(hashMapChangedListeners, hashMapChangedListener -> hashMapChangedListener.onAdded(addedEntries));
 
         return true;
     }
