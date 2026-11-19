@@ -64,6 +64,7 @@ specification says so explicitly instead of describing the implementation as if 
 |---|---|
 | [`dispute/mediation-payout-finality.md`](dispute/mediation-payout-finality.md) | When the payout of a mediation can no longer change, and what the nodes of the mediator and of the traders do with a result that would change it. |
 | [`dispute/peer-opened-dispute.md`](dispute/peer-opened-dispute.md) | Which disputes that the agent opens for the other trader a trader's node accepts, and when a new mediation is refused. |
+| [`dispute/dispute-opener-identity.md`](dispute/dispute-opener-identity.md) | Which identity the opener of a dispute shows to the agent, and why the agent refuses a dispute under the trader ID of another key ring. |
 | [`dispute/dispute-message-sender-key.md`](dispute/dispute-message-sender-key.md) | The sender key that dispute messages carry, and why a message without it is dropped. |
 | [`dispute/contract-dispute-agents.md`](dispute/contract-dispute-agents.md) | The mediator and refund agent named in the contract, and why a dispute for another agent or with a contract without them is refused. |
 | [`dispute/mediation-result-confirmation.md`](dispute/mediation-result-confirmation.md) | Rejecting stale Accept/Reject actions and requiring fresh review of a replacement mediation result with the same payout. |
