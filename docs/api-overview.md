@@ -17,7 +17,7 @@ with
 `$ java -jar daemon.jar --apiPassword=becareful --acceptTerms=true`
 
 The daemon stores the acceptance, so later starts do not need the option. Do not keep the option in a start script,
-or you also accept later versions of the terms without seeing them. The API listens on `127.0.0.1` only. `--apiHost` sets another
+or you also accept later versions of the terms without seeing them. The API listens on `127.0.0.1` and `::1` only. `--apiHost` sets another
 address, but the API has no TLS, so the password and all calls then cross the network in clear text. To use the API
 from another host, prefer an SSH tunnel to the loopback address.
 
