@@ -101,10 +101,29 @@ class RegtestPlugin @Inject constructor(
                         "-rpcuser=$RPC_USER",
                         "-rpcpassword=$RPC_PASSWORD",
 
-                        "-blocknotify=${dataDir.asFile.absolutePath}/blocknotify %s"
+                        // bitcoind runs the command with the shell, so the path is quoted
+                        "-blocknotify='${dataDir.asFile.absolutePath}/blocknotify' %s"
                     )
                 }
             )
+        }
+
+        // The node of startBitcoind with the same arguments, but in the background, for startRegtest and the Makefile.
+        // The seed nodes of startRegtest are full DAO nodes and need its RPC.
+        val startFirstBitcoindTask = project.tasks.register<StartBitcoindTask>("startFirstRegtestBitcoind") {
+            dependsOn(initialDaoSetupTask)
+            pidFile.set(project.layout.projectDirectory.file(".localnet/bitcoind.pid"))
+
+            val dataDir: Directory = project.layout.projectDirectory.dir(".localnet/bitcoind")
+            dataDirectory.set(dataDir)
+            rpcUser.set(RPC_USER)
+            rpcPassword.set(RPC_PASSWORD)
+            // Absolute, as bitcoind runs it in the directory in which Gradle was started, and quoted for the shell
+            blockNotifyArg.set("'${dataDir.asFile.absolutePath}/blocknotify' %s")
+        }
+
+        val stopFirstBitcoindTask = project.tasks.register<KillTask>("stopFirstRegtestBitcoind") {
+            pidFile.set(startFirstBitcoindTask.flatMap { it.pidFile })
         }
 
         val startSecondBitcoindTask = project.tasks.register<StartBitcoindTask>("startSecondRegtestBitcoind") {
@@ -131,6 +150,8 @@ class RegtestPlugin @Inject constructor(
         val seedNodeLibsDirProvider: Provider<Directory> = getBisqAppLibsDirProvider(project, "seednode")
 
         val startFirstSeedNodeTask = project.tasks.register<StartBisqTask>("startRegtestFirstSeednode") {
+            dependsOn(startFirstBitcoindTask)
+
             workingDirectory.set(project.layout.projectDirectory)
             javaExecutable.set(getJavaExecutable())
             libsDir.set(seedNodeLibsDirProvider)
@@ -149,6 +170,7 @@ class RegtestPlugin @Inject constructor(
         }
 
         val startSecondSeedNodeTask = project.tasks.register<StartBisqTask>("startRegtestSecondSeednode") {
+            dependsOn(startFirstBitcoindTask)
             dependsOn(startFirstSeedNodeTask)
 
             workingDirectory.set(project.layout.projectDirectory)
@@ -241,6 +263,7 @@ class RegtestPlugin @Inject constructor(
         }
 
         project.tasks.register<KillTask>("stopRegtest") {
+            dependsOn(stopFirstBitcoindTask)
             dependsOn(stopSecondBitcoindTask)
 
             dependsOn(stopFirstSeedNodeTask)
