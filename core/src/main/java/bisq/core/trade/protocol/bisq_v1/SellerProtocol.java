@@ -137,7 +137,11 @@ public abstract class SellerProtocol extends DisputeProtocol {
                                     "arrive and the peer repeats sending us the message. We send another ACK msg.");
                             sendAckMessage(message, true, null);
                             removeMailboxMessageAfterProcessing(message);
-                        }))
+                        })
+                // After a resync of the wallet, the deposit tx is only in the wallet once the wallet has synced its
+                // block, and the buyer's signature can only be checked against it. Without an ACK the buyer sends the
+                // message again, and a rejected mailbox message is applied again at the next start.
+                .preCondition(trade.getDepositTx() != null))
                 .setup(tasks(
                         SellerVerifyBuyerPaymentAccount.class,
                         SellerProcessCounterCurrencyTransferStartedMessage.class,

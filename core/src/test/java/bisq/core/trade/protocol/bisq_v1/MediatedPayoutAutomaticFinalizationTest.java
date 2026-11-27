@@ -229,6 +229,7 @@ class MediatedPayoutAutomaticFinalizationTest {
     // ProcessMediatedPayoutSignatureMessage would have stored it.
     @Test
     void publishesOnceTheSignatureOfThePeerIsProcessed() {
+        depositTxInWallet();
         protocol.runResultHandlers = true;
 
         protocol.handle(signatureMessage(), PEER);
@@ -240,6 +241,7 @@ class MediatedPayoutAutomaticFinalizationTest {
 
     @Test
     void waitsForTheWalletWhenTheSignatureOfThePeerIsProcessed() {
+        depositTxInWallet();
         when(btcWalletService.isDownloadComplete()).thenReturn(false);
         protocol.runResultHandlers = true;
 
@@ -284,5 +286,12 @@ class MediatedPayoutAutomaticFinalizationTest {
 
     private MediatedPayoutTxSignatureMessage signatureMessage() {
         return new MediatedPayoutTxSignatureMessage(new byte[]{2}, trade.getId(), PEER, "uid");
+    }
+
+    // The signature of the peer is checked against the deposit tx, so it is processed only once the wallet has it
+    private void depositTxInWallet() {
+        String depositTxId = Sha256Hash.of(new byte[]{3}).toString();
+        trade.setDepositTxId(depositTxId);
+        when(btcWalletService.getTransaction(depositTxId)).thenReturn(mock(Transaction.class));
     }
 }

@@ -17,9 +17,11 @@
 
 package bisq.core.trade.protocol.bisq_v1;
 
+import bisq.core.btc.wallet.BtcWalletService;
 import bisq.core.trade.model.TradeModel;
 import bisq.core.trade.model.bisq_v1.Trade;
 import bisq.core.trade.protocol.FluentProtocol;
+import bisq.core.trade.protocol.Provider;
 import bisq.core.trade.protocol.TradeMessage;
 import bisq.core.trade.protocol.bisq_v1.messages.MediatedPayoutTxSignatureMessage;
 import bisq.core.trade.protocol.bisq_v1.model.ProcessModel;
@@ -29,6 +31,9 @@ import bisq.network.p2p.NodeAddress;
 
 import bisq.common.UserThread;
 import bisq.common.taskrunner.Task;
+
+import org.bitcoinj.core.Sha256Hash;
+import org.bitcoinj.core.Transaction;
 
 import javafx.beans.property.SimpleObjectProperty;
 
@@ -54,6 +59,7 @@ import static org.mockito.Mockito.when;
 class DisputeProtocolMediationSignatureTest {
     private static final String TRADE_ID = "trade-id";
     private static final NodeAddress PEER = new NodeAddress("peer.onion", 9999);
+    private static final String DEPOSIT_TX_ID = Sha256Hash.of(new byte[]{2}).toString();
 
     @AfterEach
     void resetUserThread() {
@@ -130,6 +136,31 @@ class DisputeProtocolMediationSignatureTest {
 
         assertTrue(setup.protocol.handledMessages.isEmpty());
         assertEquals(List.of(kept), setup.protocol.removedMailboxMessages);
+    }
+
+    // After a resync of the wallet, the deposit tx is only in the wallet once the wallet has synced its block. The
+    // signature can only be checked against it, so the message is not processed until then and sets no error.
+    @Test
+    void signatureIsNotCheckedWhileTheDepositTxIsNotInTheWallet() {
+        BtcWalletService btcWalletService = mock(BtcWalletService.class);
+        Provider provider = mock(Provider.class);
+        when(provider.getBtcWalletService()).thenReturn(btcWalletService);
+        Trade trade = MediationTestTrades.sellerAsMakerTrade(provider,
+                Trade.State.SELLER_RECEIVED_FIAT_PAYMENT_INITIATED_MSG,
+                Trade.DisputeState.MEDIATION_CLOSED);
+        trade.setDepositTxId(DEPOSIT_TX_ID);
+        RecordingDisputeProtocol protocol = new RecordingDisputeProtocol(trade);
+        MediatedPayoutTxSignatureMessage message = new MediatedPayoutTxSignatureMessage(new byte[]{1},
+                trade.getId(), PEER, "uid");
+
+        protocol.handle(message, PEER);
+
+        assertTrue(protocol.executedTasks.isEmpty());
+
+        when(btcWalletService.getTransaction(DEPOSIT_TX_ID)).thenReturn(mock(Transaction.class));
+        protocol.handle(message, PEER);
+
+        assertEquals(List.of(ProcessMediatedPayoutSignatureMessage.class), protocol.executedTasks);
     }
 
     private static MediatedPayoutTxSignatureMessage signatureMessage(String uid) {

@@ -29,6 +29,7 @@ import bisq.core.trade.protocol.bisq_v1.model.ProcessModel;
 import bisq.core.trade.protocol.bisq_v1.tasks.ApplyFilter;
 import bisq.core.trade.protocol.bisq_v1.tasks.TradeTask;
 import bisq.core.trade.protocol.bisq_v1.tasks.VerifyPeersAccountAgeWitness;
+import bisq.core.trade.protocol.bisq_v1.tasks.seller.SellerProcessCounterCurrencyTransferStartedMessage;
 import bisq.core.trade.protocol.bisq_v1.tasks.seller.SellerProcessShareBuyerPaymentAccountMessage;
 import bisq.core.trade.protocol.bisq_v1.tasks.seller.SellerPublishesDepositTx;
 import bisq.core.trade.protocol.bisq_v1.tasks.seller.SellerPublishesTradeStatistics;
@@ -43,6 +44,8 @@ import org.bitcoinj.core.Transaction;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
@@ -115,6 +118,33 @@ class SellerProtocolMessageHandlingTest {
         assertTrue(setup.protocol.mailboxMessageRemoved);
     }
 
+    // After a resync of the wallet, the deposit tx is only in the wallet once the wallet has synced its block. The
+    // buyer's signature can only be checked against it, so the message is neither processed nor acknowledged nor
+    // removed until then, and the buyer sends it again.
+    @Test
+    void paymentStartedMessageWaitsUntilTheWalletHasTheDepositTx() {
+        TestSetup setup = new TestSetup();
+        CounterCurrencyTransferStartedMessage message = mock(CounterCurrencyTransferStartedMessage.class);
+        when(message.getTradeId()).thenReturn(TRADE_ID);
+        when(setup.trade.getTradePhase()).thenReturn(Trade.Phase.DEPOSIT_CONFIRMED);
+        setup.protocol.recordTasksIfConditionMet = true;
+
+        setup.protocol.handle(message, null);
+
+        assertNull(setup.protocol.executedTasks);
+        assertFalse(setup.protocol.ackSent);
+        assertFalse(setup.protocol.mailboxMessageRemoved);
+
+        when(setup.trade.getDepositTx()).thenReturn(mock(Transaction.class));
+        setup.protocol.handle(message, null);
+
+        assertArrayEquals(new Class[]{SellerVerifyBuyerPaymentAccount.class,
+                        SellerProcessCounterCurrencyTransferStartedMessage.class,
+                        ApplyFilter.class,
+                        SellerVerifyBuyerPaymentAccount.class /* the peer's fee check of TestSellerProtocol */},
+                setup.protocol.executedTasks);
+    }
+
     private static final class TestSetup {
         private final ProcessModel processModel = mock(ProcessModel.class);
         private final SellerAsMakerTrade trade = mock(SellerAsMakerTrade.class);
@@ -137,6 +167,8 @@ class SellerProtocolMessageHandlingTest {
         private boolean mailboxMessageRemoved;
         private boolean recordTaskSelection;
         private Class<? extends Task<TradeModel>>[] selectedTasks;
+        private boolean recordTasksIfConditionMet;
+        private Class<? extends Task<TradeModel>>[] executedTasks;
 
         private TestSellerProtocol(SellerAsMakerTrade trade) {
             super(trade);
@@ -154,6 +186,27 @@ class SellerProtocolMessageHandlingTest {
 
         @Override
         protected FluentProtocol expect(FluentProtocol.Condition condition) {
+            if (recordTasksIfConditionMet) {
+                // Records the tasks only if the condition is met, as executeTasks would run them
+                return new FluentProtocol(this) {
+                    private Setup recordedSetup;
+
+                    {
+                        condition(condition);
+                    }
+
+                    @Override
+                    public FluentProtocol setup(Setup setup) {
+                        recordedSetup = setup;
+                        return this;
+                    }
+
+                    @Override
+                    public FluentProtocol executeTasks() {
+                        return run(() -> executedTasks = recordedSetup.getTasks());
+                    }
+                };
+            }
             if (!recordTaskSelection) {
                 return super.expect(condition);
             }
