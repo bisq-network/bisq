@@ -88,18 +88,40 @@ jobs:
       shell: bash
       env:
         BUILD_RUN_ID: ${{ inputs.build-run-id }}
+        DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         GH_TOKEN: ${{ github.token }}
       run: |
         if ! [[ "$BUILD_RUN_ID" =~ ^[0-9]+$ ]]; then
           echo "::error::Expected a numeric installer build run ID"
           exit 1
         fi
+        run=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN_ID") || {
+          echo "::error::Could not read run $BUILD_RUN_ID"; exit 1; }
         # A matching artifact name and its own checksums do not identify the workflow that built it.
-        sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN_ID" | jq -er '
+        sha=$(jq -er '
           select(.head_repository.full_name == env.GITHUB_REPOSITORY and .event == "workflow_dispatch")
           | select(.path == ".github/workflows/installers.yml" or .path == ".github/workflows/installers-build-and-smoke-test.yml")
           | .head_sha | select(test("^[0-9a-f]{40}$"))
-        ') || { echo "::error::Run $BUILD_RUN_ID must be a manual installer build in $GITHUB_REPOSITORY"; exit 1; }
+        ' <<< "$run") || { echo "::error::Run $BUILD_RUN_ID must be a manual installer build in $GITHUB_REPOSITORY"; exit 1; }
+        # The installer runs as root, and a job on the default branch can save caches which the runs of every branch
+        # restore. There we install only a build that ran on the default branch, so with its caches, of one of its
+        # commits.
+        if [[ -z "$DEFAULT_BRANCH" ]]; then
+          echo "::error::The default branch of $GITHUB_REPOSITORY is unknown"
+          exit 1
+        fi
+        if [[ "$GITHUB_REF" == "refs/heads/$DEFAULT_BRANCH" ]]; then
+          if [[ "$(jq -r '.head_branch' <<< "$run")" != "$DEFAULT_BRANCH" ]]; then
+            echo "::error::Run $BUILD_RUN_ID did not run on $DEFAULT_BRANCH. Start the smoke test on the branch of that build."
+            exit 1
+          fi
+          status=$(gh api "repos/$GITHUB_REPOSITORY/compare/$sha...$GITHUB_SHA" | jq -er '.status') || {
+            echo "::error::Could not compare $sha with $GITHUB_SHA"; exit 1; }
+          if [[ "$status" != "ahead" && "$status" != "identical" ]]; then
+            echo "::error::Run $BUILD_RUN_ID built $sha, which is not in the history of $DEFAULT_BRANCH"
+            exit 1
+          fi
+        fi
         echo "sha=$sha" >> "$GITHUB_OUTPUT"
 
     - name: Download installers

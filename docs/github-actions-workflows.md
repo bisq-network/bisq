@@ -394,7 +394,11 @@ GPU.
 2. With a `build-run-id`: the ID must be numeric. The run, read through the GitHub API, must belong to this
    repository, have been started by `workflow_dispatch` from `installers.yml` or
    `installers-build-and-smoke-test.yml`, and have a 40-character head SHA. An artifact name and its own checksums
-   alone do not prove which workflow built it.
+   alone do not prove which workflow built it. The step fails if the default branch of the repository is unknown.
+   On the default branch, the run must also have run on the default branch, and its head SHA must be in the history
+   of the commit of this run, by the compare API of GitHub: the installer runs as root, a job on the default branch
+   can save caches which the runs of every branch restore, and a build on another branch restores the caches of that
+   branch. Start the smoke test of a build of another branch on that branch.
 3. Downloads the artifact `<artifact>-<SHA>` of that run, or of the current run when called without an ID.
 4. Checks the files against `SHA256SUMS-<artifact>`.
 5. Installs the package:
