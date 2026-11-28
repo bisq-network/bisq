@@ -205,6 +205,8 @@ public class ProposalsView extends ActivatableView<GridPane, Void> implements Bs
         // Bind the root GridPane prefHeight to the nearest ScrollPane ancestor's height
         // so the table fills the visible viewport rather than clipping.
         UserThread.execute(() -> {
+            if (root.getScene() == null)
+                return;
             javafx.scene.Parent p = root.getParent();
             while (p != null) {
                 if (p instanceof javafx.scene.control.ScrollPane sp) {
