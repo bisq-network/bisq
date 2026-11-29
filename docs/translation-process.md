@@ -21,11 +21,11 @@ English until it is translated. Transifex can keep the translations of a key who
 
 Once your changes get merged the Transifex will sync itself with GitHub.
 
-However, **do not** edit files for other languages. They are synced from Transifex.
+For other languages, contributors can translate in Transifex or review a localization PR in GitHub. The English source sync remains separate from translation uploads.
 
 ### Adding or changing texts in other languages (non-English)
 
-All translations are managed with [Transifex](https://www.transifex.com/).
+Community translations are managed with [Transifex](https://www.transifex.com/).
 Sign up, find `bisq-desktop` project, and join the team.
 Once accepted, you will be able to edit translations.
 
@@ -33,6 +33,19 @@ The entry must exist in English to be available for translation.
 
 To make translations effective in the project you need to install the Transifex client and run the script to pull the updates.
 This is described below.
+
+### Uploading merged translations
+
+After Build Bisq passes on an upstream push to `master`, GitHub Actions uploads the changed translations to the existing
+`bisq-desktop.displaystringsproperties` resource. A repository administrator must create a `transifex` environment
+restricted to the `master` branch and set its `TX_TOKEN` secret to a credential with translation upload access.
+The workflow uses the existing Transifex codes, including `pt_BR`, `pl_PL`, `th_TH`, `zh_CN` and `zh_TW`.
+
+The job checks the English source in Transifex before uploading each change. If an online translation has diverged from
+its previous Git value, the job reports the conflicting key. Reconcile it with the translator before retrying. Entries
+outside the Git changes are omitted from the upload. An editor can still change a string between the online check and
+the upload. After each upload the job downloads the locale again and verifies the changed values. Re-running a failed
+job skips values already in sync. English source changes and deletions continue through the existing source integration.
 
 ### Installing the Transifex client command-line tool
 

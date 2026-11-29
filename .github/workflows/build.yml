@@ -87,3 +87,9 @@ jobs:
           build/reports/release/build-info.json
           build/reports/release/release-evidence.zip
         if-no-files-found: error
+
+  sync_transifex:
+    name: Sync merged translations
+    needs: build
+    if: github.event_name == 'push' && github.repository == 'bisq-network/bisq' && github.ref == 'refs/heads/master'
+    uses: ./.github/workflows/sync_transifex.yml

@@ -9,6 +9,7 @@ digests and JDK patch versions change with Dependabot updates. Read them in the 
 | File | Name in the Actions tab | Runs on | Purpose |
 |---|---|---|---|
 | [`build.yml`](../.github/workflows/build.yml) | Build Bisq | every push, every pull request | Builds, tests and runs the release gates on Linux, macOS and Windows; uploads Java release evidence |
+| [`sync_transifex.yml`](../.github/workflows/sync_transifex.yml) | Sync merged translations to Transifex | called by Build Bisq after an upstream push to `master` passes | Uploads changed locale entries to the desktop resource and checks the result |
 | [`codeql.yml`](../.github/workflows/codeql.yml) | CodeQL | push and pull request to `master` and `release-candidate-*`, weekly, manual | CodeQL analysis of the Java code and of the workflow files |
 | [`contribution-notice.yml`](../.github/workflows/contribution-notice.yml) | Contribution notice | new issue, new pull request | Posts guidance on a new contributor's first issue or pull request |
 | [`e2e-tests.yml`](../.github/workflows/e2e-tests.yml) | e2e-tests | pull requests that touch the listed paths, manual | DAO and trade end-to-end tests against a Docker regtest network |
@@ -142,6 +143,16 @@ running on the others.
 - `verifyReproducibleArchives` of every project: every archive task, TAR included, must disable file timestamps
   and use reproducible file order. Every JAR and ZIP must also have no duplicate entries and give all entries the
   same timestamp.
+
+## Transifex (`sync_transifex.yml`)
+
+Build Bisq calls this workflow after all three build platforms pass on a push to `bisq-network/bisq:master`.
+The first job checks the full push range for locale file changes. A source-only change needs no translation upload.
+For changed locales, the upload job runs in the `transifex` environment with read-only repository permissions. Upload
+jobs queue so only one runs at a time. The job verifies the pinned Transifex CLI archive and supplies `TX_TOKEN` only
+to the sync step. It downloads the source and current translations, uploads the changed keys for each locale and
+reads them back. Source mismatches, conflicting translations, unrecognized locales and incomplete readback fail the job.
+See [Translation Process](translation-process.md#uploading-merged-translations) for configuration and retries.
 
 ## CodeQL (`codeql.yml`)
 
