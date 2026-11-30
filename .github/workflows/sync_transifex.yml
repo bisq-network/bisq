@@ -2,6 +2,9 @@ name: Sync merged strings to Transifex
 
 on:
   workflow_call:
+    secrets:
+      TX_TOKEN:
+        required: true
 
 permissions:
   contents: read
