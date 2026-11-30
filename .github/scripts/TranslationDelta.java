@@ -16,6 +16,12 @@ class TranslationDelta {
     // Emit only changed Git entries that are safe to upload. An empty file means
     // no still-current changes from this push remain to upload.
     public static void main(String[] args) throws IOException {
+        if (args.length == 3 && "--compare-source".equals(args[0])) {
+            var expected = read(args[1]);
+            if (expected.isEmpty()) throw new IOException("English source contains no entries");
+            System.out.println(expected.equals(read(args[2])) ? "equal" : "different");
+            return;
+        }
         var before = read(args[0]);
         var after = read(args[1]);
         var beforeSource = read("before-source.properties");

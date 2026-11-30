@@ -21,9 +21,11 @@ jobs:
           submodules: 'true'
           persist-credentials: false
 
-    - name: Test Transifex translation selection
+    - name: Test Transifex synchronization
       if: runner.os == 'Linux'
-      run: bash .github/scripts/test-transifex-delta.sh
+      run: |
+        bash .github/scripts/test-transifex-delta.sh
+        bash .github/scripts/test-transifex-source.sh
 
     - name: Verify Gradle wrapper checksums
       shell: bash
@@ -93,7 +95,7 @@ jobs:
         if-no-files-found: error
 
   sync_transifex:
-    name: Sync merged translations
+    name: Sync merged strings
     needs: build
     if: github.event_name == 'push' && github.repository == 'bisq-network/bisq' && github.ref == 'refs/heads/master'
     uses: ./.github/workflows/sync_transifex.yml
