@@ -1,0 +1,55 @@
+name: Sync merged translations to Transifex
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    if: github.event_name == 'push' && github.repository == 'bisq-network/bisq' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    outputs:
+      locales_changed: ${{ steps.diff.outputs.locales_changed }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: diff
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          git merge-base --is-ancestor "$BEFORE" HEAD
+          changed=$(git diff --name-only "$BEFORE" HEAD -- 'core/src/main/resources/i18n/displayStrings_*.properties')
+          if [[ -n "$changed" ]]; then echo 'locales_changed=true' >> "$GITHUB_OUTPUT"; fi
+
+  upload:
+    needs: changes
+    if: needs.changes.outputs.locales_changed == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: transifex
+    concurrency:
+      group: bisq-desktop-transifex
+      queue: max
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install the verified Transifex CLI
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/transifex/cli/releases/download/v1.6.17/tx-linux-amd64.tar.gz -o tx.tar.gz
+          echo '002dec5b9e71248a7e6a0808118e9da940205828d5a33ce88e04bb57a967164d  tx.tar.gz' | sha256sum -c -
+          mkdir tx-bin
+          tar -xzf tx.tar.gz -C tx-bin tx
+          echo "$PWD/tx-bin" >> "$GITHUB_PATH"
+      - name: Upload and verify changed translations
+        env:
+          BEFORE: ${{ github.event.before }}
+          TX_TOKEN: ${{ secrets.TX_TOKEN }}
+        run: bash .github/scripts/sync-transifex.sh "$BEFORE"
