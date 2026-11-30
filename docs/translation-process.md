@@ -59,11 +59,14 @@ A repository administrator sets this up once, before the first publishing run.
 3. Under **Environment secrets**, click **Add secret**. Name it `TX_TOKEN`, paste the Transifex API token and click
    **Add secret**. Its account needs permission to read the resource and upload both English and translations in
    `bisq-desktop`. Store the token only in this environment.
-4. To verify English, open **Actions → Build Bisq** and select a successful push to `master` that changed the
-   English file, Transifex mapping or sync workflow. Check that both `displayStrings.properties` and
-   `core/.tx/config` at that run's commit still match current `master`. In the sync upload job, look for
-   `Verified the current English source in Transifex.` This confirms the English values for the resource named
-   in that mapping. A superseded English revision skips the source check. Locale-only pushes report each locale.
+4. In the push history of upstream `master`, find the **most recent push** that changed the English file,
+   `core/.tx/config` or `.github/workflows/sync_transifex.yml`. This includes a revert. In **Actions → Build Bisq**,
+   open the run for that push's head commit. Wait for any later sync attempts (including queued jobs and reruns)
+   to finish, then recheck the push history. If a newer push changed any of those three inputs, use its run.
+5. In the selected run's upload job, look for `Verified the current English source in Transifex.` The sync script
+   targets `bisq-desktop.displaystringsproperties` explicitly. The message confirms that resource's English values
+   at the time of readback. A pending, failed or skipped source check leaves publication unconfirmed. Locale-only
+   pushes report results for the changed locales.
 
 GitHub Actions owns English publication. If the project has a separate Transifex GitHub integration publishing the
 same English resource, coordinate its retirement when enabling this workflow to keep one publisher.
