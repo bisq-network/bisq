@@ -41,8 +41,10 @@ After Build Bisq passes on an upstream push to `master`, GitHub Actions uploads 
 restricted to the `master` branch and set its `TX_TOKEN` secret to a credential with translation upload access.
 The workflow uses the existing Transifex codes, including `pt_BR`, `pl_PL`, `th_TH`, `zh_CN` and `zh_TW`.
 
-The job checks the English source in Transifex before uploading each change. If an online translation has diverged from
-its previous Git value, the job reports the conflicting key. Reconcile it with the translator before retrying. Entries
+After acquiring its upload slot, the job skips keys whose source or translation has been superseded on master.
+It checks the English source in Transifex before uploading each change. If an online translation has diverged from
+its previous Git value, the job reports the conflicting key. A previous English fallback may replace a missing online
+translation. Reconcile it with the translator before retrying. Entries
 outside the Git changes are omitted from the upload. An editor can still change a string between the online check and
 the upload. After each upload the job downloads the locale again and verifies the changed values. Re-running a failed
 job skips values already in sync. English source changes and deletions continue through the existing source integration.

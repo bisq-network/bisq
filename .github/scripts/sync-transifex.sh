@@ -14,6 +14,12 @@ cp -R core/.tx "$stage/.tx"
 git diff --no-renames --name-only -z "$before" HEAD -- "$i18n/displayStrings_*.properties" > "$stage/files"
 javac -d "$stage" .github/scripts/TranslationDelta.java
 git show "$before:$i18n/displayStrings.properties" > "$stage/before-source.properties"
+# The upload job owns the concurrency slot now. Build completion order can
+# differ from Git order. Consider this push only for values still on master.
+git fetch --quiet --no-tags origin refs/heads/master
+tip=$(git rev-parse 'FETCH_HEAD^{commit}')
+git merge-base --is-ancestor HEAD "$tip"
+git show "$tip:$i18n/displayStrings.properties" > "$stage/tip-source.properties"
 cd "$stage"
 tx pull -f -s -r "$resource"
 translations=translations/$resource
@@ -41,6 +47,12 @@ while IFS= read -r -d '' file; do
     else
         : > before.properties
     fi
+    tip_file=$(git -C "$root" ls-tree --name-only "$tip" -- "$file")
+    if [[ -z "$tip_file" ]]; then
+        echo "$locale has since been removed from master."
+        continue
+    fi
+    git -C "$root" show "$tip:$file" > tip-locale.properties
     target=$translations/$lang.properties
     pull_locale() {
         # Never mistake a previous upload payload for remote readback.
@@ -55,7 +67,7 @@ while IFS= read -r -d '' file; do
     pull_locale
     make_delta
     if [[ ! -s delta.properties ]]; then
-        echo "$locale already matches the merged changes."
+        echo "$locale has no outstanding changes from this push."
         continue
     fi
     cp delta.properties "$target"

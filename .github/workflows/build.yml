@@ -21,6 +21,10 @@ jobs:
           submodules: 'true'
           persist-credentials: false
 
+    - name: Test Transifex translation selection
+      if: runner.os == 'Linux'
+      run: bash .github/scripts/test-transifex-delta.sh
+
     - name: Verify Gradle wrapper checksums
       shell: bash
       run: |
