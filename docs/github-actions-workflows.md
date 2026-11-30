@@ -153,7 +153,8 @@ The job verifies the pinned Transifex CLI archive and supplies `TX_TOKEN` only t
 
 For changes to English, the mapping or this workflow, the job compares the complete English resource with the
 merged source, publishes differences if that source is still current on `master`, and verifies a fresh download.
-It then checks changed locale entries against the online source and translations before uploading and reading back
+If a newer English revision is already on `master`, the older run skips the whole-source comparison and upload.
+The job checks changed locale entries against the online source and translations before uploading and reading back
 each locale. Source mismatches, conflicting translations, unrecognized locales and incomplete readback fail the job.
 See the [environment setup](translation-process.md#configure-the-github-environment) and
 [publishing guide](translation-process.md#publishing-merged-strings-to-transifex).
