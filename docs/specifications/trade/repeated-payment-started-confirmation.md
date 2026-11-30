@@ -59,6 +59,11 @@ acknowledge the message, so the buyer's node sends it again as described above, 
 the mailbox is handled again at the next start. Older versions set an error on the trade, which
 stayed after the trade went on.
 
+The seller's node handles the message in phases `DEPOSIT_PUBLISHED` and `DEPOSIT_CONFIRMED`. If it
+has already created the payout transaction of such a trade, it acknowledges the message and removes
+it from the mailbox without processing it, also while its wallet does not have the deposit
+transaction. The rule above applies only while no payout transaction exists.
+
 ## Not covered
 
 A seller whose trade is already in phase `FIAT_SENT` does not acknowledge a repeated payment started
