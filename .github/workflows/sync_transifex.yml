@@ -1,4 +1,4 @@
-name: Sync merged translations to Transifex
+name: Sync merged strings to Transifex
 
 on:
   workflow_call:
@@ -11,7 +11,7 @@ jobs:
     if: github.event_name == 'push' && github.repository == 'bisq-network/bisq' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-24.04
     outputs:
-      locales_changed: ${{ steps.diff.outputs.locales_changed }}
+      sync_needed: ${{ steps.diff.outputs.sync_needed }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -22,12 +22,13 @@ jobs:
           BEFORE: ${{ github.event.before }}
         run: |
           git merge-base --is-ancestor "$BEFORE" HEAD
-          changed=$(git diff --name-only "$BEFORE" HEAD -- 'core/src/main/resources/i18n/displayStrings_*.properties')
-          if [[ -n "$changed" ]]; then echo 'locales_changed=true' >> "$GITHUB_OUTPUT"; fi
+          changed=$(git diff --name-only "$BEFORE" HEAD -- core/.tx/config .github/workflows/sync_transifex.yml \
+            core/src/main/resources/i18n/displayStrings.properties 'core/src/main/resources/i18n/displayStrings_*.properties')
+          if [[ -n "$changed" ]]; then echo 'sync_needed=true' >> "$GITHUB_OUTPUT"; fi
 
   upload:
     needs: changes
-    if: needs.changes.outputs.locales_changed == 'true'
+    if: needs.changes.outputs.sync_needed == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     environment: transifex
@@ -48,7 +49,7 @@ jobs:
           mkdir tx-bin
           tar -xzf tx.tar.gz -C tx-bin tx
           echo "$PWD/tx-bin" >> "$GITHUB_PATH"
-      - name: Upload and verify changed translations
+      - name: Sync English and verify changed translations
         env:
           BEFORE: ${{ github.event.before }}
           TX_TOKEN: ${{ secrets.TX_TOKEN }}

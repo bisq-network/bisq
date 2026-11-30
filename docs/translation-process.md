@@ -19,9 +19,8 @@ If a change makes the existing translations of a text wrong, for example because
 format, give the text a new key. The translations of the old key are then no longer shown, and the text appears in
 English until it is translated. Transifex can keep the translations of a key whose English text changed.
 
-Once your changes get merged the Transifex will sync itself with GitHub.
-
-For other languages, contributors can translate in Transifex or review a localization PR in GitHub. The English source sync remains separate from translation uploads.
+Once the change is merged into `master` and Build Bisq passes, GitHub Actions publishes the English source to Transifex.
+Contributors can translate the new strings in Transifex or review a localization PR on GitHub.
 
 ### Adding or changing texts in other languages (non-English)
 
@@ -34,20 +33,37 @@ The entry must exist in English to be available for translation.
 To make translations effective in the project you need to install the Transifex client and run the script to pull the updates.
 This is described below.
 
-### Uploading merged translations
+### Publishing merged strings to Transifex
 
-After Build Bisq passes on an upstream push to `master`, GitHub Actions uploads the changed translations to the existing
-`bisq-desktop.displaystringsproperties` resource. A repository administrator must create a `transifex` environment
-restricted to the `master` branch and set its `TX_TOKEN` secret to a credential with translation upload access.
-The workflow uses the existing Transifex codes, including `pt_BR`, `pl_PL`, `th_TH`, `zh_CN` and `zh_TW`.
+After Build Bisq passes on an upstream push to `master`, the **Sync merged strings** job checks the existing
+`bisq-desktop.displaystringsproperties` resource. When the English file, Transifex mapping or sync workflow changes,
+the job compares the complete English key/value set with Transifex. If they differ and the merged source is still
+current on `master`, it uploads the source and downloads it again to verify it before publishing locale changes.
+Git is the source of truth for English, including key removals.
 
-After acquiring its upload slot, the job skips keys whose source or translation has been superseded on master.
-It checks the English source in Transifex before uploading each change. If an online translation has diverged from
-its previous Git value, the job reports the conflicting key. A previous English fallback may replace a missing online
-translation. Reconcile it with the translator before retrying. Entries
-outside the Git changes are omitted from the upload. An editor can still change a string between the online check and
-the upload. After each upload the job downloads the locale again and verifies the changed values. Re-running a failed
-job skips values already in sync. English source changes and deletions continue through the existing source integration.
+For each changed locale, the job uploads only keys changed by the push and skips values superseded on `master`.
+If a translation has diverged from its previous Git value online, the job reports the conflicting key. Reconcile it
+with the translator before retrying. A previous English fallback can be replaced when the online translation is missing.
+An editor can still update a string between the online check and the upload. The job downloads each uploaded locale
+again to verify the result. Re-running the failed job skips values already in sync.
+
+### Configure the GitHub environment
+
+A repository administrator sets this up once, before the first publishing run.
+
+1. Open [bisq-network/bisq → Settings → Environments](https://github.com/bisq-network/bisq/settings/environments).
+   Select `transifex` or choose **New environment**, enter `transifex`, and click **Configure environment**.
+2. Under **Deployment branches and tags**, choose **Selected branches and tags**. Click **Add deployment branch
+   or tag rule**, select **Branch**, enter exactly `master`, and click **Add rule**. Leave **Required reviewers**
+   off for unattended publishing after the build passes.
+3. Under **Environment secrets**, click **Add secret**. Name it `TX_TOKEN`, paste the Transifex API token and click
+   **Add secret**. Its account needs permission to read the resource and upload both English and translations in
+   `bisq-desktop`. Store the token only in this environment.
+4. After the first eligible merge, open **Actions → Build Bisq**, select the push to `master`, and open the sync
+   upload job. Its log confirms the English readback and reports the result for each changed locale.
+
+GitHub Actions owns English publication. If the project has a separate Transifex GitHub integration publishing the
+same English resource, coordinate its retirement when enabling this workflow to keep one publisher.
 
 ### Installing the Transifex client command-line tool
 

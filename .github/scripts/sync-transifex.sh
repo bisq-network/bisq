@@ -20,10 +20,41 @@ git fetch --quiet --no-tags origin refs/heads/master
 tip=$(git rev-parse 'FETCH_HEAD^{commit}')
 git merge-base --is-ancestor HEAD "$tip"
 git show "$tip:$i18n/displayStrings.properties" > "$stage/tip-source.properties"
+# A source upload replaces the resource as a whole. Only publish a tested
+# English file that is still current and mapped to the same resource on master.
+source_file=$i18n/displayStrings.properties
+git diff --quiet HEAD "$tip" -- core/.tx/config || {
+    echo "The Transifex resource mapping has changed on master; review this older run." >&2
+    exit 1
+}
+source_inputs=$(git diff --name-only "$before" HEAD -- "$source_file" core/.tx/config .github/workflows/sync_transifex.yml)
+source_still_current=$(git diff --name-only HEAD "$tip" -- "$source_file")
 cd "$stage"
-tx pull -f -s -r "$resource"
 translations=translations/$resource
-test -s "$translations/en.properties"
+remote_source=$translations/en.properties
+pull_source() {
+    rm -f "$remote_source"
+    tx pull -f -s -r "$resource" </dev/null
+    test -s "$remote_source"
+}
+compare_source() {
+    java -cp "$stage" TranslationDelta --compare-source "$root/$source_file" "$remote_source"
+}
+pull_source
+if [[ -n "$source_inputs" && -z "$source_still_current" ]]; then
+    comparison=$(compare_source)
+    if [[ "$comparison" != equal ]]; then
+        cp "$root/$source_file" "$remote_source"
+        tx push -s -r "$resource" </dev/null
+        pull_source
+        comparison=$(compare_source)
+        if [[ "$comparison" != equal ]]; then
+            echo "Transifex readback differs from the merged English source." >&2
+            exit 1
+        fi
+    fi
+    echo "Verified the current English source in Transifex."
+fi
 
 while IFS= read -r -d '' file; do
     locale=${file#"$i18n/displayStrings_"}
