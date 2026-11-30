@@ -59,8 +59,10 @@ A repository administrator sets this up once, before the first publishing run.
 3. Under **Environment secrets**, click **Add secret**. Name it `TX_TOKEN`, paste the Transifex API token and click
    **Add secret**. Its account needs permission to read the resource and upload both English and translations in
    `bisq-desktop`. Store the token only in this environment.
-4. After the first eligible merge, open **Actions → Build Bisq**, select the push to `master`, and open the sync
-   upload job. Its log confirms the English readback and reports the result for each changed locale.
+4. To verify English, open **Actions → Build Bisq** and select a successful push to `master` that changed the
+   English file, Transifex mapping or sync workflow. If that English file is still current, the sync upload job
+   logs `Verified the current English source in Transifex.` A newer English revision on `master` supersedes
+   the older run's source check. Locale-only pushes report the result for each changed locale.
 
 GitHub Actions owns English publication. If the project has a separate Transifex GitHub integration publishing the
 same English resource, coordinate its retirement when enabling this workflow to keep one publisher.
