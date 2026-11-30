@@ -149,7 +149,8 @@ running on the others.
 Build Bisq calls this workflow after all three build platforms pass on a push to `bisq-network/bisq:master`.
 The first job checks the push range for English, locale, Transifex mapping or sync workflow changes. The upload job
 runs in the `transifex` environment with read-only repository permissions. Uploads queue so only one runs at a time.
-The job verifies the pinned Transifex CLI archive and supplies `TX_TOKEN` only to the sync step.
+Build Bisq passes `TX_TOKEN` by name to the reusable workflow. The upload job resolves the secret from its
+`transifex` environment, verifies the pinned CLI archive and supplies the token only to the sync step.
 
 For changes to English, the mapping or this workflow, the job compares the complete English resource with the
 merged source, publishes differences if that source is still current on `master`, and verifies a fresh download.
