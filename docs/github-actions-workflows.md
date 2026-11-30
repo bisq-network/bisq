@@ -150,13 +150,17 @@ Build Bisq calls this workflow after all three build platforms pass on a push to
 The first job checks the push range for English, locale, Transifex mapping or sync workflow changes. The upload job
 runs in the `transifex` environment with read-only repository permissions. Uploads queue so only one runs at a time.
 Build Bisq passes `TX_TOKEN` by name to the reusable workflow. The upload job resolves the secret from its
-`transifex` environment, verifies the pinned CLI archive and supplies the token only to the sync step.
+`transifex` environment, verifies the pinned CLI archive and supplies the token only to the publishing steps.
 
 For changes to English, the mapping or this workflow, the job compares the complete English resource with the
 merged source, publishes differences if that source is still current on `master`, and verifies a fresh download.
 If a newer English revision is already on `master`, the older run skips the whole-source comparison and upload.
 The job checks changed locale entries against the online source and translations before uploading and reading back
 each locale. Source mismatches, conflicting translations, unrecognized locales and incomplete readback fail the job.
+The push that adds `.github/transifex/8271.properties` also replays the locale changes from merged PR #8271.
+The job runs the tested scripts from that push and reads the original translations from the fixed merge and its
+first parent. Each decision applies only while the source and translation on current master still match the merge.
+If an online translation differs from its reviewed state, the replay stops for reconciliation.
 See the [environment setup](translation-process.md#configure-the-github-environment) and
 [publishing guide](translation-process.md#publishing-merged-strings-to-transifex).
 

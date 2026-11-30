@@ -43,9 +43,16 @@ Git is the source of truth for English, including key removals.
 
 For each changed locale, the job uploads only keys changed by the push and skips values superseded on `master`.
 If a translation has diverged from its previous Git value online, the job reports the conflicting key. Reconcile it
-with the translator before retrying. A previous English fallback can be replaced when the online translation is missing.
+with the translator before retrying. The Transifex export can contain an empty entry for an untranslated string.
+When Git adds a locale key or replaces an English fallback, the job can fill that empty entry.
 An editor can still update a string between the online check and the upload. The job downloads each uploaded locale
 again to verify the result. Re-running the failed job skips values already in sync.
+
+The original publication of [PR #8271](https://github.com/bisq-network/bisq/pull/8271) stopped on an empty entry.
+The master push that introduces its reviewed reconciliation file retries this merge with the repaired workflow.
+The recovery can fill the verified empty warnings and preserves 19 existing online translations by comparing their
+exact value hashes. A different nonempty value requires another review. To verify or retry this recovery, use
+**Recover translations from Bisq PR 8271** in that master build.
 
 ### Configure the GitHub environment
 
