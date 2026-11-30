@@ -5,7 +5,8 @@
 This specification defines what happens when the buyer of a Bisq 1 trade confirms the start of the
 payment again. The first confirmation moves the trade to the phase in which the payment is sent and
 sends the payment started message to the seller. The buyer confirms again when the seller has not
-acknowledged the message, for example after a failed send.
+acknowledged the message, for example after a failed send. It also defines when the seller's node
+processes the message.
 
 ## The first confirmation
 
@@ -49,6 +50,20 @@ intervals, up to 10 times, and at each start in the states
 `BUYER_SENT_FIAT_PAYMENT_INITIATED_MSG`, `BUYER_STORED_IN_MAILBOX_FIAT_PAYMENT_INITIATED_MSG` and
 `BUYER_SEND_FAILED_FIAT_PAYMENT_INITIATED_MSG`.
 
+## The seller waits for the deposit transaction
+
+The seller's node does not process the message while its wallet does not have the deposit
+transaction, for example during a resync of the wallet, because it can only check the buyer's
+signature of the payout against that transaction. It sets no error on the trade and does not
+acknowledge the message, so the buyer's node sends it again as described above, and a message from
+the mailbox is handled again at the next start. Older versions set an error on the trade, which
+stayed after the trade went on.
+
+The seller's node handles the message in phases `DEPOSIT_PUBLISHED` and `DEPOSIT_CONFIRMED`. If it
+has already created the payout transaction of such a trade, it acknowledges the message and removes
+it from the mailbox without processing it, also while its wallet does not have the deposit
+transaction. The rule above applies only while no payout transaction exists.
+
 ## Not covered
 
 A seller whose trade is already in phase `FIAT_SENT` does not acknowledge a repeated payment started
@@ -57,3 +72,8 @@ the payout. The node keeps resending, and the trade stays in a state of a messag
 acknowledgment: `BUYER_SENT_FIAT_PAYMENT_INITIATED_MSG`,
 `BUYER_STORED_IN_MAILBOX_FIAT_PAYMENT_INITIATED_MSG` or `BUYER_SEND_FAILED_FIAT_PAYMENT_INITIATED_MSG`.
 In the first and the last of them the desktop keeps offering to send the confirmation again.
+
+Known gap: the seller's node does not handle a message that it held back for the deposit
+transaction again when its wallet receives that transaction. The message waits for the next send
+of the buyer's node or for the next start of the seller's node. Keeping the message until the
+wallet has the deposit transaction would remove this gap.

@@ -225,7 +225,11 @@ public class DisputeProtocol extends TradeProtocol {
                 Trade.Phase.FIAT_SENT,
                 Trade.Phase.FIAT_RECEIVED)
                 .with(message)
-                .from(peer))
+                .from(peer)
+                // After a resync of the wallet, the deposit tx is only in the wallet once the wallet has synced its
+                // block, and the peer's signature can only be checked against it. A rejected mailbox message is
+                // applied again at the next start.
+                .preCondition(trade.getDepositTx() != null))
                 .setup(tasks(ProcessMediatedPayoutSignatureMessage.class)
                         .using(new TradeTaskRunner(trade,
                                 () -> {

@@ -218,17 +218,22 @@ public class FluentProtocol {
             return this;
         }
 
-        /** Calling this more than once discards the previous conditionFailedHandler */
+        /**
+         * The handler runs only if this precondition is not met, not if only another one is not met. If several
+         * preconditions with a handler are not met, only the handler of the last one runs.
+         */
         public Condition preCondition(boolean preCondition, Runnable conditionFailedHandler) {
             checkArgument(result == null);
             preCondition(preCondition);
 
-            // warn if we are replacing it with another preConditionHandler:
-            if (this.preConditionFailedHandler != null) {
-                log.warn("preCondition with conditionFailedHandler was called more than once." +
-                         "previous conditionFailedHandler will be discarded.");
+            if (!preCondition) {
+                // warn if we are replacing it with another preConditionHandler:
+                if (this.preConditionFailedHandler != null) {
+                    log.warn("preCondition with conditionFailedHandler was called more than once." +
+                             "previous conditionFailedHandler will be discarded.");
+                }
+                this.preConditionFailedHandler = conditionFailedHandler;
             }
-            this.preConditionFailedHandler = conditionFailedHandler;
             return this;
         }
 
