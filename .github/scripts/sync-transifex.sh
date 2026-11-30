@@ -13,6 +13,7 @@ trap 'rm -rf "$stage"' EXIT
 cp -R core/.tx "$stage/.tx"
 git diff --no-renames --name-only -z "$before" HEAD -- "$i18n/displayStrings_*.properties" > "$stage/files"
 javac -d "$stage" .github/scripts/TranslationDelta.java
+git show "$before:$i18n/displayStrings.properties" > "$stage/before-source.properties"
 cd "$stage"
 tx pull -f -s -r "$resource"
 translations=translations/$resource

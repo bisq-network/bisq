@@ -18,6 +18,7 @@ class TranslationDelta {
     public static void main(String[] args) throws IOException {
         var before = read(args[0]);
         var after = read(args[1]);
+        var beforeSource = read("before-source.properties");
         var source = read(args[2]);
         var remoteSource = read(args[3]);
         var remote = read(args[4]);
@@ -32,7 +33,9 @@ class TranslationDelta {
             }
             String current = remote.getProperty(key);
             if (value.equals(current)) continue;
-            if (value.isEmpty() || !Objects.equals(oldValue, current)) {
+            // A default Transifex download can put the English fallback in Git.
+            boolean untranslatedFallback = current == null && Objects.equals(oldValue, beforeSource.getProperty(key));
+            if (value.isEmpty() || !(Objects.equals(oldValue, current) || untranslatedFallback)) {
                 throw new IOException("Reconcile the Git and Transifex translations for " + key);
             }
             delta.setProperty(key, value);
