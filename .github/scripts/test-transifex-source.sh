@@ -98,3 +98,26 @@ echo 'obsolete=Removed' >> "$TX_FIXTURE/en.properties"
 run_sync "$mixed"
 cmp "$src" "$TX_FIXTURE/en.properties"
 test "$(cat "$TX_FIXTURE/uploads")" = '-s en'
+
+# A recovery uses only the original push's locale delta. Later additions and
+# superseded values belong to the later push, even on the first retry.
+printf 'action=Done\nkept=Keep\nlater=Later\n' > "$src"
+printf 'action=Fertig\nkept=Alt\nlater=Alt\n' > "$de"
+git commit -qam baseline
+printf 'action=Erledigt\nkept=Damals\nlater=Alt\n' > "$de"
+git commit -qam translations
+recover=$(git rev-parse HEAD)
+printf 'action=Erledigt\nkept=Heute\nlater=Später\n' > "$de"
+mkdir -p .github/transifex
+printf 'de.action=empty\n' > .github/transifex/reviewed.properties
+git add . && git commit -qm followup
+git push -q origin master
+cp "$src" "$TX_FIXTURE/en.properties"
+printf 'action=\nkept=Alt\nlater=Alt\n' > "$TX_FIXTURE/de.properties"
+: > "$TX_FIXTURE/uploads"
+bash .github/scripts/sync-transifex.sh --replay-merge "$recover" .github/transifex/reviewed.properties
+grep -Fxq 'action=Erledigt' "$TX_FIXTURE/de.properties"
+if grep -Eq '^(kept|later)=' "$TX_FIXTURE/de.properties"; then echo 'Unrelated key in upload' >&2; exit 1; fi
+test "$(cat "$TX_FIXTURE/uploads")" = '-t de'
+bash .github/scripts/sync-transifex.sh --replay-merge "$recover" .github/transifex/reviewed.properties
+test "$(cat "$TX_FIXTURE/uploads")" = '-t de'
