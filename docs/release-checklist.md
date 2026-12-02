@@ -641,6 +641,40 @@ Three additional rules currently use the same network heights but retain indepen
   startup replay and persisted ballots. `ProposalService` applies common admission checks and a full
   post-parse recheck. Both select the rule for an entire cycle by its first RESULT block.
 
+The blind-vote payload commitment is not finalized. From its activation a merit claim signs the
+outpoint of the first input of the blind vote transaction, the blind-vote OP_RETURN (version `0x02`)
+commits to the encrypted votes and the encrypted merit list, and the vote reveal commits to the
+blind-vote transaction IDs and the hashes of their ciphertexts instead of the payload bytes.
+`990_000` is a proposal. Before the release:
+
+- Decide the mainnet height. It must lie after the RESULT block of every cycle evaluated before the
+  release. With the current phase durations, `990_000` makes the cycle starting at `988_267` the
+  first one with the rule; its blind-vote phase starts at `992_017`.
+- Ship the release before the blind-vote phase of the first cycle with the rule, and ask voters in
+  the release notes to update before it. In that cycle neither the votes of older clients nor their
+  reveals count, so they cannot fail the 80 % majority; their reveals still unlock the stake.
+- The rule does not need the filter field `disableDaoBelowVersion`. If the filter is set for the
+  release, for example so that older clients do not create blind votes which do not count, it also
+  blocks their vote reveals, so it must not take effect between the start of a blind-vote phase and
+  the end of the vote-reveal phase of the same cycle. With the current phase durations, set it
+  between `988_248` and `992_016`. One filter change in this window also serves every other item of
+  the release which does not require the filter earlier. The unlock input rule requires it with the
+  release, see step 4 of
+  [Activation with the seed nodes first](#activation-with-the-seed-nodes-first). If both rules ship
+  in one release, that earlier change serves the payload commitment as well.
+- Update all seed nodes before the vote-reveal phase of the first cycle with the rule, block
+  `992_477` with the current phase durations. The filter does not stop a seed node of an earlier
+  release. From that block the blind-vote state monitor of every node of the release which receives
+  its hashes shows a conflict with it. If the nodes of the release apply a vote result for that
+  cycle, its other DAO state hash from the RESULT block `992_937` blocks the trades of those which
+  compare hashes with it, and a DAO resync does not help while they do. A node without the full mode
+  DAO monitor can store its hashes in the DAO state snapshot and then stays in conflict with the
+  updated seed nodes until a DAO resync.
+- Tell users in the release notes who start the release only after the RESULT block of the first
+  cycle with the rule, `992_937` with the current phase durations, to resync from resources when
+  the warning that the DAO state needs a resync appears. An earlier release which ran past that
+  block may have persisted the result of the earlier rules in its DAO state snapshot.
+
 The independent constants are intentional: each rule can be rescheduled without silently changing
 another consensus rule. Before publication, obtain and record explicit developer approval for every
 row, including the future-RESULT selection used by blind-vote ordering and the whole-cycle selection
@@ -717,6 +751,8 @@ trades included, until it is updated and its DAO state is resynced.
 3. Publish the commits and the release only after the seed nodes run the rule.
 4. With the release, require it for the DAO with the filter field `disableDaoBelowVersion`, so that
    a node which is not updated shows the update notice before such a transaction stops its trades.
+   The filter also blocks the vote reveals of older clients, so it must not take effect between the
+   start of a blind-vote phase and the end of the vote-reveal phase of the same cycle.
 5. From the activation height on, check whether a node of the previous release still has the DAO
    state hash of the updated seed nodes. If not, such a transaction occurred: every node which parsed
    its block with an older release reports a conflict with the seed nodes and needs the update and a
@@ -745,7 +781,9 @@ block. Before the release:
 3. If such a transaction occurred before the release, take the bundled DAO state from a node with
    the fix, and resync every node which parsed that block with an older release: its snapshots keep
    the incomplete block and are not parsed again.
-4. After the release, require it for the DAO with the filter field `disableDaoBelowVersion`.
+4. After the release, require it for the DAO with the filter field `disableDaoBelowVersion`. The
+   filter also blocks the vote reveals of older clients, so it must not take effect between the
+   start of a blind-vote phase and the end of the vote-reveal phase of the same cycle.
 
 The rule is described in `specifications/dao/transactions/parsing.md` (rule `op-return-type-zero`) on
 branch `dao-bsq-transaction-specs`, which is not merged yet.

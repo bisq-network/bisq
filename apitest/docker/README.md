@@ -156,6 +156,13 @@ RELEASE_PEER=alice apitest/docker/run-e2e-tests-compat.sh <release-ref>  # alice
 With `RELEASE_PEER=alice` only the trade classes of `compat-alice-tests.txt` run, as
 the other tests check current behaviour on alice.
 
+A DAO rule which changes the validity of a payload and is active from regtest height 1
+makes the DAO voting classes fail against a release without it. The blind-vote payload
+commitment is such a rule: the release and master reject each other's blind-vote
+payloads, so the classes which wait for blind votes on both peers
+(`DaoTestUtils.awaitBlindVotePropagation`) time out with `RELEASE_PEER=bob`. This is the
+expected effect of the hard fork, not a compatibility defect.
+
 ## Diagnostics
 
 Logs always collected to `apitest/docker/logs/{bitcoind,seednode,arb,alice,bob}.log`.
