@@ -19,14 +19,31 @@ A blind vote carries a **merit list**. Each entry is a pair:
 | Field | Meaning |
 |---|---|
 | issuance | A copy of the compensation `Issuance` the voter claims: `txId`, `chainHeight`, `amount`, `pubKey`, `issuanceType` |
-| signature | ECDSA signature over the **blind vote transaction id**, made with the key of the first input of the compensation request transaction |
+| signature | ECDSA signature over the **merit signature message** of the blind vote, made with the key of the first input of the compensation request transaction |
 
 The merit list is encrypted and only revealed at the vote result phase, so it is not validated when
 the blind vote is published. **Every field of a claim is untrusted until validated against DAO state**,
 including the embedded issuance and its `pubKey`.
 
-Signing the blind vote transaction id is what binds a claim to one specific blind vote: a claim
-copied from another voter's revealed blind vote does not verify against a different blind vote id.
+The merit signature message is selected by the result evaluation height of the cycle of the blind
+vote transaction:
+
+- Before the blind-vote payload commitment activation it is the blind vote transaction id, as the 32
+  bytes of its hex form.
+- From the activation it is `SHA-256(tag || spentTxId || spentOutputIndex)`. `tag` is the ASCII
+  string `Bisq DAO merit claim for the first input of a blind vote`, `spentTxId` the 32 bytes of the
+  hex form of the transaction id that the first input of the blind vote transaction spends, and
+  `spentOutputIndex` the index of the spent output as a 4-byte big-endian unsigned integer.
+
+A transaction id is used as the 32 bytes which its usual hexadecimal form encodes, the form that
+block explorers show and Bitcoin Core RPC returns. A serialized transaction holds the id of a spent
+output in the reverse byte order, and the index of the output little-endian.
+
+The message is what binds a claim to one specific blind vote: a claim copied from another voter's
+revealed blind vote does not verify for a different blind vote. Only one transaction can spend an
+outpoint, so the outpoint of the first input identifies one blind vote just as its transaction id
+does. Unlike the id it is known before the transaction is complete, so the transaction can commit to
+the signed merit list; see [`vote-result-validation.md`](vote-result-validation.md#blind-vote-payload-commitment).
 
 ## 2. Validity of a merit claim
 
@@ -36,8 +53,8 @@ A claim contributes merit only when **all** of the following hold:
 2. An issuance with the claimed `txId` exists in DAO state **as a compensation issuance**.
 3. The embedded issuance is **value-equal** to the DAO state issuance in every field.
 4. The issuance block height is not greater than the blind vote transaction height.
-5. The signature over the blind vote transaction id verifies against the **DAO state** issuance's
-   `pubKey`.
+5. The signature over the merit signature message of the blind vote (§1) verifies against the
+   **DAO state** issuance's `pubKey`.
 6. No earlier accepted claim in the same evaluation already used that issuance (§4).
 
 An invalid claim is skipped; it must not invalidate the other claims of the same merit list, and it
@@ -128,6 +145,7 @@ consensus change and applies from its own activation height:
 | Validation against DAO state (§2), uniqueness within one merit list (§4), checked arithmetic (§5) | `954 200` on mainnet, shared with the other DAO consensus v2 rules |
 | Uniqueness across the blind votes of a cycle (§4) | hard fork 3 |
 | Undecryptable merit fallback and deterministic same-transaction-ID payload selection (§2) | dedicated blind-vote merit-decryptability height |
+| Merit signature message over the outpoint of the first input (§1) | dedicated blind-vote payload commitment height, see [`vote-result-validation.md`](vote-result-validation.md#activation-and-compatibility) |
 
 Below the first activation height the historical behaviour is preserved so that replaying old blocks
 reproduces the persisted DAO state: a claim was accepted on the strength of its own embedded
@@ -138,6 +156,10 @@ The cycle-wide and merit-decryptability rules are separated from the earlier one
 rules, and tightening those rules in place would have changed results which were already derived and
 persisted. The merit-decryptability rule also has its own setting rather than being coupled to hard
 fork 3, even where their initial heights are equal.
+
+Every rule version, including the historical one, verifies the merit signature message of §1 that
+belongs to the cycle of the blind vote. On mainnet all cycles evaluated with the historical rules
+lie before the payload commitment activation, so these rules still verify the transaction id there.
 
 The rule version is selected by the **vote result evaluation height** of the cycle being evaluated,
 not by the current chain tip. Consequently a cycle evaluated before an activation height keeps its
@@ -168,6 +190,12 @@ validated with the rules of §2, with the blind vote height taken from the vote 
 which spent the blind vote stake output, which is in the same cycle but slightly later and therefore
 applies the "not younger than the blind vote" rule slightly permissively. The result is thus an upper
 bound on the set of counted claims, which is what an audit for the *absence* of duplicates needs.
+Each claim is checked against the message of §1 for its cycle. In a cycle evaluated from the
+blind-vote payload commitment activation, the audit takes the outpoint which the first input of the
+blind vote transaction spends from the spent info of the DAO state, which records each spent BSQ
+output with the index of the spending input. The wallet always spends BSQ with the first input. A
+blind vote transaction whose first input spends no BSQ output was built by other software: the audit
+names it, and its claims enter only the comparison without validation.
 
 | Measure | Value |
 |---|---|
@@ -223,7 +251,8 @@ authoritative:
   own merit harms nobody else.
 - Merit displayed for a historical cycle selects the rule version by the *current* chain height, so a
   cycle evaluated before the activation height is displayed under the current rules and can differ
-  from the value that was actually used.
+  from the value that was actually used. The merit signature message is still the one of the cycle
+  of the blind vote (§1), so claims signed for that cycle keep verifying.
 
 Any display or export intended for cross-node comparison must state the evaluation height it used.
 
@@ -232,9 +261,14 @@ Any display or export intended for cross-node comparison must state the evaluati
 - **Why the first input's public key.** Bisq builds BSQ transactions with the BSQ inputs before any
   BTC fee inputs, so input 0 belongs to the transaction creator's BSQ wallet. This is the same
   ownership convention used elsewhere in the DAO ([`bonds.md`](bonds.md) §6).
-- **Why merit is bound to the blind vote id rather than to the voter.** The DAO has no identity
-  layer. Binding the signature to the blind vote transaction id makes a claim non-transferable
-  between blind votes without needing one.
+- **Why merit is bound to the blind vote rather than to the voter.** The DAO has no identity
+  layer. Binding the signature to the blind vote, by its transaction id or by the outpoint of its
+  first input, makes a claim non-transferable between blind votes without needing one.
+- **Why the outpoint of the first input.** The transaction id depends on the OP_RETURN, which from
+  the payload commitment activation commits to the signed merit list, so the claims cannot sign the
+  id. The first input is a BSQ input of the voter, because Bisq adds the BTC fee inputs after the BSQ
+  inputs, and the voter's wallet selects it before the transaction is complete. The tag keeps the
+  digest apart from any other message signed with an issuance key.
 - **Why validation happens at the vote result phase.** The merit list is encrypted until the vote
   reveal phase, which is what keeps votes blind. Nothing can be validated earlier, so the vote result
   phase is the only trust boundary available and must fail closed on every field it consumes.

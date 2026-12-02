@@ -57,14 +57,9 @@ public final class BlindVote implements PersistablePayload, NetworkPayload, Cons
     // Stake is revealed in the BSQ tx anyway as output value so no reason to encrypt it here.
     private final long stake;
     private byte[] encryptedMeritList;
-    // Publish date of the proposal.
-    // We do not use the date at the moment but we prefer to keep it here as it might be
-    // used as a relevant protection tool for late publishing attacks.
-    // We don't have a clear concept now how to do it but as it will be part of the opReturn data it will impossible
-    // to game the publish date. Together with the block time we can use that for some checks. But as said no clear
-    // concept yet...
-    // As adding that field later would break consensus we prefer to add it now. In the worst case it will stay
-    // an unused field.
+    // The P2P storage key includes this date, and before the blind-vote payload commitment activation the reveal
+    // list hash does too. The blind-vote transaction does not commit to it, so the date cannot establish when the
+    // payload was published.
     private final long date;
     // This hash map allows addition of data in future versions without breaking consensus
     @Nullable
