@@ -160,8 +160,8 @@ class TakeOfferDataModelTest {
         assertEquals(!isBsqMissing, dataModel.isTakerFeeValid());
     }
 
-    // The desktop calculates the mining fees which a taker funds by OfferUtil.getTakersTotalTxFee. The mining fee
-    // of each of the three transactions is 2120 satoshi here.
+    // The desktop and the API calculate the mining fees which a taker funds by one rule, see
+    // OfferUtil.getTakersTotalTxFee. The mining fee of each of the three transactions is 2120 satoshi here.
     @ParameterizedTest
     @CsvSource({
             "1000, 5360",

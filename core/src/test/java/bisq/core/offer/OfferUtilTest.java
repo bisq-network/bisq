@@ -64,7 +64,8 @@ public class OfferUtilTest {
     }
 
     // The mining fee of each of the three transactions is 1920 satoshi. A trade fee in BSQ is credited up to the
-    // mining fee of the fee transaction.
+    // mining fee of the fee transaction. The API credited the whole trade fee and so required less BTC for a take
+    // than the desktop, by the part of the trade fee above the mining fee of the fee transaction.
     @ParameterizedTest
     @CsvSource({
             "0, 5760",

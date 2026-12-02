@@ -237,11 +237,11 @@ public class TakeOfferModel implements Model {
     }
 
     public Coin getTotalTxFee() {
-        Coin totalTxFees = txFeeFromFeeService.add(getTxFeeForDepositTx()).add(getTxFeeForPayoutTx());
-        if (isCurrencyForTakerFeeBtc)
-            return totalTxFees;
-        else
-            return totalTxFees.subtract(takerFee);
+        return OfferUtil.getTakersTotalTxFee(txFeeFromFeeService,
+                getTxFeeForDepositTx(),
+                getTxFeeForPayoutTx(),
+                isCurrencyForTakerFeeBtc,
+                takerFee);
     }
 
     @NotNull

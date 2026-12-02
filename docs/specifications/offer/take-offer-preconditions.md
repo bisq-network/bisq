@@ -179,6 +179,10 @@ know the offer yet.
   paid from the wallet. A user who had sent a part of the funds to that address and paid the rest from
   the wallet passed the check, and the fee transaction then failed for lack of funds. The create offer
   screen counted the same way and counts as the take offer screen now.
+- Offer and wallet, rule 4, credit of a trade fee in BSQ: the desktop application had the limit of the
+  credit. The API credited the whole trade fee, so that it required less BTC than the desktop application
+  for a take with a trade fee in BSQ above the mining fee of the fee transaction. Both now apply the
+  limit, which is the more careful of the two requirements.
 - An answer to every request: the API did not answer the take of a BSQ swap offer which the node had used
   in a trade before. The client waited until its own timeout.
 - Trade fee of the taker: the fee in BTC is another amount than the fee in BSQ, and the user chose BSQ. The

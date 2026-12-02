@@ -48,6 +48,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -159,6 +160,39 @@ class TakeOfferModelTest {
 
         assertEquals(Coin.valueOf(7), model.getBalance());
         verify(btcWalletService, never()).getSavingWalletBalance();
+    }
+
+    // The mining fee of each of the three transactions of a trade is 1920 satoshi here. The taker of a sell offer
+    // funds the security deposit of 150000 satoshi and the mining fees. A trade fee in BSQ is not paid in BTC. It is
+    // credited up to the mining fee of the fee transaction, by the rule which the desktop uses as well
+    // (OfferUtil.getTakersTotalTxFee), so that the API and the desktop require the same funds for a take.
+    @ParameterizedTest
+    @CsvSource({
+            "1000, 4760",
+            "5000, 3840"
+    })
+    void aTradeFeeInBsqIsCreditedUpToTheMiningFeeOfTheFeeTransaction(long tradeFeeInBsq, long totalMiningFee) {
+        Offer offer = fiatOffer(OFFER_MIN_AMOUNT, OFFER_AMOUNT);
+        setTradeLimit(OFFER_AMOUNT);
+        when(offerUtil.isCurrencyForTakerFeeBtc(any())).thenReturn(false);
+        when(offerUtil.getTakerFee(anyBoolean(), any())).thenReturn(Coin.valueOf(tradeFeeInBsq));
+
+        model.initModel(offer, paymentAccount, OFFER_AMOUNT, true);
+
+        assertEquals(Coin.valueOf(totalMiningFee), model.getTotalTxFee());
+        assertEquals(Coin.valueOf(150_000 + totalMiningFee), model.getTotalToPayAsCoin());
+        verify(offerUtil).isBalanceSufficient(eq(Coin.valueOf(150_000 + totalMiningFee)), any());
+    }
+
+    @Test
+    void aTradeFeeInBtcIsPaidOnTopOfTheMiningFees() {
+        Offer offer = fiatOffer(OFFER_MIN_AMOUNT, OFFER_AMOUNT);
+        setTradeLimit(OFFER_AMOUNT);
+
+        model.initModel(offer, paymentAccount, OFFER_AMOUNT, true);
+
+        assertEquals(Coin.valueOf(3 * 1920), model.getTotalTxFee());
+        assertEquals(Coin.valueOf(150_000 + 3 * 1920 + 5000), model.getTotalToPayAsCoin());
     }
 
     @Test
