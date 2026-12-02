@@ -23,6 +23,7 @@ import bisq.core.dao.burningman.BurningManAddressListService;
 import bisq.core.dao.burningman.BurningManPresentationService;
 import bisq.core.dao.state.DaoStateService;
 import bisq.core.filter.FilterPolicyService;
+import bisq.core.offer.bisq_v1.OfferPayload;
 import bisq.core.user.Preferences;
 
 import bisq.network.Socks5ProxyProvider;
@@ -234,6 +235,36 @@ class MempoolServiceTest {
             verify(request, times(2)).getTxStatus(any(), eq(TX_ID));
             assertEquals(0, service.getOutstandingRequests());
         }
+    }
+
+    @Test
+    void theChecksOfOwnOffersLeaveLookupsFreeForOtherChecks() {
+        DaoStateService daoStateService = mock(DaoStateService.class);
+        when(daoStateService.isParseBlockChainComplete()).thenReturn(true);
+        when(daoStateService.getChainHeight()).thenReturn(700_001);
+        MempoolService service = new MempoolService(mock(Socks5ProxyProvider.class),
+                mock(Config.class),
+                mock(Preferences.class),
+                mock(FilterPolicyService.class),
+                mock(DaoFacade.class),
+                daoStateService,
+                mock(BurningManAddressListService.class),
+                mock(BurningManPresentationService.class));
+        OfferPayload offerPayload = mock(OfferPayload.class);
+        when(offerPayload.getBlockHeightAtOfferCreation()).thenReturn(700_000L);
+        // A block explorer which does not answer keeps its lookup on its way
+        MempoolRequest requestWithoutAnswer = mock(MempoolRequest.class);
+
+        int ownOfferLookups = MempoolService.MAX_OUTSTANDING_REQUESTS -
+                MempoolService.REQUESTS_KEPT_FREE_OF_OWN_OFFER_CHECKS;
+        for (int i = 0; i < ownOfferLookups; i++) {
+            assertTrue(service.canCheckOwnOfferFee(offerPayload));
+            service.validateOfferMakerTx(requestWithoutAnswer, btcFeeTxValidator(), result -> {
+            });
+        }
+
+        assertFalse(service.canCheckOwnOfferFee(offerPayload));
+        assertTrue(service.canRequestBeMade());
     }
 
     private static TxValidator resultOf(FeeTxCheck check,

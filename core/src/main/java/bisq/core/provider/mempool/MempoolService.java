@@ -65,6 +65,10 @@ import javax.annotation.Nullable;
 public class MempoolService {
     // Upper bound for the cause chain walk in isTxUnknownResponse.
     private static final int MAX_CAUSE_CHAIN_DEPTH = 20;
+    @VisibleForTesting
+    static final int MAX_OUTSTANDING_REQUESTS = 5;
+    @VisibleForTesting
+    static final int REQUESTS_KEPT_FREE_OF_OWN_OFFER_CHECKS = 2;
 
     private final Socks5ProxyProvider socks5ProxyProvider;
     private final Config config;
@@ -104,12 +108,15 @@ public class MempoolService {
 
     public boolean canRequestBeMade() {
         return daoStateService.isParseBlockChainComplete() &&
-                outstandingRequests.get() < 5; // limit max simultaneous lookups
+                outstandingRequests.get() < MAX_OUTSTANDING_REQUESTS; // limit max simultaneous lookups
     }
 
-    public boolean canRequestBeMade(OfferPayload offerPayload) {
+    // The checks of the own offers leave lookups free for the other checks
+    public boolean canCheckOwnOfferFee(OfferPayload offerPayload) {
         // when validating a new offer, wait 1 block for the tx to propagate
-        return offerPayload.getBlockHeightAtOfferCreation() < daoStateService.getChainHeight() && canRequestBeMade();
+        return offerPayload.getBlockHeightAtOfferCreation() < daoStateService.getChainHeight() &&
+                daoStateService.isParseBlockChainComplete() &&
+                outstandingRequests.get() < MAX_OUTSTANDING_REQUESTS - REQUESTS_KEPT_FREE_OF_OWN_OFFER_CHECKS;
     }
 
     public void validateOfferMakerTx(OfferPayload offerPayload, Consumer<TxValidator> resultHandler) {

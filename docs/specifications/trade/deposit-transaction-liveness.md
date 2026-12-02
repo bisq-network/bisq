@@ -5,9 +5,10 @@
 This specification defines when block-explorer evidence may classify an unconfirmed deposit
 transaction as no longer confirmable, and when that classification may authorize moving the trade
 to failed trades. It covers the checks run from the deposit-confirmation step of the pending
-trades view. It does not cover fee validation, which shares the lookup machinery but fails closed
-on its own rules, nor purely informational status displays such as the dispute summary's payout
-transaction status, which derive no verdict and gate no action.
+trades view. It does not cover fee validation, which shares the lookup machinery but has its own
+rules (see [`own-offer-fee-check.md`](../offer/own-offer-fee-check.md)), nor purely informational
+status displays such as the dispute summary's payout transaction status, which derive no verdict
+and gate no action.
 
 ## Evidence rule
 
