@@ -267,7 +267,9 @@ none of them has run when it fails.
    block history, a non-canonical lockup spend, a decryption failure, a duplicate transaction ID or a
    role-term mismatch stops the release until the cause is understood.
 6. Check that the `BundledMeritDuplicationAuditTest` summary reports 0 issuances claimed by several
-   blind votes of one cycle.
+   blind votes of one cycle. From the blind-vote payload commitment activation, it also reports the
+   blind votes whose first input spends no BSQ output. The wallet does not create them, and the audit
+   compares their claims only without validation, so look at each one it names.
 7. Update the audit evidence in the DAO specifications to the new DAO-state height:
 
    | Specification | Values to update |
