@@ -26,6 +26,7 @@ import io.grpc.StatusRuntimeException;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
@@ -51,25 +52,29 @@ public final class CallRateMeteringInterceptor implements ServerInterceptor {
                                                                  Metadata headers,
                                                                  ServerCallHandler<ReqT, RespT> serverCallHandler) {
         Optional<Map.Entry<String, GrpcCallRateMeter>> rateMeterKV = getRateMeterKV(serverCall);
-        rateMeterKV.ifPresentOrElse(
-                (kv) -> checkRateMeterAndMaybeCloseCall(kv, serverCall),
-                () -> handleMissingRateMeterConfiguration(serverCall));
-
-        // We leave it to the gRPC framework to clean up if the server call was closed
-        // above.  But we still have to invoke startCall here because the method must
-        // return a ServerCall.Listener<RequestT>.
+        if (rateMeterKV.isEmpty()) {
+            handleMissingRateMeterConfiguration(serverCall);
+        } else if (!checkRateMeterAndMaybeCloseCall(rateMeterKV.get(), serverCall)) {
+            // The handler of a closed call is not started, as it runs the method of the call when the
+            // request arrives. The call gets a listener which does nothing.
+            return new ServerCall.Listener<>() {
+            };
+        }
         return serverCallHandler.startCall(serverCall, headers);
     }
 
-    private void checkRateMeterAndMaybeCloseCall(Map.Entry<String, GrpcCallRateMeter> rateMeterKV,
-                                                 ServerCall<?, ?> serverCall) {
+    // Closes a call above the rate limit and returns false for it
+    private boolean checkRateMeterAndMaybeCloseCall(Map.Entry<String, GrpcCallRateMeter> rateMeterKV,
+                                                    ServerCall<?, ?> serverCall) {
         String methodName = rateMeterKV.getKey();
         GrpcCallRateMeter rateMeter = rateMeterKV.getValue();
 
-        if (!rateMeter.checkAndIncrement())
+        if (!rateMeter.checkAndIncrement()) {
             handlePermissionDeniedWarningAndCloseCall(methodName, rateMeter, serverCall);
-        else
-            log.info(rateMeter.getCallsCountProgress(methodName));
+            return false;
+        }
+        log.info(rateMeter.getCallsCountProgress(methodName));
+        return true;
     }
 
     private void handleMissingRateMeterConfiguration(ServerCall<?, ?> serverCall)
@@ -85,17 +90,18 @@ public final class CallRateMeteringInterceptor implements ServerInterceptor {
             throws StatusRuntimeException {
         String msg = getDefaultRateExceededError(methodName, rateMeter);
         log.warn(msg + ".");
-        serverCall.close(PERMISSION_DENIED.withDescription(msg.toLowerCase()), new Metadata());
+        serverCall.close(PERMISSION_DENIED.withDescription(msg.toLowerCase(Locale.ROOT)), new Metadata());
     }
 
+    // A client reads this text. It is the same in every default locale of the node.
     private String getDefaultRateExceededError(String methodName,
                                                GrpcCallRateMeter rateMeter) {
         // The derived method name may not be an exact match to CLI's method name.
-        String timeUnitName = StringUtils.chop(rateMeter.getTimeUnit().name().toLowerCase());
+        String timeUnitName = StringUtils.chop(rateMeter.getTimeUnit().name().toLowerCase(Locale.ROOT));
         // Just print 'getversion', not the grpc method descriptor's
         // full-method-name: 'io.bisq.protobuffer.getversion/getversion'.
         String loggedMethodName = methodName.split("/")[1];
-        return format("The maximum allowed number of %s calls (%d/%s) has been exceeded",
+        return format(Locale.ROOT, "The maximum allowed number of %s calls (%d/%s) has been exceeded",
                 loggedMethodName,
                 rateMeter.getAllowedCallsPerTimeWindow(),
                 timeUnitName);

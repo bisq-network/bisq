@@ -21,6 +21,8 @@ A node refuses a take for more reasons than the ones of this document:
 - The user cannot take the offer, for example because the maker uses another version of the trade
   protocol, because the user ignores the maker or because the trade limits of the two do not fit.
 - The wallet of an API node is not available or is locked.
+- The `takeoffer` call of an API request is above the rate limit of the API, see
+  [`../api/call-rate-limits.md`](../api/call-rate-limits.md).
 
 ## Principle
 
