@@ -60,6 +60,12 @@ consensus rule. The security of every bond therefore rests on the parser's spend
   not make a transaction an unlock transaction, and as another input it is not burnt.
 - The other conditions of a formal unlock transaction are unchanged. A first output of another value than the
   lockup output, or an OP_RETURN, make the transaction a spend under the next section.
+- The wallet must not sign an unlock transaction whose first input does not spend the lockup output, or whose first
+  output does not carry its value. Either would burn the bond.
+- Below the activation height, the wallet must not sign an unlock transaction whose other inputs spend an output
+  which its DAO state holds as BSQ, as that BSQ would burn the bond. This check cannot see BSQ which its DAO state
+  does not hold yet. From the activation height on that BSQ is burnt alone, and the wallet signs.
+
 ### Any other spend of a lockup output (from the hard fork 3 activation height)
 
 - A transaction which spends a lockup output and is not a formal unlock transaction is invalid: all its BSQ input
