@@ -574,6 +574,10 @@ class BundledDaoStateAuditTest {
         ConnectedBsqInput connectedBsqInput = connectedBsqInputs.get(0);
         assertEquals(spentLockup.outputKey(), connectedBsqInput.outputKey(),
                 "canonical unlock's only BSQ input is not the lockup output: " + context);
+        // The wallet builds the unlock tx this way.
+        assertEquals(spentLockup.outputKey(),
+                outputKey(inputs.get(0).getConnectedTxOutputTxId(), inputs.get(0).getConnectedTxOutputIndex()),
+                "canonical unlock does not spend the lockup output with its first input: " + context);
         long availableBsqInputValue = connectedBsqInputs.stream()
                 .mapToLong(ConnectedBsqInput::value)
                 .reduce(0L, Math::addExact);

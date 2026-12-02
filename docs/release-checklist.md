@@ -199,7 +199,8 @@ directly:
   resources are contiguous through the DAO-state height, that their embedded transaction and output
   coordinates are internally consistent, that every DAO state hash checkpoint matches the bundled hash
   chain, that no historical lockup was spent by anything other than a canonical unlock shape matching
-  its parsed transaction type, and that evaluated role terms still match their role types. It also
+  its parsed transaction type, whose first input spends the lockup output, and that evaluated role
+  terms still match their role types. It also
   validates proposal common fields and transaction-ID uniqueness, resolves every stored vote reveal
   against the bundled block history, decrypts its vote and merit ciphertexts, checks decrypted
   proposal-ID uniqueness, and checks that the refreshed P2P stores and versioned Burning Man address
