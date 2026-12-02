@@ -13,9 +13,14 @@ the agent stores the dispute.
   sender node address of the message is one of the two trader node addresses of the contract.
 - The trader ID of the dispute is the hash code of its trader key ring, as the trader's node sets it
   for the disputes it opens. The agent refuses a dispute with another trader ID.
-- A refused dispute is not stored, and the agent creates no dispute for the other trader from it. The
-  agent acknowledges the opening with an error, as for the other requests of an opener whose identity
-  it has checked.
+- A refused dispute is not stored, and the agent creates no dispute for the other trader from it.
+- The agent acknowledges the refusal with an error only after it has checked the opener's signature,
+  the contract and the opener's node address, and only if the dispute is addressed to it and carries
+  a first chat message with the support type, trade ID, trader ID and sender node address of the
+  opening. It acknowledges to that chat message. Otherwise it refuses the opening without a reply, so
+  that the sender of an opening cannot route a reply of the agent to another address or message. The
+  same conditions apply to a refused refund claim
+  ([`refund-claimant-authentication.md`](refund-claimant-authentication.md)).
 
 ## Rationale
 
