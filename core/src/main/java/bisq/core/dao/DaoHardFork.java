@@ -36,6 +36,12 @@ public final class DaoHardFork {
     private static final int PROPOSAL_DATA_FIELD_VALIDATION_ACTIVATION_HEIGHT_TESTNET = 3_000_000;
     private static final int PROPOSAL_DATA_FIELD_VALIDATION_ACTIVATION_HEIGHT_REGTEST = 1;
 
+    // Must not be below the hard fork 3 heights, as the rule relies on the invalidity of a lockup spend which is no
+    // unlock tx. The mainnet value is a proposal, see the release checklist.
+    private static final int UNLOCK_INPUT_RULE_ACTIVATION_HEIGHT_MAINNET = 980_500;
+    private static final int UNLOCK_INPUT_RULE_ACTIVATION_HEIGHT_TESTNET = 3_000_000;
+    private static final int UNLOCK_INPUT_RULE_ACTIVATION_HEIGHT_REGTEST = 1;
+
     public static boolean isHardFork3Activated(int blockHeight) {
         return blockHeight >= getHardFork3ActivationHeight();
     }
@@ -85,6 +91,21 @@ public final class DaoHardFork {
             case BTC_TESTNET -> PROPOSAL_DATA_FIELD_VALIDATION_ACTIVATION_HEIGHT_TESTNET;
             case BTC_REGTEST, BTC_DAO_TESTNET, BTC_DAO_BETANET, BTC_DAO_REGTEST ->
                     PROPOSAL_DATA_FIELD_VALIDATION_ACTIVATION_HEIGHT_REGTEST;
+        };
+    }
+
+    // A tx unlocks only the lockup output which its first input spends, and burns the BSQ of its other inputs. The
+    // height is the one of the block of that tx.
+    public static boolean isUnlockInputRuleActivated(int blockHeight) {
+        return blockHeight >= getUnlockInputRuleActivationHeight();
+    }
+
+    public static int getUnlockInputRuleActivationHeight() {
+        return switch (Config.baseCurrencyNetwork()) {
+            case BTC_MAINNET -> UNLOCK_INPUT_RULE_ACTIVATION_HEIGHT_MAINNET;
+            case BTC_TESTNET -> UNLOCK_INPUT_RULE_ACTIVATION_HEIGHT_TESTNET;
+            case BTC_REGTEST, BTC_DAO_TESTNET, BTC_DAO_BETANET, BTC_DAO_REGTEST ->
+                    UNLOCK_INPUT_RULE_ACTIVATION_HEIGHT_REGTEST;
         };
     }
 

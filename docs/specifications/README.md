@@ -45,7 +45,7 @@ specification says so explicitly instead of describing the implementation as if 
 | Specification | Covers |
 |---|---|
 | [`dao/bonds.md`](dao/bonds.md) | The BSQ bond primitive: lockup and unlock transactions, the bond state machine, slashing/confiscation, and the invariants every bond consumer may rely on. |
-| [`dao/bond-lockup-spend.md`](dao/bond-lockup-spend.md) | The consensus rule for spending bond lockup outputs, including hard-fork activation, invalid-spend burning, and parsed block-data integrity. |
+| [`dao/bond-lockup-spend.md`](dao/bond-lockup-spend.md) | The consensus rules for spending bond lockup outputs, including the unlock input rule, hard-fork activation, invalid-spend burning, and parsed block-data integrity. |
 | [`dao/bonded-roles.md`](dao/bonded-roles.md) | Role proposals, independent role-lockup lifecycles, and proposal-key registrations bound to exact collateral for Bisq 2. |
 | [`dao/bonded-reputation.md`](dao/bonded-reputation.md) | Reputation lockups, how they are collected, and what the Bisq 1 → Bisq 2 bridge exports. |
 | [`dao/proposal-validation.md`](dao/proposal-validation.md) | Append-only proposal admission, activated consensus data-field validation, and startup/live consistency. |

@@ -608,9 +608,12 @@ File: `core/src/main/java/bisq/core/dao/DaoHardFork.java`
 | Duplicate vote proposal-ID validation | `DUPLICATE_VOTE_PROPOSAL_TX_ID_ACTIVATION_HEIGHT_` | `963_350` | `3_000_000` | `1` | Cycle's RESULT block |
 | Blind-vote merit fallback and equal-ID ordering | `BLIND_VOTE_MERIT_DECRYPTABILITY_ACTIVATION_HEIGHT_` | `963_350` | `3_000_000` | `1` | Cycle's RESULT block |
 | Proposal data-field validation | `PROPOSAL_DATA_FIELD_VALIDATION_ACTIVATION_HEIGHT_` | `963_350` | `3_000_000` | `1` | First RESULT block of the proposal's cycle |
+| Unlock input rule | `UNLOCK_INPUT_RULE_ACTIVATION_HEIGHT_` | `980_500` (proposed) | `3_000_000` | `1` | Block of the transaction which spends the lockup output |
 
-These are finalized consensus constants for the coordinated rollout. Verify every row during release
-preparation, but do not change one as part of an ordinary release.
+The rows at `963_350` are finalized consensus constants for the coordinated rollout. Verify every row
+during release preparation, but do not change one as part of an ordinary release. The mainnet height
+of the last row is a proposal. Set and confirm it for the release which ships the rule, see
+[Activation with the seed nodes first](#activation-with-the-seed-nodes-first).
 
 Three consensus rules activate together with hard fork 3:
 
@@ -661,8 +664,10 @@ Before the release:
      blind-vote transaction IDs, and vote or merit decryption failures.
    - Repeat the synced-node audits after every proposal or RESULT phase between release and
      activation. Preserve the command and output used for release review.
-3. On mainnet, the heights in the table lie below the bundled DAO-state height, and the DAO
-   specifications record the audit through that height. The remaining mainnet obligation is the
+3. On mainnet, the `963_350` heights of the table lie below the bundled DAO-state height, and the DAO
+   specifications record the audit through that height. The unlock input rule lies above it. It
+   changes no transaction below its height, so the steps of
+   [Activation with the seed nodes first](#activation-with-the-seed-nodes-first) apply to it instead. The remaining mainnet obligation is the
    proposal-type-specific validation named in
    [specifications/dao/proposal-validation.md](specifications/dao/proposal-validation.md).
 
@@ -675,6 +680,41 @@ Historical hard fork heights must not be changed. Only check that they are uncha
 | `core/src/main/java/bisq/core/dao/state/model/governance/DaoArithmetics.java` | `DAO_CONSENSUS_V2_ACTIVATION_HEIGHT` | `954_200` |
 | `core/src/main/java/bisq/core/dao/governance/merit/MeritConsensus.java` | `MERIT_CONSENSUS_V2_ACTIVATION_HEIGHT` | `954_200` |
 | `core/src/main/java/bisq/core/dao/governance/bond/role/BondedRolesRepository.java` | `LEGACY_REGISTRATION_CUTOFF_HEIGHT_MAINNET` | `963_350` |
+
+### Activation with the seed nodes first
+
+The unlock input rule (`UNLOCK_INPUT_RULE_ACTIVATION_HEIGHT_`,
+[specifications/dao/bond-lockup-spend.md](specifications/dao/bond-lockup-spend.md)) changes the DAO
+state only for the transactions which its specification names under "Activation and Compatibility".
+All of them spend a lockup output. A node without the rule keeps a consistent DAO state and differs
+from the updated nodes only after such a transaction occurred at or above the activation height. For
+this rule the seed nodes are therefore updated before the release, which deviates from the order
+above, and one release is enough.
+
+Such a transaction can occur in any block from the activation height on. From that block on, the DAO
+state of a node without the rule conflicts with the seed nodes. Such a node starts no trade, BTC
+trades included, until it is updated and its DAO state is resynced.
+
+1. Set the mainnet height
+   - above the height at which the last seed node will run the rule. A node does not parse the
+     blocks below its last DAO state snapshot again after an update: a seed node which parsed such a
+     transaction at or above the activation height with an older version keeps the old result until
+     it is resynced;
+   - and after the planned release date, with the time for users to upgrade which every other
+     activation height gets. A height before the release works as well, as the nodes differ only
+     after such a transaction. But from that height on all nodes of the users run without the rule
+     until the release is out and installed, and a single such transaction stops their trades for
+     that time. Choose it only if that risk is accepted explicitly.
+2. Update all seed nodes and the other providers of DAO data, which are the explorer nodes and the
+   Bisq 1 nodes of the Bisq 2 bridge, before that height.
+3. Publish the commits and the release only after the seed nodes run the rule.
+4. With the release, require it for the DAO with the filter field `disableDaoBelowVersion`, so that
+   a node which is not updated shows the update notice before such a transaction stops its trades.
+5. From the activation height on, check whether a node of the previous release still has the DAO
+   state hash of the updated seed nodes. If not, such a transaction occurred: every node which parsed
+   its block with an older release reports a conflict with the seed nodes and needs the update and a
+   resync of the DAO state. Say so in the release notes of the next release, and take the bundled DAO
+   state from an updated node.
 
 ### Consensus fixes without activation height
 

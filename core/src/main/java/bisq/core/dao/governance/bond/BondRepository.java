@@ -84,7 +84,8 @@ public abstract class BondRepository<B extends Bond<T>, T extends BondedAsset> i
             if (spendingTx.isEmpty()) {
                 // The output is known to be spent but daoStateService.getSpentInfo cannot resolve it. Do not leave the bond confirmed.
                 bond.setBondState(BondState.ILLEGALLY_SPENT);
-            } else if (spendingTx.get().getTxType() == TxType.UNLOCK) {
+            } else if (spendingTx.get().getTxType() == TxType.UNLOCK &&
+                    !daoStateService.isLockupOutputBurntByUnlockTx(lockupTxOutput)) {
                 Tx unlockTx = spendingTx.get();
                 // cross check if it is in daoStateService.getUnlockTxOutputs() ?
                 String unlockTxId = unlockTx.getId();
@@ -98,7 +99,8 @@ public abstract class BondRepository<B extends Bond<T>, T extends BondedAsset> i
                     bond.setBondState(BondState.UNLOCKED);
                 }
             } else {
-                // The collateral is gone even though it was not spent by a normal unlock transaction.
+                // The collateral is gone even though it was not spent by a normal unlock transaction, or the unlock
+                // transaction of another bond burnt it.
                 bond.setBondState(BondState.ILLEGALLY_SPENT);
             }
         }

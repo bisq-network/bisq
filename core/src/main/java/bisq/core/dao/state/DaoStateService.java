@@ -17,6 +17,7 @@
 
 package bisq.core.dao.state;
 
+import bisq.core.dao.DaoHardFork;
 import bisq.core.dao.DaoSetupService;
 import bisq.core.dao.governance.bond.BondConsensus;
 import bisq.core.dao.governance.param.Param;
@@ -963,7 +964,23 @@ public class DaoStateService implements DaoSetupService {
     }
 
     public Optional<Tx> getUnlockTxFromLockupTxId(String lockupTxId) {
-        return getTx(lockupTxId).flatMap(tx -> getSpentInfo(tx.getTxOutputs().get(0))).flatMap(spentInfo -> getTx(spentInfo.getTxId()));
+        return getTx(lockupTxId)
+                .map(tx -> tx.getTxOutputs().get(0))
+                .filter(lockupTxOutput -> !isLockupOutputBurntByUnlockTx(lockupTxOutput))
+                .flatMap(this::getSpentInfo)
+                .flatMap(spentInfo -> getTx(spentInfo.getTxId()));
+    }
+
+    // From the activation height of the unlock input rule on, an unlock tx can spend several lockup outputs. It
+    // unlocks the one which its first input spends and burns the others, so its unlock output does not belong to
+    // them. Before that height, the only lockup output which an unlock tx spends is the unlocked one, at any input.
+    public boolean isLockupOutputBurntByUnlockTx(TxOutput lockupTxOutput) {
+        return getSpentInfo(lockupTxOutput)
+                .filter(spentInfo -> spentInfo.getInputIndex() > 0)
+                .flatMap(spentInfo -> getTx(spentInfo.getTxId()))
+                .filter(tx -> tx.getTxType() == TxType.UNLOCK)
+                .filter(tx -> DaoHardFork.isUnlockInputRuleActivated(tx.getBlockHeight()))
+                .isPresent();
     }
 
     // Unlocked
@@ -1021,7 +1038,12 @@ public class DaoStateService implements DaoSetupService {
                 Optional<SpentInfo> optionalSpentInfo = getSpentInfo(lockupTxOutput);
                 checkArgument(optionalSpentInfo.isPresent(), "optionalSpentInfo must be present");
                 String unlockTxId = optionalSpentInfo.get().getTxId();
-                if (isUnlockingAndUnspent(unlockTxId)) {
+                if (isLockupOutputBurntByUnlockTx(lockupTxOutput)) {
+                    // The collateral is destroyed already. The unlock output of the spending tx belongs to another
+                    // bond and must not be taken as the one of this bond.
+                    log.warn("We could not confiscate the bond because its lockup output was burnt by the unlock tx " +
+                            "of another bond. unlockTxId={}", unlockTxId);
+                } else if (isUnlockingAndUnspent(unlockTxId)) {
                     // We found the unlock tx is still not spend
                     log.warn("confiscateBond: lockupTxOutput {} is still unspent so we can We confiscate it.", lockupTxOutput.getKey());
                     doConfiscateBond(lockupTxId);
