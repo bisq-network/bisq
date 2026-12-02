@@ -47,6 +47,8 @@ OPTIONS
 
 --fee-currency
 		The wallet currency used to pay a Bisq v1 protocol trade's taker fee (BSQ|BTC).  Default is BTC.
+		The request is refused if BSQ is chosen and the BSQ wallet cannot pay the fee.  The fee is not paid
+		in BTC instead.
 		This parameter is not valid for taking BSQ Swaps, due to swaps' different transaction structure,
 		where BSQ is always used to BSQ swap trade fees.
 

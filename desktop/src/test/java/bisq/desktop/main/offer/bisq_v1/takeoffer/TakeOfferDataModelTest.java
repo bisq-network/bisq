@@ -151,7 +151,7 @@ class TakeOfferDataModelTest {
                 anyBoolean(), anyBoolean(), any(), any());
     }
 
-    // With the trade fee in BSQ the BSQ wallet has to be able to pay it.
+    // With the trade fee in BSQ the BSQ wallet has to be able to pay it. The API applies the same rule.
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void theTakerFeeIsValidUnlessBsqIsMissingForIt(boolean isBsqMissing) {

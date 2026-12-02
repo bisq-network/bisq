@@ -23,6 +23,8 @@ import bisq.core.offer.Offer;
 import bisq.core.offer.OfferUtil;
 import bisq.core.offer.bisq_v1.TakeOfferModel;
 import bisq.core.offer.bsq_swap.BsqSwapTakeOfferModel;
+import bisq.core.payment.MoneyBeamAccount;
+import bisq.core.payment.payload.PaymentMethod;
 import bisq.core.trade.ClosedTradableFormatter;
 import bisq.core.trade.ClosedTradableManager;
 import bisq.core.trade.TradeManager;
@@ -36,15 +38,18 @@ import bisq.common.handlers.ErrorMessageHandler;
 import org.bitcoinj.core.Coin;
 
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -119,6 +124,27 @@ class CoreTradesServiceTakeOfferRefusalTest {
 
         assertSame(refusal, exception);
         verifyNoInteractions(bsqSwapTakeOfferModel, tradeManager);
+    }
+
+    // The fee is not paid in BTC instead. The currency of the request counts, so it is applied before the check.
+    @Test
+    void aTakeWithTheFeeInBsqIsRefusedIfTheBsqWalletCannotPayTheFee() {
+        when(user.getPaymentAccount("accountId")).thenReturn(new MoneyBeamAccount());
+        when(offer.getPaymentMethod()).thenReturn(PaymentMethod.getPaymentMethod(PaymentMethod.MONEY_BEAM_ID));
+        when(offer.getCurrencyCode()).thenReturn("EUR");
+        when(offerUtil.isBsqMissingForTakerFee(Coin.valueOf(AMOUNT))).thenReturn(true);
+
+        NotAvailableException exception = assertThrows(NotAvailableException.class,
+                () -> coreTradesService.takeOffer(offer, "accountId", "BSQ", AMOUNT, trade -> {
+                }, errorMessage -> {
+                }));
+
+        assertEquals("wallet has insufficient bsq to pay the taker fee for offer with id 'offerId'",
+                exception.getMessage());
+        InOrder inOrder = inOrder(offerUtil);
+        inOrder.verify(offerUtil).maybeSetFeePaymentCurrencyPreference("BSQ");
+        inOrder.verify(offerUtil).isBsqMissingForTakerFee(Coin.valueOf(AMOUNT));
+        verifyNoInteractions(takeOfferModel, tradeManager);
     }
 
     // The model of a BSQ swap take reports a take which it refuses to its warning handler. The request was never

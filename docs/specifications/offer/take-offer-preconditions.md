@@ -116,6 +116,19 @@ know the offer yet.
    text, to the desktop application and to the API alike: the API answers it with the status `UNKNOWN`
    and the text which the desktop application shows for rule 1.
 
+## Trade fee of the taker
+
+1. The taker of a Bisq v1 offer pays the trade fee in BTC or in BSQ, as the fee preference of the user
+   says. An API request can name the currency. The command line client names BTC if the user names none.
+   The currency of a request becomes the fee preference of the user once the node has checked its
+   readiness, rules 1 to 3 of the offer and the wallet, and the payment account of the request. It stays
+   the preference if the take is refused after that, whatever the reason.
+2. A node refuses to take a Bisq v1 offer if the fee preference is BSQ and the BSQ wallet cannot pay the
+   fee: the available BSQ balance is less than the fee plus 5.46 BSQ, the smallest amount which a BSQ
+   output can hold. A balance which equals the fee is not enough either.
+3. The node does not pay the fee in BTC instead. The desktop application tells the user to get more BSQ or
+   to choose BTC. The API answers with the status `UNAVAILABLE`.
+
 ## Reasons
 
 - Trade amount, rule 1: a trade for another amount than the taker asked for is a trade which the taker did
@@ -162,6 +175,8 @@ know the offer yet.
   screen counted the same way and counts as the take offer screen now.
 - An answer to every request: the API did not answer the take of a BSQ swap offer which the node had used
   in a trade before. The client waited until its own timeout.
+- Trade fee of the taker: the fee in BTC is another amount than the fee in BSQ, and the user chose BSQ. The
+  API paid the fee in BTC without a notice if the BSQ wallet could not pay it.
 
 ## Known gaps
 

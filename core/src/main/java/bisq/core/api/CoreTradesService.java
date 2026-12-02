@@ -174,6 +174,11 @@ class CoreTradesService {
 
         verifyIntendedTradeAmountIsInRange(intendedTradeAmount, offer);
 
+        // The desktop does not pay the taker fee in BTC either if the user has chosen BSQ
+        if (offerUtil.isBsqMissingForTakerFee(Coin.valueOf(intendedTradeAmount)))
+            throw new NotAvailableException(
+                    format("wallet has insufficient bsq to pay the taker fee for offer with id '%s'", offer.getId()));
+
         var useSavingsWallet = true;
 
         takeOfferModel.initModel(offer, paymentAccount, intendedTradeAmount, useSavingsWallet);
