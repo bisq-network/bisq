@@ -61,6 +61,7 @@ class CoreTradesServiceTakeOfferRefusalTest {
     private static final long AMOUNT = 1_000_000;
 
     private CoreTradesService coreTradesService;
+    private BtcWalletService btcWalletService;
     private OfferUtil offerUtil;
     private TakeOfferModel takeOfferModel;
     private BsqSwapTakeOfferModel bsqSwapTakeOfferModel;
@@ -71,6 +72,7 @@ class CoreTradesServiceTakeOfferRefusalTest {
 
     @BeforeEach
     void setUp() {
+        btcWalletService = mock(BtcWalletService.class);
         offerUtil = mock(OfferUtil.class);
         takeOfferModel = mock(TakeOfferModel.class);
         bsqSwapTakeOfferModel = mock(BsqSwapTakeOfferModel.class);
@@ -83,7 +85,7 @@ class CoreTradesServiceTakeOfferRefusalTest {
         when(offer.getAmount()).thenReturn(Coin.valueOf(AMOUNT));
         coreTradesService = new CoreTradesService(new CoreContext(),
                 mock(CoreWalletsService.class),
-                mock(BtcWalletService.class),
+                btcWalletService,
                 offerUtil,
                 mock(BsqSwapTradeManager.class),
                 mock(ClosedTradableManager.class),
@@ -145,6 +147,22 @@ class CoreTradesServiceTakeOfferRefusalTest {
         inOrder.verify(offerUtil).maybeSetFeePaymentCurrencyPreference("BSQ");
         inOrder.verify(offerUtil).isBsqMissingForTakerFee(Coin.valueOf(AMOUNT));
         verifyNoInteractions(takeOfferModel, tradeManager);
+    }
+
+    @Test
+    void aTakeIsRefusedIfTheWalletCannotPayForIt() {
+        when(user.getPaymentAccount("accountId")).thenReturn(new MoneyBeamAccount());
+        when(offer.getPaymentMethod()).thenReturn(PaymentMethod.getPaymentMethod(PaymentMethod.MONEY_BEAM_ID));
+        when(offer.getCurrencyCode()).thenReturn("EUR");
+        when(takeOfferModel.isBtcWalletFunded()).thenReturn(false);
+
+        NotAvailableException exception = assertThrows(NotAvailableException.class,
+                () -> coreTradesService.takeOffer(offer, "accountId", "BTC", AMOUNT, trade -> {
+                }, errorMessage -> {
+                }));
+
+        assertEquals("wallet has insufficient btc to take offer with id 'offerId'", exception.getMessage());
+        verifyNoInteractions(btcWalletService, tradeManager);
     }
 
     // The model of a BSQ swap take reports a take which it refuses to its warning handler. The request was never

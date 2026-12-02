@@ -29,13 +29,19 @@ import bisq.core.payment.payload.PaymentMethod;
 import bisq.core.provider.fee.FeeService;
 import bisq.core.provider.price.PriceFeedService;
 
+import org.bitcoinj.core.Address;
 import org.bitcoinj.core.Coin;
+
+import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import static bisq.core.btc.model.AddressEntry.Context.OFFER_FUNDING;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -43,12 +49,14 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
-// The model of an API take uses the amount which the taker asked for, or refuses the take before the wallet reserves
-// an address for it. See docs/specifications/offer/take-offer-preconditions.md.
+// The model of an API take uses the amount which the taker asked for, or refuses the take. It reserves no address of
+// the wallet. See docs/specifications/offer/take-offer-preconditions.md.
 class TakeOfferModelTest {
     private static final String OFFER_ID = "offerId";
     private static final long OFFER_MIN_AMOUNT = 100_000;
@@ -58,6 +66,7 @@ class TakeOfferModelTest {
 
     private AccountAgeWitnessService accountAgeWitnessService;
     private BtcWalletService btcWalletService;
+    private OfferUtil offerUtil;
     private PaymentAccount paymentAccount;
     private TakeOfferModel model;
 
@@ -66,7 +75,7 @@ class TakeOfferModelTest {
         accountAgeWitnessService = mock(AccountAgeWitnessService.class);
         btcWalletService = mock(BtcWalletService.class);
         FeeService feeService = mock(FeeService.class);
-        OfferUtil offerUtil = mock(OfferUtil.class);
+        offerUtil = mock(OfferUtil.class);
         paymentAccount = mock(PaymentAccount.class);
         when(paymentAccount.getId()).thenReturn("accountId");
         when(feeService.getTxFeePerVbyte()).thenReturn(Coin.valueOf(10));
@@ -75,8 +84,7 @@ class TakeOfferModelTest {
         when(offerUtil.getTakerFee(anyBoolean(), any())).thenReturn(Coin.valueOf(5000));
         when(offerUtil.getBalanceShortage(any(), any())).thenReturn(Coin.ZERO);
         when(offerUtil.isBalanceSufficient(any(), any())).thenReturn(true);
-        when(btcWalletService.getOrCreateAddressEntry(OFFER_ID, OFFER_FUNDING)).thenReturn(mock(AddressEntry.class));
-        when(btcWalletService.getBalanceForAddress(any())).thenReturn(Coin.ZERO);
+        when(btcWalletService.getAddressEntry(OFFER_ID, OFFER_FUNDING)).thenReturn(Optional.empty());
         when(btcWalletService.getSavingWalletBalance()).thenReturn(Coin.COIN);
         model = new TakeOfferModel(accountAgeWitnessService,
                 btcWalletService,
@@ -94,7 +102,63 @@ class TakeOfferModelTest {
 
         assertEquals(Coin.valueOf(OFFER_AMOUNT), model.getAmount());
         assertTrue(model.isBtcWalletFunded());
-        verify(btcWalletService).getOrCreateAddressEntry(OFFER_ID, OFFER_FUNDING);
+    }
+
+    // The trade protocol reserves the addresses when the trade starts. A take which is refused for its funds, or
+    // later, leaves no reserved address behind.
+    @Test
+    void theModelOnlyReadsTheWallet() {
+        Offer offer = fiatOffer(OFFER_MIN_AMOUNT, OFFER_AMOUNT);
+        setTradeLimit(OFFER_AMOUNT);
+        when(offerUtil.isBalanceSufficient(any(), any())).thenReturn(false);
+
+        model.initModel(offer, paymentAccount, OFFER_AMOUNT, true);
+
+        assertFalse(model.isBtcWalletFunded());
+        assertEquals(Coin.COIN, model.getTotalAvailableBalance());
+        verify(btcWalletService).getSavingWalletBalance();
+        verifyNoMoreInteractions(btcWalletService);
+    }
+
+    // An API take pays from the savings wallet. Its fee transaction spends from the available addresses only. The
+    // wallet can hold an address which is reserved for the offer, from an earlier use of the offer ID. The funds
+    // of that address cannot pay for the take, so they do not count. The taker pays 150000 satoshi of security
+    // deposit, 3 * 1920 satoshi of mining fees and 5000 satoshi of trade fee here.
+    @ParameterizedTest
+    @CsvSource({
+            "160759, false, 1",
+            "160760, true, 0"
+    })
+    void onlyTheFundsWhichTheFeeTransactionCanSpendAreCounted(long savingWalletBalance,
+                                                              boolean isFunded,
+                                                              long missing) {
+        Offer offer = fiatOffer(OFFER_MIN_AMOUNT, OFFER_AMOUNT);
+        setTradeLimit(OFFER_AMOUNT);
+        when(btcWalletService.getSavingWalletBalance()).thenReturn(Coin.valueOf(savingWalletBalance));
+        stubAddressOfTheOfferWithBalance(Coin.COIN);
+        when(offerUtil.isBalanceSufficient(any(), any())).thenCallRealMethod();
+        when(offerUtil.getBalanceShortage(any(), any())).thenCallRealMethod();
+
+        model.initModel(offer, paymentAccount, OFFER_AMOUNT, true);
+
+        assertEquals(Coin.valueOf(160_760), model.getTotalToPayAsCoin());
+        assertEquals(Coin.valueOf(savingWalletBalance), model.getTotalAvailableBalance());
+        assertEquals(isFunded, model.isBtcWalletFunded());
+        assertEquals(Coin.valueOf(missing), model.getMissingCoin());
+    }
+
+    // The API does not use this mode. A take which is not paid from the savings wallet is paid from the address of
+    // the offer alone.
+    @Test
+    void withoutTheSavingsWalletTheFundsOfTheAddressOfTheOfferAreCounted() {
+        Offer offer = fiatOffer(OFFER_MIN_AMOUNT, OFFER_AMOUNT);
+        setTradeLimit(OFFER_AMOUNT);
+        stubAddressOfTheOfferWithBalance(Coin.valueOf(7));
+
+        model.initModel(offer, paymentAccount, OFFER_AMOUNT, false);
+
+        assertEquals(Coin.valueOf(7), model.getBalance());
+        verify(btcWalletService, never()).getSavingWalletBalance();
     }
 
     @Test
@@ -188,6 +252,14 @@ class TakeOfferModelTest {
 
         assertTrue(exception.getMessage().startsWith("Trade volume must not be zero"), exception.getMessage());
         verifyNoInteractions(btcWalletService);
+    }
+
+    private void stubAddressOfTheOfferWithBalance(Coin balance) {
+        Address address = mock(Address.class);
+        AddressEntry addressEntry = mock(AddressEntry.class);
+        when(addressEntry.getAddress()).thenReturn(address);
+        when(btcWalletService.getAddressEntry(OFFER_ID, OFFER_FUNDING)).thenReturn(Optional.of(addressEntry));
+        when(btcWalletService.getBalanceForAddress(address)).thenReturn(balance);
     }
 
     private void setTradeLimit(long tradeLimit) {

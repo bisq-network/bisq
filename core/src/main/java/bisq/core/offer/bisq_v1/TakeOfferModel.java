@@ -18,7 +18,6 @@
 package bisq.core.offer.bisq_v1;
 
 import bisq.core.account.witness.AccountAgeWitnessService;
-import bisq.core.btc.model.AddressEntry;
 import bisq.core.btc.wallet.BtcWalletService;
 import bisq.core.locale.CurrencyUtil;
 import bisq.core.monetary.Price;
@@ -67,8 +66,6 @@ public class TakeOfferModel implements Model {
     private final PriceFeedService priceFeedService;
 
     // Mutable
-    @Getter
-    private AddressEntry addressEntry;
     @Getter
     private Coin amount;
     @Getter
@@ -120,11 +117,8 @@ public class TakeOfferModel implements Model {
         this.offer = offer;
         this.paymentAccount = paymentAccount;
         validateModelInputs();
-        // The amount and the volume are checked before the wallet reserves an address for the take
         this.amount = checkTradeAmount(intendedTradeAmount);
         calculateVolume();
-        this.addressEntry = checkNotNull(btcWalletService.getOrCreateAddressEntry(offer.getId(), OFFER_FUNDING),
-                "address entry must not be null");
 
         this.useSavingsWallet = useSavingsWallet;
         this.securityDeposit = offer.getDirection() == SELL
@@ -218,15 +212,19 @@ public class TakeOfferModel implements Model {
     }
 
     private void updateBalance() {
-        Coin tradeWalletBalance = btcWalletService.getBalanceForAddress(addressEntry.getAddress());
+        // The model reserves no address for the take, so that a take which is refused leaves nothing behind. The
+        // trade protocol reserves the addresses when the trade starts.
         if (useSavingsWallet) {
-            Coin savingWalletBalance = btcWalletService.getSavingWalletBalance();
-            totalAvailableBalance = savingWalletBalance.add(tradeWalletBalance);
+            // The fee transaction of the take then spends from the available addresses only. The funds of an
+            // address which the wallet holds reserved for the offer are not among them.
+            totalAvailableBalance = btcWalletService.getSavingWalletBalance();
             if (totalToPayAsCoin != null)
                 balance = minCoin(totalToPayAsCoin, totalAvailableBalance);
 
         } else {
-            balance = tradeWalletBalance;
+            balance = btcWalletService.getAddressEntry(offer.getId(), OFFER_FUNDING)
+                    .map(addressEntry -> btcWalletService.getBalanceForAddress(addressEntry.getAddress()))
+                    .orElse(ZERO);
         }
         missingCoin = offerUtil.getBalanceShortage(totalToPayAsCoin, balance);
         isBtcWalletFunded = offerUtil.isBalanceSufficient(totalToPayAsCoin, balance);
@@ -282,7 +280,6 @@ public class TakeOfferModel implements Model {
     }
 
     private void clearModel() {
-        this.addressEntry = null;
         this.amount = null;
         this.balance = null;
         this.isBtcWalletFunded = false;
@@ -308,7 +305,6 @@ public class TakeOfferModel implements Model {
                 ", paymentAccount.id=" + paymentAccount.getId() + "\n" +
                 ", paymentAccount.method.id=" + paymentAccount.getPaymentMethod().getId() + "\n" +
                 ", useSavingsWallet=" + useSavingsWallet + "\n" +
-                ", addressEntry=" + addressEntry + "\n" +
                 ", amount=" + amount + "\n" +
                 ", securityDeposit=" + securityDeposit + "\n" +
                 ", feeTxVsize=" + feeTxVsize + "\n" +

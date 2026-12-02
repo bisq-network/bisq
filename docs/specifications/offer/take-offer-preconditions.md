@@ -27,9 +27,9 @@ A node refuses a take for more reasons than the ones of this document:
 The desktop application and the API refuse the same takes by the rules of this document. The desktop
 application tells the user the reason in the take offer screen or in a popup. The API answers every take
 request: with the trade or with an error. The error of a refusal by a
-rule of this document names the reason. A refused take starts nothing: no trade is created and the maker
-is not asked. One refusal comes after the maker was asked: the second check of rule 1 of the offer and the
-wallet, which the node makes when the maker has answered.
+rule of this document names the reason. A refused take starts nothing: the wallet reserves no address for
+it, no trade is created and the maker is not asked. One refusal comes after the maker was asked: the
+second check of rule 1 of the offer and the wallet, which the node makes when the maker has answered.
 
 The API looks the offer up before it checks anything else. It answers a request for an offer which the
 node does not present with "not found", also while the node is not ready and for that reason does not
@@ -107,11 +107,11 @@ know the offer yet.
    the take is refused even when the balance covers the estimated fee. The desktop application lets the
    user take the offer only when the funds are there. For a Bisq v1 offer a node counts the BTC which the
    fee transaction of the take can spend:
-   - when the user pays from the wallet: the available balance of the BTC wallet. The funds of the address
-     which the wallet holds reserved for the offer do not count;
+   - when the user pays from the wallet, which an API take always does: the available balance of the BTC
+     wallet. The funds of the address which the wallet holds reserved for the offer do not count;
    - when the user of the desktop application pays to the address which the take offer screen shows:
      the balance of that address.
-5. The API answers rule 1 with the status `FAILED_PRECONDITION`. It answers rules 2 and 3 with the status
+5. The API answers rule 1 with the status `FAILED_PRECONDITION`. It answers rules 2 to 4 with the status
    `UNAVAILABLE`, as the client can try again later. The node reports the second check of rule 1 as a
    text, to the desktop application and to the API alike: the API answers it with the status `UNKNOWN`
    and the text which the desktop application shows for rule 1.
@@ -168,6 +168,12 @@ know the offer yet.
   and answers that the offer is taken while it does. If the maker answered that the offer was available
   while the earlier swap was still on its way, the node created a second trade, which ended the trade
   protocol of the earlier swap.
+- Offer and wallet, rule 4: the API reserved an address of the wallet for the take of a Bisq v1 offer, only
+  to read the balance of that address, and then checked the funds. A take which it refused for its funds,
+  or which the maker refused, kept the address reserved until the next start. The trade protocol reserves
+  the addresses of a trade when the trade starts. The API also added the balance of that address to the
+  available balance. The fee transaction of an API take spends from the available addresses only, so the
+  check could pass for a take which the wallet could not pay.
 - Offer and wallet, rule 4, funds of the address of the offer: the desktop application counted the
   available balance and the balance of the address which it shows for the offer together, when the user
   paid from the wallet. A user who had sent a part of the funds to that address and paid the rest from
