@@ -95,6 +95,9 @@ class RequestDataHandler implements MessageListener {
     private Timer timeoutTimer;
     private final int nonce = new Random().nextInt();
     private boolean stopped;
+    // The connection which carried the request, known once the send succeeded
+    @Nullable
+    private Connection requestConnection;
 
 
     ///////////////////////////////////////////////////////////////////////////////////////////
@@ -155,6 +158,14 @@ class RequestDataHandler implements MessageListener {
                 @Override
                 public void onSuccess(Connection connection) {
                     if (!stopped) {
+                        // A connection which stopped meanwhile drops the request without an error. Its close may
+                        // have arrived already, before we knew it as the request connection.
+                        if (connection.isStopped()) {
+                            handleFault("Sending getDataRequest to " + nodeAddress + " failed. The connection was closed.",
+                                    nodeAddress, CloseConnectionReason.SEND_MSG_FAILURE);
+                            return;
+                        }
+                        requestConnection = connection;
                         log.trace("Send {} to {} succeeded.", getDataRequest, nodeAddress);
                     } else {
                         log.trace("We have stopped already. We ignore that networkNode.sendMessage.onSuccess call." +
@@ -195,8 +206,9 @@ class RequestDataHandler implements MessageListener {
                     long ts1 = System.currentTimeMillis();
                     // We sent the request on an outbound connection, and the peer answers on it. Any peer can claim
                     // the address of another node on an inbound connection, so its response must neither complete
-                    // nor end the request.
-                    if (!isRequestConnection(connection)) {
+                    // nor end the request. We do not require the request connection itself, as the response can
+                    // arrive before the success of the send tells us that connection.
+                    if (!isOutboundConnectionToRequestedNode(connection)) {
                         log.warn("We received a GetDataResponse for {} from a non-outbound connection. We ignore it.",
                                 peersNodeAddress);
                         return;
@@ -243,17 +255,24 @@ class RequestDataHandler implements MessageListener {
         cleanup();
     }
 
-    // The request goes out on an outbound connection to the requested address, which binds that address before it
-    // reads from the peer. An inbound connection has the address which the peer claims.
+    // Only the close of the connection which carried the request ends it. Other connections with the same address
+    // can exist: inbound ones whose peer claims the address, and further outbound ones, such as a stopped one whose
+    // close arrives after we dialed anew.
     boolean isRequestConnection(Connection connection) {
-        return connection instanceof OutboundConnection &&
-                connection.getPeersNodeAddressOptional().isPresent() &&
-                connection.getPeersNodeAddressOptional().get().equals(peersNodeAddress);
+        return connection == requestConnection;
     }
 
     ///////////////////////////////////////////////////////////////////////////////////////////
     // Private
     ///////////////////////////////////////////////////////////////////////////////////////////
+
+    // An outbound connection binds the address which we dialed before it reads from the peer. An inbound connection
+    // has the address which the peer claims.
+    private boolean isOutboundConnectionToRequestedNode(Connection connection) {
+        return connection instanceof OutboundConnection &&
+                connection.getPeersNodeAddressOptional().isPresent() &&
+                connection.getPeersNodeAddressOptional().get().equals(peersNodeAddress);
+    }
 
     private GetDataResponse filterSeedNodeOnlyInitialDataResponsePayloads(GetDataResponse getDataResponse) {
         Set<PersistableNetworkPayload> persistableNetworkPayloadSet = getDataResponse.getPersistableNetworkPayloadSet().stream()

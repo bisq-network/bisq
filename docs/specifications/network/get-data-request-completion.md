@@ -8,19 +8,23 @@ which response completes such a pending request and what fails or ends it.
 
 ## Rules
 
-1. A node sends a data request on an outbound connection to the requested node. The requested node
-   answers on the same connection.
+1. A node sends a data request on an outbound connection to the requested node, the request
+   connection. The requested node answers on the same connection. The node learns which connection
+   carried the request when the send succeeded; a response or a close can arrive before that.
 2. Only a response with the nonce of the request which arrives on an outbound connection to the
    requested address completes the request. The node applies the seed-node-only payloads only from
    such a response of a seed node (see [`initial-data-process-once.md`](initial-data-process-once.md)).
-3. A response on another connection, for example an inbound connection whose peer claimed the
-   requested address, and a response with another nonce are ignored and logged. They neither
+3. A response on a connection which is not outbound to the requested address, for example an inbound
+   connection whose peer claimed that address, and a response with another nonce are ignored and logged. They neither
    complete nor fail the request, which keeps waiting for the response of the requested node.
-4. Only the timeout of the request or a failure to send it fails the request. The node then asks
-   the next node.
-5. When the outbound connection to the requested node closes, the request ends. The close of another
-   connection with the requested address, such as an inbound connection whose peer claimed it, does
-   not change the request.
+4. Only the timeout of the request or a failure to send it fails the request. A send on a connection
+   which is already closed is a failure to send it. The node then asks the next node.
+5. When the request connection closes, the request ends. The close of another connection with the
+   requested address does not change the request: an inbound connection whose peer claimed the
+   address, or another outbound connection to the requested node, such as a stopped one which the
+   node replaced by a new one, or one of two concurrent dials.
+6. A close which arrives before the node knows the request connection does not end the request. If
+   it was the request connection, the send fails by rule 4.
 
 ## Rationale
 
@@ -36,11 +40,19 @@ seed-node-only payloads from other peers just as well. The close of any connecti
 requested address ended the request as well, without asking another node, so a peer could end a
 pending request to any node by claiming its address on an inbound connection and closing it.
 
+A node can hold more than one outbound connection to an address. The node drops a stopped
+connection from its lookup and dials anew while the close of the stopped one is still queued, and
+two concurrent sends to an address without a connection can each dial one. When the close of any
+outbound connection to the requested address ended the request, such a close ended a request which
+the requested node was still answering on another connection, and its response was lost.
+
 Bisq 2 binds a request to the connection which carries it: only a response with the ID of the
 request on that connection completes it, a response with another ID is logged and ignored, and the
-close of that connection ends the request. A
-node of Bisq 1 does not know that connection when it sends the request, as the connection is created
-asynchronously, so it takes the outbound connection to the requested address.
+close of that connection ends the request. A node of Bisq 1 creates the connection asynchronously
+and learns it only when the send succeeded, which reaches it in a later task than the response can.
+So the close is bound to the request connection, while a response is accepted on any outbound
+connection to the requested address: every such connection reaches the requested node, so its
+response with the nonce of the request is genuine.
 
 ## Compatibility
 
@@ -50,6 +62,6 @@ on an inbound connection, which no node sends, no longer completes a request eit
 
 ## Known gaps
 
-When the outbound connection to the requested node closes before the response arrives, the request
-ends without a failure, so the node does not ask the next node for it (unchanged). The node requests
-data again after it lost all its connections or woke up from standby.
+When the request connection closes before the response arrives, the request ends without a failure,
+so the node does not ask the next node for it (unchanged). The node requests data again after it
+lost all its connections or woke up from standby.

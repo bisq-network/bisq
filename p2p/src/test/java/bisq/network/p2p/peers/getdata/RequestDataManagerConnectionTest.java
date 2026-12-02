@@ -68,7 +68,9 @@ public class RequestDataManagerConnectionTest {
 
     private NetworkNode networkNode;
     private P2PDataStorage dataStorage;
+    private PeerManager peerManager;
     private RequestDataManager.Listener listener;
+    private SettableFuture<Connection> sendFuture;
     private RequestDataManager requestDataManager;
     private final AtomicInteger requestNonce = new AtomicInteger();
 
@@ -80,8 +82,7 @@ public class RequestDataManagerConnectionTest {
 
         networkNode = mock(NetworkNode.class);
         when(networkNode.nodeAddressProperty()).thenReturn(new SimpleObjectProperty<>());
-        SettableFuture<Connection> sendFuture = SettableFuture.create();
-        sendFuture.set(mock(OutboundConnection.class));
+        sendFuture = SettableFuture.create();
         when(networkNode.sendMessage(eq(SEED_NODE_ADDRESS), any(NetworkEnvelope.class), eq(false))).thenReturn(sendFuture);
         dataStorage = mock(P2PDataStorage.class);
         when(dataStorage.buildPreliminaryGetDataRequest(anyInt())).thenAnswer(invocation -> {
@@ -91,7 +92,7 @@ public class RequestDataManagerConnectionTest {
         });
         SeedNodeRepository seedNodeRepository = mock(SeedNodeRepository.class);
         when(seedNodeRepository.getSeedNodeAddresses()).thenReturn(List.of(SEED_NODE_ADDRESS));
-        PeerManager peerManager = mock(PeerManager.class);
+        peerManager = mock(PeerManager.class);
         when(peerManager.isSeedNode(SEED_NODE_ADDRESS)).thenReturn(true);
         listener = mock(RequestDataManager.Listener.class);
 
@@ -109,26 +110,89 @@ public class RequestDataManagerConnectionTest {
     @Test
     public void closeOfAnInboundConnectionWithTheRequestedAddressLeavesTheRequestPending() {
         RequestDataHandler requestDataHandler = requestPreliminaryDataFromSeedNode();
+        Connection requestConnection = connection(OutboundConnection.class);
+        sendFuture.set(requestConnection);
 
         requestDataManager.onDisconnect(CloseConnectionReason.CLOSE_REQUESTED_BY_PEER,
                 connection(InboundConnection.class));
-        requestDataHandler.onMessage(getDataResponse(requestNonce.get()), connection(OutboundConnection.class));
+        requestDataHandler.onMessage(getDataResponse(requestNonce.get()), requestConnection);
 
-        verify(dataStorage).processGetDataResponse(any(GetDataResponse.class), eq(SEED_NODE_ADDRESS), eq(true));
-        verify(listener).onDataReceived();
+        verifyRequestCompleted();
     }
 
     @Test
     public void closeOfTheRequestConnectionEndsTheRequest() {
         RequestDataHandler requestDataHandler = requestPreliminaryDataFromSeedNode();
+        Connection requestConnection = connection(OutboundConnection.class);
+        sendFuture.set(requestConnection);
 
-        requestDataManager.onDisconnect(CloseConnectionReason.CLOSE_REQUESTED_BY_PEER,
-                connection(OutboundConnection.class));
-        requestDataHandler.onMessage(getDataResponse(requestNonce.get()), connection(OutboundConnection.class));
+        requestDataManager.onDisconnect(CloseConnectionReason.CLOSE_REQUESTED_BY_PEER, requestConnection);
+        requestDataHandler.onMessage(getDataResponse(requestNonce.get()), requestConnection);
 
         verify(dataStorage, never()).processGetDataResponse(any(GetDataResponse.class), any(NodeAddress.class),
                 anyBoolean());
         verify(listener, never()).onDataReceived();
+    }
+
+    // A node can hold another outbound connection to the requested address, for example a stopped one which it left
+    // for a new one, or one of two concurrent dials. Its close must not end the request on the other one.
+    @Test
+    public void closeOfAnotherOutboundConnectionWithTheRequestedAddressLeavesTheRequestPending() {
+        RequestDataHandler requestDataHandler = requestPreliminaryDataFromSeedNode();
+        Connection requestConnection = connection(OutboundConnection.class);
+        sendFuture.set(requestConnection);
+
+        requestDataManager.onDisconnect(CloseConnectionReason.CLOSE_REQUESTED_BY_PEER,
+                connection(OutboundConnection.class));
+        requestDataHandler.onMessage(getDataResponse(requestNonce.get()), requestConnection);
+
+        verifyRequestCompleted();
+    }
+
+    // The success of the send reaches the handler asynchronously, so the response or a close can come first
+    @Test
+    public void responseBeforeTheSendSucceededCompletesTheRequest() {
+        RequestDataHandler requestDataHandler = requestPreliminaryDataFromSeedNode();
+        Connection requestConnection = connection(OutboundConnection.class);
+
+        requestDataHandler.onMessage(getDataResponse(requestNonce.get()), requestConnection);
+
+        verifyRequestCompleted();
+    }
+
+    @Test
+    public void closeOfAnOutboundConnectionBeforeTheSendSucceededLeavesTheRequestPending() {
+        RequestDataHandler requestDataHandler = requestPreliminaryDataFromSeedNode();
+        Connection requestConnection = connection(OutboundConnection.class);
+
+        requestDataManager.onDisconnect(CloseConnectionReason.CLOSE_REQUESTED_BY_PEER,
+                connection(OutboundConnection.class));
+        sendFuture.set(requestConnection);
+        requestDataHandler.onMessage(getDataResponse(requestNonce.get()), requestConnection);
+
+        verifyRequestCompleted();
+    }
+
+    // A connection which stopped drops the request, and the send still succeeds. The close is ignored while the
+    // request connection is unknown, so the stopped connection fails the request and the node asks the next node.
+    @Test
+    public void closeOfTheRequestConnectionBeforeTheSendSucceededFailsTheRequest() {
+        requestPreliminaryDataFromSeedNode();
+        Connection requestConnection = connection(OutboundConnection.class);
+        when(requestConnection.isStopped()).thenReturn(true);
+
+        requestDataManager.onDisconnect(CloseConnectionReason.CLOSE_REQUESTED_BY_PEER, requestConnection);
+        verify(listener, never()).onNoSeedNodeAvailable();
+        sendFuture.set(requestConnection);
+
+        verify(peerManager, atLeastOnce()).handleConnectionFault(SEED_NODE_ADDRESS);
+        verify(listener).onNoSeedNodeAvailable();
+        verify(listener, never()).onDataReceived();
+    }
+
+    private void verifyRequestCompleted() {
+        verify(dataStorage).processGetDataResponse(any(GetDataResponse.class), eq(SEED_NODE_ADDRESS), eq(true));
+        verify(listener).onDataReceived();
     }
 
     private RequestDataHandler requestPreliminaryDataFromSeedNode() {
