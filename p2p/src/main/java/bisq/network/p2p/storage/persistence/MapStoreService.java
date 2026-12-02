@@ -56,6 +56,10 @@ public abstract class MapStoreService<T extends PersistableEnvelope, R extends P
 
     public abstract boolean canHandle(R payload);
 
+    protected boolean canAddFrom(R payload, AppendOnlyDataStoreService.PayloadSource source) {
+        return true;
+    }
+
     void put(P2PDataStorage.ByteArray hash, R payload) {
         getMap().put(hash, payload);
         requestPersistence();
