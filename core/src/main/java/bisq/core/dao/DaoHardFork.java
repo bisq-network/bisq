@@ -42,6 +42,13 @@ public final class DaoHardFork {
     private static final int UNLOCK_INPUT_RULE_ACTIVATION_HEIGHT_TESTNET = 3_000_000;
     private static final int UNLOCK_INPUT_RULE_ACTIVATION_HEIGHT_REGTEST = 1;
 
+    // Selected by the result evaluation height of a cycle, so a cycle is evaluated with the rule if its RESULT phase
+    // starts at or after this height. Must not be below the hard fork 3 and merit decryptability heights, and must lie
+    // after the last cycle evaluated before the release. The mainnet value is a proposal, see the release checklist.
+    private static final int BLIND_VOTE_PAYLOAD_COMMITMENT_ACTIVATION_HEIGHT_MAINNET = 990_000;
+    private static final int BLIND_VOTE_PAYLOAD_COMMITMENT_ACTIVATION_HEIGHT_TESTNET = 3_000_000;
+    private static final int BLIND_VOTE_PAYLOAD_COMMITMENT_ACTIVATION_HEIGHT_REGTEST = 1;
+
     public static boolean isHardFork3Activated(int blockHeight) {
         return blockHeight >= getHardFork3ActivationHeight();
     }
@@ -106,6 +113,19 @@ public final class DaoHardFork {
             case BTC_TESTNET -> UNLOCK_INPUT_RULE_ACTIVATION_HEIGHT_TESTNET;
             case BTC_REGTEST, BTC_DAO_TESTNET, BTC_DAO_BETANET, BTC_DAO_REGTEST ->
                     UNLOCK_INPUT_RULE_ACTIVATION_HEIGHT_REGTEST;
+        };
+    }
+
+    public static boolean isBlindVotePayloadCommitmentActivated(int resultEvaluationHeight) {
+        return resultEvaluationHeight >= getBlindVotePayloadCommitmentActivationHeight();
+    }
+
+    public static int getBlindVotePayloadCommitmentActivationHeight() {
+        return switch (Config.baseCurrencyNetwork()) {
+            case BTC_MAINNET -> BLIND_VOTE_PAYLOAD_COMMITMENT_ACTIVATION_HEIGHT_MAINNET;
+            case BTC_TESTNET -> BLIND_VOTE_PAYLOAD_COMMITMENT_ACTIVATION_HEIGHT_TESTNET;
+            case BTC_REGTEST, BTC_DAO_TESTNET, BTC_DAO_BETANET, BTC_DAO_REGTEST ->
+                    BLIND_VOTE_PAYLOAD_COMMITMENT_ACTIVATION_HEIGHT_REGTEST;
         };
     }
 

@@ -49,12 +49,19 @@ public class MeritConsensusV2 {
                                      MeritList untrustedMeritList,
                                      DaoStateService daoStateService) {
         try {
-            int blindVoteTxHeight = getBlindVoteTxHeight(blindVoteTxId, daoStateService);
-            if (blindVoteTxHeight <= 0) {
+            Optional<Tx> optionalBlindVoteTx = getBlindVoteTx(blindVoteTxId, daoStateService);
+            if (optionalBlindVoteTx.isEmpty()) {
                 return 0;
             }
+            Tx blindVoteTx = optionalBlindVoteTx.get();
+            int blindVoteTxHeight = blindVoteTx.getBlockHeight();
 
-            Sha256Hash meritSignatureMessage = Sha256Hash.wrap(blindVoteTxId);
+            Optional<Sha256Hash> optionalMeritSignatureMessage =
+                    MeritConsensus.getMeritSignatureMessage(blindVoteTxId, blindVoteTx, daoStateService);
+            if (optionalMeritSignatureMessage.isEmpty()) {
+                return 0;
+            }
+            Sha256Hash meritSignatureMessage = optionalMeritSignatureMessage.get();
             Set<String> alreadyUsedIssuanceTxIds = new HashSet<>();
             long totalMeritAmount = 0;
 
@@ -85,15 +92,16 @@ public class MeritConsensusV2 {
     }
 
     /**
-     * We need to take the chain height when the blindVoteTx got published so we get the same merit for the vote even
-     * at later blocks (merit decreases with each block).
+     * Returns the blind vote tx if the DAO state holds it at a positive height. We need to take the chain height when
+     * the blindVoteTx got published so we get the same merit for the vote even at later blocks (merit decreases with
+     * each block).
      */
-    static int getBlindVoteTxHeight(String blindVoteTxId, DaoStateService daoStateService) {
-        int blindVoteTxHeight = daoStateService.getTx(blindVoteTxId).map(Tx::getBlockHeight).orElse(0);
-        if (blindVoteTxHeight <= 0) {
-            log.error("Error at getBlindVoteTxHeight: blindVoteTx not found in daoStateService. blindVoteTxId={}", blindVoteTxId);
+    static Optional<Tx> getBlindVoteTx(String blindVoteTxId, DaoStateService daoStateService) {
+        Optional<Tx> blindVoteTx = daoStateService.getTx(blindVoteTxId).filter(tx -> tx.getBlockHeight() > 0);
+        if (blindVoteTx.isEmpty()) {
+            log.error("Error at getBlindVoteTx: blindVoteTx not found in daoStateService. blindVoteTxId={}", blindVoteTxId);
         }
-        return blindVoteTxHeight;
+        return blindVoteTx;
     }
 
     /**

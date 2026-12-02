@@ -25,6 +25,7 @@ import bisq.core.btc.wallet.BtcWalletService;
 import bisq.core.btc.wallet.TxBroadcaster;
 import bisq.core.btc.wallet.WalletsManager;
 import bisq.core.crypto.LowRSigningKey;
+import bisq.core.dao.DaoHardFork;
 import bisq.core.dao.DaoSetupService;
 import bisq.core.dao.exceptions.PublishToP2PNetworkException;
 import bisq.core.dao.governance.ballot.BallotListService;
@@ -207,15 +208,25 @@ public class MyBlindVoteListService implements PersistedDataHost, DaoStateListen
 
     public void publishBlindVote(Coin stake, ResultHandler resultHandler, ExceptionHandler exceptionHandler) {
         try {
+            int chainHeight = daoStateService.getChainHeight();
+            // The rules for the blind vote are selected by the result evaluation height of its cycle.
+            int resultEvaluationHeight = periodService.getFirstBlockOfPhase(chainHeight, DaoPhase.Phase.RESULT);
+            if (resultEvaluationHeight <= 0) {
+                exceptionHandler.handleException(new IllegalStateException(
+                        "No DAO cycle found for the blind vote. chainHeight=" + chainHeight));
+                return;
+            }
+
             SecretKey secretKey = BlindVoteConsensus.createSecretKey();
             BallotList sortedBallotList = BlindVoteConsensus.getSortedBallotList(ballotListService);
             byte[] encryptedVotes = getEncryptedVotes(sortedBallotList, secretKey);
             byte[] opReturnData = getOpReturnData(encryptedVotes);
-            Coin blindVoteFee = BlindVoteConsensus.getFee(daoStateService, daoStateService.getChainHeight());
+            Coin blindVoteFee = BlindVoteConsensus.getFee(daoStateService, chainHeight);
             Transaction blindVoteTx = getBlindVoteTx(stake, blindVoteFee, opReturnData);
             String blindVoteTxId = blindVoteTx.getTxId().toString();
 
-            byte[] encryptedMeritList = getEncryptedMeritList(Sha256Hash.wrap(blindVoteTxId), secretKey);
+            byte[] encryptedMeritList = getEncryptedMeritList(
+                    getMeritSignatureMessage(blindVoteTx, resultEvaluationHeight), secretKey);
 
             // We prefer to not wait for the tx broadcast as if the tx broadcast would fail we still prefer to have our
             // blind vote stored and broadcasted to the p2p network. The tx might get re-broadcasted at a restart and
@@ -301,6 +312,14 @@ public class MyBlindVoteListService implements PersistedDataHost, DaoStateListen
         final byte[] hash = BlindVoteConsensus.getHashOfEncryptedVotes(encryptedVotes);
         log.info("Sha256Ripemd160 hash of encryptedVotes: " + Utilities.bytesAsHexString(hash));
         return BlindVoteConsensus.getOpReturnData(hash);
+    }
+
+    // Must match MeritConsensus.getMeritSignatureMessage for the confirmed blind vote tx.
+    private static Sha256Hash getMeritSignatureMessage(Transaction blindVoteTx, int resultEvaluationHeight) {
+        if (!DaoHardFork.isBlindVotePayloadCommitmentActivated(resultEvaluationHeight)) {
+            return Sha256Hash.wrap(blindVoteTx.getTxId().toString());
+        }
+        return MeritConsensus.getFirstInputMeritSignatureMessage(blindVoteTx.getInput(0).getOutpoint());
     }
 
     private byte[] getEncryptedMeritList(Sha256Hash meritSignatureMessage, SecretKey secretKey)

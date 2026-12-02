@@ -610,10 +610,12 @@ File: `core/src/main/java/bisq/core/dao/DaoHardFork.java`
 | Blind-vote merit fallback and equal-ID ordering | `BLIND_VOTE_MERIT_DECRYPTABILITY_ACTIVATION_HEIGHT_` | `963_350` | `3_000_000` | `1` | Cycle's RESULT block |
 | Proposal data-field validation | `PROPOSAL_DATA_FIELD_VALIDATION_ACTIVATION_HEIGHT_` | `963_350` | `3_000_000` | `1` | First RESULT block of the proposal's cycle |
 | Unlock input rule | `UNLOCK_INPUT_RULE_ACTIVATION_HEIGHT_` | `980_500` (proposed) | `3_000_000` | `1` | Block of the transaction which spends the lockup output |
+| Blind-vote payload commitment | `BLIND_VOTE_PAYLOAD_COMMITMENT_ACTIVATION_HEIGHT_` | `990_000` (proposed) | `3_000_000` | `1` | RESULT block of the blind vote's cycle |
 
 The rows at `963_350` are finalized consensus constants for the coordinated rollout. Verify every row
-during release preparation, but do not change one as part of an ordinary release. The mainnet height
-of the last row is a proposal. Set and confirm it for the release which ships the rule, see
+during release preparation, but do not change one as part of an ordinary release. The mainnet
+heights of the last two rows are proposals. Set and confirm each for the release which ships its
+rule. For the unlock input rule, see
 [Activation with the seed nodes first](#activation-with-the-seed-nodes-first).
 
 Three consensus rules activate together with hard fork 3:
@@ -668,7 +670,9 @@ Before the release:
 3. On mainnet, the `963_350` heights of the table lie below the bundled DAO-state height, and the DAO
    specifications record the audit through that height. The unlock input rule lies above it. It
    changes no transaction below its height, so the steps of
-   [Activation with the seed nodes first](#activation-with-the-seed-nodes-first) apply to it instead. The remaining mainnet obligation is the
+   [Activation with the seed nodes first](#activation-with-the-seed-nodes-first) apply to it
+   instead. The blind-vote payload commitment lies above it as well and changes no cycle whose
+   RESULT block lies below its height. The remaining mainnet obligation is the
    proposal-type-specific validation named in
    [specifications/dao/proposal-validation.md](specifications/dao/proposal-validation.md).
 
