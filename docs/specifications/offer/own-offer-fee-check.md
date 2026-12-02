@@ -3,8 +3,9 @@
 ## Scope
 
 The check which the node of a maker makes of the maker fee transaction of its own open Bisq v1 offers, and
-when its result deactivates an offer. The check of a maker fee transaction before a take is not covered
-here. Both checks ask the block explorers in the same way and share the limit of 5 lookups on their way.
+when its result deactivates an offer. The check of a maker fee transaction before a take is specified in
+[`take-offer-preconditions.md`](take-offer-preconditions.md), section "Maker fee transaction". Both checks ask
+the block explorers in the same way and share the limit of 5 lookups on their way.
 
 ## Results of a lookup
 
@@ -36,9 +37,8 @@ here. Both checks ask the block explorers in the same way and share the limit of
    or edited in the meantime is dropped. An edited offer is checked as a new one.
 6. The node starts a check of an own offer only while fewer than 3 lookups are on their way. Of the 5
    lookups which may be on their way, 2 stay free for the checks before a take and in the trade view.
-7. The take offer screen of the desktop application refuses the offer also on a result without a
-   verdict: it closes on every result which does not pass. An API take does not check the maker fee
-   transaction.
+7. A taker refuses the offer also on a result without a verdict, see
+   [`take-offer-preconditions.md`](take-offer-preconditions.md).
 
 ## Reasons
 

@@ -25,6 +25,7 @@ import bisq.core.offer.bisq_v1.TakeOfferModel;
 import bisq.core.offer.bsq_swap.BsqSwapTakeOfferModel;
 import bisq.core.payment.MoneyBeamAccount;
 import bisq.core.payment.payload.PaymentMethod;
+import bisq.core.provider.mempool.MempoolService;
 import bisq.core.trade.ClosedTradableFormatter;
 import bisq.core.trade.ClosedTradableManager;
 import bisq.core.trade.TradeManager;
@@ -48,6 +49,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
@@ -62,6 +64,7 @@ class CoreTradesServiceTakeOfferRefusalTest {
 
     private CoreTradesService coreTradesService;
     private BtcWalletService btcWalletService;
+    private MempoolService mempoolService;
     private OfferUtil offerUtil;
     private TakeOfferModel takeOfferModel;
     private BsqSwapTakeOfferModel bsqSwapTakeOfferModel;
@@ -73,6 +76,7 @@ class CoreTradesServiceTakeOfferRefusalTest {
     @BeforeEach
     void setUp() {
         btcWalletService = mock(BtcWalletService.class);
+        mempoolService = mock(MempoolService.class);
         offerUtil = mock(OfferUtil.class);
         takeOfferModel = mock(TakeOfferModel.class);
         bsqSwapTakeOfferModel = mock(BsqSwapTakeOfferModel.class);
@@ -85,12 +89,14 @@ class CoreTradesServiceTakeOfferRefusalTest {
         when(offer.getAmount()).thenReturn(Coin.valueOf(AMOUNT));
         coreTradesService = new CoreTradesService(new CoreContext(),
                 mock(CoreWalletsService.class),
+                mock(CoreOffersService.class),
                 btcWalletService,
                 offerUtil,
                 mock(BsqSwapTradeManager.class),
                 mock(ClosedTradableManager.class),
                 mock(ClosedTradableFormatter.class),
                 mock(FailedTradesManager.class),
+                mempoolService,
                 takeOfferModel,
                 bsqSwapTakeOfferModel,
                 takeOfferPreconditions,
@@ -105,13 +111,14 @@ class CoreTradesServiceTakeOfferRefusalTest {
         doThrow(refusal).when(takeOfferPreconditions).verify(offer);
 
         NotAvailableException exception = assertThrows(NotAvailableException.class,
-                () -> coreTradesService.takeOffer(offer, "accountId", "BSQ", AMOUNT, trade -> {
+                () -> coreTradesService.takeOffer(offer, "accountId", "BSQ", AMOUNT, () -> true, trade -> {
                 }, errorMessage -> {
-                }));
+                }, MakerFeeTxCheck::failOnException));
 
         assertSame(refusal, exception);
-        // Not even the fee currency of the request is applied
-        verifyNoInteractions(user, offerUtil, takeOfferModel, tradeManager);
+        // Not even the fee currency of the request is applied, and no block explorer is asked for a take which is
+        // refused anyway
+        verifyNoInteractions(user, offerUtil, takeOfferModel, mempoolService, tradeManager);
     }
 
     @Test
@@ -125,44 +132,69 @@ class CoreTradesServiceTakeOfferRefusalTest {
                 }));
 
         assertSame(refusal, exception);
-        verifyNoInteractions(bsqSwapTakeOfferModel, tradeManager);
+        verifyNoInteractions(bsqSwapTakeOfferModel, mempoolService, tradeManager);
+    }
+
+    @Test
+    void aTakeWithAnAmountOutsideOfTheRangeOfTheOfferStartsNothing() {
+        userHasAnAccountForTheOffer();
+
+        assertThrows(IllegalArgumentException.class,
+                () -> coreTradesService.takeOffer(offer, "accountId", "BTC", AMOUNT + 1, () -> true, trade -> {
+                }, errorMessage -> {
+                }, MakerFeeTxCheck::failOnException));
+
+        verifyNoInteractions(takeOfferModel, mempoolService, tradeManager);
+    }
+
+    // The model refuses an amount by the rules of the trade amount, for example above the limit of the account
+    @Test
+    void aTakeWithAnAmountWhichTheModelRefusesStartsNothing() {
+        userHasAnAccountForTheOffer();
+        IllegalArgumentException refusal = new IllegalArgumentException("reason");
+        doThrow(refusal).when(takeOfferModel).initModel(any(), any(), anyLong(), anyBoolean());
+
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> coreTradesService.takeOffer(offer, "accountId", "BTC", AMOUNT, () -> true, trade -> {
+                }, errorMessage -> {
+                }, MakerFeeTxCheck::failOnException));
+
+        assertSame(refusal, exception);
+        verifyNoInteractions(mempoolService, tradeManager);
     }
 
     // The fee is not paid in BTC instead. The currency of the request counts, so it is applied before the check.
     @Test
     void aTakeWithTheFeeInBsqIsRefusedIfTheBsqWalletCannotPayTheFee() {
-        when(user.getPaymentAccount("accountId")).thenReturn(new MoneyBeamAccount());
-        when(offer.getPaymentMethod()).thenReturn(PaymentMethod.getPaymentMethod(PaymentMethod.MONEY_BEAM_ID));
-        when(offer.getCurrencyCode()).thenReturn("EUR");
+        userHasAnAccountForTheOffer();
         when(offerUtil.isBsqMissingForTakerFee(Coin.valueOf(AMOUNT))).thenReturn(true);
 
         NotAvailableException exception = assertThrows(NotAvailableException.class,
-                () -> coreTradesService.takeOffer(offer, "accountId", "BSQ", AMOUNT, trade -> {
+                () -> coreTradesService.takeOffer(offer, "accountId", "BSQ", AMOUNT, () -> true, trade -> {
                 }, errorMessage -> {
-                }));
+                }, MakerFeeTxCheck::failOnException));
 
         assertEquals("wallet has insufficient bsq to pay the taker fee for offer with id 'offerId'",
                 exception.getMessage());
         InOrder inOrder = inOrder(offerUtil);
         inOrder.verify(offerUtil).maybeSetFeePaymentCurrencyPreference("BSQ");
         inOrder.verify(offerUtil).isBsqMissingForTakerFee(Coin.valueOf(AMOUNT));
-        verifyNoInteractions(takeOfferModel, tradeManager);
+        verifyNoInteractions(takeOfferModel, mempoolService, tradeManager);
     }
 
     @Test
     void aTakeIsRefusedIfTheWalletCannotPayForIt() {
-        when(user.getPaymentAccount("accountId")).thenReturn(new MoneyBeamAccount());
-        when(offer.getPaymentMethod()).thenReturn(PaymentMethod.getPaymentMethod(PaymentMethod.MONEY_BEAM_ID));
-        when(offer.getCurrencyCode()).thenReturn("EUR");
+        userHasAnAccountForTheOffer();
         when(takeOfferModel.isBtcWalletFunded()).thenReturn(false);
 
         NotAvailableException exception = assertThrows(NotAvailableException.class,
-                () -> coreTradesService.takeOffer(offer, "accountId", "BTC", AMOUNT, trade -> {
+                () -> coreTradesService.takeOffer(offer, "accountId", "BTC", AMOUNT, () -> true, trade -> {
                 }, errorMessage -> {
-                }));
+                }, MakerFeeTxCheck::failOnException));
 
         assertEquals("wallet has insufficient btc to take offer with id 'offerId'", exception.getMessage());
-        verifyNoInteractions(btcWalletService, tradeManager);
+        // The check of the maker fee transaction is the last step, after every refusal of the request
+        verifyNoInteractions(btcWalletService, mempoolService, tradeManager);
     }
 
     // The model of a BSQ swap take reports a take which it refuses to its warning handler. The request was never
@@ -180,5 +212,11 @@ class CoreTradesServiceTakeOfferRefusalTest {
         verify(bsqSwapTakeOfferModel).onTakeOffer(any(), warningHandler.capture(), any(), anyBoolean());
         warningHandler.getValue().handleErrorMessage("refused");
         verify(errorMessageHandler).handleErrorMessage("refused");
+    }
+
+    private void userHasAnAccountForTheOffer() {
+        when(user.getPaymentAccount("accountId")).thenReturn(new MoneyBeamAccount());
+        when(offer.getPaymentMethod()).thenReturn(PaymentMethod.getPaymentMethod(PaymentMethod.MONEY_BEAM_ID));
+        when(offer.getCurrencyCode()).thenReturn("EUR");
     }
 }

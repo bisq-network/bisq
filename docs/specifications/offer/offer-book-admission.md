@@ -37,11 +37,13 @@ user can take a presented offer, for example with one of their payment accounts,
 5. The API applies rule 1 at every request, to every offer which it lists or looks up for the requests
    named in the scope. `getoffers` lists the offers of the user among the others, so the rule hides such
    an offer there as well. An offer which does not pass is not listed, and a request for it by its ID is
-   answered as if the offer did not exist: "offer with id ... not found". This includes `takeoffer`. If
-   several offers have the requested ID, the ones which do not pass are left out before the API selects
-   one. The requests for the user's own offers, such as `getmyoffers`, are not affected.
-   `getbsqswapoffer` returns a BSQ swap offer only: for the ID of a Bisq v1 offer which passes it
-   answers with an error which says that the offer is no BSQ offer.
+   answered as if the offer did not exist: "offer with id ... not found". This includes `takeoffer`, which
+   applies the rule once more to the offer of its request before the take starts, see rule 8 of the maker
+   fee transaction in [`take-offer-preconditions.md`](take-offer-preconditions.md). If several offers have
+   the requested ID, the ones which do not pass are left out before the API selects one. The requests for
+   the user's own offers, such as `getmyoffers`, are not affected. `getbsqswapoffer` returns a BSQ swap
+   offer only: for the ID of a Bisq v1 offer which passes it answers with an error which says that the
+   offer is no BSQ offer.
 
    For the ID of an offer of the user the answers differ, whether the offer passes or not:
    - `getoffer` returns an open offer of the user, also a deactivated one, as the user manages their

@@ -26,7 +26,7 @@ A node refuses a take for more reasons than the ones of this document:
 
 The desktop application and the API refuse the same takes by the rules of this document. The desktop
 application tells the user the reason in the take offer screen or in a popup. The API answers every take
-request: with the trade or with an error. The error of a refusal by a
+request whose client waits for the answer: with the trade or with an error. The error of a refusal by a
 rule of this document names the reason. A refused take starts nothing: the wallet reserves no address for
 it, no trade is created and the maker is not asked. One refusal comes after the maker was asked: the
 second check of rule 1 of the offer and the wallet, which the node makes when the maker has answered.
@@ -122,12 +122,54 @@ know the offer yet.
    says. An API request can name the currency. The command line client names BTC if the user names none.
    The currency of a request becomes the fee preference of the user once the node has checked its
    readiness, rules 1 to 3 of the offer and the wallet, and the payment account of the request. It stays
-   the preference if the take is refused after that, whatever the reason.
+   the preference if the take is refused after that, whatever the reason. A take which the API verifies
+   again after the check of the maker fee transaction sets the preference again in the same way, as
+   another request can have set it in between.
 2. A node refuses to take a Bisq v1 offer if the fee preference is BSQ and the BSQ wallet cannot pay the
    fee: the available BSQ balance is less than the fee plus 5.46 BSQ, the smallest amount which a BSQ
    output can hold. A balance which equals the fee is not enough either.
 3. The node does not pay the fee in BTC instead. The desktop application tells the user to get more BSQ or
    to choose BTC. The API answers with the status `UNAVAILABLE`.
+
+## Maker fee transaction
+
+1. On mainnet a node checks the maker fee transaction of a Bisq v1 offer before it takes the offer. The
+   offer names the transaction and the currency of the fee. The node asks a block explorer for the
+   transaction, through Tor. For a fee in BTC it compares the fee which the transaction pays with the fee
+   for the amount of the offer, and it checks the receiver of the fee. For a fee in BSQ it reads the fee
+   from the DAO state of the node. The details of the comparison are not specified here.
+2. A node refuses to take the offer if the check does not pass. This includes that no block explorer
+   delivers the transaction, and that the node cannot evaluate the answer of the block explorer.
+3. A node takes the offer without the check if the filter turns the check off, if the node runs with
+   `--bypassMempoolValidation`, if the node has not parsed the DAO blocks yet, or if 5 lookups are on
+   their way already.
+4. The desktop application starts the check when the take offer screen opens. The user cannot continue
+   before the check has answered. If the check does not pass, a popup names the result and the screen
+   closes.
+5. The API makes the check after all other checks of this document have passed. If the check does not
+   pass, the API answers the request with the status `UNKNOWN` and the name of the result of the check.
+   The API lower-cases the text of this answer, so the name reads for example `nack_btc_tx_not_found`. If
+   the check passes, the API starts the take as rule 8 says.
+6. The API starts no take for a request which its client has ended during the check: the client has
+   cancelled the request, the deadline of the request has passed, or the connection was closed. After the
+   check a take goes on without the client.
+7. A BSQ swap offer has no maker fee transaction, so there is no such check.
+8. When the check has passed and the client still waits, the API verifies the take again, as a request
+   which arrives at that moment:
+   - It checks the offer of the request again as the lookup of a request checks an offer: whether the
+     offer book still holds the offer, whether the API presents it, see rule 5 of
+     [`offer-book-admission.md`](offer-book-admission.md), whether it is an offer of the user and whether
+     the user can take it. It does not look the offer up again: the take is for the offer which the request
+     has found and whose maker fee transaction the node has checked. An offer which the offer book holds
+     under the same ID with other content, for example after the maker has edited the offer, is another
+     offer, and the API answers that the offer is not found.
+   - It makes all other checks of this document again, and the checks of the wallet and of the payment
+     account of the request.
+   - It reads the price of the offer and calculates the fees and the funds of the take in the step in
+     which it asks the maker, so that the maker is asked for the price of the trade.
+
+   A take which fails then gets the answer which a request gets which arrives at that moment, with the
+   same status, and it starts nothing.
 
 ## Reasons
 
@@ -187,6 +229,35 @@ know the offer yet.
   in a trade before. The client waited until its own timeout.
 - Trade fee of the taker: the fee in BTC is another amount than the fee in BSQ, and the user chose BSQ. The
   API paid the fee in BTC without a notice if the BSQ wallet could not pay it.
+- Maker fee transaction: the maker fee transaction also holds the funds which the maker reserves for the
+  trade, and a regular Bisq client pays the deposit of the maker from it. If the transaction does not
+  exist or never confirms, the deposit transaction of the trade does not confirm either, and the taker has
+  paid the trade fee for a trade which fails. The API did not make the check. A program which takes offers
+  through the API has no user who notices that such takes repeat. The status of a failed check is
+  `UNKNOWN`, the status of every refusal which the API reports as a text, like a refusal of the maker.
+- Maker fee transaction, rule 6: the check can take minutes. A client which has ended its request in that
+  time does not expect a trade any more and can have taken another offer. The user of the desktop
+  application who leaves the take offer screen during the check takes no offer either.
+- Maker fee transaction, rule 8: without it the checks of a request are as old as the check of the maker
+  fee transaction takes, and the API started the take with the price, the fees and the funds of the
+  arrival of the request.
+  - The request to the maker carries the price of the offer of the moment when it is sent, and the maker
+    answers for that price. For an offer with a price relative to the market price the trade then had
+    another price than the one for which the maker had answered, if the market price had moved. A maker
+    accepts such a trade only if its price is within the tolerance of the maker, and the trade then has
+    the earlier price. Otherwise the maker drops the trade request without a reply.
+  - A wallet which was locked in between did not stop the take.
+  - A filter which had arrived in between was first applied by the trade protocol, when the maker was
+    asked and the trade existed.
+  - The take of an offer which the node had used in a trade in between was answered with "unexpected
+    error on server".
+  - The node asked the maker for an offer which the maker had removed or edited in between, so for an
+    offer which the maker no longer offered. The client had not seen the terms of an edited offer.
+  - The values of a take come from a model which all requests share, and another request can have set
+    the model in between.
+
+  The desktop application checks the filter and rule 1 of the offer and the wallet when the user
+  confirms the take.
 
 ## Known gaps
 
@@ -195,8 +266,27 @@ know the offer yet.
   starts then fails when the trade protocol checks the DAO state.
 - The desktop application does not check for a mediator and a refund agent when the currency of the offer
   is BSQ, also for a Bisq v1 offer.
+- The desktop application creates the trade with the price which the take offer screen shows, the price
+  of the offer at the moment when the screen opened. It asks the maker with the price of the moment when
+  the user takes the offer. For an offer with a price relative to the market price the two differ if the
+  market price has moved while the screen was open. The maker accepts the trade if its price is within
+  the tolerance of the maker. Otherwise it drops the trade request, and the trade ends with a timeout
+  and without a reason. Two changes of the take of the desktop application close the gap, and it is not
+  decided which one is made. The node asks the maker with the price of the trade, so that a maker which
+  does not accept that price answers with the reason. Or the node creates the trade with the price of
+  the moment when the user takes the offer, as the API does, which is not the price which the screen
+  has shown.
 - A BSQ swap which neither completes nor fails keeps its offer refused by rule 1 of the offer and the
   wallet until the node restarts. It is not defined when such a swap has ended.
 - Rule 1 of the offer and the wallet does not hold for a BSQ swap which has failed. A node keeps no
   trade of such a swap, and its offer can be taken again. Whether the node has to refuse that take or
   the rule has to except it is not decided.
+- The check of the maker fee transaction depends on block explorers which are not part of Bisq. While none
+  of them delivers the transaction, the check does not pass, and a node refuses to take a Bisq v1 offer on
+  mainnet unless rule 3 of the maker fee transaction applies. The refusal can take minutes, as the node
+  asks one block explorer after the other. The block explorer learns which transaction the node asks for,
+  but not who asks, as the request goes through Tor.
+- The check of the maker fee transaction is no proof that the maker has paid the fee. It relies on data
+  which the maker provides and on the answer of a block explorer. It guards against a maker fee
+  transaction which was lost, not against an offer which is built to pass the check. The API uses the
+  check of the desktop application as it is.

@@ -20,10 +20,12 @@ import bisq.core.btc.wallet.BtcWalletService;
 import bisq.core.monetary.Price;
 import bisq.core.offer.Offer;
 import bisq.core.offer.OfferUtil;
+import bisq.core.offer.bisq_v1.OfferPayload;
 import bisq.core.offer.bisq_v1.TakeOfferModel;
 import bisq.core.offer.bsq_swap.BsqSwapTakeOfferModel;
 import bisq.core.payment.MoneyBeamAccount;
 import bisq.core.payment.payload.PaymentMethod;
+import bisq.core.provider.mempool.FeeValidationStatus;
 import bisq.core.trade.ClosedTradableFormatter;
 import bisq.core.trade.ClosedTradableManager;
 import bisq.core.trade.TradeManager;
@@ -33,6 +35,8 @@ import bisq.core.trade.bsq_swap.BsqSwapTradeManager;
 import bisq.core.user.User;
 
 import org.bitcoinj.core.Coin;
+
+import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -70,12 +74,14 @@ class CoreTradesServiceTakeOfferAmountTest {
         when(user.getPaymentAccount(ACCOUNT_ID)).thenReturn(new MoneyBeamAccount());
         coreTradesService = new CoreTradesService(new CoreContext(),
                 mock(CoreWalletsService.class),
+                mock(CoreOffersService.class),
                 mock(BtcWalletService.class),
                 mock(OfferUtil.class),
                 mock(BsqSwapTradeManager.class),
                 mock(ClosedTradableManager.class),
                 mock(ClosedTradableFormatter.class),
                 mock(FailedTradesManager.class),
+                MakerFeeTxCheck.answering(FeeValidationStatus.ACK_FEE_OK),
                 takeOfferModel,
                 bsqSwapTakeOfferModel,
                 mock(TakeOfferPreconditions.class),
@@ -92,9 +98,9 @@ class CoreTradesServiceTakeOfferAmountTest {
         when(takeOfferModel.isBtcWalletFunded()).thenReturn(true);
         Offer offer = offer();
 
-        coreTradesService.takeOffer(offer, ACCOUNT_ID, "BTC", AMOUNT, trade -> {
+        coreTradesService.takeOffer(offer, ACCOUNT_ID, "BTC", AMOUNT, () -> true, trade -> {
         }, errorMessage -> {
-        });
+        }, MakerFeeTxCheck::failOnException);
 
         verify(tradeManager).onTakeOffer(same(amountOfModel), any(), any(), anyBoolean(), anyLong(), any(),
                 same(offer), eq(ACCOUNT_ID), eq(true), anyBoolean(), any(), any());
@@ -139,6 +145,7 @@ class CoreTradesServiceTakeOfferAmountTest {
         when(offer.getMinAmount()).thenReturn(Coin.valueOf(MIN_AMOUNT));
         when(offer.getAmount()).thenReturn(Coin.valueOf(AMOUNT));
         when(offer.getPrice()).thenReturn(Price.valueOf("EUR", 500_000_000));
+        when(offer.getOfferPayload()).thenReturn(Optional.of(mock(OfferPayload.class)));
         return offer;
     }
 }

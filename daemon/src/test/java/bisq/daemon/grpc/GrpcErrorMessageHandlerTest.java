@@ -40,6 +40,9 @@ import org.mockito.ArgumentCaptor;
 import static bisq.proto.grpc.TradesGrpc.getTakeOfferMethod;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -96,6 +99,28 @@ class GrpcErrorMessageHandlerTest {
                 error.getValue().getStatus().getDescription());
     }
 
+    // What an API client gets for a take whose maker fee transaction fails the check: an error with the name of the
+    // result of the check. The exception handler lower-cases a text which it gets from an error message handler. See
+    // docs/specifications/offer/take-offer-preconditions.md.
+    @Test
+    @SuppressWarnings("unchecked")
+    void aFailedMakerFeeTransactionCheckIsAnsweredWithTheNameOfItsResult() {
+        StreamObserver<TakeOfferReply> responseObserver = mock(StreamObserver.class);
+
+        new GrpcErrorMessageHandler(getTakeOfferMethod().getFullMethodName(),
+                responseObserver,
+                new GrpcExceptionHandler(),
+                mock(Logger.class))
+                .handleErrorMessage("maker fee transaction of the offer failed the check: NACK_BTC_TX_NOT_FOUND");
+
+        ArgumentCaptor<StatusRuntimeException> error = ArgumentCaptor.forClass(StatusRuntimeException.class);
+        verify(responseObserver).onError(error.capture());
+        verify(responseObserver, never()).onNext(any());
+        assertEquals(Status.Code.UNKNOWN, error.getValue().getStatus().getCode());
+        assertEquals("maker fee transaction of the offer failed the check: nack_btc_tx_not_found",
+                error.getValue().getStatus().getDescription());
+    }
+
     // A client compares the name of the result. In Turkish, a capital I is lower-cased to a dotless i.
     @Test
     @SuppressWarnings("unchecked")
@@ -146,5 +171,28 @@ class GrpcErrorMessageHandlerTest {
         } finally {
             Locale.setDefault(defaultLocale);
         }
+    }
+
+    // The handler answers a call once. A failure which arrives after the answer does not reach the client, so
+    // the log is the only place which shows it.
+    @Test
+    @SuppressWarnings("unchecked")
+    void aFailureAfterTheAnswerOfTheCallIsLogged() {
+        StreamObserver<TakeOfferReply> responseObserver = mock(StreamObserver.class);
+        Logger log = mock(Logger.class);
+        GrpcErrorMessageHandler errorMessageHandler = new GrpcErrorMessageHandler(
+                getTakeOfferMethod().getFullMethodName(),
+                responseObserver,
+                new GrpcExceptionHandler(),
+                log);
+        IllegalStateException failureAfterTheAnswer = new IllegalStateException("after the answer");
+
+        errorMessageHandler.handleException(new IllegalStateException("answered"));
+        verify(responseObserver).onError(any());
+        verify(log, never()).warn(anyString(), any(), any());
+        errorMessageHandler.handleException(failureAfterTheAnswer);
+
+        verify(responseObserver).onError(any());
+        verify(log).warn(anyString(), eq(getTakeOfferMethod().getFullMethodName()), same(failureAfterTheAnswer));
     }
 }

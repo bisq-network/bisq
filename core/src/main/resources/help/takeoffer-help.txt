@@ -33,6 +33,11 @@ Take an existing offer. There are currently two types offers and trade protocols
 
         The offer-id and payment-account parameters are required.  The amount parameter is optional.
         The fee-currency parameter can be optionally used to pay the taker fee in BSQ.
+        On mainnet the daemon checks the maker fee transaction of the offer with a block explorer before it
+        takes the offer.  The check takes some seconds, or minutes if block explorers do not respond.  The
+        request is refused if the check fails.  If the client ends the request during the check, the daemon
+        does not take the offer.  After the check the take goes on without the client:  use gettrades to see
+        whether a trade was created.
 
 OPTIONS
 -------

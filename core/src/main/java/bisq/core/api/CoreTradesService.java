@@ -27,6 +27,8 @@ import bisq.core.offer.OfferUtil;
 import bisq.core.offer.OpenOffer;
 import bisq.core.offer.bisq_v1.TakeOfferModel;
 import bisq.core.offer.bsq_swap.BsqSwapTakeOfferModel;
+import bisq.core.provider.mempool.FeeValidationStatus;
+import bisq.core.provider.mempool.MempoolService;
 import bisq.core.trade.ClosedTradableFormatter;
 import bisq.core.trade.ClosedTradableManager;
 import bisq.core.trade.TradeManager;
@@ -44,6 +46,7 @@ import bisq.core.user.User;
 import bisq.core.util.validation.BtcAddressValidator;
 
 import bisq.common.handlers.ErrorMessageHandler;
+import bisq.common.handlers.ExceptionHandler;
 
 import bisq.proto.grpc.GetTradesRequest;
 
@@ -55,6 +58,7 @@ import javax.inject.Singleton;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
@@ -70,18 +74,26 @@ import static java.lang.String.format;
 @Singleton
 @Slf4j
 class CoreTradesService {
+    // The text goes through the error handler of the take, which reads the name of an AvailabilityResult from any
+    // text which contains one. It contains no text of a peer, such as the ID of the offer.
+    static final String MAKER_FEE_TX_CHECK_FAILED = "maker fee transaction of the offer failed the check: ";
+    // An API take pays from the wallet of the node
+    private static final boolean USE_SAVINGS_WALLET = true;
 
     private final CoreContext coreContext;
     // Dependencies on core api services in this package must be kept to an absolute
     // minimum, but some trading functions require an unlocked wallet's key, so an
     // exception is made in this case.
     private final CoreWalletsService coreWalletsService;
+    // A take applies the rules of the offer lookup again when it starts
+    private final CoreOffersService coreOffersService;
     private final BtcWalletService btcWalletService;
     private final OfferUtil offerUtil;
     private final BsqSwapTradeManager bsqSwapTradeManager;
     private final ClosedTradableManager closedTradableManager;
     private final ClosedTradableFormatter closedTradableFormatter;
     private final FailedTradesManager failedTradesManager;
+    private final MempoolService mempoolService;
     private final TakeOfferModel takeOfferModel;
     private final BsqSwapTakeOfferModel bsqSwapTakeOfferModel;
     private final TakeOfferPreconditions takeOfferPreconditions;
@@ -92,12 +104,14 @@ class CoreTradesService {
     @Inject
     public CoreTradesService(CoreContext coreContext,
                              CoreWalletsService coreWalletsService,
+                             CoreOffersService coreOffersService,
                              BtcWalletService btcWalletService,
                              OfferUtil offerUtil,
                              BsqSwapTradeManager bsqSwapTradeManager,
                              ClosedTradableManager closedTradableManager,
                              ClosedTradableFormatter closedTradableFormatter,
                              FailedTradesManager failedTradesManager,
+                             MempoolService mempoolService,
                              TakeOfferModel takeOfferModel,
                              BsqSwapTakeOfferModel bsqSwapTakeOfferModel,
                              TakeOfferPreconditions takeOfferPreconditions,
@@ -106,12 +120,14 @@ class CoreTradesService {
                              User user) {
         this.coreContext = coreContext;
         this.coreWalletsService = coreWalletsService;
+        this.coreOffersService = coreOffersService;
         this.btcWalletService = btcWalletService;
         this.offerUtil = offerUtil;
         this.bsqSwapTradeManager = bsqSwapTradeManager;
         this.closedTradableManager = closedTradableManager;
         this.closedTradableFormatter = closedTradableFormatter;
         this.failedTradesManager = failedTradesManager;
+        this.mempoolService = mempoolService;
         this.takeOfferModel = takeOfferModel;
         this.bsqSwapTakeOfferModel = bsqSwapTakeOfferModel;
         this.takeOfferPreconditions = takeOfferPreconditions;
@@ -150,12 +166,83 @@ class CoreTradesService {
                 coreContext.isApiUser());
     }
 
+    // isClientWaiting answers false once the client has ended its request and does not wait for the result any more.
+    // The exceptionHandler gets the exception of a refusal which is made after this method has returned.
     void takeOffer(Offer offer,
                    String paymentAccountId,
                    String takerFeeCurrencyCode,
                    long intendedTradeAmount,
+                   BooleanSupplier isClientWaiting,
                    Consumer<Trade> resultHandler,
-                   ErrorMessageHandler errorMessageHandler) {
+                   ErrorMessageHandler errorMessageHandler,
+                   ExceptionHandler exceptionHandler) {
+        // A request which the node refuses anyway asks no block explorer
+        verifyTake(offer, paymentAccountId, takerFeeCurrencyCode, intendedTradeAmount);
+
+        // The desktop does not let the user take an offer whose maker fee transaction fails the check
+        mempoolService.validateOfferMakerTx(offer.getOfferPayload().orElseThrow(), txValidator -> {
+            FeeValidationStatus status = txValidator.getStatus();
+            if (!status.pass()) {
+                // The name of the status. Its description is a text of the desktop in the language of the user.
+                errorMessageHandler.handleErrorMessage(MAKER_FEE_TX_CHECK_FAILED + status.name());
+                return;
+            }
+
+            // The check can take minutes. A client which has ended its request does not expect a trade any more
+            // and can have taken another offer.
+            if (!isClientWaiting.getAsBoolean()) {
+                log.warn("Take of offer {} is not started. The client has ended the request during the check of " +
+                        "the maker fee transaction.", offer.getId());
+                return;
+            }
+
+            try {
+                startTake(offer, paymentAccountId, takerFeeCurrencyCode, intendedTradeAmount, resultHandler,
+                        errorMessageHandler);
+            } catch (RuntimeException e) {
+                // The request method has returned, so the daemon does not see the exception of a refusal
+                exceptionHandler.handleException(e);
+            }
+        });
+    }
+
+    // While the maker fee transaction was checked the filter, the wallet, the node, the offer and the market price
+    // can have changed, and another request can have used the model, which all requests share. The take is verified
+    // again, as a request which arrives now, and its values are read in the step which hands it to the trade
+    // manager. The offer is the one of the request. It is not looked up again.
+    private void startTake(Offer offer,
+                           String paymentAccountId,
+                           String takerFeeCurrencyCode,
+                           long intendedTradeAmount,
+                           Consumer<Trade> resultHandler,
+                           ErrorMessageHandler errorMessageHandler) {
+        coreOffersService.verifyOfferCanStillBeTaken(offer);
+        verifyTake(offer, paymentAccountId, takerFeeCurrencyCode, intendedTradeAmount);
+
+        log.info("Initiating take {} offer, {}",
+                offer.isBuyOffer() ? "buy" : "sell",
+                takeOfferModel);
+        //noinspection ConstantConditions
+        tradeManager.onTakeOffer(takeOfferModel.getAmount(),
+                takeOfferModel.getTxFeeFromFeeService(),
+                takeOfferModel.getTakerFee(),
+                takeOfferModel.isCurrencyForTakerFeeBtc(),
+                offer.getPrice().getValue(),
+                takeOfferModel.getFundsNeededForTrade(),
+                offer,
+                paymentAccountId,
+                USE_SAVINGS_WALLET,
+                coreContext.isApiUser(),
+                resultHandler::accept,
+                errorMessageHandler);
+    }
+
+    // Throws a RuntimeException which names the reason. Sets the fee preference of the user and the model for the
+    // take. The model resets the state of the offer of the request and selects its currency in the price feed.
+    private void verifyTake(Offer offer,
+                            String paymentAccountId,
+                            String takerFeeCurrencyCode,
+                            long intendedTradeAmount) {
         coreWalletsService.verifyWalletsAreAvailable();
         coreWalletsService.verifyEncryptedWalletIsUnlocked();
         takeOfferPreconditions.verify(offer);
@@ -179,33 +266,12 @@ class CoreTradesService {
             throw new NotAvailableException(
                     format("wallet has insufficient bsq to pay the taker fee for offer with id '%s'", offer.getId()));
 
-        var useSavingsWallet = true;
-
-        takeOfferModel.initModel(offer, paymentAccount, intendedTradeAmount, useSavingsWallet);
-        log.info("Initiating take {} offer, {}",
-                offer.isBuyOffer() ? "buy" : "sell",
-                takeOfferModel);
+        takeOfferModel.initModel(offer, paymentAccount, intendedTradeAmount, USE_SAVINGS_WALLET);
 
         // Block attempt to take swap offer if there are insufficient funds for the trade.
         if (!takeOfferModel.isBtcWalletFunded())
             throw new NotAvailableException(
                     format("wallet has insufficient btc to take offer with id '%s'", offer.getId()));
-
-        // The amount for which the model has calculated the fees and the funds
-        //noinspection ConstantConditions
-        tradeManager.onTakeOffer(takeOfferModel.getAmount(),
-                takeOfferModel.getTxFeeFromFeeService(),
-                takeOfferModel.getTakerFee(),
-                takeOfferModel.isCurrencyForTakerFeeBtc(),
-                offer.getPrice().getValue(),
-                takeOfferModel.getFundsNeededForTrade(),
-                offer,
-                paymentAccountId,
-                useSavingsWallet,
-                coreContext.isApiUser(),
-                resultHandler::accept,
-                errorMessageHandler
-        );
     }
 
     void confirmPaymentStarted(String tradeId, @Nullable String txId, @Nullable String txKey) {

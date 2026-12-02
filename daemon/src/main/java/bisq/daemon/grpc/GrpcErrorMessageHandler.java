@@ -96,6 +96,24 @@ public class GrpcErrorMessageHandler implements ErrorMessageHandler {
         }
     }
 
+    // For an exception of the core api, in the gRPC method or after the method has returned. The call is answered
+    // once, with the status and the description which the exception handler gives the exception.
+    public void handleException(Throwable cause) {
+        if (!isErrorHandled) {
+            this.isErrorHandled = true;
+
+            try {
+                exceptionHandler.handleException(log, cause, responseObserver);
+            } catch (StatusRuntimeException answered) {
+                // See handleErrorMessage
+            }
+        } else {
+            // The client has its answer, so the log is the only place which shows this failure
+            log.warn("{}: a failure after the answer of the call is not reported to the client.",
+                    fullMethodName, cause);
+        }
+    }
+
     private void handleTakeOfferError(String errorMessage) {
         // If the errorMessage originated from a UI purposed TaskRunner, it should
         // contain an AvailabilityResult enum name.  If it does, derive the

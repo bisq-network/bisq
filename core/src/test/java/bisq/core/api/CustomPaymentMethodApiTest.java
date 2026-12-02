@@ -26,6 +26,7 @@ import bisq.core.offer.bisq_v1.TakeOfferModel;
 import bisq.core.offer.bsq_swap.BsqSwapTakeOfferModel;
 import bisq.core.payment.CustomPaymentMethodAccount;
 import bisq.core.payment.payload.PaymentMethod;
+import bisq.core.provider.mempool.MempoolService;
 import bisq.core.trade.ClosedTradableFormatter;
 import bisq.core.trade.ClosedTradableManager;
 import bisq.core.trade.TradeManager;
@@ -65,12 +66,14 @@ class CustomPaymentMethodApiTest {
         user = mock(User.class);
         coreTradesService = new CoreTradesService(new CoreContext(),
                 mock(CoreWalletsService.class),
+                mock(CoreOffersService.class),
                 mock(BtcWalletService.class),
                 mock(OfferUtil.class),
                 mock(BsqSwapTradeManager.class),
                 mock(ClosedTradableManager.class),
                 mock(ClosedTradableFormatter.class),
                 mock(FailedTradesManager.class),
+                mock(MempoolService.class),
                 takeOfferModel,
                 mock(BsqSwapTakeOfferModel.class),
                 mock(TakeOfferPreconditions.class),
@@ -131,9 +134,9 @@ class CustomPaymentMethodApiTest {
     }
 
     private void takeOffer(Offer offer) {
-        coreTradesService.takeOffer(offer, ACCOUNT_ID, "BTC", AMOUNT, trade -> {
+        coreTradesService.takeOffer(offer, ACCOUNT_ID, "BTC", AMOUNT, () -> true, trade -> {
         }, errorMessage -> {
-        });
+        }, MakerFeeTxCheck::failOnException);
     }
 
     private static CustomPaymentMethodAccount account(String paymentMethodName, String accountData) {

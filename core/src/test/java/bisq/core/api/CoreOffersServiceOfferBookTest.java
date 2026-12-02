@@ -32,6 +32,7 @@ import bisq.core.offer.bsq_swap.OpenBsqSwapOfferService;
 import bisq.core.provider.price.PriceFeedService;
 import bisq.core.user.User;
 
+import bisq.common.crypto.Hash;
 import bisq.common.crypto.KeyRing;
 
 import javafx.collections.FXCollections;
@@ -42,6 +43,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -60,6 +62,7 @@ class CoreOffersServiceOfferBookTest {
     private OfferFilterService offerFilterService;
     private OpenOfferManager openOfferManager;
     private KeyRing keyRing;
+    private int numPayloads;
 
     @BeforeEach
     void setUp() {
@@ -159,6 +162,98 @@ class CoreOffersServiceOfferBookTest {
         assertSame(myOpenOffer, coreOffersService.findMyOpenOffer(OFFER_ID).orElseThrow());
     }
 
+    // A take which has waited for the check of the maker fee transaction applies the rules of the lookup again to
+    // the offer of its request. The offer book creates a new offer object for each lookup, so the offer of the
+    // request is found by its payload.
+    @Test
+    void anOfferOfAnEarlierLookupWhichStillPassesCanStillBeTaken() {
+        Offer offer = offerOfAnEarlierLookup();
+
+        assertDoesNotThrow(() -> coreOffersService.verifyOfferCanStillBeTaken(offer));
+    }
+
+    // For example an offer which the maker has removed while the maker fee transaction was checked
+    @Test
+    void anOfferOfAnEarlierLookupWhichTheOfferBookDoesNotHoldAnyMoreIsNotFound() {
+        Offer offer = fiatOffer(OFFER_ID, true);
+        Offer otherOffer = fiatOffer("otherOfferId", true);
+        when(offerBookService.getOffers()).thenReturn(List.of(otherOffer));
+
+        NotFoundException exception = assertThrows(NotFoundException.class,
+                () -> coreOffersService.verifyOfferCanStillBeTaken(offer));
+
+        assertEquals("offer with id 'offerId' not found", exception.getMessage());
+    }
+
+    // A lookup does not find an offer which the offer book does not hold, so it gives no other reason for it either
+    @Test
+    void anOfferOfAnEarlierLookupWhichTheOfferBookDoesNotHoldAnyMoreIsNotFoundWhateverElseHolds() {
+        Offer offer = fiatOffer(OFFER_ID, true);
+        when(offerFilterService.canTakeOffer(offer, false))
+                .thenReturn(OfferFilterService.Result.IS_CURRENCY_BANNED);
+
+        assertThrows(NotFoundException.class, () -> coreOffersService.verifyOfferCanStillBeTaken(offer));
+    }
+
+    // For example an offer which the maker has edited. The take is not made for the terms of the new payload,
+    // which the client has not seen.
+    @Test
+    void anOfferOfAnEarlierLookupWhoseIdHasAnotherPayloadNowIsNotFound() {
+        Offer offer = fiatOffer(OFFER_ID, true);
+        Offer editedOffer = fiatOffer(OFFER_ID, true);
+        when(offerBookService.getOffers()).thenReturn(List.of(editedOffer));
+
+        NotFoundException exception = assertThrows(NotFoundException.class,
+                () -> coreOffersService.verifyOfferCanStillBeTaken(offer));
+
+        assertEquals("offer with id 'offerId' not found", exception.getMessage());
+    }
+
+    // For example an offer whose maker was banned in the meantime, or whose amount is above the trade limit after
+    // the DAO has lowered the limit. The answer is the one of a lookup.
+    @Test
+    void anOfferOfAnEarlierLookupWhichIsNotAdmittedAnyMoreIsNotFound() {
+        Offer offer = offerOfAnEarlierLookup();
+        when(offerFilterService.isAdmittableToOfferBook(offer)).thenReturn(false);
+
+        NotFoundException exception = assertThrows(NotFoundException.class,
+                () -> coreOffersService.verifyOfferCanStillBeTaken(offer));
+
+        assertEquals("offer with id 'offerId' not found", exception.getMessage());
+    }
+
+    // For example a currency which was banned in the meantime
+    @Test
+    void anOfferOfAnEarlierLookupWhichTheUserCannotTakeAnyMoreIsRefusedWithTheReason() {
+        Offer offer = offerOfAnEarlierLookup();
+        when(offerFilterService.canTakeOffer(offer, false))
+                .thenReturn(OfferFilterService.Result.IS_CURRENCY_BANNED);
+
+        CannotTakeOfferException exception = assertThrows(CannotTakeOfferException.class,
+                () -> coreOffersService.verifyOfferCanStillBeTaken(offer));
+
+        assertEquals("You can't take this offer ('offerId') because of the following reason: IS_CURRENCY_BANNED.",
+                exception.getMessage());
+    }
+
+    @Test
+    void anOfferOfAnEarlierLookupWhichIsAnOfferOfTheUserIsRefusedAsTheirOwn() {
+        Offer offer = offerOfAnEarlierLookup();
+        when(offer.isMyOffer(keyRing)).thenReturn(true);
+
+        assertThrows(CannotTakeOfferException.class, () -> coreOffersService.verifyOfferCanStillBeTaken(offer));
+    }
+
+    // An admitted offer which a lookup has returned, and which the offer book still holds
+    private Offer offerOfAnEarlierLookup() {
+        Offer offer = fiatOffer(OFFER_ID, true);
+        byte[] payloadHash = offer.getOfferPayloadHash();
+        Offer offerOfTheOfferBook = fiatOffer(OFFER_ID, true);
+        when(offerOfTheOfferBook.getOfferPayloadHash()).thenReturn(payloadHash);
+        when(offerBookService.getOffers()).thenReturn(List.of(offerOfTheOfferBook));
+        return offer;
+    }
+
     private Offer fiatOffer(String id, boolean isAdmitted) {
         Offer offer = offer(id, isAdmitted);
         when(offer.getCounterCurrencyCode()).thenReturn("EUR");
@@ -184,6 +279,7 @@ class CoreOffersServiceOfferBookTest {
     private Offer offer(String id, boolean isAdmitted) {
         Offer offer = mock(Offer.class);
         when(offer.getId()).thenReturn(id);
+        when(offer.getOfferPayloadHash()).thenReturn(Hash.getSha256Hash(String.valueOf(++numPayloads)));
         when(offer.getDirection()).thenReturn(OfferDirection.BUY);
         when(offer.getPrice()).thenReturn(Price.valueOf("EUR", 500_000_000));
         when(offerFilterService.isAdmittableToOfferBook(offer)).thenReturn(isAdmitted);

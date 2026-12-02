@@ -47,6 +47,7 @@ import bisq.proto.grpc.WithdrawFundsReply;
 import bisq.proto.grpc.WithdrawFundsRequest;
 
 import io.grpc.ServerInterceptor;
+import io.grpc.stub.ServerCallStreamObserver;
 import io.grpc.stub.StreamObserver;
 
 import javax.inject.Inject;
@@ -119,6 +120,8 @@ class GrpcTradesService extends TradesImplBase {
                         req.getPaymentAccountId(),
                         req.getTakerFeeCurrencyCode(),
                         intendedTradeAmount,
+                        // A request which was answered with an error has no client which waits for a trade
+                        () -> !errorMessageHandler.isErrorHandled() && isCallOpen(responseObserver),
                         trade -> {
                             var reply = buildTakeOfferReply(trade);
                             responseObserver.onNext(reply);
@@ -127,14 +130,21 @@ class GrpcTradesService extends TradesImplBase {
                         errorMessage -> {
                             if (!errorMessageHandler.isErrorHandled())
                                 errorMessageHandler.handleErrorMessage(errorMessage);
-                        });
+                        },
+                        errorMessageHandler::handleException);
             }
         } catch (Throwable cause) {
             // The error handler can have answered the call before the core api throws. A second answer fails on the
-            // closed call.
-            if (!errorMessageHandler.isErrorHandled())
-                exceptionHandler.handleException(log, cause, responseObserver);
+            // closed call. The handler answers a call once, also for what the core api reports later.
+            errorMessageHandler.handleException(cause);
         }
+    }
+
+    // A call is not open any more once the client has cancelled it, its deadline has passed or the connection is
+    // gone. The gRPC server passes an observer which knows that. A test can pass another one.
+    private static boolean isCallOpen(StreamObserver<?> responseObserver) {
+        return !(responseObserver instanceof ServerCallStreamObserver)
+                || !((ServerCallStreamObserver<?>) responseObserver).isCancelled();
     }
 
     @Override

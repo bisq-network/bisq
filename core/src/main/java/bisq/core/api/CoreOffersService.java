@@ -47,6 +47,7 @@ import javax.inject.Singleton;
 
 import java.math.BigDecimal;
 
+import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
@@ -157,10 +158,30 @@ class CoreOffersService {
     Optional<Offer> findAvailableOffer(String id) throws IllegalStateException {
         return offerBookService.getOffers().stream()
                 .filter(o -> o.getId().equals(id))
-                .filter(this::checkIsNotMyOffer)
-                .filter(offerFilterService::isAdmittableToOfferBook)
-                .filter(this::checkCanTakeOffer)
+                .filter(this::isAvailableOffer)
                 .findAny();
+    }
+
+    // For an offer which findAvailableOffer has returned before: refuses it with the answer of a lookup if a lookup
+    // would not return it any more. The offer book has to hold the payload of the offer still. An offer which the
+    // offer book holds now under its ID with another payload, for example after the maker has edited it, does not
+    // take its place.
+    void verifyOfferCanStillBeTaken(Offer offer) {
+        if (!isPayloadInOfferBook(offer) || !isAvailableOffer(offer))
+            throw new NotFoundException(format("offer with id '%s' not found", offer.getId()));
+    }
+
+    private boolean isPayloadInOfferBook(Offer offer) {
+        return offerBookService.getOffers().stream()
+                .filter(o -> o.getId().equals(offer.getId()))
+                .anyMatch(o -> Arrays.equals(o.getOfferPayloadHash(), offer.getOfferPayloadHash()));
+    }
+
+    // Throws with the reason for an offer of the user and for an offer which the user cannot take
+    private boolean isAvailableOffer(Offer offer) {
+        return checkIsNotMyOffer(offer) &&
+                offerFilterService.isAdmittableToOfferBook(offer) &&
+                checkCanTakeOffer(offer);
     }
 
     private boolean checkIsNotMyOffer(Offer offer) {
