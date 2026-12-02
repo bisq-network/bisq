@@ -255,6 +255,13 @@ class RequestDataHandler implements MessageListener {
         cleanup();
     }
 
+    void onPeerBanned() {
+        if (!stopped) {
+            handleFault("The requested node " + peersNodeAddress + " is banned", peersNodeAddress,
+                    CloseConnectionReason.PEER_BANNED);
+        }
+    }
+
     // Only the close of the connection which carried the request ends it. Other connections with the same address
     // can exist: inbound ones whose peer claims the address, and further outbound ones, such as a stopped one whose
     // close arrives after we dialed anew.

@@ -53,6 +53,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -190,6 +191,68 @@ public class RequestDataManagerConnectionTest {
         verify(listener, never()).onDataReceived();
     }
 
+    // Only our own filter closes a connection for a ban, and a banned node does not answer, so the close of any
+    // connection with the requested address for a ban fails the request at once and the node asks the next node, in
+    // every order of the close and the send success. A handler left running would fail only at its timeout.
+    @Test
+    public void closeOfAnotherOutboundConnectionForABanFailsTheRequest() {
+        verifyCloseForABanAfterTheSendSucceededFailsTheRequest(connection(OutboundConnection.class));
+    }
+
+    @Test
+    public void closeOfAnInboundConnectionForABanFailsTheRequest() {
+        verifyCloseForABanAfterTheSendSucceededFailsTheRequest(connection(InboundConnection.class));
+    }
+
+    @Test
+    public void closeOfTheRequestConnectionForABanFailsTheRequest() {
+        Connection requestConnection = connection(OutboundConnection.class);
+        verifyCloseForABanAfterTheSendSucceededFailsTheRequest(requestConnection, requestConnection);
+    }
+
+    @Test
+    public void closeOfTheRequestConnectionForABanBeforeTheSendSucceededFailsTheRequest() {
+        RequestDataHandler requestDataHandler = requestPreliminaryDataFromSeedNode();
+        Connection requestConnection = bannedConnection(OutboundConnection.class);
+        when(requestConnection.isStopped()).thenReturn(true);
+
+        requestDataManager.onDisconnect(CloseConnectionReason.PEER_BANNED, requestConnection);
+        sendFuture.set(requestConnection);
+
+        verifyRequestFailedOnce(requestDataHandler, requestConnection);
+    }
+
+    private void verifyCloseForABanAfterTheSendSucceededFailsTheRequest(Connection bannedConnection) {
+        verifyCloseForABanAfterTheSendSucceededFailsTheRequest(connection(OutboundConnection.class), bannedConnection);
+    }
+
+    private void verifyCloseForABanAfterTheSendSucceededFailsTheRequest(Connection requestConnection,
+                                                                        Connection bannedConnection) {
+        RequestDataHandler requestDataHandler = requestPreliminaryDataFromSeedNode();
+        sendFuture.set(requestConnection);
+        when(peerManager.isPeerBanned(CloseConnectionReason.PEER_BANNED, bannedConnection)).thenReturn(true);
+
+        requestDataManager.onDisconnect(CloseConnectionReason.PEER_BANNED, bannedConnection);
+
+        verifyRequestFailedOnce(requestDataHandler, requestConnection);
+    }
+
+    private void verifyRequestFailedOnce(RequestDataHandler requestDataHandler, Connection requestConnection) {
+        verify(listener).onNoSeedNodeAvailable();
+        verify(peerManager, atLeastOnce()).handleConnectionFault(SEED_NODE_ADDRESS);
+        verify(networkNode, atLeastOnce()).removeMessageListener(requestDataHandler);
+        assertFalse(ManualTimer.hasPending());
+        requestDataHandler.onMessage(getDataResponse(requestNonce.get()), requestConnection);
+        verify(dataStorage, never()).processGetDataResponse(any(GetDataResponse.class), any(NodeAddress.class),
+                anyBoolean());
+    }
+
+    private Connection bannedConnection(Class<? extends Connection> type) {
+        Connection connection = connection(type);
+        when(peerManager.isPeerBanned(CloseConnectionReason.PEER_BANNED, connection)).thenReturn(true);
+        return connection;
+    }
+
     private void verifyRequestCompleted() {
         verify(dataStorage).processGetDataResponse(any(GetDataResponse.class), eq(SEED_NODE_ADDRESS), eq(true));
         verify(listener).onDataReceived();
@@ -250,6 +313,10 @@ public class RequestDataManagerConnectionTest {
                     .orElseThrow();
             timer.stopped = true;
             timer.runnable.run();
+        }
+
+        static boolean hasPending() {
+            return timers.stream().anyMatch(timer -> !timer.stopped);
         }
 
         static void clear() {
