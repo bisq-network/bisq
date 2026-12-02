@@ -119,11 +119,14 @@ public class TakeOfferModel implements Model {
         this.clearModel();
         this.offer = offer;
         this.paymentAccount = paymentAccount;
-        this.addressEntry = btcWalletService.getOrCreateAddressEntry(offer.getId(), OFFER_FUNDING);
         validateModelInputs();
+        // The amount and the volume are checked before the wallet reserves an address for the take
+        this.amount = checkTradeAmount(intendedTradeAmount);
+        calculateVolume();
+        this.addressEntry = checkNotNull(btcWalletService.getOrCreateAddressEntry(offer.getId(), OFFER_FUNDING),
+                "address entry must not be null");
 
         this.useSavingsWallet = useSavingsWallet;
-        this.amount = valueOf(Math.min(intendedTradeAmount, getMaxTradeLimit()));
         this.securityDeposit = offer.getDirection() == SELL
                 ? offer.getBuyerSecurityDeposit()
                 : offer.getSellerSecurityDeposit();
@@ -131,7 +134,6 @@ public class TakeOfferModel implements Model {
         this.takerFee = offerUtil.getTakerFee(isCurrencyForTakerFeeBtc, this.amount);
 
         calculateTxFees();
-        calculateVolume();
         calculateTotalToPay();
         offer.resetState();
 
@@ -200,8 +202,19 @@ public class TakeOfferModel implements Model {
                     CurrencyUtil.getCryptoPrecision(offer.getCurrencyCode()));
 
         volume = TradeAmountValidation.checkTradeVolume(volumeByAmount);
+    }
 
-        updateBalance();
+    // The trade is made for the amount which the taker asked for, or the take is refused. A reduced amount would
+    // be a trade which the taker did not order. The amount input of the desktop refuses the same amounts.
+    private Coin checkTradeAmount(long intendedTradeAmount) {
+        Coin tradeAmount = TradeAmountValidation.checkTradeAmount(valueOf(intendedTradeAmount),
+                offer.getMinAmount(),
+                offer.getAmount());
+        Coin maxTradeLimit = valueOf(getMaxTradeLimit());
+        checkArgument(!tradeAmount.isGreaterThan(maxTradeLimit),
+                "intended trade amount %s is above the trade limit of %s of payment account with id '%s'",
+                tradeAmount.toPlainString(), maxTradeLimit.toPlainString(), paymentAccount.getId());
+        return tradeAmount;
     }
 
     private void updateBalance() {
@@ -266,7 +279,6 @@ public class TakeOfferModel implements Model {
         checkArgument(offer.getAmount().value > 0, "offer amount must not be zero");
         checkNotNull(offer.getPrice(), "offer price must not be null");
         checkNotNull(paymentAccount, "payment account must not be null");
-        checkNotNull(addressEntry, "address entry must not be null");
     }
 
     private void clearModel() {

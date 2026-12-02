@@ -54,6 +54,10 @@ OPTIONS
 		The trade's intended btc amount.  The amount must be within the offer's min-amount and (max) amount range.
 		If the taken offer's min-amount = amount, this request parameter must be equal the offer's amount (or omitted).
 		If this optional request parameter is omitted, the offers (max) amount is set on the new trade.
+		The trade is made for exactly this amount.  A request for a Bisq v1 protocol offer is refused if the amount
+		is above your trade limit for the payment account, or if it would leave a remainder of the offer below the
+		dust limit (546 satoshis).  A request for a BSQ swap offer is refused if the amount is above the trade limit
+		of BSQ swaps.
 
 EXAMPLES
 --------

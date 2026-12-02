@@ -2,12 +2,25 @@
 
 ## Scope
 
-What the node of a taker checks before it starts to take an offer, for Bisq v1 offers and for BSQ swap
-offers. "Before it starts" means: before the node asks the maker whether the offer is available, and
-before it creates a trade or a transaction. This document covers the checks of the desktop application
-and the checks which the node makes for every take. Which of them the API makes is not covered here.
+What the node of a taker checks before it starts to take an offer, in the desktop application and in the
+API, for Bisq v1 offers and for BSQ swap offers. "Before it starts" means: before the node asks the maker
+whether the offer is available, and before it creates a trade or a transaction.
 
-The answers of the maker are covered by [`take-offer-refusals.md`](take-offer-refusals.md).
+Which offers a node presents is covered by [`offer-book-admission.md`](offer-book-admission.md). The
+answers of the maker are covered by [`take-offer-refusals.md`](take-offer-refusals.md).
+
+A node refuses a take for more reasons than the ones of this document:
+
+- The security deposits of the offer are out of bounds, see
+  [`security-deposit-bounds.md`](security-deposit-bounds.md).
+- The trade transaction fee is outside of what makers accept, see
+  [`../trade/taker-trade-tx-fee.md`](../trade/taker-trade-tx-fee.md).
+- The payment account of an API request does not exist or does not match the offer, see rule 27 of
+  [`../payment/custom-payment-method.md`](../payment/custom-payment-method.md).
+- The offer is an offer of the user.
+- The user cannot take the offer, for example because the maker uses another version of the trade
+  protocol, because the user ignores the maker or because the trade limits of the two do not fit.
+- The wallet of an API node is not available or is locked.
 
 ## Principle
 
@@ -18,11 +31,25 @@ maker has answered.
 
 ## Trade amount
 
-1. A node refuses to take a BSQ swap offer if
+1. The trade amount is the amount which the taker confirmed in the desktop application, or passed to the
+   API. The desktop application adjusts the amount which the user types and shows the result before the
+   user confirms: it limits the amount to the trade limit of the payment account and it rounds the
+   amount, for example to 4 decimal places. A node does not change the amount after that. The API does
+   not adjust an amount: it takes the offer for the amount of the request, or it refuses. An API request
+   without an amount means the full amount of the offer.
+2. A node refuses to take a Bisq v1 offer if the trade amount
+   - is below the minimum amount or above the amount of the offer;
+   - is above the maximum trade amount of 0.5 BTC. An offer of an early version can have a higher amount;
+   - is above the trade limit of the payment account of the taker for the offer;
+   - leaves a remainder of the offer amount which is above zero and below the dust limit, see
+     [`../trade/deposit-maker-change.md`](../trade/deposit-maker-change.md);
+   - results in a trade volume of zero, see
+     [`../trade/altcoin-volume-precision.md`](../trade/altcoin-volume-precision.md).
+3. A node refuses to take a BSQ swap offer if
    - the minimum amount or the amount of the offer is not positive, or the minimum amount is above the amount
      of the offer;
-   - the trade amount is not positive, is below the dust limit or the minimum amount, or is above the amount
-     of the offer;
+   - the trade amount is not positive, is below the dust limit, is below the minimum amount or above the amount
+     of the offer, or is above the trade limit of BSQ swaps;
    - the price of the offer is not positive, or the trade amount at that price does not give a positive BSQ
      trade amount;
    - the BSQ payout of the seller or the BTC payout of the buyer is below the dust limit. If the taker is
@@ -30,8 +57,9 @@ maker has answered.
      seller, the payout of the maker depends on the inputs of the maker: the taker estimates it with the
      smallest transaction of a buyer, one BSQ input without change. The traders check their own payouts in
      the swap again, see [`../trade/bsq-swap-payout-dust.md`](../trade/bsq-swap-payout-dust.md).
-2. The desktop application does not let the user confirm such an amount or an amount above the trade limit
-   of BSQ swaps, or it refuses the take with a warning.
+4. The desktop application does not let the user confirm such an amount, or for a BSQ swap it refuses the
+   take with a warning. The API refuses an amount out of the range of rule 2, or out of the range or above
+   the limit of rule 3, as an invalid argument.
 
 ## Offer and wallet
 
@@ -64,7 +92,17 @@ maker has answered.
 
 ## Reasons
 
-- Trade amount, rule 1: no external price feed gives a price for BSQ, so the price of a BSQ swap offer is not
+- Trade amount, rule 1: a trade for another amount than the taker asked for is a trade which the taker did
+  not order. The API reduced an amount above the trade limit of the payment account. It then calculated
+  the fees and the funds for the reduced amount, but created the trade for the amount of the request. For
+  a BSQ swap it reduced an amount above the limit of BSQ swaps and created the trade for the reduced
+  amount.
+- Trade amount, rule 2: the maker checks the range of the offer, the maximum trade amount and the dust
+  remainder when it gets the take offer request, and drops a request which fails without a reply. It
+  checks the volume in the first task of its trade protocol and answers a failure with a negative
+  acknowledgement, which the node of the taker only logs. In both cases the taker would see a timeout of
+  the trade and no reason.
+- Trade amount, rule 3: no external price feed gives a price for BSQ, so the price of a BSQ swap offer is not
   checked against a market price. Without these checks a node started a swap for an amount which gives no
   valid payout, and the swap failed in the trade protocol after the taker had asked the maker.
 - Offer and wallet, rule 1, second check: two takes of one offer can wait for the answer of the maker at

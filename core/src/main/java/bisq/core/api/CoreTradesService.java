@@ -125,6 +125,7 @@ class CoreTradesService {
         coreWalletsService.verifyEncryptedWalletIsUnlocked();
 
         verifyIntendedTradeAmountIsInRange(intendedTradeAmount, offer);
+        verifyIntendedTradeAmountIsWithinBsqSwapLimit(intendedTradeAmount);
 
         bsqSwapTakeOfferModel.initWithData(offer);
         bsqSwapTakeOfferModel.applyAmount(Coin.valueOf(intendedTradeAmount));
@@ -179,8 +180,9 @@ class CoreTradesService {
             throw new NotAvailableException(
                     format("wallet has insufficient btc to take offer with id '%s'", offer.getId()));
 
+        // The amount for which the model has calculated the fees and the funds
         //noinspection ConstantConditions
-        tradeManager.onTakeOffer(Coin.valueOf(intendedTradeAmount),
+        tradeManager.onTakeOffer(takeOfferModel.getAmount(),
                 takeOfferModel.getTxFeeFromFeeService(),
                 takeOfferModel.getTakerFee(),
                 takeOfferModel.isCurrencyForTakerFeeBtc(),
@@ -533,5 +535,17 @@ class CoreTradesService {
                             Coin.valueOf(intendedTradeAmount).toPlainString().toLowerCase(),
                             offer.getMinAmount().toPlainString().toLowerCase(),
                             offer.getAmount().toPlainString().toLowerCase()));
+    }
+
+    // The model of the swap reduces an amount above the limit, as the amount input of the desktop needs it. The
+    // API takes the amount which the taker asked for, or refuses. The offer lookup of the API hides an offer
+    // above this limit, so the check guards a caller which gets the offer in another way.
+    private void verifyIntendedTradeAmountIsWithinBsqSwapLimit(long intendedTradeAmount) {
+        long maxTradeLimit = bsqSwapTakeOfferModel.getMaxTradeLimit();
+        if (intendedTradeAmount > maxTradeLimit)
+            throw new IllegalArgumentException(
+                    format("intended trade amount %s is above the bsq swap trade limit of %s",
+                            Coin.valueOf(intendedTradeAmount).toPlainString(),
+                            Coin.valueOf(maxTradeLimit).toPlainString()));
     }
 }
