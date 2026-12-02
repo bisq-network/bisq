@@ -54,7 +54,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 
-import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -86,6 +85,10 @@ class BundledDaoStateAuditTest {
     private static final int PREVIOUS_BOND_AUDIT_HEIGHT = 971_800;
     private static final int EXPECTED_BLIND_VOTE_COUNT = 971;
     private static final int EXPECTED_REVEALED_BLIND_VOTE_COUNT = 959;
+    // Unlock transactions which burnt BSQ of other inputs or further lockup outputs, which the unlock input rule
+    // permits from its activation height on. Before changing the count, verify the new transaction as described in
+    // docs/release-checklist.md, "Activation with the seed nodes first".
+    private static final int EXPECTED_UNLOCKS_WITH_BURNT_INPUTS = 0;
 
     @Test
     void bundledBlockHistoryAndRevealedBlindVotesAreInternallyConsistent() throws IOException {
@@ -178,6 +181,8 @@ class BundledDaoStateAuditTest {
         int blockCount = 0;
         int txCount = 0;
         int unlockSpendCount = 0;
+        int unlocksWithBurntInputs = 0;
+        int lockupsBurntByUnlocks = 0;
         int unlockSpendsAfterPreviousAudit = 0;
         int lockupsAfterPreviousAudit = 0;
         int roleLockupsAtLeastFiftyThousandBlocks = 0;
@@ -216,22 +221,24 @@ class BundledDaoStateAuditTest {
                         roleProposalHeightByTxId.put(tx.getId(), tx.getBlockHeight());
                     }
 
-                    List<SpentLockup> spentLockups = tx.getTxInputsList().stream()
-                            .map(input -> outputKey(input.getConnectedTxOutputTxId(),
-                                    input.getConnectedTxOutputIndex()))
-                            .filter(lockupsByOutputKey::containsKey)
-                            .map(outputKey -> new SpentLockup(outputKey, lockupsByOutputKey.get(outputKey)))
-                            .toList();
-                    if (!spentLockups.isEmpty()) {
-                        assertEquals(1, spentLockups.size(),
-                                "transaction spends more than one lockup output: " + tx.getId());
-                        SpentLockup spentLockup = spentLockups.get(0);
-                        assertCanonicalUnlock(tx, spentLockup, spentOutputValueByOutputKey,
-                                daoState.getSpentInfoMapMap());
-                        assertFalse(spenderTxIdByLockupOutputKey.containsKey(spentLockup.outputKey()),
-                                "lockup output was spent more than once: " + spentLockup.outputKey());
-                        spenderTxIdByLockupOutputKey.put(spentLockup.outputKey(), tx.getId());
+                    List<String> spentLockupOutputKeys = UnlockTxAudit.spentLockupOutputKeys(tx,
+                            lockupsByOutputKey.keySet(), daoState.getConfiscatedLockupTxListList(),
+                            daoState.getSpentInfoMapMap());
+                    if (!spentLockupOutputKeys.isEmpty()) {
+                        // The tx unlocks the lockup output of its first input. From the activation height of the
+                        // unlock input rule on, it can burn further lockup outputs and other BSQ inputs.
+                        long burntBsqOfOtherInputs = UnlockTxAudit.assertUnlockTx(tx, spentLockupOutputKeys,
+                                spentOutputValueByOutputKey, daoState.getSpentInfoMapMap());
+                        for (String spentLockupOutputKey : spentLockupOutputKeys) {
+                            assertFalse(spenderTxIdByLockupOutputKey.containsKey(spentLockupOutputKey),
+                                    "lockup output was spent more than once: " + spentLockupOutputKey);
+                            spenderTxIdByLockupOutputKey.put(spentLockupOutputKey, tx.getId());
+                        }
                         unlockSpendCount++;
+                        lockupsBurntByUnlocks += spentLockupOutputKeys.size() - 1;
+                        if (burntBsqOfOtherInputs > 0 || spentLockupOutputKeys.size() > 1) {
+                            unlocksWithBurntInputs++;
+                        }
                         if (tx.getBlockHeight() > PREVIOUS_BOND_AUDIT_HEIGHT) {
                             unlockSpendsAfterPreviousAudit++;
                         }
@@ -348,7 +355,10 @@ class BundledDaoStateAuditTest {
                 spentLockups++;
             }
         }
-        assertEquals(spentLockups, unlockSpendCount);
+        assertEquals(spentLockups, unlockSpendCount + lockupsBurntByUnlocks);
+        assertEquals(EXPECTED_UNLOCKS_WITH_BURNT_INPUTS, unlocksWithBurntInputs,
+                "number of unlock transactions which burnt other inputs changed; verify the new one, see " +
+                        "\"Activation with the seed nodes first\" in docs/release-checklist.md");
 
         long roleProposalsAfterPreviousAudit = roleProposalHeightByTxId.values().stream()
                 .filter(height -> height > PREVIOUS_BOND_AUDIT_HEIGHT)
@@ -363,7 +373,9 @@ class BundledDaoStateAuditTest {
                 + "\n  DAO transactions=" + txCount
                 + "\n  lockups=" + lockupsByOutputKey.size() + " " + lockupsByReason
                 + "\n  unspent lockups=" + unspentLockups
-                + "\n  lockups spent by canonical UNLOCK=" + spentLockups
+                + "\n  lockups spent by canonical UNLOCK=" + unlockSpendCount
+                + "\n  UNLOCK transactions which burnt other inputs=" + unlocksWithBurntInputs
+                + " (further lockups burnt=" + lockupsBurntByUnlocks + ")"
                 + "\n  non-canonical lockup spends=" + 0
                 + "\n  zero-value lockups=" + zeroValueLockups
                 + "\n  BONDED_ROLE lockups with lock time >= 50000=" + roleLockupsAtLeastFiftyThousandBlocks
@@ -540,72 +552,7 @@ class BundledDaoStateAuditTest {
     }
 
     private static String outputKey(String txId, int index) {
-        return txId + ':' + index;
-    }
-
-    private static void assertCanonicalUnlock(protobuf.BaseTx tx,
-                                              SpentLockup spentLockup,
-                                              Map<String, Long> spentOutputValueByOutputKey,
-                                              Map<String, protobuf.SpentInfo> spentInfoByOutputKey) {
-        String context = "lockup=" + spentLockup.outputKey() + ", spender=" + tx.getId();
-        List<ConnectedBsqInput> connectedBsqInputs = new ArrayList<>();
-        List<protobuf.TxInput> inputs = tx.getTxInputsList();
-        for (int inputIndex = 0; inputIndex < inputs.size(); inputIndex++) {
-            protobuf.TxInput input = inputs.get(inputIndex);
-            String connectedOutputKey = outputKey(input.getConnectedTxOutputTxId(),
-                    input.getConnectedTxOutputIndex());
-            protobuf.SpentInfo spentInfo = spentInfoByOutputKey.get(connectedOutputKey);
-            if (spentInfo == null) {
-                continue;
-            }
-
-            assertEquals(tx.getId(), spentInfo.getTxId(),
-                    "connected output has a different DAO spender: " + context);
-            assertEquals(inputIndex, spentInfo.getInputIndex(),
-                    "DAO spent-info input index mismatch: " + context);
-            Long connectedOutputValue = spentOutputValueByOutputKey.get(connectedOutputKey);
-            assertNotNull(connectedOutputValue,
-                    "BSQ input does not resolve to an earlier bundled output: " + context);
-            connectedBsqInputs.add(new ConnectedBsqInput(connectedOutputKey, connectedOutputValue));
-        }
-
-        assertEquals(1, connectedBsqInputs.size(),
-                "canonical unlock must have exactly one BSQ input: " + context);
-        ConnectedBsqInput connectedBsqInput = connectedBsqInputs.get(0);
-        assertEquals(spentLockup.outputKey(), connectedBsqInput.outputKey(),
-                "canonical unlock's only BSQ input is not the lockup output: " + context);
-        // The wallet builds the unlock tx this way.
-        assertEquals(spentLockup.outputKey(),
-                outputKey(inputs.get(0).getConnectedTxOutputTxId(), inputs.get(0).getConnectedTxOutputIndex()),
-                "canonical unlock does not spend the lockup output with its first input: " + context);
-        long availableBsqInputValue = connectedBsqInputs.stream()
-                .mapToLong(ConnectedBsqInput::value)
-                .reduce(0L, Math::addExact);
-        assertEquals(spentLockup.lockup().value(), availableBsqInputValue,
-                "canonical unlock input value differs from the lockup value: " + context);
-
-        List<protobuf.BaseTxOutput> outputs = tx.getTx().getTxOutputsList();
-        assertFalse(outputs.isEmpty(), "canonical unlock has no outputs: " + context);
-        for (int outputIndex = 0; outputIndex < outputs.size(); outputIndex++) {
-            protobuf.BaseTxOutput output = outputs.get(outputIndex);
-            assertEquals(outputIndex, output.getIndex(), "unlock output index/order mismatch: " + context);
-            assertTrue(output.hasTxOutput(), "unlock contains an unparsed output: " + context);
-            assertTrue(output.getOpReturnData().isEmpty(), "canonical unlock contains OP_RETURN: " + context);
-            protobuf.TxOutputType expectedType = outputIndex == 0
-                    ? protobuf.TxOutputType.UNLOCK_OUTPUT
-                    : protobuf.TxOutputType.BTC_OUTPUT;
-            assertEquals(expectedType, output.getTxOutput().getTxOutputType(),
-                    "canonical unlock contains an unexpected output type: " + context);
-        }
-
-        protobuf.BaseTxOutput unlockOutput = outputs.get(0);
-        assertEquals(spentLockup.lockup().value(), unlockOutput.getValue(),
-                "unlock output value differs from the lockup value: " + context);
-        assertEquals(availableBsqInputValue, unlockOutput.getValue(),
-                "unlock output does not carry the whole available BSQ input value: " + context);
-        assertEquals(0L, tx.getTx().getBurntBsq(), "canonical unlock burns BSQ: " + context);
-        assertEquals(protobuf.TxType.UNLOCK, tx.getTx().getTxType(),
-                "canonical unlock shape has a different parsed transaction type: " + context);
+        return UnlockTxAudit.outputKey(txId, index);
     }
 
     private static boolean hasCurrentRoleTerms(protobuf.RoleProposal roleProposal) {
@@ -628,11 +575,5 @@ class BundledDaoStateAuditTest {
     }
 
     private record LockupRecord(int blockHeight, long value, LockupReason reason, int lockTime) {
-    }
-
-    private record SpentLockup(String outputKey, LockupRecord lockup) {
-    }
-
-    private record ConnectedBsqInput(String outputKey, long value) {
     }
 }

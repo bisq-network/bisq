@@ -198,9 +198,9 @@ directly:
 - `core/src/test/java/bisq/core/dao/BundledDaoStateAuditTest.java` checks that the separate BSQ block
   resources are contiguous through the DAO-state height, that their embedded transaction and output
   coordinates are internally consistent, that every DAO state hash checkpoint matches the bundled hash
-  chain, that no historical lockup was spent by anything other than a canonical unlock shape matching
-  its parsed transaction type, whose first input spends the lockup output, and that evaluated role
-  terms still match their role types. It also
+  chain, that no historical lockup was spent by anything other than an unlock transaction which is
+  valid by the rules of its block height and whose first input spends the lockup output which it
+  unlocks, and that evaluated role terms still match their role types. It also
   validates proposal common fields and transaction-ID uniqueness, resolves every stored vote reveal
   against the bundled block history, decrypts its vote and merit ciphertexts, checks decrypted
   proposal-ID uniqueness, and checks that the refreshed P2P stores and versioned Burning Man address
@@ -224,7 +224,7 @@ audit summaries. Read them in the tab "Standard output" of
 `core/build/reports/tests/test/classes/bisq.core.dao.BundledDaoStateAuditTest.html` and
 `core/build/reports/tests/test/classes/bisq.core.dao.governance.merit.BundledMeritDuplicationAuditTest.html`.
 
-`BundledDaoStateAuditTest` pins three values, so that a changed resource fails the audit until a
+`BundledDaoStateAuditTest` pins four values, so that a changed resource fails the audit until a
 person has reviewed the change:
 
 | Constant | Meaning |
@@ -232,6 +232,7 @@ person has reviewed the change:
 | `EXPECTED_BLIND_VOTE_COUNT` | Number of payloads in `BlindVoteStore_BTC_MAINNET` |
 | `EXPECTED_REVEALED_BLIND_VOTE_COUNT` | Number of those payloads that have a vote reveal transaction in the bundled blocks. The audit decrypts each of them |
 | `PREVIOUS_BOND_AUDIT_HEIGHT` | DAO-state height of the previous audit. The last line of the summary reports the lockups, unlock spends and evaluated role proposals after this height |
+| `EXPECTED_UNLOCKS_WITH_BURNT_INPUTS` | Number of unlock transactions which burnt BSQ of other inputs or further lockup outputs. The unlock input rule permits them from its activation height on. When the count changes, follow step 6 of [Activation with the seed nodes first](#activation-with-the-seed-nodes-first) |
 
 #### Refresh the audit when the resources changed
 
@@ -715,6 +716,11 @@ trades included, until it is updated and its DAO state is resynced.
    its block with an older release reports a conflict with the seed nodes and needs the update and a
    resync of the DAO state. Say so in the release notes of the next release, and take the bundled DAO
    state from an updated node.
+6. `BundledDaoStateAuditTest` checks every unlock transaction of the bundled history by the rules of
+   its block height. It counts the unlock transactions which burnt BSQ of other inputs or further
+   lockup outputs under this rule, and its expected count changes with the first one, so that the
+   release reports it. Verify that transaction against the specification, then update the expected
+   count and record the transaction in the specification.
 
 ### Consensus fixes without activation height
 

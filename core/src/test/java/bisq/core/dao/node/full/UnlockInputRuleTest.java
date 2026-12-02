@@ -18,6 +18,7 @@
 package bisq.core.dao.node.full;
 
 import bisq.core.dao.DaoHardFork;
+import bisq.core.dao.UnlockTxAudit;
 import bisq.core.dao.governance.bond.Bond;
 import bisq.core.dao.governance.bond.BondConsensus;
 import bisq.core.dao.governance.bond.BondRepository;
@@ -36,7 +37,11 @@ import java.lang.reflect.Field;
 import java.io.IOException;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -44,6 +49,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -434,6 +440,17 @@ public class UnlockInputRuleTest extends LockupOutputSpendTestBase {
         assertEquals(BondState.UNLOCKING, bondState("bondTx"));
         assertConfiscationTakesUnlockOutput("bondTx", "unlockTx");
 
+        // The history audit counts the confiscated lockup output neither as spent nor as burnt
+        protobuf.BaseTx unlockTx = getTx("unlockTx").toProtoMessage();
+        Set<String> lockupOutputKeys = Set.of("bondTx:0", "otherBondTx:0");
+        Map<String, protobuf.SpentInfo> spentInfoByOutputKey = Map.of("bondTx:0",
+                daoStateService.getSpentInfo(lockupOutput("bondTx")).orElseThrow().toProtoMessage());
+        assertEquals(List.of("bondTx:0"), UnlockTxAudit.spentLockupOutputKeys(unlockTx, lockupOutputKeys,
+                List.of("otherBondTx"), spentInfoByOutputKey));
+        assertEquals(PLAIN_BSQ, historyAuditOf("unlockTx", unlockTx));
+        // A lockup output without spend record which is not confiscated is reported
+        assertThrows(AssertionError.class, () -> UnlockTxAudit.spentLockupOutputKeys(unlockTx, lockupOutputKeys,
+                List.of(), spentInfoByOutputKey));
     }
 
     @Test
@@ -553,6 +570,104 @@ public class UnlockInputRuleTest extends LockupOutputSpendTestBase {
 
     // The audit of the bundled mainnet history states the rule independently of the parser. It must accept the unlock
     // txs which the parser accepts on either side of the activation height, and no other spend of a lockup output.
+    @Test
+    public void theHistoryAuditAcceptsAnUnlockTxWhichBurntItsOtherInputs() {
+        addUnlockingOutput();
+        parseBlock(rawTx("unlockTx",
+                List.of(new TxInput("bondTx", 0, null),
+                        new TxInput("fundingTx", 2, null),
+                        new TxInput("otherBondTx", 0, null),
+                        new TxInput("unlockingTx", 0, null),
+                        new TxInput("btcFeeInput", 0, null)),
+                List.of(output(0, BOND, "unlockTx", null),
+                        output(1, 10_000, "unlockTx", null))));
+        long burnt = PLAIN_BSQ + OTHER_BOND + UNLOCKING_BOND;
+        assertUnlocked("unlockTx", BOND, burnt);
+
+        assertEquals(burnt, historyAuditOf("unlockTx", getTx("unlockTx").toProtoMessage()));
+
+        // The audit computes the burnt BSQ from the inputs and does not take it from the tx
+        protobuf.BaseTx.Builder withOtherBurntBsq = getTx("unlockTx").toProtoMessage().toBuilder();
+        withOtherBurntBsq.getTxBuilder().setBurntBsq(burnt - 1);
+        assertThrows(AssertionError.class, () -> historyAuditOf("unlockTx", withOtherBurntBsq.build()));
+    }
+
+    @Test
+    public void theHistoryAuditAcceptsAnUnlockTxWithoutBsqInOtherInputsOnBothSidesOfTheActivationHeight() {
+        addBondsBelowActivationHeight();
+
+        parseBlock(rawTx("unlockBefore",
+                List.of(new TxInput("bondBefore", 0, null), new TxInput("btcFeeInput", 0, null)),
+                List.of(output(0, BOND, "unlockBefore", null))));
+        assertEquals(ACTIVATION_HEIGHT - 1, getTx("unlockBefore").getBlockHeight());
+        assertEquals(0, historyAuditOf("unlockBefore", getTx("unlockBefore").toProtoMessage()));
+
+        parseBlock(rawTx("unlockAfter",
+                List.of(new TxInput("bondAfter", 0, null), new TxInput("btcFeeInput", 1, null)),
+                List.of(output(0, BOND, "unlockAfter", null))));
+        assertEquals(ACTIVATION_HEIGHT, getTx("unlockAfter").getBlockHeight());
+        assertEquals(0, historyAuditOf("unlockAfter", getTx("unlockAfter").toProtoMessage()));
+    }
+
+    @Test
+    public void theHistoryAuditRejectsASpendOfALockupOutputWhichIsNoUnlockTx() {
+        addBondsBelowActivationHeight();
+
+        // Below the activation height BSQ in another input makes the tx invalid
+        parseBlock(rawTx("spendBefore",
+                List.of(new TxInput("bondBefore", 0, null), new TxInput("fundingTx", 2, null)),
+                List.of(output(0, BOND, "spendBefore", null))));
+        assertEquals(ACTIVATION_HEIGHT - 1, getTx("spendBefore").getBlockHeight());
+        assertAllBurnt("spendBefore", BOND + PLAIN_BSQ);
+        assertThrows(AssertionError.class,
+                () -> historyAuditOf("spendBefore", getTx("spendBefore").toProtoMessage()));
+
+        // From the activation height on the first input must spend the lockup output
+        parseBlock(rawTx("spendAfter",
+                List.of(new TxInput("btcFeeInput", 0, null), new TxInput("bondAfter", 0, null)),
+                List.of(output(0, BOND, "spendAfter", null))));
+        assertEquals(ACTIVATION_HEIGHT, getTx("spendAfter").getBlockHeight());
+        assertAllBurnt("spendAfter", BOND);
+        assertThrows(AssertionError.class,
+                () -> historyAuditOf("spendAfter", getTx("spendAfter").toProtoMessage()));
+    }
+
+    @Test
+    public void theHistoryAuditReportsAnUnlockTxWhichDoesNotSpendTheLockupOutputWithItsFirstInput() {
+        addBondsBelowActivationHeight();
+
+        // Valid below the activation height, but the wallet does not build it, so the audit reports it
+        parseBlock(rawTx("unlockBefore",
+                List.of(new TxInput("btcFeeInput", 0, null), new TxInput("bondBefore", 0, null)),
+                List.of(output(0, BOND, "unlockBefore", null))));
+        assertEquals(ACTIVATION_HEIGHT - 1, getTx("unlockBefore").getBlockHeight());
+        assertUnlocked("unlockBefore", BOND, 0);
+
+        assertThrows(AssertionError.class,
+                () -> historyAuditOf("unlockBefore", getTx("unlockBefore").toProtoMessage()));
+    }
+
+    @Test
+    public void theHistoryAuditRejectsBelowTheActivationHeightWhatTheRuleAcceptsFromItOn() {
+        parseBlock(rawTx("unlockTx",
+                List.of(new TxInput("bondTx", 0, null), new TxInput("fundingTx", 2, null)),
+                List.of(output(0, BOND, "unlockTx", null))));
+        assertUnlocked("unlockTx", BOND, PLAIN_BSQ);
+        protobuf.BaseTx unlockTx = getTx("unlockTx").toProtoMessage();
+        assertEquals(PLAIN_BSQ, historyAuditOf("unlockTx", unlockTx));
+
+        protobuf.BaseTx sameTxBelowTheHeight = unlockTx.toBuilder().setBlockHeight(ACTIVATION_HEIGHT - 1).build();
+        assertThrows(AssertionError.class, () -> historyAuditOf("unlockTx", sameTxBelowTheHeight));
+    }
+
+
+    ///////////////////////////////////////////////////////////////////////////////////////////
+    // Helpers
+    ///////////////////////////////////////////////////////////////////////////////////////////
+
+    // One contiguous chain up to the block before the activation height. bondBefore:0 and bondAfter:0 are lockup
+    // outputs, fundingTx:2 and fundingTx:3 are plain BSQ outputs. The next block has the height ACTIVATION_HEIGHT - 1,
+    // so the same tx shape can follow on either side of the activation height.
     private void addBondsBelowActivationHeight() {
         startChainAt(ACTIVATION_HEIGHT - 5);
         parseBlock(rawTx("fundingTx",
@@ -614,6 +729,36 @@ public class UnlockInputRuleTest extends LockupOutputSpendTestBase {
 
     private BondState bondState(String lockupTxId) {
         return bond(lockupTxId).getBondState();
+    }
+
+    // Applies the check of the audit of the bundled mainnet history to the tx, with the data of the DAO state which
+    // that audit reads from the bundled resources. Returns the burnt BSQ of the inputs after the first one.
+    private long historyAuditOf(String txId, protobuf.BaseTx auditedTx) {
+        Set<String> lockupOutputKeys = new HashSet<>();
+        List<String> confiscatedLockupTxIds = new ArrayList<>();
+        Map<String, Long> spentOutputValueByOutputKey = new HashMap<>();
+        Map<String, protobuf.SpentInfo> spentInfoByOutputKey = new HashMap<>();
+        for (TxInput input : getTx(txId).getTxInputs()) {
+            daoStateService.getTx(input.getConnectedTxOutputTxId())
+                    .map(connectedTx -> connectedTx.getTxOutputs().get(input.getConnectedTxOutputIndex()))
+                    .ifPresent(connectedOutput -> {
+                        String outputKey = connectedOutput.getKey().toString();
+                        if (connectedOutput.getTxOutputType() == TxOutputType.LOCKUP_OUTPUT) {
+                            lockupOutputKeys.add(outputKey);
+                            if (daoStateService.isConfiscatedLockupTxOutput(connectedOutput.getTxId())) {
+                                confiscatedLockupTxIds.add(connectedOutput.getTxId());
+                            }
+                        }
+                        daoStateService.getSpentInfo(connectedOutput).ifPresent(spentInfo -> {
+                            spentOutputValueByOutputKey.put(outputKey, connectedOutput.getValue());
+                            spentInfoByOutputKey.put(outputKey, spentInfo.toProtoMessage());
+                        });
+                    });
+        }
+        List<String> spentLockupOutputKeys = UnlockTxAudit.spentLockupOutputKeys(auditedTx, lockupOutputKeys,
+                confiscatedLockupTxIds, spentInfoByOutputKey);
+        return UnlockTxAudit.assertUnlockTx(auditedTx, spentLockupOutputKeys, spentOutputValueByOutputKey,
+                spentInfoByOutputKey);
     }
 
     private static int heightConstant(String name) throws ReflectiveOperationException {
