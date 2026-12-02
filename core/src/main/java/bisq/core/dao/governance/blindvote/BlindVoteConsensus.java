@@ -57,6 +57,16 @@ public class BlindVoteConsensus {
         return opReturnData.length == 22;
     }
 
+    /**
+     * Whether blind-vote OP_RETURN data carries the version of the blind-vote payload commitment. The parser accepts a
+     * blind vote transaction whatever its version byte, so that a vote reveal can always unlock its stake.
+     */
+    public static boolean hasPayloadCommitmentVersion(byte[] opReturnData) {
+        return opReturnData != null &&
+                hasOpReturnDataValidLength(opReturnData) &&
+                opReturnData[1] == Version.BLIND_VOTE_PAYLOAD_COMMITMENT;
+    }
+
     public static BallotList getSortedBallotList(BallotListService ballotListService) {
         List<Ballot> ballotList = ballotListService.getValidBallotsOfCycle().stream()
                 .sorted(Comparator.comparing(Ballot::getTxId))

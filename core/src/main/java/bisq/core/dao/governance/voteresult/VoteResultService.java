@@ -285,11 +285,15 @@ public class VoteResultService implements DaoStateListener, DaoSetupService {
                 TxOutput blindVoteStakeOutput = VoteResultConsensus.getConnectedBlindVoteStakeOutput(voteRevealTx, daoStateService);
                 String blindVoteTxId = blindVoteStakeOutput.getTxId();
 
-                // If we get a blind vote tx which was published too late we ignore it.
-                if (!periodService.isTxInPhaseAndCycle(blindVoteTxId, DaoPhase.Phase.BLIND_VOTE, chainHeight)) {
-                    log.warn("We got a blind vote tx with was not in the correct phase and/or cycle. " +
-                                    "We ignore that vote reveal and blind vote tx. voteRevealTx={}, blindVoteTxId={}",
-                            voteRevealTx, blindVoteTxId);
+                // We ignore the reveal of a blind vote tx of an earlier cycle, which a voter who missed the vote
+                // reveal phase publishes later, and of one which a client without the rule of the cycle created.
+                // Such a reveal only unlocks the stake.
+                if (!VoteResultConsensus.isBlindVoteTxOfCycle(blindVoteTxId, daoStateService, periodService,
+                        chainHeight)) {
+                    log.warn("We got a vote reveal of a blind vote tx which is not in the blind vote phase of the " +
+                                    "cycle or lacks the OP_RETURN version of the cycle. We ignore that vote reveal. " +
+                                    "voteRevealTxId={}, blindVoteTxId={}",
+                            voteRevealTxId, blindVoteTxId);
                     return null;
                 }
 
