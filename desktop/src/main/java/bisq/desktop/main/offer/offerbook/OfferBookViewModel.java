@@ -45,7 +45,6 @@ import bisq.core.monetary.Volume;
 import bisq.core.offer.Offer;
 import bisq.core.offer.OfferDirection;
 import bisq.core.offer.OfferFilterService;
-import bisq.core.offer.OfferUtil;
 import bisq.core.offer.OpenOffer;
 import bisq.core.offer.OpenOfferManager;
 import bisq.core.payment.PaymentAccount;
@@ -650,12 +649,11 @@ abstract class OfferBookViewModel extends ActivatableViewModel implements DaoSta
     ///////////////////////////////////////////////////////////////////////////////////////////
 
     private void filterOffers() {
-        Predicate<OfferBookListItem> predicate1 = useOffersMatchingMyAccountsFilter ?
+        // The offer book admits only offers within the trade limit of their payment method, see
+        // OfferFilterService.isAdmittableToOfferBook
+        predicateWithoutPriceRange = useOffersMatchingMyAccountsFilter ?
                 getCurrencyAndMethodPredicate(direction, selectedTradeCurrency).and(getOffersMatchingMyAccountsPredicate()) :
                 getCurrencyAndMethodPredicate(direction, selectedTradeCurrency);
-
-        Predicate<OfferBookListItem> predicate2 = item -> !OfferUtil.doesOfferAmountExceedTradeLimit(item.getOffer());
-        predicateWithoutPriceRange = predicate1.and(predicate2);
         priceRangePredicate = getPriceRangePredicate();
         filteredItems.setPredicate(priceRangePredicate != null ?
                 predicateWithoutPriceRange.and(priceRangePredicate) :

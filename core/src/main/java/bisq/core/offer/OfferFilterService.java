@@ -26,6 +26,8 @@ import bisq.core.payment.PaymentAccountUtil;
 import bisq.core.user.Preferences;
 import bisq.core.user.User;
 
+import bisq.network.utils.Utils;
+
 import bisq.common.app.Version;
 import bisq.common.crypto.PubKeyRing;
 import bisq.common.util.Utilities;
@@ -114,6 +116,26 @@ public class OfferFilterService {
         Result() {
             this(false);
         }
+    }
+
+    // The offers of the network which the offer book of a node holds, see
+    // docs/specifications/offer/offer-book-admission.md
+    public boolean isAdmittableToOfferBook(Offer offer) {
+        if (!filterPolicyService.isPriceInBounds(offer)) {
+            return false;
+        }
+        if (OfferUtil.doesOfferAmountExceedTradeLimit(offer)) {
+            return false;
+        }
+        if (filterPolicyService.isOfferIdBanned(offer.getId()) ||
+                filterPolicyService.isNodeAddressBanned(offer.getMakerNodeAddress())) {
+            return false;
+        }
+        if (OfferRestrictions.requiresNodeAddressUpdate() &&
+                !Utils.isV3Address(offer.getMakerNodeAddress().getHostName())) {
+            return false;
+        }
+        return !offer.isBsqSwapOffer() || filterPolicyService.isProofOfWorkValid(offer);
     }
 
     public Result canTakeOffer(Offer offer, boolean isTakerApiUser) {
