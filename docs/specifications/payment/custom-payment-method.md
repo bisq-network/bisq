@@ -251,9 +251,11 @@ Bisq knows nothing about that.
 - A contract which is received with a dispute holds the accounts of both traders. A dispute agent
   does not apply rule 17 to them, and a trader checks them against the hashes in the contract
   only. The views show the texts of such an account as plain text.
-- The texts of an account are plain text, but a popup turns a link tag in its message into a
-  link. This change puts no text of the peer into a popup message. The error for an account which
-  the filter has banned does contain the payment details of the peer, as for every payment method.
+- The texts of an account are plain text. A link tag in them becomes a link in a popup only if an
+  own text of the application contains the same tag (see
+  [`popup-links.md`](../application/popup-links.md)), and this change puts no text of the peer
+  into a popup message. The error for an account which the filter has banned does contain the
+  payment details of the peer, as for every payment method.
 - An offer with a name which is not valid stays in the offer book. It is shown without a name, and
   a click on it tells that it cannot be taken.
 - The API user sees none of the warnings. An account which was created in the desktop application
