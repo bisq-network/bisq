@@ -4,8 +4,9 @@
 
 Which offers of the network a node presents to its user as offers to take. In the desktop application
 these are the offers of the offer book, of the offer book chart and of the spread view of the market
-view. Whether the user can take a presented offer, for example with one of their payment accounts, is
-not covered here.
+view. In the API these are the offers which `getoffers`, `getbsqswapoffers`, `getoffer`,
+`getbsqswapoffer` and `getoffercategory` return, and the offers which `takeoffer` takes. Whether the
+user can take a presented offer, for example with one of their payment accounts, is not covered here.
 
 ## Rules
 
@@ -33,6 +34,20 @@ not covered here.
    - a BSQ swap offer whose proof of work is no longer valid is removed when the filter changes;
    - an offer whose ID or maker gets banned stays in the list until the list is built again. The user
      cannot take it: it is shown dimmed and a click explains the reason.
+5. The API applies rule 1 at every request, to every offer which it lists or looks up for the requests
+   named in the scope. `getoffers` lists the offers of the user among the others, so the rule hides such
+   an offer there as well. An offer which does not pass is not listed, and a request for it by its ID is
+   answered as if the offer did not exist: "offer with id ... not found". This includes `takeoffer`. If
+   several offers have the requested ID, the ones which do not pass are left out before the API selects
+   one. The requests for the user's own offers, such as `getmyoffers`, are not affected.
+   `getbsqswapoffer` returns a BSQ swap offer only: for the ID of a Bisq v1 offer which passes it
+   answers with an error which says that the offer is no BSQ offer.
+
+   For the ID of an offer of the user the answers differ, whether the offer passes or not:
+   - `getoffer` returns an open offer of the user, also a deactivated one, as the user manages their
+     offers with this request;
+   - the other requests for an offer to take, such as `takeoffer` and `getbsqswapoffer`, answer that the
+     user cannot take their own offer, if the node holds the offer among the offers of the network.
 
 ## Trust model
 
@@ -53,6 +68,19 @@ which offers it presents.
 - Trade limit: the node of an honest maker does not place an offer above the trade limit of its payment
   method. The offer book of the desktop application hid such an offer by a filter of its own, and the API
   by a check of its own. The chart and the spread view showed it.
+- Rule 5: the rule was part of the desktop application only. The API listed and took offers which the
+  desktop application never shows, for example an offer to buy BTC far below the market price. A program
+  which trades through the API has no user who looks at the price. "Not found" is the answer because the
+  offer is not part of the offer book: a refusal with a reason would let an offer which is not admitted
+  stand in the way of an admitted offer with the same ID.
+
+## Open decisions
+
+- `api-bsq-offer-price-range`: whether the API also hides the BSQ offers which the price range of the
+  desktop application hides. It would present the same BSQ offers as the desktop application. It needs a
+  way for an API client to set the factor of the range and to learn that the range hides offers. Until
+  it is decided, the API does not apply the range, as
+  [`bsq-offer-price-range.md`](bsq-offer-price-range.md) states.
 
 ## Known gaps
 
@@ -60,8 +88,17 @@ which offers it presents.
   BSQ as long as the price providers deliver no BSQ price: a BSQ offer with a fixed price is admitted at
   any price.
 - The BSQ offer book and the chart of the desktop application hide BSQ offers by another rule, the price
-  range of [`bsq-offer-price-range.md`](bsq-offer-price-range.md). The price range is a display filter
+  range of [`bsq-offer-price-range.md`](bsq-offer-price-range.md). The API does not apply that rule, so it
+  lists and takes a BSQ offer which the desktop application hides. The price range is a display filter
   and not a check: any peer can move its reference price with invented trade statistics, so it does not
-  stop an offer at a bad price from a peer who does that.
+  stop an offer at a bad price from a peer who does that. The user of the desktop application sets the
+  factor of the range in the preferences and gets a hint when the range hides every offer. The API has
+  neither: a moved reference price would hide the BSQ offers of one side from an API client without a
+  reason, and the client could not turn the range off. A program which takes BSQ offers through the API
+  has to check the price of the offer which it takes. See the open decision
+  `api-bsq-offer-price-range`.
 - Between two updates of the market prices the list of the desktop application can hold an offer whose
   price has left the bounds.
+- The ID of an offer is chosen by its maker, so two admitted offers can have the same ID, see
+  [`offer-book-offer-id.md`](offer-book-offer-id.md). The API identifies an offer by its ID only. Which
+  of two admitted offers with the same ID it returns or takes is not defined.

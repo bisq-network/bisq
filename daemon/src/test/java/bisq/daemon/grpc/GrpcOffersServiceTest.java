@@ -19,16 +19,23 @@ package bisq.daemon.grpc;
 
 import bisq.core.api.CoreApi;
 import bisq.core.api.exception.CannotTakeOfferException;
+import bisq.core.api.exception.NotFoundException;
+import bisq.core.api.model.OfferInfo;
 import bisq.core.offer.Offer;
+import bisq.core.offer.OpenOffer;
 
 import bisq.proto.grpc.GetBsqSwapOfferReply;
+import bisq.proto.grpc.GetOfferReply;
 import bisq.proto.grpc.GetOfferRequest;
 
 import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
 import io.grpc.stub.StreamObserver;
 
+import java.util.Optional;
+
 import org.mockito.ArgumentCaptor;
+import org.mockito.MockedStatic;
 
 import org.junit.jupiter.api.Test;
 
@@ -36,6 +43,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -65,5 +73,55 @@ class GrpcOffersServiceTest {
         assertEquals(Status.Code.UNKNOWN, status.getCode());
         assertEquals("You can't take a non-BSQ offer ('offerId')", status.getDescription());
         verify(coreApi, never()).getOffer(any());
+    }
+
+    // getoffer answers an offer of the user from the open offers of the node and not with the lookup for a take,
+    // so it also returns an own offer which is deactivated or which the API does not present.
+    @Test
+    void theLookupOfAnOfferAnswersAnOfferOfTheUserWithoutTheLookupForATake() {
+        CoreApi coreApi = mock(CoreApi.class);
+        OpenOffer myOpenOffer = mock(OpenOffer.class);
+        when(myOpenOffer.getOffer()).thenReturn(mock(Offer.class));
+        when(coreApi.findMyOpenOffer("offerId")).thenReturn(Optional.of(myOpenOffer));
+        bisq.proto.grpc.OfferInfo answer = bisq.proto.grpc.OfferInfo.newBuilder()
+                .setId("offerId")
+                .setIsMyOffer(true)
+                .build();
+        OfferInfo myOfferInfo = mock(OfferInfo.class);
+        when(myOfferInfo.toProtoMessage()).thenReturn(answer);
+        @SuppressWarnings("unchecked")
+        StreamObserver<GetOfferReply> responseObserver = mock(StreamObserver.class);
+        GrpcOffersService service = new GrpcOffersService(coreApi, new GrpcExceptionHandler());
+
+        try (MockedStatic<OfferInfo> offerInfo = mockStatic(OfferInfo.class)) {
+            offerInfo.when(() -> OfferInfo.toMyOfferInfo(myOpenOffer)).thenReturn(myOfferInfo);
+
+            service.getOffer(GetOfferRequest.newBuilder().setId("offerId").build(), responseObserver);
+        }
+
+        verify(responseObserver).onNext(GetOfferReply.newBuilder().setOffer(answer).build());
+        verify(responseObserver).onCompleted();
+        verify(coreApi, never()).getOffer(any());
+    }
+
+    // An offer which is no offer of the user gets the answer of the lookup for a take
+    @Test
+    void theLookupOfAnOfferOfAnotherUserGetsTheAnswerOfTheLookupForATake() {
+        CoreApi coreApi = mock(CoreApi.class);
+        when(coreApi.findMyOpenOffer("offerId")).thenReturn(Optional.empty());
+        when(coreApi.getOffer("offerId")).thenThrow(new NotFoundException("offer with id 'offerId' not found"));
+        @SuppressWarnings("unchecked")
+        StreamObserver<GetOfferReply> responseObserver = mock(StreamObserver.class);
+        GrpcOffersService service = new GrpcOffersService(coreApi, new GrpcExceptionHandler());
+
+        assertThrows(StatusRuntimeException.class,
+                () -> service.getOffer(GetOfferRequest.newBuilder().setId("offerId").build(), responseObserver));
+
+        ArgumentCaptor<Throwable> error = ArgumentCaptor.forClass(Throwable.class);
+        verify(responseObserver).onError(error.capture());
+        verify(responseObserver, never()).onNext(any());
+        Status status = ((StatusRuntimeException) error.getValue()).getStatus();
+        assertEquals(Status.Code.NOT_FOUND, status.getCode());
+        assertEquals("offer with id 'offerId' not found", status.getDescription());
     }
 }

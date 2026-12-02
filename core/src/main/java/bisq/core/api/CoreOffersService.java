@@ -152,10 +152,13 @@ class CoreOffersService {
                 new NotFoundException(format("offer with id '%s' not found", id)));
     }
 
+    // The API presents and takes only offers which pass the admission rule of the offer book of the desktop. See
+    // docs/specifications/offer/offer-book-admission.md.
     Optional<Offer> findAvailableOffer(String id) throws IllegalStateException {
         return offerBookService.getOffers().stream()
                 .filter(o -> o.getId().equals(id))
                 .filter(this::checkIsNotMyOffer)
+                .filter(offerFilterService::isAdmittableToOfferBook)
                 .filter(this::checkCanTakeOffer)
                 .findAny();
     }
@@ -198,6 +201,7 @@ class CoreOffersService {
         return offerBookService.getOffers().stream()
                 .filter(o -> o.getId().equals(id))
                 .filter(this::checkIsNotMyOffer)
+                .filter(offerFilterService::isAdmittableToOfferBook)
                 .filter(this::checkIsBsqOffer)
                 .filter(this::checkCanTakeOffer)
                 .findAny();
@@ -228,6 +232,7 @@ class CoreOffersService {
                 .filter(o -> !o.isMyOffer(keyRing))
                 .filter(o -> o.getDirection().name().equalsIgnoreCase(direction))
                 .filter(Offer::isBsqSwapOffer)
+                .filter(offerFilterService::isAdmittableToOfferBook)
                 .sorted(priceComparator(direction, false))
                 .collect(Collectors.toList());
     }
@@ -238,6 +243,7 @@ class CoreOffersService {
         if (isFiat) {
             return offerBookService.getOffers().stream()
                     .filter(o -> offerMatchesDirectionAndCurrency(o, direction, upperCaseCurrencyCode))
+                    .filter(offerFilterService::isAdmittableToOfferBook)
                     .sorted(priceComparator(direction, true))
                     .collect(Collectors.toList());
         } else {
@@ -249,6 +255,7 @@ class CoreOffersService {
                 return offerBookService.getOffers().stream()
                         .filter(o -> offerMatchesDirectionAndCurrency(o, direction, "BTC"))
                         .filter(o -> o.getBaseCurrencyCode().equalsIgnoreCase(upperCaseCurrencyCode))
+                        .filter(offerFilterService::isAdmittableToOfferBook)
                         .sorted(priceComparator(direction, false))
                         .collect(Collectors.toList());
             else
