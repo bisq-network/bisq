@@ -54,12 +54,13 @@ public class MeritConsensusV2 {
                 return 0;
             }
 
+            Sha256Hash meritSignatureMessage = Sha256Hash.wrap(blindVoteTxId);
             Set<String> alreadyUsedIssuanceTxIds = new HashSet<>();
             long totalMeritAmount = 0;
 
             for (Merit untrustedMerit : untrustedMeritList.getList()) {
                 Optional<Issuance> optionalIssuance = validateMeritClaim(untrustedMerit,
-                        blindVoteTxId,
+                        meritSignatureMessage,
                         daoStateService,
                         blindVoteTxHeight,
                         alreadyUsedIssuanceTxIds);
@@ -98,14 +99,15 @@ public class MeritConsensusV2 {
     /**
      * Checks one untrusted merit claim and returns the DAO state issuance which backs it, or empty if the claim is not
      * valid. The claimed issuance is only used to look up and to compare against the DAO state issuance; every value
-     * used afterwards, in particular the public key which verifies the signature, is taken from the DAO state.
+     * used afterwards, in particular the public key which verifies the signature, is taken from the DAO state. The
+     * signature must sign the given message, which binds the claim to one blind vote.
      * <p>
      * The set of already used issuance txIds is updated for each accepted claim, so that a merit list cannot claim the
      * same issuance twice. Callers which have to detect duplicates over a wider scope than one merit list evaluate the
      * returned issuances further.
      */
     static Optional<Issuance> validateMeritClaim(Merit untrustedMerit,
-                                                 String blindVoteTxId,
+                                                 Sha256Hash meritSignatureMessage,
                                                  DaoStateService daoStateService,
                                                  int blindVoteTxHeight,
                                                  Set<String> alreadyUsedIssuanceTxIds) {
@@ -136,7 +138,7 @@ public class MeritConsensusV2 {
             return Optional.empty();
         }
 
-        if (!isSignatureValid(untrustedMerit.getSignature(), issuance.getPubKey(), blindVoteTxId)) {
+        if (!isSignatureValid(untrustedMerit.getSignature(), issuance.getPubKey(), meritSignatureMessage)) {
             log.warn("Invalid signature in merit. merit={}", untrustedMerit);
             return Optional.empty();
         }
@@ -150,9 +152,10 @@ public class MeritConsensusV2 {
     }
 
     @VisibleForTesting
-    private static boolean isSignatureValid(byte[] signatureFromMerit, String pubKeyAsHex, String blindVoteTxId) {
-        // We verify if signature of hash of blindVoteTxId is correct. EC key from first input for blind vote tx is
-        // used for signature.
+    private static boolean isSignatureValid(byte[] signatureFromMerit,
+                                            String pubKeyAsHex,
+                                            Sha256Hash meritSignatureMessage) {
+        // The issuance key is the key of the first input of the compensation request tx, as recorded in the DAO state.
         if (pubKeyAsHex == null) {
             log.error("Error at isSignatureValid: pubKeyAsHex is null");
             return false;
@@ -162,14 +165,13 @@ public class MeritConsensusV2 {
         try {
             ECKey pubKey = ECKey.fromPublicOnly(Utilities.decodeFromHex(pubKeyAsHex));
             ECKey.ECDSASignature signature = ECKey.ECDSASignature.decodeFromDER(signatureFromMerit).toCanonicalised();
-            Sha256Hash msg = Sha256Hash.wrap(blindVoteTxId);
-            result = pubKey.verify(msg, signature);
+            result = pubKey.verify(meritSignatureMessage, signature);
         } catch (Throwable t) {
             log.error("Signature verification of issuance failed: " + t.toString());
         }
         if (!result) {
-            log.error("Signature verification of issuance failed: blindVoteTxId={}, pubKeyAsHex={}",
-                    blindVoteTxId, pubKeyAsHex);
+            log.error("Signature verification of issuance failed: meritSignatureMessage={}, pubKeyAsHex={}",
+                    meritSignatureMessage, pubKeyAsHex);
         }
         return result;
     }

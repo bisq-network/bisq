@@ -22,6 +22,8 @@ import bisq.core.dao.state.model.governance.Issuance;
 import bisq.core.dao.state.model.governance.Merit;
 import bisq.core.dao.state.model.governance.MeritList;
 
+import org.bitcoinj.core.Sha256Hash;
+
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -99,11 +101,12 @@ public class MeritConsensusV3 {
             return List.of();
         }
         try {
+            Sha256Hash meritSignatureMessage = Sha256Hash.wrap(blindVoteTxId);
             Set<String> alreadyUsedIssuanceTxIds = new HashSet<>();
             List<Issuance> validatedIssuances = new ArrayList<>();
             for (Merit untrustedMerit : untrustedMeritList.getList()) {
                 MeritConsensusV2.validateMeritClaim(untrustedMerit,
-                                blindVoteTxId,
+                                meritSignatureMessage,
                                 daoStateService,
                                 blindVoteTxHeight,
                                 alreadyUsedIssuanceTxIds)

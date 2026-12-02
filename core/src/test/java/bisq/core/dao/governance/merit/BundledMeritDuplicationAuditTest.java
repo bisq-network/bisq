@@ -23,6 +23,8 @@ import bisq.core.dao.state.model.governance.Issuance;
 import bisq.core.dao.state.model.governance.IssuanceType;
 import bisq.core.dao.state.model.governance.Merit;
 
+import org.bitcoinj.core.Sha256Hash;
+
 import com.google.protobuf.CodedInputStream;
 
 import java.io.IOException;
@@ -119,7 +121,7 @@ class BundledMeritDuplicationAuditTest {
                         .add(blindVoteTxId);
 
                 Optional<Issuance> validated = MeritConsensusV2.validateMeritClaim(merit,
-                        blindVoteTxId,
+                        Sha256Hash.wrap(blindVoteTxId),
                         daoStateService,
                         Math.toIntExact(voteRevealHeight),
                         alreadyUsedIssuanceTxIds);

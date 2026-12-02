@@ -215,7 +215,7 @@ public class MyBlindVoteListService implements PersistedDataHost, DaoStateListen
             Transaction blindVoteTx = getBlindVoteTx(stake, blindVoteFee, opReturnData);
             String blindVoteTxId = blindVoteTx.getTxId().toString();
 
-            byte[] encryptedMeritList = getEncryptedMeritList(blindVoteTxId, secretKey);
+            byte[] encryptedMeritList = getEncryptedMeritList(Sha256Hash.wrap(blindVoteTxId), secretKey);
 
             // We prefer to not wait for the tx broadcast as if the tx broadcast would fail we still prefer to have our
             // blind vote stored and broadcasted to the p2p network. The tx might get re-broadcasted at a restart and
@@ -303,8 +303,9 @@ public class MyBlindVoteListService implements PersistedDataHost, DaoStateListen
         return BlindVoteConsensus.getOpReturnData(hash);
     }
 
-    private byte[] getEncryptedMeritList(String blindVoteTxId, SecretKey secretKey) throws CryptoException {
-        MeritList meritList = getMerits(blindVoteTxId);
+    private byte[] getEncryptedMeritList(Sha256Hash meritSignatureMessage, SecretKey secretKey)
+            throws CryptoException {
+        MeritList meritList = getMerits(meritSignatureMessage);
         byte[] canonicalPlaintext = meritList.encodeCanonical();
         if (verifyBlindVoteEncryptedMeritListSerialization) {
             verifyBlindVotePlaintextSerializationMatchesLegacy("encrypted merit list",
@@ -319,8 +320,8 @@ public class MyBlindVoteListService implements PersistedDataHost, DaoStateListen
         return meritList.serializeForHash();
     }
 
-    // blindVoteTxId is null if we use the method from the getCurrentlyAvailableMerit call.
-    public MeritList getMerits(@Nullable String blindVoteTxId) {
+    // meritSignatureMessage is null if we use the method from the getCurrentlyAvailableMerit call.
+    public MeritList getMerits(@Nullable Sha256Hash meritSignatureMessage) {
         // Create a lookup set for txIds of own comp. requests from past cycles (we ignore request form that cycle)
         Set<String> myCompensationProposalTxIs = myProposalListService.getList().stream()
                 .filter(proposal -> proposal instanceof CompensationProposal)
@@ -337,7 +338,7 @@ public class MyBlindVoteListService implements PersistedDataHost, DaoStateListen
                         return null;
 
                     byte[] signatureAsBytes;
-                    if (blindVoteTxId != null) {
+                    if (meritSignatureMessage != null) {
                         String pubKey = issuance.getPubKey();
                         if (pubKey == null) {
                             // Maybe add exception
@@ -354,8 +355,8 @@ public class MyBlindVoteListService implements PersistedDataHost, DaoStateListen
                             return null;
                         }
 
-                        // We sign the txId so we be sure that the signature could not be used by anyone else
-                        // In the verification the txId will be checked as well.
+                        // The message binds the signature to one blind vote, so that it cannot be used by anyone
+                        // else. The verification uses the same message.
 
                         // As we use BitcoinJ EC keys we extend our consensus dependency to BitcoinJ.
                         // Alternative would be to use our own Sig Key but then we need to share the key separately.
@@ -363,8 +364,8 @@ public class MyBlindVoteListService implements PersistedDataHost, DaoStateListen
                         // in BitcoinJ would break our consensus we would need to fall back to the old BitcoinJ EC
                         // implementation.
                         ECKey.ECDSASignature signature = bsqWalletService.isEncrypted() ?
-                                key.sign(Sha256Hash.wrap(blindVoteTxId), bsqWalletService.getAesKey()) :
-                                key.sign(Sha256Hash.wrap(blindVoteTxId));
+                                key.sign(meritSignatureMessage, bsqWalletService.getAesKey()) :
+                                key.sign(meritSignatureMessage);
                         signatureAsBytes = signature.encodeToDER();
                     } else {
                         // In case we use it for requesting the currently available merit we don't apply a signature

@@ -29,6 +29,8 @@ import bisq.common.proto.persistable.PersistablePayload;
 import bisq.common.util.JsonExclude;
 import bisq.common.util.Utilities;
 
+import org.bitcoinj.core.Sha256Hash;
+
 import com.google.protobuf.ByteString;
 
 import javax.crypto.SecretKey;
@@ -129,7 +131,7 @@ public class MyVote implements PersistablePayload {
     }
 
     public long getMerit(MyBlindVoteListService myBlindVoteListService, DaoStateService daoStateService) {
-        MeritList meritList = myBlindVoteListService.getMerits(blindVote.getTxId());
+        MeritList meritList = myBlindVoteListService.getMerits(Sha256Hash.wrap(blindVote.getTxId()));
         if (daoStateService.getTx(blindVote.getTxId()).isPresent())
             return MeritConsensus.getMeritStake(blindVote.getTxId(), meritList, daoStateService);
         else
