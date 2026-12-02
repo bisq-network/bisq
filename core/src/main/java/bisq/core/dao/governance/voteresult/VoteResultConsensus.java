@@ -164,8 +164,8 @@ public class VoteResultConsensus {
      * Whether the vote result of the cycle whose RESULT phase starts at the given height counts the vote reveal of the
      * given blind vote transaction, as far as chain data decide it: the transaction is in the blind-vote phase of that
      * cycle and carries the OP_RETURN version of its rule. The reveal of any other blind vote transaction, for example
-     * one of an earlier cycle whose voter missed the vote reveal phase, only unlocks the stake. The vote result uses
-     * this rule.
+     * one of an earlier cycle whose voter missed the vote reveal phase, only unlocks the stake. The vote result and its
+     * presentation both use this rule.
      */
     public static boolean isBlindVoteTxOfCycle(String blindVoteTxId,
                                                DaoStateService daoStateService,

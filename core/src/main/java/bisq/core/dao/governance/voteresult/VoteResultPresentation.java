@@ -18,7 +18,10 @@
 package bisq.core.dao.governance.voteresult;
 
 import bisq.core.dao.governance.period.CycleService;
+import bisq.core.dao.governance.period.PeriodService;
 import bisq.core.dao.state.DaoStateService;
+import bisq.core.dao.state.model.blockchain.Tx;
+import bisq.core.dao.state.model.blockchain.TxOutput;
 import bisq.core.dao.state.model.governance.Cycle;
 import bisq.core.dao.state.model.governance.DaoPhase;
 import bisq.core.dao.state.model.governance.DecryptedBallotsWithMerits;
@@ -30,6 +33,7 @@ import javax.inject.Inject;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -44,11 +48,15 @@ import java.util.stream.Collectors;
 public class VoteResultPresentation {
     private final DaoStateService daoStateService;
     private final CycleService cycleService;
+    private final PeriodService periodService;
 
     @Inject
-    public VoteResultPresentation(DaoStateService daoStateService, CycleService cycleService) {
+    public VoteResultPresentation(DaoStateService daoStateService,
+                                  CycleService cycleService,
+                                  PeriodService periodService) {
         this.daoStateService = daoStateService;
         this.cycleService = cycleService;
+        this.periodService = periodService;
     }
 
     /**
@@ -71,7 +79,7 @@ public class VoteResultPresentation {
                 .stream()
                 .filter(decryptedBallots -> cycleService.isTxInCycle(cycle, decryptedBallots.getVoteRevealTxId()))
                 .collect(Collectors.toList());
-        if (decryptedVotesForCycle.isEmpty() && hasVoteReveal(cycle)) {
+        if (decryptedVotesForCycle.isEmpty() && hasCountedVoteReveal(cycle)) {
             return voteResults;
         }
 
@@ -91,8 +99,27 @@ public class VoteResultPresentation {
         return voteResults;
     }
 
-    private boolean hasVoteReveal(Cycle cycle) {
+    // A cycle had no vote, like a cycle without a vote reveal, if the vote result counts none of its vote reveals,
+    // for example because each reveals a blind vote tx of an earlier cycle.
+    private boolean hasCountedVoteReveal(Cycle cycle) {
+        int resultEvaluationHeight = cycle.getFirstBlockOfPhase(DaoPhase.Phase.RESULT);
         return daoStateService.getVoteRevealOpReturnTxOutputs().stream()
-                .anyMatch(txOutput -> cycle.isInPhase(txOutput.getBlockHeight(), DaoPhase.Phase.VOTE_REVEAL));
+                .filter(txOutput -> cycle.isInPhase(txOutput.getBlockHeight(), DaoPhase.Phase.VOTE_REVEAL))
+                .anyMatch(txOutput -> revealsBlindVoteTxOfCycle(txOutput, resultEvaluationHeight));
+    }
+
+    private boolean revealsBlindVoteTxOfCycle(TxOutput voteRevealTxOutput, int resultEvaluationHeight) {
+        Optional<Tx> voteRevealTx = daoStateService.getTx(voteRevealTxOutput.getTxId());
+        if (voteRevealTx.isEmpty()) {
+            return false;
+        }
+        try {
+            String blindVoteTxId = VoteResultConsensus.getConnectedBlindVoteStakeOutput(voteRevealTx.get(),
+                    daoStateService).getTxId();
+            return VoteResultConsensus.isBlindVoteTxOfCycle(blindVoteTxId, daoStateService, periodService,
+                    resultEvaluationHeight);
+        } catch (VoteResultException.ValidationException e) {
+            return false;
+        }
     }
 }
