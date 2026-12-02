@@ -104,6 +104,9 @@ import static com.google.common.base.Preconditions.checkNotNull;
  */
 @Slf4j
 public class VoteResultService implements DaoStateListener, DaoSetupService {
+    // A separate budget keeps the full historical subset search available on a miss.
+    private static final int MAX_SINGLE_TX_LIST_CHECKS = 1_000;
+
     private final DaoStateService daoStateService;
     private final PeriodService periodService;
     private final BallotListService ballotListService;
@@ -646,34 +649,57 @@ public class VoteResultService implements DaoStateListener, DaoSetupService {
         return sortedCandidates.get(0);
     }
 
-    // Deal with eventually consistency of P2P network
     private Optional<List<BlindVote>> findBlindVoteListMatchingMajorityHash(byte[] majorityVoteListHash,
                                                                             List<BlindVote> blindVotes,
                                                                             int resultEvaluationHeight) {
-        if (isListMatchingMajority(majorityVoteListHash, blindVotes, resultEvaluationHeight, true)) {
-            // Out local list is matching the majority hash
+        if (isListMatchingMajority(majorityVoteListHash, blindVotes, resultEvaluationHeight, true))
             return Optional.of(blindVotes);
-        } else {
-            log.warn("Our local list of blind vote payloads does not match the majorityVoteListHash. " +
-                    "We try permuting our list to find a matching variant");
-            // Each voter has re-published his blind vote list when broadcasting the reveal tx so there should have a very
-            // high chance that we have received all blind votes which have been used by the majority of the
-            // voters (majority by stake).
-            // It still could be that we have additional blind votes so our hash does not match. We can try to permute
-            // our list with excluding items to see if we get a matching list. If not last resort is to request the
-            // missing items from the network.
-            Optional<List<BlindVote>> permutatedList = findPermutatedListMatchingMajority(majorityVoteListHash,
-                    blindVotes, resultEvaluationHeight);
-            if (permutatedList.isPresent()) {
-                return permutatedList;
-            } else {
-                log.warn("We did not find a permutation of our blindVote list which matches the majority view. " +
-                        "We will request the blindVote data from the peers.");
-                // This is async operation. We will restart the whole verification process once we received the data.
-                missingDataRequestService.sendRepublishRequest();
-                return Optional.empty();
-            }
+
+        Optional<List<BlindVote>> match = matchSingleTransactionVariants(majorityVoteListHash, blindVotes,
+                resultEvaluationHeight, MAX_SINGLE_TX_LIST_CHECKS);
+        if (match.isPresent())
+            return match;
+
+        match = findPermutatedListMatchingMajority(majorityVoteListHash, blindVotes, resultEvaluationHeight);
+        if (match.isEmpty()) {
+            log.warn("Could not reconstruct the majority blind-vote list. Requesting missing governance data.");
+            missingDataRequestService.sendRepublishRequest();
         }
+        return match;
+    }
+
+    // Equal transaction IDs are contiguous under both historical ordering rules. Try omitting a whole
+    // group or keeping one of its members, preserving every other entry in its original position.
+    @VisibleForTesting
+    static Optional<List<BlindVote>> matchSingleTransactionVariants(byte[] majorityHash,
+                                                                    List<BlindVote> sortedVotes,
+                                                                    int resultEvaluationHeight,
+                                                                    int checksLeft) {
+        int start = 0;
+        while (start < sortedVotes.size() && checksLeft > 0) {
+            String txId = sortedVotes.get(start).getTxId();
+            int end = start + 1;
+            while (end < sortedVotes.size() && txId.equals(sortedVotes.get(end).getTxId()))
+                end++;
+
+            if (end - start > 1) {
+                List<BlindVote> candidate = new ArrayList<>(sortedVotes.subList(0, start));
+                candidate.addAll(sortedVotes.subList(end, sortedVotes.size()));
+                checksLeft--;
+                if (isListMatchingMajority(majorityHash, candidate, resultEvaluationHeight, false))
+                    return Optional.of(candidate);
+
+                candidate.add(start, sortedVotes.get(start));
+                for (int i = start; i < end && checksLeft > 0; i++) {
+                    candidate.set(start, sortedVotes.get(i));
+                    checksLeft--;
+                    if (isListMatchingMajority(majorityHash, candidate, resultEvaluationHeight, false))
+                        return Optional.of(candidate);
+                }
+            }
+            start = end;
+        }
+        return Optional.empty();
     }
 
     private Optional<List<BlindVote>> findPermutatedListMatchingMajority(byte[] majorityVoteListHash,
@@ -696,10 +722,10 @@ public class VoteResultService implements DaoStateListener, DaoSetupService {
         }
     }
 
-    private boolean isListMatchingMajority(byte[] majorityVoteListHash,
-                                           List<BlindVote> list,
-                                           int resultEvaluationHeight,
-                                           boolean doLog) {
+    private static boolean isListMatchingMajority(byte[] majorityVoteListHash,
+                                                  List<BlindVote> list,
+                                                  int resultEvaluationHeight,
+                                                  boolean doLog) {
         byte[] hashOfBlindVoteList = VoteRevealConsensus.getHashOfBlindVoteList(list, resultEvaluationHeight);
         if (doLog) {
             log.debug("majorityVoteListHash {}", Utilities.bytesAsHexString(majorityVoteListHash));

@@ -22,6 +22,8 @@ import bisq.core.dao.governance.ballot.BallotListService;
 import bisq.core.dao.governance.blindvote.BlindVote;
 import bisq.core.dao.governance.blindvote.BlindVoteConsensus;
 import bisq.core.dao.governance.blindvote.BlindVoteListService;
+import bisq.core.dao.governance.blindvote.storage.BlindVotePayload;
+import bisq.core.dao.governance.blindvote.storage.BlindVoteStore;
 import bisq.core.dao.governance.param.Param;
 import bisq.core.dao.governance.period.PeriodService;
 import bisq.core.dao.governance.proposal.IssuanceProposal;
@@ -350,6 +352,86 @@ class VoteResultServiceTest {
                 proposals.size() == 1 && proposals.iterator().next().isAccepted()));
         assertTrue(cycle.results().getVoteResultExceptions().isEmpty());
         verifyNoInteractions(cycle.requests());
+    }
+
+    @Test
+    void restoresExactMajorityFromStoredAlternativesForOneTransaction() {
+        BlindVote first = voteForListHash("a", 1);
+        BlindVote original = voteForListHash("b", 2);
+        BlindVote alternative = voteForListHash("b", 3);
+        BlindVote last = voteForListHash("c", 4);
+        List<BlindVote> stored = List.of(first, alternative, original, last);
+        List<BlindVote> committed = List.of(first, original, last);
+        byte[] hash = VoteRevealConsensus.getHashOfBlindVoteList(committed, BEFORE_PAYLOAD_COMMITMENT_ACTIVATION);
+
+        assertEquals(Optional.of(committed), VoteResultService.matchSingleTransactionVariants(
+                hash, stored, BEFORE_PAYLOAD_COMMITMENT_ACTIVATION, 3));
+        assertTrue(VoteResultService.matchSingleTransactionVariants(
+                hash, stored, BEFORE_PAYLOAD_COMMITMENT_ACTIVATION, 2).isEmpty());
+        List<BlindVote> withoutGroup = List.of(first, last);
+        assertEquals(Optional.of(withoutGroup), VoteResultService.matchSingleTransactionVariants(
+                VoteRevealConsensus.getHashOfBlindVoteList(withoutGroup, BEFORE_PAYLOAD_COMMITMENT_ACTIVATION),
+                stored, BEFORE_PAYLOAD_COMMITMENT_ACTIVATION, 1));
+        assertTrue(VoteResultService.matchSingleTransactionVariants(
+                VoteRevealConsensus.getHashOfBlindVoteList(List.of(last, original, first),
+                        BEFORE_PAYLOAD_COMMITMENT_ACTIVATION),
+                stored, BEFORE_PAYLOAD_COMMITMENT_ACTIVATION, 10).isEmpty());
+    }
+
+    @Test
+    void resultUsesMajorityPayloadFromReloadedStore() throws Exception {
+        SecretKey key = BlindVoteConsensus.createSecretKey();
+        Proposal proposal = new GenericProposal("name", "https://bisq.network", null).cloneProposal(PROPOSAL_TX_ID);
+        BlindVote committed = blindVote(key, true);
+        BlindVote other = new BlindVote(committed.getEncryptedVotes(), committed.getTxId(), committed.getStake(),
+                new byte[]{1}, committed.getDate());
+        BlindVoteStore restored = BlindVoteStore.fromProto(protobuf.BlindVoteStore.newBuilder()
+                .addItems(new BlindVotePayload(other).toProtoBlindVotePayload())
+                .addItems(new BlindVotePayload(committed).toProtoBlindVotePayload())
+                .build());
+
+        DaoStateService dao = mock(DaoStateService.class);
+        PeriodService periods = mock(PeriodService.class);
+        int height = DaoHardFork.getBlindVoteMeritDecryptabilityActivationHeight();
+        configureVoteRevealBlockchainData(dao, periods, key,
+                VoteRevealConsensus.getHashOfBlindVoteList(List.of(committed), height), height);
+        when(periods.getFirstBlockOfPhase(height, DaoPhase.Phase.RESULT)).thenReturn(height);
+        when(dao.getParamValueAsCoin(any(Param.class), anyInt())).thenReturn(Coin.valueOf(100));
+        when(dao.getParamValueAsPercentDouble(any(Param.class), anyInt())).thenReturn(0.5);
+        BlindVoteListService votes = mock(BlindVoteListService.class);
+        when(votes.getBlindVotesInPhaseAndCycle()).thenReturn(restored.getMap().values().stream()
+                .map(payload -> ((BlindVotePayload) payload).getBlindVote()).toList());
+        MissingDataRequestService requests = mock(MissingDataRequestService.class);
+        VoteResultService results = voteResultService(dao, periods, votes, requests, proposal);
+        Block block = mock(Block.class);
+        when(block.getHeight()).thenReturn(height);
+
+        results.onParseBlockComplete(block);
+
+        verify(dao).addDecryptedBallotsWithMeritsSet(argThat(ballots ->
+                ballots.size() == 1 && ballots.iterator().next().getVote(PROPOSAL_TX_ID).orElseThrow().isAccepted()));
+        verify(dao).addEvaluatedProposalSet(argThat(proposals ->
+                proposals.size() == 1 && proposals.iterator().next().isAccepted()));
+        assertTrue(results.getVoteResultExceptions().isEmpty());
+        verifyNoInteractions(requests);
+    }
+
+    @Test
+    void recoveryPreservesOtherCommittedSameTransactionEntries() {
+        BlindVote a1 = voteForListHash("a", 1);
+        BlindVote a2 = voteForListHash("a", 2);
+        BlindVote b1 = voteForListHash("b", 3);
+        BlindVote b2 = voteForListHash("b", 4);
+        List<BlindVote> stored = List.of(a1, a2, b1, b2);
+        List<BlindVote> committed = List.of(a1, a2, b2);
+
+        assertEquals(Optional.of(committed), VoteResultService.matchSingleTransactionVariants(
+                VoteRevealConsensus.getHashOfBlindVoteList(committed, BEFORE_PAYLOAD_COMMITMENT_ACTIVATION),
+                stored, BEFORE_PAYLOAD_COMMITMENT_ACTIVATION, 10));
+    }
+
+    private static BlindVote voteForListHash(String txId, int merit) {
+        return new BlindVote(new byte[]{1}, txId, 100_000, new byte[]{(byte) merit}, 1);
     }
 
     @Test

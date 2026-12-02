@@ -126,6 +126,14 @@ rule, sorting only by transaction ID preserved P2P arrival order for equal IDs, 
 same payload set could commit to different hashes. Vote reveal selects this ordering rule using the
 current cycle's future result-evaluation height; vote result uses that same height directly.
 
+Nodes first check their complete, ordered local list. If it differs, they can reconstruct a
+candidate by keeping one representation of a transaction, or omitting that transaction, while
+retaining every other entry in order. This handles historical stores containing extra versions
+of a single vote without discarding a version already committed by voters. Each candidate must
+match the on-chain majority hash before use. The work for this check is bounded independently of
+the general subset search, which remains available for other differences. If neither search finds
+the committed list, the node requests missing governance data and records the failed cycle result.
+
 ## Same-transaction-ID payload selection
 
 Before the payload commitment activation, the blind-vote transaction authenticates
