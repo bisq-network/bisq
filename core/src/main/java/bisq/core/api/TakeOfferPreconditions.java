@@ -19,8 +19,13 @@ package bisq.core.api;
 
 import bisq.core.api.exception.FailedPreconditionException;
 import bisq.core.api.exception.NotAvailableException;
+import bisq.core.btc.wallet.BtcWalletService;
+import bisq.core.dao.DaoFacade;
 import bisq.core.offer.Offer;
 import bisq.core.trade.TradeManager;
+import bisq.core.user.User;
+
+import bisq.network.p2p.P2PService;
 
 import javax.inject.Inject;
 import javax.inject.Singleton;
@@ -34,15 +39,29 @@ import static java.lang.String.format;
  */
 @Singleton
 class TakeOfferPreconditions {
+    private final P2PService p2PService;
+    private final BtcWalletService btcWalletService;
+    private final DaoFacade daoFacade;
+    private final User user;
     private final TradeManager tradeManager;
 
     @Inject
-    public TakeOfferPreconditions(TradeManager tradeManager) {
+    public TakeOfferPreconditions(P2PService p2PService,
+                                  BtcWalletService btcWalletService,
+                                  DaoFacade daoFacade,
+                                  User user,
+                                  TradeManager tradeManager) {
+        this.p2PService = p2PService;
+        this.btcWalletService = btcWalletService;
+        this.daoFacade = daoFacade;
+        this.user = user;
         this.tradeManager = tradeManager;
     }
 
     // Throws a RuntimeException which names the reason. The checks change nothing.
     void verify(Offer offer) {
+        verifyNodeIsReady(offer);
+
         if (tradeManager.isUnconfirmedTransactionsLimitHit())
             throw new NotAvailableException("wallet has too many unconfirmed transactions, try again later");
 
@@ -54,5 +73,26 @@ class TakeOfferPreconditions {
         if (offer.getPrice() == null)
             throw new NotAvailableException(
                     format("no market price is available for offer with id '%s'", offer.getId()));
+    }
+
+    private void verifyNodeIsReady(Offer offer) {
+        if (!p2PService.isBootstrapped() || p2PService.getNumConnectedPeers().get() == 0)
+            throw new NotAvailableException("node is not connected to the bisq network");
+
+        if (!btcWalletService.isChainHeightSyncedWithinTolerance())
+            throw new NotAvailableException("block height of the wallet is not in sync with the bitcoin network");
+
+        // The trade protocols do not continue a trade without it
+        if (!daoFacade.isDaoStateReadyAndInSync())
+            throw new NotAvailableException("dao state is not ready or not in sync");
+
+        // A BSQ swap has no dispute
+        if (!offer.isBsqSwapOffer()) {
+            if (!user.hasAcceptedRefundAgents())
+                throw new NotAvailableException("no refund agent is available");
+
+            if (!user.hasAcceptedMediators())
+                throw new NotAvailableException("no mediator is available");
+        }
     }
 }

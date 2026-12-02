@@ -185,10 +185,11 @@ final class V1TradeFlow {
         RuntimeException last = null;
         while (System.currentTimeMillis() < deadline) {
             awaitMakerReadyToRespond(maker, offer);
+            awaitTakerReadyToTake(taker);
             try {
                 return taker.takeOffer(offer.getId(), takerPaymentAccountId, "BTC", btcAmountSats);
             } catch (RuntimeException ex) {
-                if (!isMakerNotYetSynced(ex)) throw ex;
+                if (!isMakerNotYetSynced(ex) && !isTakerNotYetReady(ex)) throw ex;
                 last = ex;
                 // Brief pause before re-gating and retrying the take.
                 try {
@@ -208,6 +209,28 @@ final class V1TradeFlow {
     private static boolean isMakerNotYetSynced(RuntimeException ex) {
         String msg = ex.getMessage() == null ? "" : ex.getMessage().toLowerCase();
         return msg.contains("peer has not responded") || msg.contains("not synced");
+    }
+
+    /**
+     * True if the taker refused the take because it is not ready itself. The taker checks its DAO state,
+     * its wallet chain height and its connection to the network before it asks the maker (see
+     * docs/specifications/offer/take-offer-preconditions.md). Such a refusal starts nothing, so a retry
+     * has no side effect. The UNAVAILABLE status alone does not tell it: a take which the wallet cannot
+     * fund has that status as well and must fail the test.
+     */
+    private static boolean isTakerNotYetReady(RuntimeException ex) {
+        String msg = ex.getMessage() == null ? "" : ex.getMessage().toLowerCase();
+        return msg.contains("not in sync") || msg.contains("not connected to the bisq network");
+    }
+
+    /**
+     * Block until the taker passes the readiness checks of its own take offer preconditions which lag
+     * under load: the DAO state and the wallet chain height.
+     */
+    private static void awaitTakerReadyToTake(GrpcClient taker) {
+        DaoTestUtils.await(taker::getDaoStatus, 60_000, "taker DAO state ready and in sync");
+        // The wallet condition of the taker is the one which the maker checks for an availability request
+        awaitMakerWalletSynced(taker);
     }
 
     /**

@@ -31,6 +31,26 @@ rule of this document names the reason. A refused take starts nothing: no trade 
 is not asked. One refusal comes after the maker was asked: the second check of rule 1 of the offer and the
 wallet, which the node makes when the maker has answered.
 
+The API looks the offer up before it checks anything else. It answers a request for an offer which the
+node does not present with "not found", also while the node is not ready and for that reason does not
+know the offer yet.
+
+## Readiness of the node
+
+1. A node takes an offer only while all of the following hold:
+   - It is connected to the Bisq network: it has received the initial data of the network and it has at
+     least one peer.
+   - The block height of the BTC wallet differs by at most 3 blocks from the block height of its Bitcoin
+     peers.
+   - The DAO state is ready and in sync: the initial parsing of the DAO blocks is complete, no checkpoint
+     has failed, no seed node has reported a conflicting DAO state hash, and the chain of DAO state hashes
+     of the node has no gap. See
+     [`../dao/dao-state-resync-warning.md`](../dao/dao-state-resync-warning.md).
+   - For a Bisq v1 offer: the node knows at least one mediator and at least one refund agent. A BSQ swap
+     has no dispute.
+2. The API answers a take which fails rule 1 with the status `UNAVAILABLE` and names the condition, as the
+   client can try again later.
+
 ## Trade amount
 
 1. The trade amount is the amount which the taker confirmed in the desktop application, or passed to the
@@ -111,6 +131,15 @@ wallet, which the node makes when the maker has answered.
 - Trade amount, rule 3: no external price feed gives a price for BSQ, so the price of a BSQ swap offer is not
   checked against a market price. Without these checks a node started a swap for an amount which gives no
   valid payout, and the swap failed in the trade protocol after the taker had asked the maker.
+- Readiness of the node: the desktop application checks the conditions when the user takes an offer from
+  the offer book, and all but the block height again in the take offer screen. The API checked only a
+  state which a node sets once after its start and never resets: that it has received the initial data of
+  the network, has downloaded the Bitcoin blocks and has enough Bitcoin peers. It did not check the DAO
+  state, the mediator and the refund agent before it asked the maker. Without a DAO state in sync the
+  trade failed after the node had created it, as the trade protocol checks the DAO state in its first
+  tasks. A Bisq v1 trade needs a mediator and a refund agent for its contract. A node which has lost its
+  peers, or which is behind the Bitcoin network, does not see the current state of the offers, of its
+  funds and of the transactions of the trade.
 - Offer and wallet: the desktop application checks rule 2 when the take offer screen opens, and the user
   cannot take the offer while the check fails. It checks rule 3 when the screen opens and rule 1 when the
   user takes the offer. The API did not check rule 2. For a Bisq v1 offer it answered rule 1 with an error
@@ -136,6 +165,11 @@ wallet, which the node makes when the maker has answered.
 
 ## Known gaps
 
+- The desktop application checks the DAO state by the condition for the resync warning, which does not
+  cover the time before the initial parsing is complete and a failed checkpoint. A trade which the user
+  starts then fails when the trade protocol checks the DAO state.
+- The desktop application does not check for a mediator and a refund agent when the currency of the offer
+  is BSQ, also for a Bisq v1 offer.
 - A BSQ swap which neither completes nor fails keeps its offer refused by rule 1 of the offer and the
   wallet until the node restarts. It is not defined when such a swap has ended.
 - Rule 1 of the offer and the wallet does not hold for a BSQ swap which has failed. A node keeps no
