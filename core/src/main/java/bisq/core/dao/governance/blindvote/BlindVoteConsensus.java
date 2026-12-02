@@ -40,6 +40,7 @@ import javax.crypto.SecretKey;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
@@ -72,12 +73,50 @@ public class BlindVoteConsensus {
 
     public static List<BlindVote> getSortedBlindVoteListOfCycle(List<BlindVote> blindVoteList,
                                                                  int resultEvaluationHeight) {
+        if (DaoHardFork.isBlindVotePayloadCommitmentActivated(resultEvaluationHeight)) {
+            return getBlindVoteListEntries(blindVoteList);
+        }
+
         Comparator<BlindVote> comparator = Comparator.comparing(BlindVote::getTxId);
         if (DaoHardFork.isBlindVoteMeritDecryptabilityActivated(resultEvaluationHeight)) {
             comparator = comparator.thenComparing(blindVote -> blindVote.encodeCanonical(),
                     Arrays::compareUnsigned);
         }
         return getSortedBlindVoteList(blindVoteList, comparator);
+    }
+
+    // From the payload commitment activation the transaction commits to both ciphertexts, which are all payload fields
+    // the vote result reads. The list keeps one payload for each transaction ID and hash of the ciphertexts, the
+    // canonically first, and orders the entries by these two values only, because anyone can change the other fields
+    // of a payload between nodes. Payloads of one transaction with other ciphertexts need a collision of the
+    // commitment and remain separate entries, so that the majority decides which one counts.
+    private static List<BlindVote> getBlindVoteListEntries(List<BlindVote> blindVoteList) {
+        List<ListEntry> sortedEntries = blindVoteList.stream()
+                .map(ListEntry::new)
+                .sorted(Comparator.comparing((ListEntry entry) -> entry.blindVote().getTxId())
+                        .thenComparing(ListEntry::hashOfCiphertexts, Arrays::compareUnsigned)
+                        .thenComparing(ListEntry::canonicalBytes, Arrays::compareUnsigned))
+                .collect(Collectors.toList());
+        List<BlindVote> blindVotes = new ArrayList<>();
+        ListEntry previous = null;
+        for (ListEntry entry : sortedEntries) {
+            if (previous == null || !entry.isSameEntryAs(previous)) {
+                blindVotes.add(entry.blindVote());
+            }
+            previous = entry;
+        }
+        return blindVotes;
+    }
+
+    private record ListEntry(BlindVote blindVote, byte[] hashOfCiphertexts, byte[] canonicalBytes) {
+        private ListEntry(BlindVote blindVote) {
+            this(blindVote, getHashOfCiphertexts(blindVote), blindVote.encodeCanonical());
+        }
+
+        private boolean isSameEntryAs(ListEntry other) {
+            return blindVote.getTxId().equals(other.blindVote.getTxId()) &&
+                    Arrays.equals(hashOfCiphertexts, other.hashOfCiphertexts);
+        }
     }
 
     private static List<BlindVote> getSortedBlindVoteList(List<BlindVote> blindVoteList,
@@ -120,6 +159,17 @@ public class BlindVoteConsensus {
     public static byte[] getHashOfPayloadCommitment(byte[] encryptedVotes, byte[] encryptedMeritList) {
         return Hash.getSha256Ripemd160hash(Bytes.concat(getHashOfEncryptedVotes(encryptedVotes),
                 Hash.getSha256Ripemd160hash(encryptedMeritList)));
+    }
+
+    /**
+     * Returns the hash of the two ciphertexts of a blind vote: the SHA-256 hash of the SHA-256 hash of the encrypted
+     * votes followed by the SHA-256 hash of the encrypted merit list. Both parts have a fixed length, so the boundary
+     * between the two ciphertexts is unambiguous. From the blind-vote payload commitment activation it identifies an
+     * entry of the blind vote list together with the transaction ID.
+     */
+    public static byte[] getHashOfCiphertexts(BlindVote blindVote) {
+        return Hash.getSha256Hash(Bytes.concat(Hash.getSha256Hash(blindVote.getEncryptedVotes()),
+                Hash.getSha256Hash(blindVote.getEncryptedMeritList())));
     }
 
     /**

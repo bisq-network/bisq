@@ -17,20 +17,30 @@
 
 package bisq.core.dao.governance.votereveal;
 
+import bisq.core.dao.DaoHardFork;
 import bisq.core.dao.governance.blindvote.BlindVote;
+import bisq.core.dao.governance.blindvote.BlindVoteConsensus;
 import bisq.core.dao.state.model.blockchain.OpReturnType;
 
 import bisq.common.app.Version;
 import bisq.common.crypto.Hash;
+import bisq.common.util.Utilities;
+
+import com.google.common.primitives.Bytes;
 
 import javax.crypto.SecretKey;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 
+import java.util.Arrays;
+import java.util.Collection;
 import java.util.List;
+import java.util.TreeSet;
 
 import lombok.extern.slf4j.Slf4j;
+
+import static com.google.common.base.Preconditions.checkArgument;
 
 /**
  * All consensus critical aspects are handled here.
@@ -38,7 +48,38 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public class VoteRevealConsensus {
 
-    public static byte[] getHashOfBlindVoteList(List<BlindVote> blindVotes) {
+    /**
+     * Returns the hash of the blind vote list which a vote reveal commits to, for a cycle with the given result
+     * evaluation height.
+     * <p>
+     * From the blind-vote payload commitment activation the hash covers the distinct entries of the list in ascending
+     * order. An entry is the transaction ID, as the 32 bytes which its hex form encodes, followed by the hash of the
+     * two ciphertexts of the payload ({@link BlindVoteConsensus#getHashOfCiphertexts}). The transaction commits to
+     * both ciphertexts, so payloads of one transaction which differ only in other fields give the same hash. Before the
+     * activation it covers the canonical bytes of every payload in list order.
+     */
+    public static byte[] getHashOfBlindVoteList(List<BlindVote> blindVotes, int resultEvaluationHeight) {
+        if (DaoHardFork.isBlindVotePayloadCommitmentActivated(resultEvaluationHeight)) {
+            return getHashOfBlindVoteListEntries(blindVotes);
+        }
+        return getHashOfBlindVotePayloads(blindVotes);
+    }
+
+    private static byte[] getHashOfBlindVoteListEntries(List<BlindVote> blindVotes) {
+        Collection<byte[]> entries = new TreeSet<>(Arrays::compareUnsigned);
+        blindVotes.forEach(blindVote -> entries.add(getListEntry(blindVote)));
+        ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
+        entries.forEach(outputStream::writeBytes);
+        return Hash.getSha256Ripemd160hash(outputStream.toByteArray());
+    }
+
+    private static byte[] getListEntry(BlindVote blindVote) {
+        byte[] txIdBytes = Utilities.decodeFromHex(blindVote.getTxId());
+        checkArgument(txIdBytes.length == 32, "Blind vote tx ID must have 32 bytes. txId=%s", blindVote.getTxId());
+        return Bytes.concat(txIdBytes, BlindVoteConsensus.getHashOfCiphertexts(blindVote));
+    }
+
+    private static byte[] getHashOfBlindVotePayloads(List<BlindVote> blindVotes) {
         ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
         blindVotes.forEach(blindVote -> {
             byte[] data = blindVote.encodeCanonical();
