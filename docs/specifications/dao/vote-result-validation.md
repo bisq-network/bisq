@@ -70,6 +70,20 @@ commitment, which takes about 2^80 hash evaluations. They can still differ in th
 field and the extra data. The vote result reads none of these fields: the stake comes from the stake
 output of the blind-vote transaction, which the vote-reveal transaction spends.
 
+## Blind-vote admission
+
+A synchronized node accepts new live blind votes for the current cycle up to and including the
+last block before vote reveal. From the first block of vote reveal through the last block of
+RESULT, the node keeps the current cycle's list closed. Voters can commit to that list as soon
+as reveal begins. The node rejects new entries at storage admission, before persistence, delivery
+to the DAO, or relay. An unknown cycle height also keeps live admission closed.
+
+The next cycle reopens admission for its own votes. A confirmed transaction belonging to a past
+cycle can still be imported in a requested data response. Before initial DAO synchronization,
+requested data responses supply missing history and the node declines live publications. Previously
+stored votes are available for replay in every phase. Publication before transaction confirmation
+is supported during the open interval.
+
 ## Majority blind-vote-list commitment
 
 Each vote-reveal transaction commits to the voter's view of the complete blind-vote list. From the

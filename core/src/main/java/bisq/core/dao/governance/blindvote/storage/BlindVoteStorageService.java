@@ -17,8 +17,12 @@
 
 package bisq.core.dao.governance.blindvote.storage;
 
+import bisq.core.dao.governance.period.PeriodService;
+import bisq.core.dao.state.DaoStateService;
+
 import bisq.network.p2p.storage.P2PDataStorage;
 import bisq.network.p2p.storage.payload.PersistableNetworkPayload;
+import bisq.network.p2p.storage.persistence.AppendOnlyDataStoreService.PayloadSource;
 import bisq.network.p2p.storage.persistence.MapStoreService;
 
 import bisq.common.config.Config;
@@ -31,17 +35,11 @@ import java.io.File;
 
 import java.util.Map;
 
-import lombok.Setter;
-import lombok.extern.slf4j.Slf4j;
-
-@Slf4j
 public class BlindVoteStorageService extends MapStoreService<BlindVoteStore, PersistableNetworkPayload> {
     private static final String FILE_NAME = "BlindVoteStore";
 
-    // At startup it is true, so the data we receive from the seed node are not checked against the phase as we have
-    // not started up the DAO domain at that moment.
-    @Setter
-    private boolean notInVoteRevealPhase = true;
+    private final DaoStateService daoStateService;
+    private final PeriodService periodService;
 
 
     ///////////////////////////////////////////////////////////////////////////////////////////
@@ -50,8 +48,12 @@ public class BlindVoteStorageService extends MapStoreService<BlindVoteStore, Per
 
     @Inject
     public BlindVoteStorageService(@Named(Config.STORAGE_DIR) File storageDir,
-                                   PersistenceManager<BlindVoteStore> persistenceManager) {
+                                   PersistenceManager<BlindVoteStore> persistenceManager,
+                                   DaoStateService daoStateService,
+                                   PeriodService periodService) {
         super(storageDir, persistenceManager);
+        this.daoStateService = daoStateService;
+        this.periodService = periodService;
     }
 
     ///////////////////////////////////////////////////////////////////////////////////////////
@@ -75,13 +77,27 @@ public class BlindVoteStorageService extends MapStoreService<BlindVoteStore, Per
 
     @Override
     public boolean canHandle(PersistableNetworkPayload payload) {
-        return payload instanceof BlindVotePayload && notInVoteRevealPhase;
+        return payload instanceof BlindVotePayload;
     }
 
 
     ///////////////////////////////////////////////////////////////////////////////////////////
     // Protected
     ///////////////////////////////////////////////////////////////////////////////////////////
+
+    @Override
+    protected boolean canAddFrom(PersistableNetworkPayload payload, PayloadSource source) {
+        // Bootstrap must import missed votes before the DAO knows their cycle.
+        if (!daoStateService.isParseBlockChainComplete())
+            return source == PayloadSource.DATA_RESPONSE;
+
+        int height = daoStateService.getChainHeight();
+        String txId = ((BlindVotePayload) payload).getBlindVote().getTxId();
+        if (periodService.isTxInPastCycle(txId, height))
+            return source == PayloadSource.DATA_RESPONSE;
+
+        return periodService.isBeforeVoteReveal(height);
+    }
 
     @Override
     protected BlindVoteStore createStore() {
