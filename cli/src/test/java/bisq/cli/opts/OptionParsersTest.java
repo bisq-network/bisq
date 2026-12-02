@@ -427,6 +427,50 @@ public class OptionParsersTest {
         assertEquals("invalid amount: '-0.05' is not a positive number", exception.getMessage());
     }
 
+    // An amount of 0 in the request means the amount of the offer. Only an omitted option stands for that.
+    @Test
+    public void testTakeOfferForAmountWhichWouldBecomeTheAmountOfTheOffer() {
+        String[][] amountAndMessage = new String[][]{
+                {"0", "invalid amount: '0' is not a positive number"},
+                {"0.00000000", "invalid amount: '0.00000000' is not a positive number"},
+                {"0.000000005", "invalid amount: '0.000000005' has more than 8 decimal places"},
+                {"184467440737.09551616", "invalid amount: '184467440737.09551616' is too large"}
+        };
+        for (String[] entry : amountAndMessage) {
+            String[] args = new String[]{
+                    PASSWORD_OPT,
+                    takeoffer.name(),
+                    "--" + OPT_OFFER_ID + "=" + "ABC-OFFER-ID",
+                    "--" + OPT_PAYMENT_ACCOUNT_ID + "=" + "ABC-ACCT-ID",
+                    "--" + OPT_AMOUNT + "=" + entry[0]
+            };
+            Throwable exception = assertThrows(RuntimeException.class, () ->
+                    new TakeOfferOptionParser(args).parse());
+            assertEquals(entry[1], exception.getMessage());
+
+            String[] swapArgs = new String[]{
+                    PASSWORD_OPT,
+                    takeoffer.name(),
+                    "--" + OPT_OFFER_ID + "=" + "ABC-OFFER-ID",
+                    "--" + OPT_AMOUNT + "=" + entry[0]
+            };
+            exception = assertThrows(RuntimeException.class, () ->
+                    new TakeBsqSwapOfferOptionParser(swapArgs).parse());
+            assertEquals(entry[1], exception.getMessage());
+        }
+    }
+
+    @Test
+    public void testTakeBsqSwapOfferForDefaultAmount() {
+        String[] args = new String[]{
+                PASSWORD_OPT,
+                takeoffer.name(),
+                "--" + OPT_OFFER_ID + "=" + "ABC-OFFER-ID"
+        };
+        var parser = new TakeBsqSwapOfferOptionParser(args).parse();
+        assertEquals("0", parser.getAmount());
+    }
+
     @Test
     public void testTakeOffer() {
         var offerId = "ABC-OFFER-ID";

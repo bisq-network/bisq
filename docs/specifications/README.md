@@ -29,6 +29,7 @@ specification says so explicitly instead of describing the implementation as if 
 | Specification | Covers |
 |---|---|
 | [`api/market-price.md`](api/market-price.md) | How the API answers a market price request from the prices the node holds, without waiting for a price provider, and when a price is unavailable. |
+| [`api/cli-btc-amounts.md`](api/cli-btc-amounts.md) | How the command line client converts a BTC amount of an option into satoshis without changing it, which values it refuses, and that a take offer amount which the user gives has to be above zero. |
 | [`api/daemon-api-access.md`](api/daemon-api-access.md) | Who can reach the gRPC API of the daemon: the required password, the loopback addresses on which it listens by default, the default host of the CLI, and the known gaps. |
 
 

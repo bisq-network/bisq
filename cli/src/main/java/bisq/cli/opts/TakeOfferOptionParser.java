@@ -20,7 +20,7 @@ package bisq.cli.opts;
 
 import joptsimple.OptionSpec;
 
-import static bisq.cli.CurrencyFormat.toSatoshis;
+import static bisq.cli.CurrencyFormat.toPositiveSatoshis;
 import static bisq.cli.opts.OptLabel.OPT_AMOUNT;
 import static bisq.cli.opts.OptLabel.OPT_FEE_CURRENCY;
 import static bisq.cli.opts.OptLabel.OPT_PAYMENT_ACCOUNT_ID;
@@ -50,8 +50,9 @@ public class TakeOfferOptionParser extends OfferIdOptionParser implements Method
             if (options.valueOf(amountOpt).isEmpty())
                 throw new IllegalArgumentException("no intended btc trade amount specified");
 
+            // Without the option the offer is taken for its amount. A given amount has to be an amount.
             try {
-                toSatoshis(options.valueOf(amountOpt));
+                toPositiveSatoshis(options.valueOf(amountOpt));
             } catch (IllegalArgumentException ex) {
                 throw new IllegalArgumentException("invalid amount: " + ex.getMessage());
             }
