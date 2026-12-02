@@ -78,6 +78,7 @@ class CoreTradesServiceTakeOfferAmountTest {
                 mock(FailedTradesManager.class),
                 takeOfferModel,
                 bsqSwapTakeOfferModel,
+                mock(TakeOfferPreconditions.class),
                 tradeManager,
                 mock(TradeUtil.class),
                 user);

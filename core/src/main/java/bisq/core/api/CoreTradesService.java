@@ -84,6 +84,7 @@ class CoreTradesService {
     private final FailedTradesManager failedTradesManager;
     private final TakeOfferModel takeOfferModel;
     private final BsqSwapTakeOfferModel bsqSwapTakeOfferModel;
+    private final TakeOfferPreconditions takeOfferPreconditions;
     private final TradeManager tradeManager;
     private final TradeUtil tradeUtil;
     private final User user;
@@ -99,6 +100,7 @@ class CoreTradesService {
                              FailedTradesManager failedTradesManager,
                              TakeOfferModel takeOfferModel,
                              BsqSwapTakeOfferModel bsqSwapTakeOfferModel,
+                             TakeOfferPreconditions takeOfferPreconditions,
                              TradeManager tradeManager,
                              TradeUtil tradeUtil,
                              User user) {
@@ -112,6 +114,7 @@ class CoreTradesService {
         this.failedTradesManager = failedTradesManager;
         this.takeOfferModel = takeOfferModel;
         this.bsqSwapTakeOfferModel = bsqSwapTakeOfferModel;
+        this.takeOfferPreconditions = takeOfferPreconditions;
         this.tradeManager = tradeManager;
         this.tradeUtil = tradeUtil;
         this.user = user;
@@ -123,6 +126,7 @@ class CoreTradesService {
                           ErrorMessageHandler errorMessageHandler) {
         coreWalletsService.verifyWalletsAreAvailable();
         coreWalletsService.verifyEncryptedWalletIsUnlocked();
+        takeOfferPreconditions.verify(offer);
 
         verifyIntendedTradeAmountIsInRange(intendedTradeAmount, offer);
         verifyIntendedTradeAmountIsWithinBsqSwapLimit(intendedTradeAmount);
@@ -139,8 +143,9 @@ class CoreTradesService {
         log.info("Initiating take {} offer, {}",
                 offer.isBuyOffer() ? "buy" : "sell",
                 bsqSwapTakeOfferModel);
+        // The model reports a take which it refuses as a warning. The request needs an answer in that case as well.
         bsqSwapTakeOfferModel.onTakeOffer(tradeResultHandler,
-                log::warn,
+                errorMessageHandler,
                 errorMessageHandler,
                 coreContext.isApiUser());
     }
@@ -153,6 +158,7 @@ class CoreTradesService {
                    ErrorMessageHandler errorMessageHandler) {
         coreWalletsService.verifyWalletsAreAvailable();
         coreWalletsService.verifyEncryptedWalletIsUnlocked();
+        takeOfferPreconditions.verify(offer);
 
         var paymentAccount = user.getPaymentAccount(paymentAccountId);
         if (paymentAccount == null)

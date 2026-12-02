@@ -23,6 +23,8 @@ import bisq.proto.grpc.TakeOfferReply;
 
 import protobuf.AvailabilityResult;
 
+import io.grpc.Status;
+import io.grpc.StatusRuntimeException;
 import io.grpc.stub.StreamObserver;
 
 import org.slf4j.Logger;
@@ -31,6 +33,7 @@ import java.util.Locale;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 
@@ -64,6 +67,32 @@ class GrpcErrorMessageHandlerTest {
 
         verify(responseObserver, never()).onNext(any());
         verify(exceptionHandler).handleErrorMessage(log, errorMessage, responseObserver);
+    }
+
+    // The availability protocol reports a refusal of the maker with the description of the result, and some
+    // descriptions contain the word "available". The client got such a refusal as the result AVAILABLE with the
+    // description "Offer is available". Now it gets the description of the refusal, as for every other refusal of
+    // the maker.
+    @ParameterizedTest
+    @EnumSource(value = bisq.core.offer.availability.AvailabilityResult.class,
+            mode = EnumSource.Mode.EXCLUDE,
+            names = "AVAILABLE")
+    @SuppressWarnings("unchecked")
+    void aRefusalOfTheMakerIsNotAnsweredAsAvailable(bisq.core.offer.availability.AvailabilityResult refusal) {
+        StreamObserver<TakeOfferReply> responseObserver = mock(StreamObserver.class);
+
+        new GrpcErrorMessageHandler(getTakeOfferMethod().getFullMethodName(),
+                responseObserver,
+                new GrpcExceptionHandler(),
+                mock(Logger.class))
+                .handleErrorMessage("An error occurred at task: ProcessOfferAvailabilityResponse\n" +
+                        refusal.getDescription());
+
+        ArgumentCaptor<StatusRuntimeException> error = ArgumentCaptor.forClass(StatusRuntimeException.class);
+        verify(responseObserver).onError(error.capture());
+        verify(responseObserver, never()).onNext(any());
+        assertEquals(Status.Code.UNKNOWN, error.getValue().getStatus().getCode());
+        assertEquals(refusal.getDescription().toLowerCase(), error.getValue().getStatus().getDescription());
     }
 
     @Test

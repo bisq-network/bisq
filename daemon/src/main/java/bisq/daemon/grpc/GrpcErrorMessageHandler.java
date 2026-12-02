@@ -24,6 +24,7 @@ import bisq.proto.grpc.TakeOfferReply;
 
 import protobuf.AvailabilityResult;
 
+import io.grpc.StatusRuntimeException;
 import io.grpc.stub.StreamObserver;
 
 import org.slf4j.Logger;
@@ -74,18 +75,23 @@ public class GrpcErrorMessageHandler implements ErrorMessageHandler {
     @Override
     public void handleErrorMessage(String errorMessage) {
         // A task runner may call handleErrorMessage(String) more than once.
-        // Throw only one exception if that happens, to avoid looping until the
-        // grpc stream is closed
+        // Answer only once if that happens.
         if (!isErrorHandled) {
             this.isErrorHandled = true;
             log.error(errorMessage);
 
-            if (takeOfferWasCalled()) {
-                handleTakeOfferError(errorMessage);
-            } else {
-                exceptionHandler.handleErrorMessage(log,
-                        errorMessage,
-                        responseObserver);
+            try {
+                if (takeOfferWasCalled()) {
+                    handleTakeOfferError(errorMessage);
+                } else {
+                    exceptionHandler.handleErrorMessage(log,
+                            errorMessage,
+                            responseObserver);
+                }
+            } catch (StatusRuntimeException answered) {
+                // The exception handler answers the call and then throws, for a caller inside of a gRPC method.
+                // The callers of an ErrorMessageHandler continue after the call, and most of them run after the
+                // gRPC method has returned, where the exception would only cut their work short.
             }
         }
     }
@@ -129,6 +135,9 @@ public class GrpcErrorMessageHandler implements ErrorMessageHandler {
 
     private AvailabilityResult getAvailabilityResult(String errorMessage) {
         return stream(AvailabilityResult.values())
+                // A take which has failed is not answered as available. The availability protocol reports a
+                // refusal of the maker with the description of its result, and some descriptions contain the word.
+                .filter(e -> e != AvailabilityResult.AVAILABLE)
                 .filter((e) -> errorMessage.toUpperCase(Locale.ROOT).contains(e.name()))
                 .findFirst().orElseThrow(() ->
                         new IllegalArgumentException(

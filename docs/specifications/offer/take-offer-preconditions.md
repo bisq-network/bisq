@@ -24,10 +24,12 @@ A node refuses a take for more reasons than the ones of this document:
 
 ## Principle
 
-The desktop application tells the user the reason of a refusal in the take offer screen or in a popup. A
-refused take starts nothing: no trade is created and the maker is not asked. One refusal comes after the
-maker was asked: the second check of rule 1 of the offer and the wallet, which the node makes when the
-maker has answered.
+The desktop application and the API refuse the same takes by the rules of this document. The desktop
+application tells the user the reason in the take offer screen or in a popup. The API answers every take
+request: with the trade or with an error. The error of a refusal by a
+rule of this document names the reason. A refused take starts nothing: no trade is created and the maker
+is not asked. One refusal comes after the maker was asked: the second check of rule 1 of the offer and the
+wallet, which the node makes when the maker has answered.
 
 ## Trade amount
 
@@ -89,6 +91,10 @@ maker has answered.
      which the wallet holds reserved for the offer do not count;
    - when the user of the desktop application pays to the address which the take offer screen shows:
      the balance of that address.
+5. The API answers rule 1 with the status `FAILED_PRECONDITION`. It answers rules 2 and 3 with the status
+   `UNAVAILABLE`, as the client can try again later. The node reports the second check of rule 1 as a
+   text, to the desktop application and to the API alike: the API answers it with the status `UNKNOWN`
+   and the text which the desktop application shows for rule 1.
 
 ## Reasons
 
@@ -105,6 +111,10 @@ maker has answered.
 - Trade amount, rule 3: no external price feed gives a price for BSQ, so the price of a BSQ swap offer is not
   checked against a market price. Without these checks a node started a swap for an amount which gives no
   valid payout, and the swap failed in the trade protocol after the taker had asked the maker.
+- Offer and wallet: the desktop application checks rule 2 when the take offer screen opens, and the user
+  cannot take the offer while the check fails. It checks rule 3 when the screen opens and rule 1 when the
+  user takes the offer. The API did not check rule 2. For a Bisq v1 offer it answered rule 1 with an error
+  without a reason, after the wallet had reserved an address, and rule 3 with "unexpected error on server".
 - Offer and wallet, rule 1, second check: two takes of one offer can wait for the answer of the maker at
   the same time, for example two API requests. Both have passed the first check. The node created a trade
   for each answer. The second trade had the ID of the first one and reset its trade protocol. The list of
@@ -121,6 +131,8 @@ maker has answered.
   paid from the wallet. A user who had sent a part of the funds to that address and paid the rest from
   the wallet passed the check, and the fee transaction then failed for lack of funds. The create offer
   screen counted the same way and counts as the take offer screen now.
+- An answer to every request: the API did not answer the take of a BSQ swap offer which the node had used
+  in a trade before. The client waited until its own timeout.
 
 ## Known gaps
 

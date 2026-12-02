@@ -36,6 +36,7 @@ import org.mockito.ArgumentCaptor;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -43,6 +44,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -75,5 +77,36 @@ class GrpcTradesServiceTest {
         verify(responseObserver, never()).onCompleted();
         String description = ((StatusRuntimeException) error.getValue()).getStatus().getDescription();
         assertTrue(description.contains("below the range that makers accept"), description);
+    }
+
+    // The core api reports most refusals after the gRPC method has returned, for example when the maker does not
+    // answer. Its callers continue after the report, as with the handler of the desktop: the handler answers the
+    // call once and does not throw.
+    @Test
+    void refusalAfterTheCoreApiHasReturnedAnswersTheCallOnceAndDoesNotThrow() {
+        Offer offer = mock(Offer.class);
+        when(offer.getId()).thenReturn("offerId");
+        when(offer.getAmount()).thenReturn(Coin.valueOf(100_000));
+        CoreApi coreApi = mock(CoreApi.class);
+        when(coreApi.getOffer("offerId")).thenReturn(offer);
+        @SuppressWarnings("unchecked")
+        StreamObserver<TakeOfferReply> responseObserver = mock(StreamObserver.class);
+        GrpcTradesService service = new GrpcTradesService(coreApi, new GrpcExceptionHandler());
+        service.takeOffer(TakeOfferRequest.newBuilder().setOfferId("offerId").build(), responseObserver);
+        ArgumentCaptor<ErrorMessageHandler> errorMessageHandler = ArgumentCaptor.forClass(ErrorMessageHandler.class);
+        verify(coreApi).takeOffer(anyString(), anyString(), anyString(), anyLong(), any(),
+                errorMessageHandler.capture());
+        verify(responseObserver, never()).onError(any());
+
+        ErrorMessageHandler handler = errorMessageHandler.getValue();
+        assertDoesNotThrow(() -> handler.handleErrorMessage("Timeout reached: Peer has not responded."));
+        assertDoesNotThrow(() -> handler.handleErrorMessage("A second report"));
+
+        ArgumentCaptor<Throwable> error = ArgumentCaptor.forClass(Throwable.class);
+        verify(responseObserver, times(1)).onError(error.capture());
+        verify(responseObserver, never()).onNext(any());
+        verify(responseObserver, never()).onCompleted();
+        assertEquals("timeout reached: peer has not responded.",
+                ((StatusRuntimeException) error.getValue()).getStatus().getDescription());
     }
 }
