@@ -25,6 +25,10 @@ which response completes such a pending request and what fails or ends it.
    node replaced by a new one, or one of two concurrent dials.
 6. A close which arrives before the node knows the request connection does not end the request. If
    it was the request connection, the send fails by rule 4.
+7. A ban of the requested address by the filter of the node is the exception to rule 5. A node
+   closes a connection for a ban only when its own filter bans the address of the connection. The
+   close of any connection with a banned address removes that address from the seed nodes and the
+   pending request to it, as the node does not request data from a banned node.
 
 ## Rationale
 
@@ -54,6 +58,10 @@ So the close is bound to the request connection, while a response is accepted on
 connection to the requested address: every such connection reaches the requested node, so its
 response with the nonce of the request is genuine.
 
+A peer cannot end a request by rule 7. It can claim an address, but it cannot ban one: the node
+decides a ban by its own filter, and a close message of a peer which names a ban counts as a close
+requested by the peer.
+
 ## Compatibility
 
 No message changes. A node answers a data request on the connection of the request, so the
@@ -65,3 +73,7 @@ on an inbound connection, which no node sends, no longer completes a request eit
 When the request connection closes before the response arrives, the request ends without a failure,
 so the node does not ask the next node for it (unchanged). The node requests data again after it
 lost all its connections or woke up from standby.
+
+When the close for a ban is not that of the request connection, the node removes the pending
+request but does not stop its handler. The handler fails the request at its timeout and the node
+asks the next node then (unchanged).
