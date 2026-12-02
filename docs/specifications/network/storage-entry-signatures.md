@@ -99,7 +99,8 @@ verification before.
   seed nodes. It needs a decision about the threshold and a compatibility review
   (`storage-invalid-signature-connection-penalty`).
 - As the creation date is not signed, a valid entry can also be sent again with another date. That is
-  a separate item (`storage-entry-replay-redate`).
+  a separate item (`storage-entry-replay-redate`). Alerts are ordered and timed by a signed date
+  instead, see [`application/alert-admission.md`](../application/alert-admission.md).
 
 ## Compatibility
 

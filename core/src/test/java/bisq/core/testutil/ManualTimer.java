@@ -34,6 +34,7 @@ public class ManualTimer implements Timer {
     private static final List<ManualTimer> timers = new ArrayList<>();
 
     private Runnable action;
+    private Duration delay;
     private boolean stopped;
 
     public ManualTimer() {
@@ -42,12 +43,14 @@ public class ManualTimer implements Timer {
 
     @Override
     public Timer runLater(Duration delay, Runnable action) {
+        this.delay = delay;
         this.action = action;
         return this;
     }
 
     @Override
     public Timer runPeriodically(Duration interval, Runnable action) {
+        this.delay = interval;
         this.action = action;
         return this;
     }
@@ -65,6 +68,10 @@ public class ManualTimer implements Timer {
 
     public boolean isStopped() {
         return stopped;
+    }
+
+    public Duration getDelay() {
+        return delay;
     }
 
     public static ManualTimer latest() {
