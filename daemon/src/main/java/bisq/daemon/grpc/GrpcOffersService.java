@@ -106,7 +106,7 @@ class GrpcOffersService extends OffersImplBase {
     public void getBsqSwapOffer(GetOfferRequest req,
                                 StreamObserver<GetBsqSwapOfferReply> responseObserver) {
         try {
-            Offer offer = coreApi.getOffer(req.getId());
+            Offer offer = coreApi.getBsqSwapOffer(req.getId());
             var reply = GetBsqSwapOfferReply.newBuilder()
                     .setBsqSwapOffer(toOfferInfo(offer).toProtoMessage())
                     .build();
