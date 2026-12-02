@@ -445,6 +445,11 @@ public abstract class DisputeManager<T extends DisputeList<Dispute>> extends Sup
             DisputeValidation.validateNodeAddresses(dispute, config);
             DisputeValidation.validateDisputeOpenerIsTrader(dispute, openNewDisputeMessage.getSenderNodeAddress());
             senderValidated = true;
+            // We keep disputes by trade ID and trader ID. Under the trader ID of another key ring, the opener's dispute
+            // would take the place of the other trader's dispute. The trader's node checks the same in
+            // isPeerOpenedDisputeRefused.
+            checkArgument(dispute.getTraderId() == dispute.getTraderPubKeyRing().hashCode(),
+                    "Trader ID must be the hash code of the opener's key ring");
             // The opener encrypts to the agent of its choice. A dispute for another agent, for example the same
             // trade filed with a second agent, must not enter our dispute list and receipt checks.
             checkArgument(isAgent(dispute), "Dispute is not addressed to this agent");
