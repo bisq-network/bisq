@@ -174,6 +174,8 @@ public class Version {
     public static final byte REIMBURSEMENT_REQUEST = (byte) 0x01;
     public static final byte PROPOSAL = (byte) 0x01;
     public static final byte BLIND_VOTE = (byte) 0x01;
+    // Blind vote OP_RETURN which commits to the encrypted votes and the encrypted merit list
+    public static final byte BLIND_VOTE_PAYLOAD_COMMITMENT = (byte) 0x02;
     public static final byte VOTE_REVEAL = (byte) 0x01;
     public static final byte LOCKUP = (byte) 0x01;
     public static final byte ASSET_LISTING_FEE = (byte) 0x01;

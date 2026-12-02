@@ -33,6 +33,8 @@ import bisq.common.util.Utilities;
 
 import org.bitcoinj.core.Coin;
 
+import com.google.common.primitives.Bytes;
+
 import javax.crypto.SecretKey;
 
 import java.io.ByteArrayOutputStream;
@@ -109,10 +111,44 @@ public class BlindVoteConsensus {
         return Hash.getSha256Ripemd160hash(encryptedVotes);
     }
 
-    public static byte[] getOpReturnData(byte[] hash) throws IOException {
+    /**
+     * Returns the hash which a blind vote transaction commits to from the blind-vote payload commitment activation: the
+     * Sha256Ripemd160 hash of the Sha256Ripemd160 hash of the encrypted votes followed by the Sha256Ripemd160 hash of
+     * the encrypted merit list. Both parts have a fixed length, so the boundary between the two ciphertexts is
+     * unambiguous.
+     */
+    public static byte[] getHashOfPayloadCommitment(byte[] encryptedVotes, byte[] encryptedMeritList) {
+        return Hash.getSha256Ripemd160hash(Bytes.concat(getHashOfEncryptedVotes(encryptedVotes),
+                Hash.getSha256Ripemd160hash(encryptedMeritList)));
+    }
+
+    /**
+     * Returns the OP_RETURN data which the transaction of the given blind vote must carry in a cycle with the given
+     * result evaluation height.
+     */
+    public static byte[] getExpectedOpReturnData(BlindVote blindVote, int resultEvaluationHeight) throws IOException {
+        if (DaoHardFork.isBlindVotePayloadCommitmentActivated(resultEvaluationHeight)) {
+            return getPayloadCommitmentOpReturnData(blindVote.getEncryptedVotes(), blindVote.getEncryptedMeritList());
+        }
+        return getOpReturnData(getHashOfEncryptedVotes(blindVote.getEncryptedVotes()));
+    }
+
+    public static byte[] getPayloadCommitmentOpReturnData(byte[] encryptedVotes, byte[] encryptedMeritList)
+            throws IOException {
+        return getOpReturnData(Version.BLIND_VOTE_PAYLOAD_COMMITMENT,
+                getHashOfPayloadCommitment(encryptedVotes, encryptedMeritList));
+    }
+
+    // Before the blind-vote payload commitment activation the merit list is signed for the blind vote transaction ID,
+    // so the transaction commits only to the encrypted votes.
+    public static byte[] getOpReturnData(byte[] hashOfEncryptedVotes) throws IOException {
+        return getOpReturnData(Version.BLIND_VOTE, hashOfEncryptedVotes);
+    }
+
+    private static byte[] getOpReturnData(byte version, byte[] hash) throws IOException {
         try (ByteArrayOutputStream outputStream = new ByteArrayOutputStream()) {
             outputStream.write(OpReturnType.BLIND_VOTE.getType());
-            outputStream.write(Version.BLIND_VOTE);
+            outputStream.write(version);
             outputStream.write(hash);
             byte[] bytes = outputStream.toByteArray();
             log.debug("OpReturnData: " + Utilities.bytesAsHexString(bytes));

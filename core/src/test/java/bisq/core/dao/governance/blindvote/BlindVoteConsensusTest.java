@@ -18,13 +18,21 @@
 package bisq.core.dao.governance.blindvote;
 
 import bisq.core.dao.DaoHardFork;
+import bisq.core.dao.state.model.blockchain.OpReturnType;
+
+import bisq.common.crypto.Hash;
+
+import com.google.common.primitives.Bytes;
 
 import java.util.Arrays;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class BlindVoteConsensusTest {
     private static final String BLIND_VOTE_TX_ID =
@@ -57,6 +65,49 @@ class BlindVoteConsensusTest {
 
         assertEquals(expected, forward);
         assertEquals(expected, reverse);
+    }
+
+    @Test
+    void payloadCommitmentOpReturnCommitsToBothCiphertextsUnderANewVersion() throws Exception {
+        byte[] encryptedVotes = {0x01, 0x02, 0x03};
+        byte[] encryptedMeritList = {0x04, 0x05};
+
+        byte[] opReturnData = BlindVoteConsensus.getPayloadCommitmentOpReturnData(encryptedVotes, encryptedMeritList);
+
+        byte[] commitment = Hash.getSha256Ripemd160hash(Bytes.concat(Hash.getSha256Ripemd160hash(encryptedVotes),
+                Hash.getSha256Ripemd160hash(encryptedMeritList)));
+        assertArrayEquals(Bytes.concat(new byte[]{OpReturnType.BLIND_VOTE.getType(), 0x02}, commitment), opReturnData);
+        assertTrue(BlindVoteConsensus.hasOpReturnDataValidLength(opReturnData));
+    }
+
+    @Test
+    void earlierOpReturnCommitsToTheEncryptedVotesOnly() throws Exception {
+        byte[] encryptedVotes = {0x01, 0x02, 0x03};
+
+        byte[] opReturnData = BlindVoteConsensus.getOpReturnData(
+                BlindVoteConsensus.getHashOfEncryptedVotes(encryptedVotes));
+
+        assertArrayEquals(Bytes.concat(new byte[]{OpReturnType.BLIND_VOTE.getType(), 0x01},
+                Hash.getSha256Ripemd160hash(encryptedVotes)), opReturnData);
+    }
+
+    @Test
+    void payloadCommitmentKeepsTheBoundaryBetweenTheCiphertexts() {
+        assertFalse(Arrays.equals(BlindVoteConsensus.getHashOfPayloadCommitment(new byte[]{1, 2}, new byte[]{3}),
+                BlindVoteConsensus.getHashOfPayloadCommitment(new byte[]{1}, new byte[]{2, 3})));
+    }
+
+    @Test
+    void expectedOpReturnDataChangesAtThePayloadCommitmentActivation() throws Exception {
+        BlindVote blindVote = blindVote((byte) 0x01);
+        int activationHeight = DaoHardFork.getBlindVotePayloadCommitmentActivationHeight();
+
+        assertArrayEquals(BlindVoteConsensus.getOpReturnData(
+                        BlindVoteConsensus.getHashOfEncryptedVotes(blindVote.getEncryptedVotes())),
+                BlindVoteConsensus.getExpectedOpReturnData(blindVote, activationHeight - 1));
+        assertArrayEquals(BlindVoteConsensus.getPayloadCommitmentOpReturnData(blindVote.getEncryptedVotes(),
+                        blindVote.getEncryptedMeritList()),
+                BlindVoteConsensus.getExpectedOpReturnData(blindVote, activationHeight));
     }
 
     private static BlindVote blindVote(byte marker) {
