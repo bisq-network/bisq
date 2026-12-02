@@ -623,9 +623,13 @@ public class TradeManager implements PersistedDataHost, DecryptedDirectMessageLi
         }
 
         OfferAvailabilityModel model = getOfferAvailabilityModel(offer, isTakerApiUser);
+        TradeProtocol protocolAtStartOfTake = pendingTradeProtocolByTradeId.get(offer.getId());
         checkAvailability(offer, model,
                 () -> {
                     if (offer.getState() == Offer.State.AVAILABLE) {
+                        if (refusesSecondTradeForOffer(offer, protocolAtStartOfTake, errorMessageHandler)) {
+                            return;
+                        }
                         Trade trade;
                         if (offer.isBuyOffer()) {
                             trade = new SellerAsTakerTrade(offer,
@@ -695,9 +699,13 @@ public class TradeManager implements PersistedDataHost, DecryptedDirectMessageLi
         checkArgument(!wasOfferAlreadyUsedInTrade(offer.getId()));
 
         OfferAvailabilityModel model = getOfferAvailabilityModel(offer, isTakerApiUser);
+        TradeProtocol protocolAtStartOfTake = pendingTradeProtocolByTradeId.get(offer.getId());
         checkAvailability(offer, model,
                 () -> {
                     if (offer.getState() == Offer.State.AVAILABLE) {
+                        if (refusesSecondTradeForOffer(offer, protocolAtStartOfTake, errorMessageHandler)) {
+                            return;
+                        }
                         BsqSwapTrade bsqSwapTrade;
                         NodeAddress peerNodeAddress = model.getPeerNodeAddress();
                         BsqSwapProtocolModel bsqSwapProtocolModel = new BsqSwapProtocolModel(keyRing.getPubKeyRing());
@@ -733,6 +741,24 @@ public class TradeManager implements PersistedDataHost, DecryptedDirectMessageLi
                 errorMessageHandler);
 
         requestPersistence();
+    }
+
+    // The check at the start of a take is made before the maker is asked. Another take of the offer can have
+    // created its trade while this one waited for the answer. A second trade with the ID of the offer would reset
+    // the protocol of the first one. A BSQ swap trade is stored when it has completed, so the trade of another
+    // take is also recognized by its protocol: the offer then has another protocol than at the start of this take.
+    private boolean refusesSecondTradeForOffer(Offer offer,
+                                               @Nullable TradeProtocol protocolAtStartOfTake,
+                                               ErrorMessageHandler errorMessageHandler) {
+        boolean isTradeCreatedSinceStartOfTake =
+                pendingTradeProtocolByTradeId.get(offer.getId()) != protocolAtStartOfTake;
+        if (!isTradeCreatedSinceStartOfTake && !wasOfferAlreadyUsedInTrade(offer.getId())) {
+            return false;
+        }
+        log.warn("No trade is created for offer {}. The offer was used in a trade while the maker was asked.",
+                offer.getId());
+        errorMessageHandler.handleErrorMessage(Res.get("offerbook.warning.offerWasAlreadyUsedInTrade"));
+        return true;
     }
 
     private TradeProtocol createTradeProtocol(TradeModel tradeModel) {
@@ -1013,7 +1039,17 @@ public class TradeManager implements PersistedDataHost, DecryptedDirectMessageLi
         combinedStream = Stream.concat(combinedStream,
                 closedTradableManager.getObservableList().stream());
 
-        return combinedStream.anyMatch(t -> t.getOffer().getId().equals(offerId));
+        return combinedStream.anyMatch(t -> t.getOffer().getId().equals(offerId)) ||
+                isOfferUsedInBsqSwapWhichHasNotFailed(offerId);
+    }
+
+    // A node stores a BSQ swap trade when the swap has completed. Until then the trade protocol of the swap shows
+    // that the offer is used, unless the swap has failed.
+    private boolean isOfferUsedInBsqSwapWhichHasNotFailed(String offerId) {
+        TradeProtocol tradeProtocol = pendingTradeProtocolByTradeId.get(offerId);
+        return tradeProtocol != null &&
+                tradeProtocol.getTradeModel() instanceof BsqSwapTrade &&
+                !((BsqSwapTrade) tradeProtocol.getTradeModel()).hasFailed();
     }
 
     // We have started a trade for a take offer request of that offer and still wait for the taker's next message,

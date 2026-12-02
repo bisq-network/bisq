@@ -1,0 +1,53 @@
+# Take offer preconditions
+
+## Scope
+
+What the node of a taker checks before it starts to take an offer, for Bisq v1 offers and for BSQ swap
+offers. "Before it starts" means: before the node asks the maker whether the offer is available, and
+before it creates a trade or a transaction. This document covers the checks of the desktop application
+and the checks which the node makes for every take. Which of them the API makes is not covered here.
+
+The answers of the maker are covered by [`take-offer-refusals.md`](take-offer-refusals.md).
+
+## Principle
+
+The desktop application tells the user the reason of a refusal in the take offer screen or in a popup. A
+refused take starts nothing: no trade is created and the maker is not asked. One refusal comes after the
+maker was asked: the second check of rule 1 of the offer and the wallet, which the node makes when the
+maker has answered.
+
+## Offer and wallet
+
+1. A node refuses to take an offer which it has used in a trade before, in whatever state that trade is.
+   It checks this before it asks the maker, and again when the maker has answered that the offer is
+   available, before it creates the trade. The second check also refuses the take if another take has
+   created a trade for the offer since this take has started, also if that trade is a BSQ swap which has
+   not completed. A node stores the trade of a BSQ swap only when the swap has completed. Both checks
+   count a BSQ swap of the offer which has not failed from the moment when the node creates it, until the
+   node restarts.
+2. A node refuses to take an offer while the BTC wallet or the BSQ wallet holds more than 20 unconfirmed
+   transactions. Transactions with a lock time are not counted.
+3. A node refuses to take a Bisq v1 offer with a price relative to the market price while it has no recent
+   market price for the currency of the offer.
+
+## Reasons
+
+- Offer and wallet, rule 1, second check: two takes of one offer can wait for the answer of the maker at
+  the same time, for example two API requests. Both have passed the first check. The node created a trade
+  for each answer. The second trade had the ID of the first one and reset its trade protocol. The list of
+  the trades of a node does not show a BSQ swap before it has completed, so the second check does not
+  rely on that list alone.
+- Offer and wallet, rule 1, BSQ swap: the first check did not see a BSQ swap which had not completed. A
+  take which started while the swap of an earlier take of the offer was on its way asked the maker. A
+  maker which has accepted the request of the earlier swap holds the offer reserved for a limited time
+  and answers that the offer is taken while it does. If the maker answered that the offer was available
+  while the earlier swap was still on its way, the node created a second trade, which ended the trade
+  protocol of the earlier swap.
+
+## Known gaps
+
+- A BSQ swap which neither completes nor fails keeps its offer refused by rule 1 of the offer and the
+  wallet until the node restarts. It is not defined when such a swap has ended.
+- Rule 1 of the offer and the wallet does not hold for a BSQ swap which has failed. A node keeps no
+  trade of such a swap, and its offer can be taken again. Whether the node has to refuse that take or
+  the rule has to except it is not decided.

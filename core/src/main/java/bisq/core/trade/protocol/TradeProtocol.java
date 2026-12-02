@@ -52,6 +52,7 @@ public abstract class TradeProtocol implements DecryptedDirectMessageListener, D
 
     @Getter
     protected final ProtocolModel<? extends TradePeer> protocolModel;
+    @Getter
     protected final TradeModel tradeModel;
     private Timer timeoutTimer;
 
