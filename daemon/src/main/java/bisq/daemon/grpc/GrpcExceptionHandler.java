@@ -29,6 +29,7 @@ import io.grpc.stub.StreamObserver;
 import javax.inject.Inject;
 import javax.inject.Singleton;
 
+import java.util.Locale;
 import java.util.function.Function;
 import java.util.function.Predicate;
 
@@ -124,7 +125,9 @@ class GrpcExceptionHandler {
     private final Function<String, String> cliStyleErrorMessage = (e) -> {
         String[] line = e.split("\\r?\\n");
         int lastLine = line.length;
-        return line[lastLine - 1].toLowerCase();
+        // Clients compare the texts, for example the name of the result of a check. They read the same in every
+        // default locale.
+        return line[lastLine - 1].toLowerCase(Locale.ROOT);
     };
 
     private Status mapGrpcErrorStatus(Throwable t, String description) {

@@ -92,7 +92,33 @@ class GrpcErrorMessageHandlerTest {
         verify(responseObserver).onError(error.capture());
         verify(responseObserver, never()).onNext(any());
         assertEquals(Status.Code.UNKNOWN, error.getValue().getStatus().getCode());
-        assertEquals(refusal.getDescription().toLowerCase(), error.getValue().getStatus().getDescription());
+        assertEquals(refusal.getDescription().toLowerCase(Locale.ROOT),
+                error.getValue().getStatus().getDescription());
+    }
+
+    // A client compares the name of the result. In Turkish, a capital I is lower-cased to a dotless i.
+    @Test
+    @SuppressWarnings("unchecked")
+    void theTextOfAnErrorIsLowerCasedTheSameInATurkishDefaultLocale() {
+        Locale defaultLocale = Locale.getDefault();
+        try {
+            Locale.setDefault(Locale.forLanguageTag("tr-TR"));
+            StreamObserver<TakeOfferReply> responseObserver = mock(StreamObserver.class);
+
+            new GrpcErrorMessageHandler(getTakeOfferMethod().getFullMethodName(),
+                    responseObserver,
+                    new GrpcExceptionHandler(),
+                    mock(Logger.class))
+                    .handleErrorMessage("maker fee transaction of the offer failed the check: " +
+                            "NACK_UNKNOWN_FEE_RECEIVER");
+
+            ArgumentCaptor<StatusRuntimeException> error = ArgumentCaptor.forClass(StatusRuntimeException.class);
+            verify(responseObserver).onError(error.capture());
+            assertEquals("maker fee transaction of the offer failed the check: nack_unknown_fee_receiver",
+                    error.getValue().getStatus().getDescription());
+        } finally {
+            Locale.setDefault(defaultLocale);
+        }
     }
 
     @Test
