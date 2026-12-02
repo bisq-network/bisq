@@ -18,6 +18,7 @@
 package bisq.core.trade.protocol.bisq_v1.tasks;
 
 import bisq.core.btc.wallet.Restrictions;
+import bisq.core.offer.OfferRestrictions;
 import bisq.core.trade.model.bisq_v1.Trade;
 import bisq.core.util.coin.CoinUtil;
 
@@ -61,6 +62,9 @@ public class CheckRestrictions extends TradeTask {
             Coin minSellerSecurityDepositFromPercentage = CoinUtil.getPercentOfAmountAsCoin(minSellerSecurityDepositAsPercent, amount);
             checkArgument(sellerSecurityDeposit.getValue() >= minSellerSecurityDepositFromPercentage.getValue(),
                     "Seller security deposit is less then the min. seller security deposit (as percentage)");
+
+            checkArgument(!OfferRestrictions.hasExcessiveSecurityDeposit(trade.getOffer()),
+                    "Security deposit of the offer is above the max. security deposit");
 
             complete();
         } catch (Throwable t) {

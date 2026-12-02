@@ -94,6 +94,7 @@ public class OfferFilterService {
         HAS_NO_PAYMENT_ACCOUNT_VALID_FOR_OFFER,
         HAS_NOT_SAME_PROTOCOL_VERSION,
         HAS_INVALID_SECURITY_DEPOSIT,
+        HAS_EXCESSIVE_SECURITY_DEPOSIT,
         IS_IGNORED,
         IS_IGNORED_BY_MAKER,
         IS_OFFER_BANNED,
@@ -168,6 +169,9 @@ public class OfferFilterService {
         }
         if (hasInsufficientSecurityDeposit(offer)) {
             return Result.HAS_INVALID_SECURITY_DEPOSIT;
+        }
+        if (OfferRestrictions.hasExcessiveSecurityDeposit(offer)) {
+            return Result.HAS_EXCESSIVE_SECURITY_DEPOSIT;
         }
         if (requireUpdateToNewVersion()) {
             return Result.REQUIRE_UPDATE_TO_NEW_VERSION;

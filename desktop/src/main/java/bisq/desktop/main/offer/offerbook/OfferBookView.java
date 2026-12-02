@@ -697,6 +697,9 @@ abstract public class OfferBookView<R extends GridPane, M extends OfferBookViewM
             case HAS_INVALID_SECURITY_DEPOSIT:
                 new Popup().warning(Res.get("offerbook.warning.invalidSecurityDeposit")).show();
                 break;
+            case HAS_EXCESSIVE_SECURITY_DEPOSIT:
+                new Popup().warning(Res.get("offerbook.warning.excessiveSecurityDeposit")).show();
+                break;
             case REQUIRE_UPDATE_TO_NEW_VERSION:
                 new Popup().warning(Res.get("offerbook.warning.requireUpdateToNewVersion")).show();
                 break;
