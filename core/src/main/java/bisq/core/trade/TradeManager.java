@@ -122,6 +122,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -623,56 +624,45 @@ public class TradeManager implements PersistedDataHost, DecryptedDirectMessageLi
         }
 
         OfferAvailabilityModel model = getOfferAvailabilityModel(offer, isTakerApiUser);
-        TradeProtocol protocolAtStartOfTake = pendingTradeProtocolByTradeId.get(offer.getId());
-        checkAvailability(offer, model,
+        takeOfferIfAvailable(offer,
+                model,
                 () -> {
-                    if (offer.getState() == Offer.State.AVAILABLE) {
-                        if (refusesSecondTradeForOffer(offer, protocolAtStartOfTake, errorMessageHandler)) {
-                            return;
-                        }
-                        Trade trade;
-                        if (offer.isBuyOffer()) {
-                            trade = new SellerAsTakerTrade(offer,
-                                    amount,
-                                    txFee,
-                                    takerFee,
-                                    isCurrencyForTakerFeeBtc,
-                                    tradePrice,
-                                    model.getPeerNodeAddress(),
-                                    model.getSelectedArbitrator(),
-                                    model.getSelectedMediator(),
-                                    model.getSelectedRefundAgent(),
-                                    btcWalletService,
-                                    getNewProcessModel(offer),
-                                    UUID.randomUUID().toString());
-                        } else {
-                            trade = new BuyerAsTakerTrade(offer,
-                                    amount,
-                                    txFee,
-                                    takerFee,
-                                    isCurrencyForTakerFeeBtc,
-                                    tradePrice,
-                                    model.getPeerNodeAddress(),
-                                    model.getSelectedArbitrator(),
-                                    model.getSelectedMediator(),
-                                    model.getSelectedRefundAgent(),
-                                    btcWalletService,
-                                    getNewProcessModel(offer),
-                                    UUID.randomUUID().toString());
-                        }
-                        trade.getProcessModel().setUseSavingsWallet(useSavingsWallet);
-                        trade.getProcessModel().setFundsNeededForTradeAsLong(fundsNeededForTrade.value);
-                        trade.setTakerPaymentAccountId(paymentAccountId);
-
-                        TradeProtocol tradeProtocol = createTradeProtocol(trade);
-
-                        initTradeAndProtocol(trade, tradeProtocol);
-
-                        ((TakerProtocol) tradeProtocol).onTakeOffer();
-                        tradeResultHandler.handleResult(trade);
-                        requestPersistence();
+                    Trade trade;
+                    if (offer.isBuyOffer()) {
+                        trade = new SellerAsTakerTrade(offer,
+                                amount,
+                                txFee,
+                                takerFee,
+                                isCurrencyForTakerFeeBtc,
+                                tradePrice,
+                                model.getPeerNodeAddress(),
+                                model.getSelectedArbitrator(),
+                                model.getSelectedMediator(),
+                                model.getSelectedRefundAgent(),
+                                btcWalletService,
+                                getNewProcessModel(offer),
+                                UUID.randomUUID().toString());
+                    } else {
+                        trade = new BuyerAsTakerTrade(offer,
+                                amount,
+                                txFee,
+                                takerFee,
+                                isCurrencyForTakerFeeBtc,
+                                tradePrice,
+                                model.getPeerNodeAddress(),
+                                model.getSelectedArbitrator(),
+                                model.getSelectedMediator(),
+                                model.getSelectedRefundAgent(),
+                                btcWalletService,
+                                getNewProcessModel(offer),
+                                UUID.randomUUID().toString());
                     }
+                    trade.getProcessModel().setUseSavingsWallet(useSavingsWallet);
+                    trade.getProcessModel().setFundsNeededForTradeAsLong(fundsNeededForTrade.value);
+                    trade.setTakerPaymentAccountId(paymentAccountId);
+                    return trade;
                 },
+                tradeResultHandler,
                 errorMessageHandler);
 
         requestPersistence();
@@ -699,66 +689,76 @@ public class TradeManager implements PersistedDataHost, DecryptedDirectMessageLi
         checkArgument(!wasOfferAlreadyUsedInTrade(offer.getId()));
 
         OfferAvailabilityModel model = getOfferAvailabilityModel(offer, isTakerApiUser);
-        TradeProtocol protocolAtStartOfTake = pendingTradeProtocolByTradeId.get(offer.getId());
-        checkAvailability(offer, model,
+        takeOfferIfAvailable(offer,
+                model,
                 () -> {
-                    if (offer.getState() == Offer.State.AVAILABLE) {
-                        if (refusesSecondTradeForOffer(offer, protocolAtStartOfTake, errorMessageHandler)) {
-                            return;
-                        }
-                        BsqSwapTrade bsqSwapTrade;
-                        NodeAddress peerNodeAddress = model.getPeerNodeAddress();
-                        BsqSwapProtocolModel bsqSwapProtocolModel = new BsqSwapProtocolModel(keyRing.getPubKeyRing());
-                        if (offer.isBuyOffer()) {
-                            bsqSwapTrade = new BsqSwapSellerAsTakerTrade(
-                                    offer,
-                                    amount,
-                                    peerNodeAddress,
-                                    txFeePerVbyte,
-                                    makerFee,
-                                    takerFee,
-                                    bsqSwapProtocolModel);
-                        } else {
-                            bsqSwapTrade = new BsqSwapBuyerAsTakerTrade(
-                                    offer,
-                                    amount,
-                                    peerNodeAddress,
-                                    txFeePerVbyte,
-                                    makerFee,
-                                    takerFee,
-                                    bsqSwapProtocolModel);
-                        }
-
-                        TradeProtocol tradeProtocol = createTradeProtocol(bsqSwapTrade);
-
-                        initTradeAndProtocol(bsqSwapTrade, tradeProtocol);
-
-                        ((TakerProtocol) tradeProtocol).onTakeOffer();
-                        tradeResultHandler.handleResult(bsqSwapTrade);
-                        requestPersistence();
+                    NodeAddress peerNodeAddress = model.getPeerNodeAddress();
+                    BsqSwapProtocolModel bsqSwapProtocolModel = new BsqSwapProtocolModel(keyRing.getPubKeyRing());
+                    if (offer.isBuyOffer()) {
+                        return new BsqSwapSellerAsTakerTrade(
+                                offer,
+                                amount,
+                                peerNodeAddress,
+                                txFeePerVbyte,
+                                makerFee,
+                                takerFee,
+                                bsqSwapProtocolModel);
+                    } else {
+                        return new BsqSwapBuyerAsTakerTrade(
+                                offer,
+                                amount,
+                                peerNodeAddress,
+                                txFeePerVbyte,
+                                makerFee,
+                                takerFee,
+                                bsqSwapProtocolModel);
                     }
                 },
+                tradeResultHandler,
                 errorMessageHandler);
 
         requestPersistence();
     }
 
-    // The check at the start of a take is made before the maker is asked. Another take of the offer can have
-    // created its trade while this one waited for the answer. A second trade with the ID of the offer would reset
-    // the protocol of the first one. A BSQ swap trade is stored when it has completed, so the trade of another
-    // take is also recognized by its protocol: the offer then has another protocol than at the start of this take.
-    private boolean refusesSecondTradeForOffer(Offer offer,
-                                               @Nullable TradeProtocol protocolAtStartOfTake,
-                                               ErrorMessageHandler errorMessageHandler) {
-        boolean isTradeCreatedSinceStartOfTake =
-                pendingTradeProtocolByTradeId.get(offer.getId()) != protocolAtStartOfTake;
-        if (!isTradeCreatedSinceStartOfTake && !wasOfferAlreadyUsedInTrade(offer.getId())) {
-            return false;
-        }
-        log.warn("No trade is created for offer {}. The offer was used in a trade while the maker was asked.",
-                offer.getId());
-        errorMessageHandler.handleErrorMessage(Res.get("offerbook.warning.offerWasAlreadyUsedInTrade"));
-        return true;
+    // Asks the maker whether the offer is available. If it is, creates the trade with newTrade and starts it.
+    private <T extends TradeModel> void takeOfferIfAvailable(Offer offer,
+                                                             OfferAvailabilityModel model,
+                                                             Supplier<T> newTrade,
+                                                             TradeResultHandler<T> tradeResultHandler,
+                                                             ErrorMessageHandler errorMessageHandler) {
+        TradeProtocol protocolAtStartOfTake = pendingTradeProtocolByTradeId.get(offer.getId());
+        checkAvailability(offer, model,
+                () -> {
+                    if (offer.getState() != Offer.State.AVAILABLE) {
+                        return;
+                    }
+
+                    // The caller checked before the maker was asked that the offer was not used in a trade. Another
+                    // take of the offer can have created a trade while this one waited for the answer. A second
+                    // trade with the ID of the offer would reset the protocol of the first one.
+                    if (hasTradeSinceStartOfTake(offer.getId(), protocolAtStartOfTake) ||
+                            wasOfferAlreadyUsedInTrade(offer.getId())) {
+                        log.warn("No trade is created for offer {}. The offer was used in a trade while the maker " +
+                                "was asked.", offer.getId());
+                        errorMessageHandler.handleErrorMessage(Res.get("offerbook.warning.offerWasAlreadyUsedInTrade"));
+                        return;
+                    }
+
+                    T trade = newTrade.get();
+                    TradeProtocol tradeProtocol = createTradeProtocol(trade);
+                    initTradeAndProtocol(trade, tradeProtocol);
+                    ((TakerProtocol) tradeProtocol).onTakeOffer();
+                    tradeResultHandler.handleResult(trade);
+                    requestPersistence();
+                },
+                errorMessageHandler);
+    }
+
+    // Every new trade replaces the trade protocol of its offer. So the trade of another take shows by a protocol
+    // other than the one at the start of this take, also if the trade is in no list yet: a node stores a BSQ swap
+    // trade when the swap has completed.
+    private boolean hasTradeSinceStartOfTake(String offerId, @Nullable TradeProtocol protocolAtStartOfTake) {
+        return pendingTradeProtocolByTradeId.get(offerId) != protocolAtStartOfTake;
     }
 
     private TradeProtocol createTradeProtocol(TradeModel tradeModel) {
