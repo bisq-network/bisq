@@ -57,12 +57,18 @@ make; it is a rule of the consuming domain. See [bonded-roles.md](bonded-roles.m
 An **unlock transaction** spends the lockup output. It is recognised as an unlock only if it has the
 canonical shape:
 
-- it spends exactly one lockup output, and
-- its output at index 0 has exactly the same value as the lockup output, which must also equal the
-  whole available BSQ input value.
+- its first input spends the lockup output which it unlocks, and
+- its output at index 0 has exactly the same value as that lockup output.
+
+The other inputs may carry BSQ, including further lockup outputs. This BSQ is burnt, and the
+transaction unlocks the lockup output of its first input only. Before the activation height of the
+unlock input rule, any input can spend the lockup output, but the value of output 0 must also equal
+the whole available BSQ input value and the transaction must spend exactly one lockup output. The
+complete rule is specified in [bond-lockup-spend.md](bond-lockup-spend.md).
 
 The unlock output becomes spendable once `lockupSpendHeight + lockTime` blocks have passed. Unlocking
-does not burn or move the BSQ; it starts the timer after which the owner can spend it normally.
+does not burn or move the BSQ of the bond; it starts the timer after which the owner can spend it
+normally.
 
 ### 2.1 Non-canonical spends
 
@@ -74,6 +80,12 @@ consensus and activation rules are specified in [bond-lockup-spend.md](bond-lock
 The Bitcoin output and the DAO UTXO entry are nevertheless consumed. A bond ended this way must
 therefore be reported as `ILLEGALLY_SPENT`, not left active. The state describes the lifecycle result;
 it is not a workaround which preserves or follows the burnt collateral.
+
+From the activation height of the unlock input rule on, a lockup output which an unlock transaction
+spends with another input than the first one is spent non-canonically as well: the transaction is
+valid, but it unlocks the lockup output of its first input and burns this one. An unlock transaction
+is the unlock transaction of one bond only. A bond which it burnt is reported as `ILLEGALLY_SPENT` and
+records no unlock transaction.
 
 Below the activation height, historical parsing behaviour is preserved and a positive-valued
 non-canonical spend can survive as an ordinary BSQ transfer. No such spend exists in the bundled
@@ -92,11 +104,14 @@ must continue to fail closed for those histories.
 | `UNLOCK_TX_CONFIRMED` | An unlock transaction is confirmed. |
 | `UNLOCKING` | Unlocked, lock time not yet expired. The collateral is still confiscatable. |
 | `UNLOCKED` | Lock time expired. The collateral is free and no longer confiscatable. |
-| `ILLEGALLY_SPENT` | The lockup output was spent by a non-canonical transaction (invalid and burnt after activation), or the spending transaction cannot be resolved at all. See §2.1. |
+| `ILLEGALLY_SPENT` | The lockup output was spent by a non-canonical transaction (invalid and burnt after activation), was burnt by the unlock transaction of another bond, or the spending transaction cannot be resolved at all. See §2.1. |
 | `CONFISCATED` | The DAO confiscated the bond. |
 
 `LOCKUP_TX_PENDING` and `UNLOCK_TX_PENDING` are **local wallet observations only**. They are never
 observed by a node that does not own the wallet, and must never be used as an authorisation input.
+The wallet reports `UNLOCK_TX_PENDING` for every bond whose lockup output one of its unconfirmed
+transactions spends, whichever input spends it. Whether that transaction unlocks the bond or burns it
+(§2.1) shows only when it is parsed in a block.
 
 ### 3.1 State derivation rules
 
@@ -104,10 +119,11 @@ Given one lockup transaction and its output:
 
 1. Start at `LOCKUP_TX_CONFIRMED` and record the lockup tx id, date, amount and lock time.
 2. If the lockup output is spent:
-   - by a canonical unlock transaction → `UNLOCKING` while the lock time has not expired,
-     otherwise `UNLOCKED`;
-   - by anything else, **or** if the spending transaction cannot be resolved → `ILLEGALLY_SPENT`.
-     An unresolvable spender must never leave the bond confirmed; failing closed is required.
+   - by a canonical unlock transaction which unlocks this lockup output → `UNLOCKING` while the lock
+     time has not expired, otherwise `UNLOCKED`;
+   - by anything else, including an unlock transaction which unlocks another lockup output, **or** if
+     the spending transaction cannot be resolved → `ILLEGALLY_SPENT`. An unresolvable spender must
+     never leave the bond confirmed; failing closed is required.
 3. If the lockup output, or the unlock output derived from it, is confiscated → `CONFISCATED`.
    `CONFISCATED` overrides every state above.
 
@@ -134,7 +150,10 @@ id**. Confiscation succeeds if:
 
 Confiscation therefore cannot reach a bond whose lock time has already expired. It also has nothing
 left to confiscate after a post-activation non-canonical spend because the parser has already burnt
-the collateral. A subsequent accepted confiscation proposal is a no-op.
+the collateral. A subsequent accepted confiscation proposal is a no-op. This includes a lockup output
+which the unlock transaction of another bond burnt (§2.1): its confiscation is not recorded, so the
+burnt BSQ does not count as confiscated as well. The unlock output of that transaction belongs to the
+other bond.
 
 Confiscation is per lockup. It does not confiscate, invalidate or revoke another lockup carrying the
 same bonded-asset hash, and it does not by itself permanently revoke the bonded asset.

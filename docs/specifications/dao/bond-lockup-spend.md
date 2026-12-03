@@ -27,23 +27,56 @@ consensus rule. The security of every bond therefore rests on the parser's spend
 
 ### Unlock
 
-- The only permitted spend of a lockup output is a formal unlock transaction: it spends exactly one lockup output,
-  its first output carries exactly the value of that lockup output, it has no OP_RETURN and burns no BSQ. It may
-  carry additional non-BSQ inputs and outputs, as the wallet pays the miner fee from BTC inputs.
+- The only permitted spend of a lockup output is a formal unlock transaction: its first output carries exactly the
+  value of the lockup output which it unlocks, and it has no OP_RETURN. It may carry additional inputs and outputs,
+  as the wallet pays the miner fee from BTC inputs.
+- From the activation height of the unlock input rule on (next section), the first input of a formal unlock
+  transaction spends the lockup output which it unlocks.
+- Below that height, any input can spend the lockup output, but a formal unlock transaction spends exactly one
+  lockup output and burns no BSQ: the value of its first output is its whole BSQ input value.
 - The unlock output is unspendable until the lock time (taken from the lockup transaction) has passed, counted from
   the unlock transaction's block.
 - While the unlock output is unspent and the lock time has not passed, an accepted confiscation proposal still
   confiscates the bond.
 - Spending an unlock output before its unlock height burns the spent value.
 
+### Unlock input rule (from its own activation height)
+
+- A transaction unlocks only the lockup output which its first input spends. A lockup output which another input
+  spends is never unlocked, whatever the inputs before it carry. If the first input spends no lockup output which
+  the transaction unlocks, the transaction is a spend under the next section.
+- The other inputs of a formal unlock transaction may carry BSQ. The transaction stays a formal unlock transaction,
+  and the BSQ of these inputs is burnt and recorded as the burnt BSQ of the transaction. This holds for every kind
+  of BSQ input: an ordinary BSQ output, a further lockup output, and an unlock output before its unlock height.
+- No output other than the first one is BSQ, so the BSQ of the other inputs cannot reach an output.
+- A further lockup output is burnt, not unlocked. Its bond ends as by any other spend which is not its unlock, and
+  the unlock output of the transaction belongs to the bond of the first input only. A confiscation attempt for a
+  bond which was burnt this way must be a no-op and must not be recorded: the collateral is destroyed already and
+  counts as burnt BSQ, so it must not count as confiscated BSQ as well, and the bond must not be reported as
+  confiscated.
+- The rule does not depend on the value of a lockup output. A lockup output without value is unlocked by the first
+  input as any other, and among the other inputs it ends its bond as any other burnt lockup output.
+- A confiscated lockup output carries no BSQ, and the parser does not record a spend of it. As first input it does
+  not make a transaction an unlock transaction, and as another input it is not burnt.
+- The other conditions of a formal unlock transaction are unchanged. A first output of another value than the
+  lockup output, or an OP_RETURN, make the transaction a spend under the next section.
+- The wallet must not sign an unlock transaction whose first input does not spend the lockup output, or whose first
+  output does not carry its value. Either would burn the bond.
+- Below the activation height, the wallet must not sign an unlock transaction whose other inputs spend an output
+  which its DAO state holds as BSQ, as that BSQ would burn the bond. This check cannot see BSQ which its DAO state
+  does not hold yet. From the activation height on that BSQ is burnt alone, and the wallet signs.
+
 ### Any other spend of a lockup output (from the hard fork 3 activation height)
 
 - A transaction which spends a lockup output and is not a formal unlock transaction is invalid: all its BSQ input
   value is burnt and none of its outputs are BSQ.
-- One rule covers every non-unlock shape, including: splitting the value over several outputs, adding further inputs
-  so the exact value match fails, declaring a new lockup from the old collateral without unlocking, spending several
-  lockup outputs in one transaction, a spend in the same block as the lockup, and a spend whose values happen to
-  match the unlock pattern while its OP_RETURN declares something else.
+- One rule covers every non-unlock shape, including: splitting the value over several outputs, a first output of
+  another value than the lockup output, declaring a new lockup from the old collateral without unlocking, a spend
+  in the same block as the lockup, and a spend whose values happen to match the unlock pattern while its OP_RETURN
+  declares something else.
+- From the activation height of the unlock input rule on, it also covers a transaction which has the shape of an
+  unlock transaction but does not spend the lockup output with its first input. Below that height, it covers every
+  further BSQ input and every further lockup output among the inputs instead.
 - A spend of a zero valued lockup output must still be recorded as an invalid transaction, even though it carries no
   BSQ input value; the lockup output must not silently disappear from the UTXO set without a recorded end of the
   bond.
@@ -93,9 +126,40 @@ proposal to appear; the honest exit was delayed by the lock time while the disho
 incentive the bond exists to create. Burning the collateral instead means a hand-built escape spend costs the owner
 exactly what confiscation would.
 
+An unlock transaction whose other inputs carry BSQ is not such an escape. The collateral itself stays locked: the
+first output must carry the lockup value and no other output is BSQ, so no BSQ leaves the lock earlier and none is
+created. The bond therefore must not depend on what the other inputs carry. Their BSQ is burnt, as all BSQ is which a
+transaction does not assign to an output.
+
+The lockup output has a fixed input position for two reasons. A lockup output among the later inputs of another BSQ
+transaction must not turn that transaction into an unlock transaction of that lockup output. And an unlock
+transaction can spend several lockup outputs under the rule, so the position must determine which bond it unlocks.
+The link between a lockup output and its unlock transaction is then one comparison with the recorded input index.
+Every unlock transaction in the bundled mainnet history spends the lockup output with its first input, as the wallet
+builds it that way.
+
 ## Activation and Compatibility
 
 - The rule is a DAO consensus change (hard fork 3) and activates at a fixed block height per network, following the
   same scheme as earlier DAO hard forks. Nodes which have not upgraded diverge in DAO state hash from the activation
   height on if such a transaction occurs.
 - The activation heights must be set from the release schedule to lie safely after the release which ships the rule.
+- The unlock input rule is a separate DAO consensus change with its own activation height per network. The height
+  must not be below the hard fork 3 activation height, as the rule relies on the invalidity of a lockup spend which
+  is no formal unlock transaction.
+- The rule changes the DAO state for every transaction at or above its activation height whose first output one
+  rule set handles as unlock output and the other does not. A node which has not upgraded diverges in DAO state hash
+  from the first such transaction on. For two shapes the result of the transaction differs:
+  - An unlock transaction whose other inputs carry BSQ or spend a further lockup output: invalid without the rule,
+    which burns the bond. With the rule the bond is unlocked. The node which has not upgraded treats as burnt what
+    the upgraded nodes treat as locked BSQ.
+  - A transaction with the shape of an unlock transaction which does not spend the lockup output with its first
+    input: an unlock transaction without the rule. With the rule it is invalid, which burns the bond. The node which
+    has not upgraded treats as locked BSQ what the upgraded nodes treat as burnt. The wallet does not build this
+    shape, and whoever builds it loses the bond on the upgraded nodes.
+
+  In the other cases both rule sets make the transaction invalid and burn the same BSQ, for example if it also has
+  an OP_RETURN. Only the data which the parser records for the first output differs, and with it the DAO state hash.
+- For this rule the seed nodes are updated before the release, see the release checklist. The activation height
+  must lie above the height at which the last seed node runs the rule, as a node does not parse the blocks below its
+  last DAO state snapshot again after an update.
