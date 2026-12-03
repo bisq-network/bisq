@@ -158,13 +158,19 @@ public class BtcWalletService extends WalletService {
     // Public Methods
     ///////////////////////////////////////////////////////////////////////////////////////////
 
+    // The completePrepared...Tx methods add BTC inputs to the BSQ inputs of a prepared tx. They select no output for
+    // which isExcluded is true. This wallet does not know which of its outputs the DAO state holds as BSQ, so the
+    // caller supplies isExcluded. See docs/specifications/dao/btc-inputs-of-bsq-transactions.md.
+
     ///////////////////////////////////////////////////////////////////////////////////////////
     // Burn BSQ txs (some proposal txs, asset listing fee tx, proof of burn tx)
     ///////////////////////////////////////////////////////////////////////////////////////////
 
-    public Transaction completePreparedBurnBsqTx(Transaction preparedBurnFeeTx, byte[] opReturnData)
+    public Transaction completePreparedBurnBsqTx(Transaction preparedBurnFeeTx,
+                                                 byte[] opReturnData,
+                                                 Predicate<TransactionOutput> isExcluded)
             throws WalletException, InsufficientMoneyException, TransactionVerificationException {
-        return completePreparedProposalTx(preparedBurnFeeTx, opReturnData, null, null);
+        return completePreparedProposalTx(preparedBurnFeeTx, opReturnData, null, null, isExcluded);
     }
 
     ///////////////////////////////////////////////////////////////////////////////////////////
@@ -174,21 +180,24 @@ public class BtcWalletService extends WalletService {
     public Transaction completePreparedReimbursementRequestTx(Coin issuanceAmount,
                                                               Address issuanceAddress,
                                                               Transaction feeTx,
-                                                              byte[] opReturnData)
+                                                              byte[] opReturnData,
+                                                              Predicate<TransactionOutput> isExcluded)
             throws TransactionVerificationException, WalletException, InsufficientMoneyException {
-        return completePreparedProposalTx(feeTx, opReturnData, issuanceAmount, issuanceAddress);
+        return completePreparedProposalTx(feeTx, opReturnData, issuanceAmount, issuanceAddress, isExcluded);
     }
 
     public Transaction completePreparedCompensationRequestTx(Coin issuanceAmount,
                                                              Address issuanceAddress,
                                                              Transaction feeTx,
-                                                             byte[] opReturnData)
+                                                             byte[] opReturnData,
+                                                             Predicate<TransactionOutput> isExcluded)
             throws TransactionVerificationException, WalletException, InsufficientMoneyException {
-        return completePreparedProposalTx(feeTx, opReturnData, issuanceAmount, issuanceAddress);
+        return completePreparedProposalTx(feeTx, opReturnData, issuanceAmount, issuanceAddress, isExcluded);
     }
 
     private Transaction completePreparedProposalTx(Transaction feeTx, byte[] opReturnData,
-                                                   @Nullable Coin issuanceAmount, @Nullable Address issuanceAddress)
+                                                   @Nullable Coin issuanceAmount, @Nullable Address issuanceAddress,
+                                                   Predicate<TransactionOutput> isExcluded)
             throws TransactionVerificationException, WalletException, InsufficientMoneyException {
 
         // (BsqFee)tx has following structure:
@@ -231,7 +240,7 @@ public class BtcWalletService extends WalletService {
         checkNotNull(changeAddress, "changeAddress must not be null");
 
         BtcCoinSelector coinSelector = new BtcCoinSelector(walletsSetup.getAddressesByContext(AddressEntry.Context.AVAILABLE),
-                preferences.getIgnoreDustThreshold());
+                preferences.getIgnoreDustThreshold(), isExcluded);
         List<TransactionInput> preparedBsqTxInputs = preparedTx.getInputs();
         List<TransactionOutput> preparedBsqTxOutputs = preparedTx.getOutputs();
         Tuple2<Integer, Integer> numInputs = getNumInputs(preparedTx);
@@ -316,18 +325,22 @@ public class BtcWalletService extends WalletService {
     // outputs [0-1] BTC change output from miner fee inputs (>= 546 Satoshi)
     // outputs [1] OP_RETURN with opReturnData and amount 0
     // mining fee: BTC mining fee + burned BSQ fee
-    public Transaction completePreparedBlindVoteTx(Transaction preparedTx, byte[] opReturnData)
+    public Transaction completePreparedBlindVoteTx(Transaction preparedTx,
+                                                   byte[] opReturnData,
+                                                   Predicate<TransactionOutput> isExcluded)
             throws TransactionVerificationException, WalletException, InsufficientMoneyException {
         // First input index for btc inputs (they get added after bsq inputs)
-        return completePreparedBsqTxWithBtcFee(preparedTx, opReturnData);
+        return completePreparedBsqTxWithBtcFee(preparedTx, opReturnData, isExcluded);
     }
 
     private Transaction completePreparedBsqTxWithBtcFee(Transaction preparedTx,
-                                                        byte[] opReturnData) throws InsufficientMoneyException, TransactionVerificationException, WalletException {
+                                                        byte[] opReturnData,
+                                                        Predicate<TransactionOutput> isExcluded)
+            throws InsufficientMoneyException, TransactionVerificationException, WalletException {
         // Remember index for first BTC input
         int indexOfBtcFirstInput = preparedTx.getInputs().size();
 
-        Transaction tx = addInputsForMinerFee(preparedTx, opReturnData);
+        Transaction tx = addInputsForMinerFee(preparedTx, opReturnData, isExcluded);
         signAllBtcInputs(indexOfBtcFirstInput, tx);
 
         checkWalletConsistency(wallet);
@@ -338,7 +351,8 @@ public class BtcWalletService extends WalletService {
     }
 
     private Transaction addInputsForMinerFee(Transaction preparedTx,
-                                             byte[] opReturnData) throws InsufficientMoneyException {
+                                             byte[] opReturnData,
+                                             Predicate<TransactionOutput> isExcluded) throws InsufficientMoneyException {
         // safety check counter to avoid endless loops
         int counter = 0;
         // estimated size of input sig
@@ -351,7 +365,7 @@ public class BtcWalletService extends WalletService {
         checkNotNull(changeAddress, "changeAddress must not be null");
 
         BtcCoinSelector coinSelector = new BtcCoinSelector(walletsSetup.getAddressesByContext(AddressEntry.Context.AVAILABLE),
-                preferences.getIgnoreDustThreshold());
+                preferences.getIgnoreDustThreshold(), isExcluded);
         List<TransactionInput> preparedBsqTxInputs = preparedTx.getInputs();
         List<TransactionOutput> preparedBsqTxOutputs = preparedTx.getOutputs();
         Tuple2<Integer, Integer> numInputs = getNumInputs(preparedTx);
@@ -433,9 +447,11 @@ public class BtcWalletService extends WalletService {
     // outputs [0-1] BTC change output from miner fee inputs (>= 546 Satoshi)
     // outputs [1] OP_RETURN with opReturnData and amount 0
     // mining fee: BTC mining fee + burned BSQ fee
-    public Transaction completePreparedVoteRevealTx(Transaction preparedTx, byte[] opReturnData)
+    public Transaction completePreparedVoteRevealTx(Transaction preparedTx,
+                                                    byte[] opReturnData,
+                                                    Predicate<TransactionOutput> isExcluded)
             throws TransactionVerificationException, WalletException, InsufficientMoneyException {
-        return completePreparedBsqTxWithBtcFee(preparedTx, opReturnData);
+        return completePreparedBsqTxWithBtcFee(preparedTx, opReturnData, isExcluded);
     }
 
 
@@ -443,7 +459,8 @@ public class BtcWalletService extends WalletService {
     // Add fee input to prepared BSQ send tx
     ///////////////////////////////////////////////////////////////////////////////////////////
 
-    public Transaction completePreparedSendBsqTx(Transaction preparedBsqTx) throws
+    public Transaction completePreparedSendBsqTx(Transaction preparedBsqTx,
+                                                 Predicate<TransactionOutput> isExcluded) throws
             TransactionVerificationException, WalletException, InsufficientMoneyException {
         // preparedBsqTx has following structure:
         // inputs [1-n] BSQ inputs
@@ -458,24 +475,28 @@ public class BtcWalletService extends WalletService {
         // outputs [0-1] BTC change output
         // mining fee: BTC mining fee
         Coin txFeePerVbyte = getTxFeeForWithdrawalPerVbyte();
-        return completePreparedBsqTx(preparedBsqTx, null, txFeePerVbyte);
+        return completePreparedBsqTx(preparedBsqTx, null, txFeePerVbyte, isExcluded);
     }
 
-    public Transaction completePreparedSendBsqTx(Transaction preparedBsqTx, Coin txFeePerVbyte) throws
+    public Transaction completePreparedSendBsqTx(Transaction preparedBsqTx,
+                                                 Coin txFeePerVbyte,
+                                                 Predicate<TransactionOutput> isExcluded) throws
             TransactionVerificationException, WalletException, InsufficientMoneyException {
-        return completePreparedBsqTx(preparedBsqTx, null, txFeePerVbyte);
-    }
-
-    public Transaction completePreparedBsqTx(Transaction preparedBsqTx,
-                                             @Nullable byte[] opReturnData) throws
-            TransactionVerificationException, WalletException, InsufficientMoneyException {
-        Coin txFeePerVbyte = getTxFeeForWithdrawalPerVbyte();
-        return completePreparedBsqTx(preparedBsqTx, opReturnData, txFeePerVbyte);
+        return completePreparedBsqTx(preparedBsqTx, null, txFeePerVbyte, isExcluded);
     }
 
     public Transaction completePreparedBsqTx(Transaction preparedBsqTx,
                                              @Nullable byte[] opReturnData,
-                                             Coin txFeePerVbyte) throws
+                                             Predicate<TransactionOutput> isExcluded) throws
+            TransactionVerificationException, WalletException, InsufficientMoneyException {
+        Coin txFeePerVbyte = getTxFeeForWithdrawalPerVbyte();
+        return completePreparedBsqTx(preparedBsqTx, opReturnData, txFeePerVbyte, isExcluded);
+    }
+
+    public Transaction completePreparedBsqTx(Transaction preparedBsqTx,
+                                             @Nullable byte[] opReturnData,
+                                             Coin txFeePerVbyte,
+                                             Predicate<TransactionOutput> isExcluded) throws
             TransactionVerificationException, WalletException, InsufficientMoneyException {
 
         // preparedBsqTx has following structure:
@@ -510,7 +531,7 @@ public class BtcWalletService extends WalletService {
         checkNotNull(changeAddress, "changeAddress must not be null");
 
         BtcCoinSelector coinSelector = new BtcCoinSelector(walletsSetup.getAddressesByContext(AddressEntry.Context.AVAILABLE),
-                preferences.getIgnoreDustThreshold());
+                preferences.getIgnoreDustThreshold(), isExcluded);
         List<TransactionInput> preparedBsqTxInputs = preparedBsqTx.getInputs();
         List<TransactionOutput> preparedBsqTxOutputs = preparedBsqTx.getOutputs();
         // We don't know at this point what type the btc input would be (segwit/legacy).

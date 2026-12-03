@@ -108,7 +108,8 @@ public class UnlockTxService {
         checkArgument(optionalLockupTxOutput.isPresent(), "lockupTxOutput must be present");
         TxOutput lockupTxOutput = optionalLockupTxOutput.get();
         Transaction preparedTx = bsqWalletService.getPreparedUnlockTx(lockupTxOutput);
-        Transaction txWithBtcFee = btcWalletService.completePreparedBsqTx(preparedTx, null);
+        Transaction txWithBtcFee = btcWalletService.completePreparedBsqTx(preparedTx, null,
+                bsqWalletService::mayCarryBsq);
         // Checked before the BSQ wallet signs the lockup input, so that no signed tx exists which would burn the bond
         checkUnlocksLockupOutput(txWithBtcFee, lockupTxOutput);
         checkNoBsqInOtherInputsBeforeUnlockInputRule(txWithBtcFee);

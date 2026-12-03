@@ -58,6 +58,7 @@ specification says so explicitly instead of describing the implementation as if 
 | [`dao/lite-node-block-requests.md`](dao/lite-node-block-requests.md) | When a lite node requests missing BSQ blocks from seed nodes, one request at a time, and the retries of each request. |
 | [`dao/bitcoind-script-types.md`](dao/bitcoind-script-types.md) | How a full node maps the script types that Bitcoin Core reports, including types of newer Bitcoin Core versions. |
 | [`dao/dao-state-resync-warning.md`](dao/dao-state-resync-warning.md) | The desktop warning when the DAO state needs a resync, how often it is shown, and which user actions do not start until the resync. |
+| [`dao/btc-inputs-of-bsq-transactions.md`](dao/btc-inputs-of-bsq-transactions.md) | Which outputs of the BTC wallet a transaction with BSQ inputs may spend as BTC inputs: confirmed outputs of blocks the DAO state has parsed which carry no BSQ and cannot get any. |
 
 ### `dispute/`
 

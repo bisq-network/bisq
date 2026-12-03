@@ -107,7 +107,8 @@ public class LockupTxService {
             throws InsufficientMoneyException, WalletException, TransactionVerificationException, IOException {
         byte[] opReturnData = BondConsensus.getLockupOpReturnData(lockTime, lockupReason, hash);
         Transaction preparedTx = bsqWalletService.getPreparedLockupTx(lockupAmount);
-        Transaction txWithBtcFee = btcWalletService.completePreparedBsqTx(preparedTx, opReturnData);
+        Transaction txWithBtcFee = btcWalletService.completePreparedBsqTx(preparedTx, opReturnData,
+                bsqWalletService::mayCarryBsq);
         Transaction transaction = bsqWalletService.signTxAndVerifyNoDustOutputs(txWithBtcFee);
         log.info("Lockup tx: " + transaction);
         return transaction;

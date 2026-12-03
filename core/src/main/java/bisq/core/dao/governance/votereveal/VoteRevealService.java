@@ -269,7 +269,8 @@ public class VoteRevealService implements DaoStateListener, DaoSetupService {
     private Transaction getVoteRevealTx(TxOutput stakeTxOutput, byte[] opReturnData)
             throws InsufficientMoneyException, WalletException, TransactionVerificationException {
         Transaction preparedTx = bsqWalletService.getPreparedVoteRevealTx(stakeTxOutput);
-        Transaction txWithBtcFee = btcWalletService.completePreparedVoteRevealTx(preparedTx, opReturnData);
+        Transaction txWithBtcFee = btcWalletService.completePreparedVoteRevealTx(preparedTx, opReturnData,
+                bsqWalletService::mayCarryBsq);
         return bsqWalletService.signTxAndVerifyNoDustOutputs(txWithBtcFee);
     }
 }

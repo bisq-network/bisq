@@ -85,7 +85,8 @@ public class CreateTakerFeeTx extends TradeTask {
                         changeAddress,
                         processModel.getFundsNeededForTrade(),
                         processModel.isUseSavingsWallet(),
-                        trade.getTradeTxFee());
+                        trade.getTradeTxFee(),
+                        processModel.getBsqWalletService()::mayCarryBsq);
                 transaction = processModel.getBsqWalletService().signTxAndVerifyNoDustOutputs(txWithBsqFee);
                 WalletService.checkAllScriptSignaturesForTx(transaction);
             }

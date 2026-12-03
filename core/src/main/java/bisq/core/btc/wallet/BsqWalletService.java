@@ -32,6 +32,7 @@ import bisq.core.dao.state.model.blockchain.Block;
 import bisq.core.dao.state.model.blockchain.Tx;
 import bisq.core.dao.state.model.blockchain.TxOutput;
 import bisq.core.dao.state.model.blockchain.TxOutputKey;
+import bisq.core.dao.state.model.blockchain.TxOutputType;
 import bisq.core.dao.state.model.blockchain.TxType;
 import bisq.core.dao.state.unconfirmed.UnconfirmedBsqChangeOutputListService;
 import bisq.core.provider.fee.FeeService;
@@ -49,6 +50,7 @@ import org.bitcoinj.core.InsufficientMoneyException;
 import org.bitcoinj.core.NetworkParameters;
 import org.bitcoinj.core.Sha256Hash;
 import org.bitcoinj.core.Transaction;
+import org.bitcoinj.core.TransactionConfidence;
 import org.bitcoinj.core.TransactionInput;
 import org.bitcoinj.core.TransactionOutPoint;
 import org.bitcoinj.core.TransactionOutput;
@@ -341,6 +343,59 @@ public class BsqWalletService extends WalletService implements DaoStateListener 
     public List<TransactionOutput> getSpendableNonBsqTransactionOutputs() {
         return new ArrayList<>(nonBsqCoinSelector.select(NetworkParameters.MAX_MONEY,
                 wallet.calculateAllSpendCandidates()).gathered);
+    }
+
+
+    ///////////////////////////////////////////////////////////////////////////////////////////
+    // BTC inputs of BSQ txs
+    ///////////////////////////////////////////////////////////////////////////////////////////
+
+    // The BTC wallet excludes these outputs from the BTC inputs of a tx with BSQ inputs. The DAO parser counts an input
+    // as BSQ input if the DAO state holds the spent output as unspent BSQ, whoever has sent that output to the wallet.
+    // The DAO state knows only the outputs of confirmed txs in blocks which it has parsed, so an output may carry BSQ
+    // unless the DAO state shows that it holds no BSQ and cannot get any.
+    // See docs/specifications/dao/btc-inputs-of-bsq-transactions.md.
+    public boolean mayCarryBsq(TransactionOutput output) {
+        Transaction parentTransaction = output.getParentTransaction();
+        if (parentTransaction == null) {
+            return true;
+        }
+        // getAppearedAtChainHeight must only be called for a confirmed tx
+        TransactionConfidence confidence = parentTransaction.getConfidence();
+        if (confidence.getConfidenceType() != BUILDING) {
+            return true;
+        }
+        int blockHeight = confidence.getAppearedAtChainHeight();
+        if (blockHeight < daoStateService.getGenesisBlockHeight()) {
+            // BSQ starts with the genesis tx
+            return false;
+        }
+        if (!isInParsedBlock(parentTransaction, blockHeight) || daoStateMonitoringService.isCheckpointFailed()) {
+            return true;
+        }
+        TxOutputKey key = new TxOutputKey(parentTransaction.getTxId().toString(), output.getIndex());
+        return daoStateService.isUnspent(key) || isIssuanceCandidateOfUndecidedRequest(key);
+    }
+
+    // We compare the block hash, as at a reorg the DAO state can hold another block at that height for a while
+    private boolean isInParsedBlock(Transaction transaction, int blockHeight) {
+        Map<Sha256Hash, Integer> appearsInHashes = transaction.getAppearsInHashes();
+        return appearsInHashes != null && daoStateService.getBlockAtHeight(blockHeight)
+                .map(block -> appearsInHashes.keySet().stream()
+                        .anyMatch(blockHash -> blockHash.toString().equals(block.getHash())))
+                .orElse(false);
+    }
+
+    // An issuance candidate output becomes BSQ if the voting accepts its request. Until the request is rejected its
+    // output may become BSQ before a tx which spends it is confirmed.
+    private boolean isIssuanceCandidateOfUndecidedRequest(TxOutputKey key) {
+        boolean isIssuanceCandidate = daoStateService.getTx(key.getTxId())
+                .flatMap(tx -> tx.getTxOutputs().stream()
+                        .filter(txOutput -> txOutput.getIndex() == key.getIndex())
+                        .findAny())
+                .filter(txOutput -> txOutput.getTxOutputType() == TxOutputType.ISSUANCE_CANDIDATE_OUTPUT)
+                .isPresent();
+        return isIssuanceCandidate && !daoStateService.isRejectedIssuanceOutput(key);
     }
 
 

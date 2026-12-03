@@ -138,7 +138,7 @@ class MyBlindVoteListServiceTest {
     @Test
     void fromActivationCreationStopsIfTheCompletedTxSpendsAnotherOutPointFirst() throws Exception {
         MyBlindVoteListService service = service(DaoHardFork.getBlindVotePayloadCommitmentActivationHeight());
-        when(btcWalletService.completePreparedBlindVoteTx(any(), any())).thenAnswer(invocation -> {
+        when(btcWalletService.completePreparedBlindVoteTx(any(), any(), any())).thenAnswer(invocation -> {
             Transaction preparedTx = invocation.getArgument(0);
             Transaction tx = new Transaction(PARAMS);
             tx.addInput(fundingTx.getOutput(0));
@@ -219,7 +219,7 @@ class MyBlindVoteListServiceTest {
     }
 
     private void completeWithBtcInputAfterBsqInputs() throws Exception {
-        when(btcWalletService.completePreparedBlindVoteTx(any(), any())).thenAnswer(invocation -> {
+        when(btcWalletService.completePreparedBlindVoteTx(any(), any(), any())).thenAnswer(invocation -> {
             Transaction preparedTx = invocation.getArgument(0);
             byte[] opReturnData = invocation.getArgument(1);
             Transaction tx = new Transaction(PARAMS);
@@ -234,7 +234,7 @@ class MyBlindVoteListServiceTest {
 
     private byte[] committedOpReturnData() throws Exception {
         ArgumentCaptor<byte[]> opReturnData = ArgumentCaptor.forClass(byte[].class);
-        verify(btcWalletService).completePreparedBlindVoteTx(any(), opReturnData.capture());
+        verify(btcWalletService).completePreparedBlindVoteTx(any(), opReturnData.capture(), any());
         return opReturnData.getValue();
     }
 
@@ -283,7 +283,7 @@ class MyBlindVoteListServiceTest {
                 mock(BallotListService.class), votes, mock(MyProposalListService.class), false, false);
         Transaction tx = mock(Transaction.class);
         when(bsq.getPreparedBlindVoteTx(any(), eq(Coin.COIN))).thenReturn(tx);
-        when(btc.completePreparedBlindVoteTx(eq(tx), any())).thenReturn(tx);
+        when(btc.completePreparedBlindVoteTx(eq(tx), any(), any())).thenReturn(tx);
         when(bsq.signTxAndVerifyNoDustOutputs(tx)).thenReturn(tx);
         when(tx.getTxId()).thenReturn(Sha256Hash.ZERO_HASH);
         when(p2p.addPersistableNetworkPayload(any(BlindVotePayload.class), eq(true))).thenReturn(admitted);

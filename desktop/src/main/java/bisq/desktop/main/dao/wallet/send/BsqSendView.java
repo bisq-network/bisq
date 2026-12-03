@@ -90,6 +90,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 import javax.annotation.Nullable;
@@ -100,6 +101,10 @@ import static bisq.desktop.util.FormBuilder.addTopLabelTextField;
 
 @FxmlView
 public class BsqSendView extends ActivatableView<GridPane, Void> implements BsqBalanceListener {
+    // The BTC which is sent from the BSQ wallet does not spend BSQ of the user, as its inputs are not BSQ outputs. So
+    // the BTC wallet may spend any of its outputs for the miner fee, as for other BTC txs.
+    private static final Predicate<TransactionOutput> NO_EXCLUDED_BTC_INPUT = output -> false;
+
     private final BsqWalletService bsqWalletService;
     private final BtcWalletService btcWalletService;
     private final WalletsManager walletsManager;
@@ -324,7 +329,8 @@ public class BsqSendView extends ActivatableView<GridPane, Void> implements BsqB
         try {
             Transaction preparedSendTx = bsqWalletService.getPreparedSendBsqTx(receiversAddressString,
                     receiverAmount, bsqUtxoCandidates);
-            Transaction txWithBtcFee = btcWalletService.completePreparedSendBsqTx(preparedSendTx);
+            Transaction txWithBtcFee = btcWalletService.completePreparedSendBsqTx(preparedSendTx,
+                    bsqWalletService::mayCarryBsq);
             Transaction signedTx = bsqWalletService.signTxAndVerifyNoDustOutputs(txWithBtcFee);
             Coin miningFee = signedTx.getFee();
             int txVsize = signedTx.getVsize();
@@ -481,7 +487,8 @@ public class BsqSendView extends ActivatableView<GridPane, Void> implements BsqB
                 opReturnData = getOpReturnData(preImageTextField.getText());
             }
             Transaction preparedSendTx = bsqWalletService.getPreparedSendBtcTx(receiversAddressString, receiverAmount, btcUtxoCandidates);
-            Transaction txWithBtcFee = btcWalletService.completePreparedBsqTx(preparedSendTx, opReturnData);
+            Transaction txWithBtcFee = btcWalletService.completePreparedBsqTx(preparedSendTx, opReturnData,
+                    NO_EXCLUDED_BTC_INPUT);
             Transaction signedTx = bsqWalletService.signTxAndVerifyNoDustOutputs(txWithBtcFee);
             Coin miningFee = signedTx.getFee();
 
