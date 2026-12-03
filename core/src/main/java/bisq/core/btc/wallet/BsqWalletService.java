@@ -112,6 +112,8 @@ public class BsqWalletService extends WalletService implements DaoStateListener 
     @Getter
     private Coin verifiedBalance = Coin.ZERO;
     @Getter
+    private Coin availableBalanceForBsqSwap = Coin.ZERO;
+    @Getter
     private Coin unconfirmedChangeBalance = Coin.ZERO;
     @Getter
     private Coin lockedForVotingBalance = Coin.ZERO;
@@ -296,16 +298,17 @@ public class BsqWalletService extends WalletService implements DaoStateListener 
                 .mapToLong(TxOutput::getValue)
                 .sum());
 
-        availableBalance = bsqCoinSelector.select(NetworkParameters.MAX_MONEY,
-                wallet.calculateAllSpendCandidates()).valueGathered;
+        List<TransactionOutput> candidates = wallet.calculateAllSpendCandidates();
+        availableBalance = bsqCoinSelector.select(NetworkParameters.MAX_MONEY, candidates).valueGathered;
+        availableBalanceForBsqSwap = bsqCoinSelector.selectForBsqSwap(NetworkParameters.MAX_MONEY,
+                candidates).valueGathered;
 
         if (availableBalance.isNegative())
             availableBalance = Coin.ZERO;
 
         unconfirmedChangeBalance = unconfirmedBsqChangeOutputListService.getBalance();
 
-        availableNonBsqBalance = nonBsqCoinSelector.select(NetworkParameters.MAX_MONEY,
-                wallet.calculateAllSpendCandidates()).valueGathered;
+        availableNonBsqBalance = nonBsqCoinSelector.select(NetworkParameters.MAX_MONEY, candidates).valueGathered;
 
         verifiedBalance = availableBalance.subtract(unconfirmedChangeBalance);
 
@@ -731,17 +734,12 @@ public class BsqWalletService extends WalletService implements DaoStateListener 
     public Tuple2<List<RawTransactionInput>, Coin> getBuyersBsqInputsForBsqSwapTx(Coin required)
             throws InsufficientBsqException {
         daoKillSwitch.assertDaoIsNotDisabled();
-        // As unconfirmed BSQ inputs cannot be verified by the peer we can only use confirmed BSQ.
-        boolean prev = bsqCoinSelector.isAllowSpendMyOwnUnconfirmedTxOutputs();
-        bsqCoinSelector.setAllowSpendMyOwnUnconfirmedTxOutputs(false);
-        CoinSelection coinSelection = bsqCoinSelector.select(required, wallet.calculateAllSpendCandidates());
+        CoinSelection coinSelection = bsqCoinSelector.selectForBsqSwap(required, wallet.calculateAllSpendCandidates());
         Coin change;
         try {
             change = bsqCoinSelector.getChange(required, coinSelection);
         } catch (InsufficientMoneyException e) {
             throw new InsufficientBsqException(e.missing);
-        } finally {
-            bsqCoinSelector.setAllowSpendMyOwnUnconfirmedTxOutputs(prev);
         }
 
         Transaction dummyTx = new Transaction(params);
@@ -755,6 +753,7 @@ public class BsqWalletService extends WalletService implements DaoStateListener 
     public void signBsqSwapTransaction(Transaction transaction, List<TransactionInput> myInputs)
             throws TransactionVerificationException {
         assertCheckpointNotFailed();
+        WalletUtils.checkBsqSwapInputs(myInputs);
         for (TransactionInput input : myInputs) {
             TransactionOutput connectedOutput = input.getConnectedOutput();
             checkNotNull(connectedOutput, "connectedOutput must not be null");

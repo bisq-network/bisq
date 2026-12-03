@@ -27,6 +27,7 @@ import com.google.protobuf.ByteString;
 
 import org.bitcoinj.core.Transaction;
 import org.bitcoinj.core.TransactionInput;
+import org.bitcoinj.core.TransactionOutput;
 import org.bitcoinj.script.Script;
 
 import java.util.Objects;
@@ -138,17 +139,23 @@ public final class RawTransactionInput implements NetworkPayload, PersistablePay
     }
 
     public void validate(WalletService walletService) {
+        getValidatedOutput(walletService);
+    }
+
+    public TransactionOutput getValidatedOutput(WalletService walletService) {
         Transaction tx = walletService.getTxFromSerializedTx(checkNotNull(parentTransaction));
         checkArgument(index == (int) index, "Input index out of range.");
         checkElementIndex((int) index, tx.getOutputs().size(), "Input index");
-        long outputValue = tx.getOutput(index).getValue().value;
+        TransactionOutput output = tx.getOutput(index);
+        long outputValue = output.getValue().value;
         checkArgument(value == outputValue,
                 "Input value (%s) mismatches connected tx output value (%s).", value, outputValue);
-        var scriptPubKey = tx.getOutput(index).getScriptPubKey();
+        var scriptPubKey = output.getScriptPubKey();
         var scriptType = scriptPubKey != null ? scriptPubKey.getScriptType() : null;
         checkArgument(scriptTypeId <= 0 || scriptType != null && scriptType.id == scriptTypeId,
                 "Input scriptTypeId (%s) mismatches connected tx output scriptTypeId (%s.id = %s).",
                 scriptTypeId, scriptType, scriptType != null ? scriptType.id : 0);
+        return output;
     }
 
     @Override

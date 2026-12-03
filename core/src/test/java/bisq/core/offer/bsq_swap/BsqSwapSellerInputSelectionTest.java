@@ -53,13 +53,13 @@ import org.bitcoinj.core.Context;
 import org.bitcoinj.core.ECKey;
 import org.bitcoinj.core.InsufficientMoneyException;
 import org.bitcoinj.core.NetworkParameters;
-import org.bitcoinj.core.SegwitAddress;
 import org.bitcoinj.core.Sha256Hash;
 import org.bitcoinj.core.Transaction;
 import org.bitcoinj.core.TransactionConfidence;
 import org.bitcoinj.core.TransactionOutPoint;
 import org.bitcoinj.core.TransactionOutput;
 import org.bitcoinj.params.MainNetParams;
+import org.bitcoinj.script.Script;
 import org.bitcoinj.script.ScriptBuilder;
 import org.bitcoinj.wallet.Wallet;
 
@@ -134,6 +134,18 @@ class BsqSwapSellerInputSelectionTest {
         List<TransactionOutPoint> selected = outpoints(select(100_000, olderOutput, newerOutput));
 
         assertEquals(List.of(olderOutput.getOutPointFor()), selected);
+    }
+
+    @Test
+    void selectsAndCountsOnlyNativeBtcOutputs() throws Exception {
+        TransactionOutput legacy = confirmedTx(Script.ScriptType.P2PKH, 10, 300_000).getOutput(0);
+        TransactionOutput nativeOutput = confirmedTx(1, 150_000).getOutput(0);
+        BtcWalletService wallet = btcWalletService(legacy, nativeOutput);
+
+        assertEquals(List.of(nativeOutput.getOutPointFor()), outpoints(select(100_000, legacy, nativeOutput)));
+        assertEquals(nativeOutput.getValue(), BsqSwapCalculation.getSellersSelectableBtcBalance(wallet, dao.facade));
+        assertThrows(InsufficientMoneyException.class, () -> select(200_000, legacy, nativeOutput));
+        assertTrue(sellersTakeOfferModel(btcWalletService(legacy)).hasMissingFunds());
     }
 
     @Test
@@ -284,10 +296,14 @@ class BsqSwapSellerInputSelectionTest {
 
     // A confirmed tx which pays the given values to our addresses
     private static Transaction confirmedTx(int depthInBlocks, long... values) {
+        return confirmedTx(Script.ScriptType.P2WPKH, depthInBlocks, values);
+    }
+
+    private static Transaction confirmedTx(Script.ScriptType type, int depthInBlocks, long... values) {
         Transaction tx = new Transaction(PARAMS);
         tx.addInput(Sha256Hash.of(new ECKey().getPubKey()), 0, ScriptBuilder.createEmpty());
         for (long value : values) {
-            tx.addOutput(Coin.valueOf(value), SegwitAddress.fromKey(PARAMS, new ECKey()));
+            tx.addOutput(Coin.valueOf(value), Address.fromKey(PARAMS, new ECKey(), type));
         }
         Transaction confirmedTx = new Transaction(PARAMS, tx.bitcoinSerialize());
         TransactionConfidence confidence = confirmedTx.getConfidence();

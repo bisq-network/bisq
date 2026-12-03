@@ -59,9 +59,7 @@ public abstract class SellerSetupTxListener extends BsqSwapTask {
 
             BsqWalletService walletService = protocolModel.getBsqWalletService();
 
-            // The confidence listener based on the txId only works if all buyers inputs are segWit inputs
-            // As we expect to receive anyway the buyers message with the finalized tx we can ignore the
-            // rare cases where an input is not segwit and therefore the txId not matching.
+            // The buyer completes its P2WPKH inputs by adding witnesses, which preserve this txId.
             String txId = Objects.requireNonNull(protocolModel.getTransaction()).getTxId().toString();
             TransactionConfidence confidence = walletService.getConfidenceForTxId(txId);
 

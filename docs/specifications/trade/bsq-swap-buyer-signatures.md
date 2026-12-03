@@ -3,14 +3,15 @@
 ## Scope
 
 This specification defines what the BTC seller of a BSQ swap must verify about the buyer's
-signatures before it accepts the finalized swap transaction, and the rule against buyer inputs
-listed twice, which the seller also applies before it signs. It applies whether the seller is maker
-or taker.
+signatures before it accepts the finalized swap transaction. Before signing, the seller also
+checks for duplicate buyer inputs and enforces the shared
+[funding input rule](bsq-swap-seller-inputs.md#funding-inputs-for-both-parties). It applies whether
+the seller is maker or taker.
 
 The seller builds the swap transaction from the buyer's input descriptions, signs its own inputs and
 sends the transaction to the buyer. The buyer signs its inputs, publishes the transaction and sends
-it back. The seller compares the returned transaction with its own after it removes the scripts and
-witnesses of the buyer's inputs, so this comparison fixes everything except the buyer's signatures.
+it back. The seller compares the returned transaction with its own after clearing only the buyer's
+witnesses. This comparison also checks that every buyer scriptSig is still empty.
 The other checks of the buyer's input descriptions before the seller signs, against its DAO state,
 are outside this scope.
 
@@ -43,8 +44,7 @@ never confirms.
 
 ## Compatibility
 
-The buyer's BSQ wallet signs its inputs in this form and lists each output once, so the rules do not
-reject an honest buyer. Messages and persisted data do not change.
+An older buyer can complete a swap with native P2WPKH inputs using its existing messages.
 
 ## Not covered
 

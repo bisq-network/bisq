@@ -12,10 +12,22 @@ buyer uses the described values to check that the seller pays its share of the m
 not take more change than it is due. How the fees are shared is described in
 [`../../bsq-swap-fee-handling.md`](../../bsq-swap-fee-handling.md).
 
-The seller's check of the buyer's inputs is outside this scope. The seller builds the transaction
+Both parties apply the funding script rule below. The seller builds the transaction
 itself from the buyer's input descriptions, so the buyer's inputs are bound to their descriptions
 by construction. The seller's check of the buyer's signatures is specified in
 [`bsq-swap-buyer-signatures.md`](bsq-swap-buyer-signatures.md).
+
+## Funding inputs for both parties
+
+Every buyer BSQ input and seller BTC input must spend a native P2WPKH output. Each party checks
+the script of the referenced parent output before signing. A transaction with even one other input
+type is ineligible. The buyer completes a P2WPKH input by adding its witness, which preserves the
+transaction ID the seller already monitors.
+
+Wallet selection, fee estimates and offer funding checks use only eligible outputs. The buyer
+needs spendable BSQ recognized by the DAO. The seller needs selectable BTC. A wallet with mixed
+output types can trade up to the amount its eligible outputs cover, including fees. Payout and
+change addresses follow the existing swap address rules.
 
 ## Security invariant
 
@@ -57,8 +69,8 @@ The rule is evaluated on the output which the seller input spends, as required b
 invariant above. A check of the described output alone could be bypassed by describing a BTC output
 of the same parent transaction.
 
-An output of a BSQ transaction which the DAO classifies as a BTC output, for example the BTC change
-of a transaction which paid a trade fee in BSQ, is not a BSQ output. The seller may spend it.
+The seller may spend a native P2WPKH output of a BSQ transaction that the DAO classifies as BTC,
+for example the BTC change of a transaction which paid a trade fee in BSQ.
 
 The seller applies the same rule when it selects its BTC inputs, for the swap and for the estimate
 of the funds it needs. It does not select an output which its DAO state holds as an unspent BSQ
@@ -67,20 +79,11 @@ besides such outputs, the seller has missing funds.
 
 ## Seller signatures
 
-Before the buyer signs, each seller input must be in the form in which the seller's wallet signs it,
-and its signature must be valid for the value and the script of the spent output. The seller's
-wallet signs only P2PK, P2PKH and P2WPKH outputs, always with SIGHASH_ALL, in this form:
+Before the buyer signs, each seller input must have an empty scriptSig and a witness with exactly
+two items, a SIGHASH_ALL signature followed by the compressed public key. The signature must be
+valid for the value and script of the spent P2WPKH output.
 
-- P2WPKH: an empty scriptSig and a witness with exactly the signature and the compressed public key.
-- P2PKH: a scriptSig with exactly the signature and the public key as shortest pushes, and no
-  witness.
-- P2PK: a scriptSig with exactly the signature as shortest push, and no witness.
-
-The public key must be compressed or uncompressed; the network does not relay a hybrid encoded key.
-
-The buyer rejects every other form. The script check which the buyer uses verifies signatures only
-for these output types, and even for them it does not check all rules of the network, for example
-the number of witness items or the ANYONECANPAY flag of a witness signature. A seller input which
+The buyer checks the witness form as well as the signature. A seller input which
 the network rejects or does not relay leaves the buyer with a transaction which does not confirm. If
 the seller can correct such an input later, it also gives the seller the same option as an unsigned
 input.
@@ -95,8 +98,8 @@ detect it (see Not covered).
 
 ## Compatibility
 
-Honest sellers of all versions build their inputs from their own descriptions, so the binding rules
-do not reject an honest transaction. Messages and persisted data do not change.
+Older peers can trade when all funding inputs spend native P2WPKH outputs. An updated peer
+rejects legacy funding before it signs. Existing trade history uses the same persisted format.
 
 A seller of an older version does not exclude BSQ outputs from its coin selection and can select a
 BSQ output which its BTC wallet holds. The buyer rejects such a request instead of signing a
