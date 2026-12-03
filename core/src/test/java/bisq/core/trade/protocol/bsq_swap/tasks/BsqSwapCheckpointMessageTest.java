@@ -17,6 +17,7 @@
 
 package bisq.core.trade.protocol.bsq_swap.tasks;
 
+import bisq.core.btc.wallet.BsqWalletService;
 import bisq.core.btc.wallet.TradeWalletService;
 import bisq.core.btc.wallet.TxBroadcaster;
 import bisq.core.btc.wallet.WalletsManager;
@@ -290,6 +291,7 @@ class BsqSwapCheckpointMessageTest {
             Offer offer = mock(Offer.class);
             when(offer.getId()).thenReturn("trade-id");
             when(provider.getDaoFacade()).thenReturn(checkpoint.facade);
+            when(provider.getBsqWalletService()).thenReturn(mock(BsqWalletService.class));
             when(provider.getTradeWalletService()).thenReturn(tradeWallet);
             when(provider.getWalletsManager()).thenReturn(wallets);
             when(provider.getP2PService()).thenReturn(p2p);

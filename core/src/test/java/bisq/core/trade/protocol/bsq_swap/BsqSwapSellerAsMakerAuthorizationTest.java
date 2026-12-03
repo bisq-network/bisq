@@ -67,9 +67,12 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 /**
  * The BTC seller of a BSQ swap as maker. A taker who pays BSQ sends its BSQ inputs with its take offer request, the
@@ -82,6 +85,7 @@ class BsqSwapSellerAsMakerAuthorizationTest {
     private BsqSwapSellerTestEnvironment env;
     private OfferBookService offerBookService;
     private PersistenceManager<TradableList<OpenOffer>> openOffersPersistence;
+    private PersistenceManager<TradableList<BsqSwapTrade>> swapHistoryPersistence;
     private final List<Runnable> pendingWrites = new ArrayList<>();
     private final List<Consumer<Throwable>> pendingWriteFailures = new ArrayList<>();
     private OpenOfferManager openOfferManager;
@@ -129,7 +133,9 @@ class BsqSwapSellerAsMakerAuthorizationTest {
         openOfferManager.getObservableList().add(new OpenOffer(env.offer));
         env.useOpenOfferManager(openOfferManager);
 
-        bsqSwapTradeManager = mock(BsqSwapTradeManager.class);
+        swapHistoryPersistence = mock(PersistenceManager.class);
+        bsqSwapTradeManager = new BsqSwapTradeManager(env.keyRing,
+                mock(PriceFeedService.class), env.bsqWalletService, swapHistoryPersistence);
         tradeManager = new TradeManager(mock(User.class),
                 env.keyRing,
                 env.btcWalletService,
@@ -167,10 +173,9 @@ class BsqSwapSellerAsMakerAuthorizationTest {
 
         env.walletsReceive(published, PENDING);
 
-        ArgumentCaptor<BsqSwapTrade> completed = ArgumentCaptor.forClass(BsqSwapTrade.class);
-        verify(bsqSwapTradeManager).onTradeCompleted(completed.capture());
-        assertEquals(BsqSwapTrade.State.COMPLETED, completed.getValue().getTradeState());
-        assertEquals(published.getTxId().toString(), completed.getValue().getTxId());
+        BsqSwapTrade completed = bsqSwapTradeManager.getCompletedBsqSwapTrade().get();
+        assertEquals(BsqSwapTrade.State.COMPLETED, completed.getTradeState());
+        assertEquals(published.getTxId().toString(), completed.getTxId());
     }
 
     // The taker has not published the tx, and the reservation of the offer ends after 60 seconds
@@ -233,7 +238,7 @@ class BsqSwapSellerAsMakerAuthorizationTest {
 
         assertTrue(env.sentRequests.isEmpty());
         assertEquals(0, env.numWatchedTxs());
-        verify(bsqSwapTradeManager, never()).onTradeCompleted(any());
+        assertTrue(bsqSwapTradeManager.getBsqSwapTrades().isEmpty());
         assertEquals(OpenOffer.State.AVAILABLE, openOfferManager.getOpenOfferById(OFFER_ID).orElseThrow().getState());
         verify(offerBookService, never()).removeOffer(any(), any(), any());
 
@@ -286,6 +291,16 @@ class BsqSwapSellerAsMakerAuthorizationTest {
     }
 
     @Test
+    void leavesNoWalletListenerIfTheDaoIsUnavailableBeforeHandoff() {
+        receiveRequest();
+        when(env.daoFacade.isDaoStateReadyAndInSync()).thenReturn(false);
+        completeWrites();
+
+        assertTrue(env.sentRequests.isEmpty());
+        assertEquals(0, env.numWatchedTxs());
+    }
+
+    @Test
     void ignoresFinalizedMessagesWhileTheOfferWriteIsPending() {
         receiveRequest();
         BsqSwapSellerAsMakerProtocol protocol = registeredSellerProtocol();
@@ -320,8 +335,31 @@ class BsqSwapSellerAsMakerAuthorizationTest {
 
         protocol.onDirectMessage(env.finalizedMessage(finalized), BUYER);
 
-        verify(bsqSwapTradeManager).onTradeCompleted(protocol.trade);
+        assertEquals(List.of(protocol.trade), bsqSwapTradeManager.getBsqSwapTrades());
         assertEquals(finalized.getTxId().toString(), protocol.trade.getTxId());
+    }
+
+    @Test
+    void walletSettlementCorrectsHistoryAfterTheFinalizedMessageAndABroadcastFailure() {
+        receiveRequestAndWrite();
+        BsqSwapSellerAsMakerProtocol protocol = registeredSellerProtocol();
+        Transaction published = env.buyerSigns(env.lastSentTx(), env.buyersKey);
+        var walletsManager = env.provider.getWalletsManager();
+        doThrow(new IllegalStateException("Wallet unavailable")).when(walletsManager)
+                .publishAndCommitBsqTx(any(), any(), any());
+        protocol.onDirectMessage(env.finalizedMessage(published), BUYER);
+        assertTrue(protocol.trade.hasFailed());
+        assertEquals(List.of(protocol.trade), bsqSwapTradeManager.getBsqSwapTrades());
+        bsqSwapTradeManager.resetCompletedBsqSwapTrade();
+
+        env.walletsReceive(published, PENDING);
+
+        assertFalse(protocol.trade.hasFailed());
+        assertTrue(protocol.trade.isCompleted());
+        assertEquals(List.of(protocol.trade), bsqSwapTradeManager.getBsqSwapTrades());
+        assertNull(bsqSwapTradeManager.getCompletedBsqSwapTrade().get());
+        verify(swapHistoryPersistence, times(2)).requestPersistence();
+        assertEquals(0, env.numWatchedTxs());
     }
 
     @Test
@@ -335,11 +373,11 @@ class BsqSwapSellerAsMakerAuthorizationTest {
         protocol.onDirectMessage(env.finalizedMessage(published), BUYER);
 
         assertNull(protocol.trade.getTxId());
-        verify(bsqSwapTradeManager, never()).onTradeCompleted(any());
+        assertTrue(bsqSwapTradeManager.getBsqSwapTrades().isEmpty());
 
         env.walletsReceive(published, PENDING);
 
-        verify(bsqSwapTradeManager).onTradeCompleted(protocol.trade);
+        assertEquals(List.of(protocol.trade), bsqSwapTradeManager.getBsqSwapTrades());
         assertEquals(published.getTxId().toString(), protocol.trade.getTxId());
         assertFalse(protocol.trade.hasFailed());
         assertEquals(0, env.numWatchedTxs());

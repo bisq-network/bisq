@@ -91,6 +91,7 @@ public abstract class BsqSwapTrade extends TradeModel {
     transient private Volume volume;
     @Nullable
     transient private Transaction transaction;
+    transient private boolean settledInWallet;
     transient final private ObjectProperty<State> stateProperty = new SimpleObjectProperty<>(state);
 
 
@@ -233,7 +234,7 @@ public abstract class BsqSwapTrade extends TradeModel {
     ///////////////////////////////////////////////////////////////////////////////////////////
 
     public void setState(State state) {
-        if (state.ordinal() < this.state.ordinal()) {
+        if (state.ordinal() < this.state.ordinal() && !(settledInWallet && state == State.COMPLETED)) {
             String message = "Unexpected state change to a previous state.\n" +
                     "Old state is: " + this.state + ". New state is: " + state;
             log.warn(message);
@@ -246,6 +247,21 @@ public abstract class BsqSwapTrade extends TradeModel {
     public void applyTransaction(Transaction transaction) {
         this.transaction = transaction;
         txId = transaction.getTxId().toString();
+    }
+
+    public void completeFromWallet(Transaction transaction) {
+        applyTransaction(transaction);
+        setErrorMessage(null);
+        settledInWallet = true;
+        setState(State.COMPLETED);
+    }
+
+    @Override
+    public void setErrorMessage(String errorMessage) {
+        // A delivery timeout or send failure can arrive after the wallet has verified settlement.
+        if (!settledInWallet) {
+            super.setErrorMessage(errorMessage);
+        }
     }
 
 

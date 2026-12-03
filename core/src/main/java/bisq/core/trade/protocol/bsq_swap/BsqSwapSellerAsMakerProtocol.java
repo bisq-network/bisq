@@ -32,7 +32,6 @@ import bisq.core.trade.protocol.bsq_swap.tasks.seller_as_maker.ProcessBuyersBsqS
 import bisq.core.trade.protocol.bsq_swap.tasks.seller_as_maker.SellerAsMakerClosesOpenOffer;
 import bisq.core.trade.protocol.bsq_swap.tasks.seller_as_maker.SellerAsMakerCreatesAndSignsTx;
 import bisq.core.trade.protocol.bsq_swap.tasks.seller_as_maker.SellerAsMakerProcessBsqSwapFinalizedTxMessage;
-import bisq.core.trade.protocol.bsq_swap.tasks.seller_as_maker.SellerAsMakerSetupTxListener;
 
 import bisq.network.p2p.NodeAddress;
 
@@ -63,7 +62,6 @@ public class BsqSwapSellerAsMakerProtocol extends BsqSwapSellerProtocol implemen
                         ProcessBuyersBsqSwapRequest.class,
                         SellerAsMakerCreatesAndSignsTx.class,
                         SellerAsMakerClosesOpenOffer.class,
-                        SellerAsMakerSetupTxListener.class,
                         SendBsqSwapFinalizeTxRequest.class)
                         .using(new TradeTaskRunner(trade,
                                 () -> {

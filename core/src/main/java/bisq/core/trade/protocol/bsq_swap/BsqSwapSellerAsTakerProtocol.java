@@ -31,7 +31,6 @@ import bisq.core.trade.protocol.bsq_swap.tasks.seller.SendBsqSwapFinalizeTxReque
 import bisq.core.trade.protocol.bsq_swap.tasks.seller_as_taker.ProcessBsqSwapTxInputsMessage;
 import bisq.core.trade.protocol.bsq_swap.tasks.seller_as_taker.SellerAsTakerCreatesAndSignsTx;
 import bisq.core.trade.protocol.bsq_swap.tasks.seller_as_taker.SellerAsTakerProcessBsqSwapFinalizedTxMessage;
-import bisq.core.trade.protocol.bsq_swap.tasks.seller_as_taker.SellerAsTakerSetupTxListener;
 import bisq.core.trade.protocol.bsq_swap.tasks.seller_as_taker.SendSellersBsqSwapRequest;
 
 import bisq.network.p2p.NodeAddress;
@@ -80,7 +79,6 @@ public class BsqSwapSellerAsTakerProtocol extends BsqSwapSellerProtocol implemen
                 .setup(tasks(
                         ProcessBsqSwapTxInputsMessage.class,
                         SellerAsTakerCreatesAndSignsTx.class,
-                        SellerAsTakerSetupTxListener.class,
                         SendBsqSwapFinalizeTxRequest.class)
                         .using(new TradeTaskRunner(trade,
                                 () -> {

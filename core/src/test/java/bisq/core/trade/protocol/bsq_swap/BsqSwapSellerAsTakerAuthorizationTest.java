@@ -22,8 +22,12 @@ import bisq.core.testutil.ManualTimer;
 import bisq.core.trade.TradeManager;
 import bisq.core.trade.model.bsq_swap.BsqSwapSellerAsTakerTrade;
 import bisq.core.trade.model.bsq_swap.BsqSwapTrade;
+import bisq.core.trade.protocol.bsq_swap.messages.BsqSwapFinalizeTxRequest;
 import bisq.core.trade.protocol.bsq_swap.model.BsqSwapProtocolModel;
 import bisq.core.trade.protocol.bsq_swap.tasks.seller_as_taker.SellerAsTakerCreatesAndSignsTx;
+
+import bisq.network.p2p.NetworkNotReadyException;
+import bisq.network.p2p.SendDirectMessageListener;
 
 import bisq.common.UserThread;
 import bisq.common.crypto.PubKeyRing;
@@ -54,6 +58,10 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.isA;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 
 /**
@@ -232,6 +240,39 @@ class BsqSwapSellerAsTakerAuthorizationTest {
         assertNull(trade.getBsqSwapProtocolModel().getTx());
     }
 
+    // The network layer refuses the message before it leaves our node, so the maker never gets our signature
+    @Test
+    void leavesNoWalletListenerIfTheSignedTxCannotBeHandedToTheNetwork() {
+        doThrow(new NetworkNotReadyException()).when(env.p2PService)
+                .sendEncryptedDirectMessage(any(), any(), isA(BsqSwapFinalizeTxRequest.class), any());
+
+        receiveInputs();
+
+        assertTrue(trade.hasFailed());
+        assertEquals(0, env.numWatchedTxs());
+    }
+
+    @Test
+    void aWalletSettlementSurvivesALateDeliveryFailure() {
+        var delivery = new AtomicReference<SendDirectMessageListener>();
+        doAnswer(invocation -> {
+            env.sentRequests.add(invocation.getArgument(2));
+            delivery.set(invocation.getArgument(3));
+            return null;
+        }).when(env.p2PService).sendEncryptedDirectMessage(any(), any(), isA(BsqSwapFinalizeTxRequest.class), any());
+        receiveInputs();
+        Transaction published = env.buyerSigns(env.lastSentTx(), env.buyersKey);
+        env.walletsReceive(published, PENDING);
+
+        ManualTimer.firePendingTimers();
+        assertFalse(trade.hasFailed());
+        delivery.get().onFault("Delivery acknowledgement was lost");
+
+        assertFalse(trade.hasFailed());
+        assertTrue(trade.isCompleted());
+        assertEquals(published.getTxId().toString(), trade.getTxId());
+    }
+
     @Test
     void acceptsTheMakersFinalizedTransactionAfterSendingTheSignature() {
         receiveInputs();
@@ -256,6 +297,8 @@ class BsqSwapSellerAsTakerAuthorizationTest {
         assertSame(failedMessage, trade.getBsqSwapProtocolModel().getTradeMessage());
         assertNull(trade.getTxId());
 
+        // The desktop take-offer view sets this state when it displays a protocol error.
+        trade.setState(BsqSwapTrade.State.FAILED);
         env.walletsReceive(published, PENDING);
         protocol.onDirectMessage(env.finalizedMessage(published), BUYER);
 

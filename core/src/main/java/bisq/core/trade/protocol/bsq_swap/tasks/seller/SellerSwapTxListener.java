@@ -21,19 +21,15 @@ import bisq.core.btc.listeners.TxConfidenceListener;
 import bisq.core.btc.model.RawTransactionInput;
 import bisq.core.btc.wallet.BsqWalletService;
 import bisq.core.trade.model.bsq_swap.BsqSwapTrade;
-import bisq.core.trade.protocol.bsq_swap.tasks.BsqSwapTask;
+import bisq.core.trade.protocol.bsq_swap.model.BsqSwapProtocolModel;
 
 import bisq.common.UserThread;
-import bisq.common.taskrunner.TaskRunner;
 
 import org.bitcoinj.core.NetworkParameters;
 import org.bitcoinj.core.Transaction;
 import org.bitcoinj.core.TransactionConfidence;
 
-import javafx.beans.value.ChangeListener;
-
 import java.util.List;
-import java.util.Objects;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -49,70 +45,35 @@ import static org.bitcoinj.core.TransactionConfidence.ConfidenceType.PENDING;
  * See docs/specifications/trade/bsq-swap-seller-signing.md.
  */
 @Slf4j
-public abstract class SellerSetupTxListener extends BsqSwapTask {
+final class SellerSwapTxListener {
+    private final BsqSwapTrade trade;
+    private final BsqSwapProtocolModel protocolModel;
     @Nullable
     private TxConfidenceListener confidenceListener;
-    private ChangeListener<BsqSwapTrade.State> stateListener;
 
-    public SellerSetupTxListener(TaskRunner<BsqSwapTrade> taskHandler, BsqSwapTrade bsqSwapTrade) {
-        super(taskHandler, bsqSwapTrade);
+    SellerSwapTxListener(BsqSwapTrade trade) {
+        this.trade = trade;
+        this.protocolModel = trade.getBsqSwapProtocolModel();
     }
 
-    @Override
-    protected void run() {
-        try {
-            if (trade.isCompleted()) {
-                complete();
-                return;
-            }
-
-            BsqWalletService walletService = protocolModel.getBsqWalletService();
-
-            // The buyer completes its P2WPKH inputs by adding witnesses, which preserve this txId.
-            String txId = Objects.requireNonNull(protocolModel.getTransaction()).getTxId().toString();
-            TransactionConfidence confidence = walletService.getConfidenceForTxId(txId);
-
-            if (processConfidence(confidence)) {
-                complete();
-                return;
-            }
-
-            confidenceListener = new TxConfidenceListener(txId) {
-                @Override
-                public void onTransactionConfidenceChanged(TransactionConfidence confidence) {
-                    if (processConfidence(confidence)) {
-                        cleanup();
-                    }
-                }
-            };
-            walletService.addTxConfidenceListener(confidenceListener);
-
-            // In case we received the message from the peer with the tx we get the trade state set to completed
-            // and we stop listening on the network for the tx
-            stateListener = (observable, oldValue, newValue) -> {
-                if (newValue == BsqSwapTrade.State.COMPLETED) {
-                    cleanup();
-                }
-            };
-            trade.stateProperty().addListener(stateListener);
-
-            // We complete immediately, our object stays alive because the listener has a reference in the walletService
-            complete();
-        } catch (Throwable t) {
-            failed(t);
+    void start(String txId) {
+        BsqWalletService walletService = protocolModel.getBsqWalletService();
+        if (trade.isCompleted() || processConfidence(walletService.getConfidenceForTxId(txId))) {
+            return;
         }
+
+        confidenceListener = new TxConfidenceListener(txId) {
+            @Override
+            public void onTransactionConfidenceChanged(TransactionConfidence confidence) {
+                if (processConfidence(confidence)) {
+                    stop();
+                }
+            }
+        };
+        walletService.addTxConfidenceListener(confidenceListener);
     }
 
     private boolean processConfidence(TransactionConfidence confidence) {
-        if (confidence == null) {
-            return false;
-        }
-
-        if (trade.getTransaction(protocolModel.getBsqWalletService()) != null) {
-            // If we have the tx already set, we are done
-            return true;
-        }
-
         if (!isInNetwork(confidence)) {
             return false;
         }
@@ -126,16 +87,12 @@ public abstract class SellerSetupTxListener extends BsqSwapTask {
             return false;
         }
 
-        trade.applyTransaction(walletTx);
-        trade.setErrorMessage(null);
-        trade.setState(BsqSwapTrade.State.COMPLETED);
+        trade.completeFromWallet(walletTx);
         protocolModel.getTradeManager().onBsqSwapTradeCompleted(trade);
-        protocolModel.getTradeManager().requestPersistence();
 
         log.info("Received buyers tx from network {}", walletTx);
         return true;
     }
-
 
     // A tx in a block has passed the consensus checks, and a light wallet gets it without witness data. An unconfirmed
     // tx is only what a peer relayed, and its tx ID does not cover the witnesses.
@@ -160,13 +117,11 @@ public abstract class SellerSetupTxListener extends BsqSwapTask {
                         confidence.getConfidenceType().equals(PENDING));
     }
 
-    private void cleanup() {
+    void stop() {
         UserThread.execute(() -> {
             if (confidenceListener != null) {
                 protocolModel.getBsqWalletService().removeTxConfidenceListener(confidenceListener);
-            }
-            if (stateListener != null) {
-                trade.stateProperty().removeListener(stateListener);
+                confidenceListener = null;
             }
         });
     }
