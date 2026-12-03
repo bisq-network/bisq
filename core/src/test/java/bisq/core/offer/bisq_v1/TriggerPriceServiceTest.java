@@ -137,6 +137,7 @@ class TriggerPriceServiceTest {
         final OpenOfferManager openOfferManager = mock(OpenOfferManager.class);
         final MempoolService mempoolService = mock(MempoolService.class);
         final SimpleIntegerProperty updateCounter = new SimpleIntegerProperty(0);
+        final PriceFeedService priceFeedService = mock(PriceFeedService.class);
         final List<Consumer<TxValidator>> startedChecks = new ArrayList<>();
         long now = 1_000_000_000L;
 
@@ -144,7 +145,6 @@ class TriggerPriceServiceTest {
             when(openOfferManager.getObservableList()).thenReturn(FXCollections.observableArrayList(openOffer));
             P2PService p2PService = mock(P2PService.class);
             when(p2PService.isBootstrapped()).thenReturn(true);
-            PriceFeedService priceFeedService = mock(PriceFeedService.class);
             when(priceFeedService.updateCounterProperty()).thenReturn(updateCounter);
             when(priceFeedService.getMarketPrice("USD")).thenReturn(externalPrice(60));
             when(mempoolService.canCheckOwnOfferFee(any())).thenReturn(true);
@@ -203,6 +203,18 @@ class TriggerPriceServiceTest {
         check.priceUpdate();
         assertEquals(2, check.startedChecks.size());
         assertEquals(FeeValidationStatus.ACK_FEE_OK, check.openOffer.getFeeValidationStatus());
+    }
+
+    // The price feed has no price for the currency of every offer. The check of the fee tx does not need one.
+    @Test
+    void theFeeTxOfAnOwnOfferIsCheckedAlsoWithoutAMarketPriceForItsCurrency() {
+        OwnOfferFeeCheck check = new OwnOfferFeeCheck();
+        when(check.priceFeedService.getMarketPrice("USD")).thenReturn(null);
+
+        check.priceUpdate();
+        check.lastCheckEndsWith(FeeValidationStatus.NACK_BTC_TX_NOT_FOUND);
+
+        verify(check.openOfferManager).deactivateOpenOffer(same(check.openOffer), any(), any());
     }
 
     // A lookup can take minutes. Each price feed update would otherwise start another one for the same offer.

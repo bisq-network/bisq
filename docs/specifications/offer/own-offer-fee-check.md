@@ -18,7 +18,9 @@ here. Both checks ask the block explorers in the same way and share the limit of
 
 1. On mainnet the node checks the maker fee transaction of each own Bisq v1 offer which is available and has
    not been checked yet. It starts the check at an update of the price feed, not before the chain has one
-   block more than when the offer was created. A BSQ swap offer has no maker fee transaction.
+   block more than when the offer was created. The check needs no market price: the node also checks an
+   offer in a currency for which the price feed has no price. A BSQ swap offer has no maker fee
+   transaction.
 2. A result which passes ends the checks of the offer while it stays active.
 3. A result which says that the transaction is not valid deactivates the offer and shows a notice with the
    result: for example a transaction which no block explorer knows, a fee which is too low, or an unknown
@@ -36,6 +38,9 @@ here. Both checks ask the block explorers in the same way and share the limit of
 
 ## Reasons
 
+- Rule 1, market price: the node made the check together with the check of the trigger price of the offer,
+  and only for offers in a currency for which the price feed had a price. An offer with a fixed price in
+  another currency stayed unchecked for as long as the price feed had no price for its currency.
 - Rule 4: the node of the maker created the fee transaction itself. An outage of the block explorers, or an
   answer which the node cannot evaluate, says nothing against the transaction. Such a result deactivated
   every own offer, and the user had to activate each one by hand. A node which runs without a user, such as

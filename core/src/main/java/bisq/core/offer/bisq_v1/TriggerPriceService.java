@@ -51,7 +51,6 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
@@ -133,21 +132,22 @@ public class TriggerPriceService {
         onPriceFeedChanged(true);
     }
 
+    // Only the trigger price needs a market price. The check of the fee tx is also made for an offer in a currency
+    // for which the price feed has no price.
     private void onPriceFeedChanged(boolean bootstrapping) {
-        openOffersByCurrency.keySet().stream()
-                .map(priceFeedService::getMarketPrice)
-                .filter(Objects::nonNull)
-                .filter(marketPrice -> openOffersByCurrency.containsKey(marketPrice.getCurrencyCode()))
-                .forEach(marketPrice -> {
-                    openOffersByCurrency.get(marketPrice.getCurrencyCode()).stream()
-                            .filter(openOffer -> !openOffer.isDeactivated())
-                            .forEach(openOffer -> {
-                                checkPriceThreshold(marketPrice, openOffer);
-                                if (!bootstrapping) {
-                                    maybeCheckOfferFee(openOffer);
-                                }
-                            });
-                });
+        openOffersByCurrency.forEach((currencyCode, openOffers) -> {
+            MarketPrice marketPrice = priceFeedService.getMarketPrice(currencyCode);
+            openOffers.stream()
+                    .filter(openOffer -> !openOffer.isDeactivated())
+                    .forEach(openOffer -> {
+                        if (marketPrice != null) {
+                            checkPriceThreshold(marketPrice, openOffer);
+                        }
+                        if (!bootstrapping) {
+                            maybeCheckOfferFee(openOffer);
+                        }
+                    });
+        });
     }
 
     public static boolean wasTriggered(MarketPrice marketPrice, OpenOffer openOffer) {
