@@ -41,8 +41,4 @@ public class SellerAsTakerSetupTxListener extends SellerSetupTxListener {
             failed(t);
         }
     }
-
-    @Override
-    protected void onTradeCompleted() {
-    }
 }

@@ -29,6 +29,7 @@ import bisq.core.trade.protocol.bsq_swap.tasks.EnforceFilterVersion;
 import bisq.core.trade.protocol.bsq_swap.tasks.seller.SellerMaybePublishesTx;
 import bisq.core.trade.protocol.bsq_swap.tasks.seller.SendBsqSwapFinalizeTxRequest;
 import bisq.core.trade.protocol.bsq_swap.tasks.seller_as_maker.ProcessBuyersBsqSwapRequest;
+import bisq.core.trade.protocol.bsq_swap.tasks.seller_as_maker.SellerAsMakerClosesOpenOffer;
 import bisq.core.trade.protocol.bsq_swap.tasks.seller_as_maker.SellerAsMakerCreatesAndSignsTx;
 import bisq.core.trade.protocol.bsq_swap.tasks.seller_as_maker.SellerAsMakerProcessBsqSwapFinalizedTxMessage;
 import bisq.core.trade.protocol.bsq_swap.tasks.seller_as_maker.SellerAsMakerSetupTxListener;
@@ -62,6 +63,7 @@ public class BsqSwapSellerAsMakerProtocol extends BsqSwapSellerProtocol implemen
                         ApplyFilter.class,
                         ProcessBuyersBsqSwapRequest.class,
                         SellerAsMakerCreatesAndSignsTx.class,
+                        SellerAsMakerClosesOpenOffer.class,
                         SellerAsMakerSetupTxListener.class,
                         SendBsqSwapFinalizeTxRequest.class)
                         .using(new TradeTaskRunner(trade,

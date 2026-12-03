@@ -231,6 +231,11 @@ class BsqSwapSellerTestEnvironment {
                 .count();
     }
 
+    // The number of txs for which our wallet has a confidence listener
+    long numWatchedTxs() {
+        return txConfidenceListeners.size();
+    }
+
     Transaction lastSentTx() {
         return new Transaction(PARAMS, sentRequests.get(sentRequests.size() - 1).getTx());
     }

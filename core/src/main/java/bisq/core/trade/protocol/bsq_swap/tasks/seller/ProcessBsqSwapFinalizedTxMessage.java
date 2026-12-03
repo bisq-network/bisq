@@ -82,13 +82,10 @@ public abstract class ProcessBsqSwapFinalizedTxMessage extends BsqSwapTask {
             trade.setState(BsqSwapTrade.State.COMPLETED);
             protocolModel.getTradeManager().onBsqSwapTradeCompleted(trade);
             protocolModel.getTradeManager().requestPersistence();
-            onTradeCompleted();
 
             complete();
         } catch (Throwable t) {
             failed(t);
         }
     }
-
-    protected abstract void onTradeCompleted();
 }

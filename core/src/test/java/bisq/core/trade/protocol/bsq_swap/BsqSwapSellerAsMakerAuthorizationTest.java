@@ -45,6 +45,10 @@ import bisq.common.persistence.PersistenceManager;
 
 import org.bitcoinj.core.Transaction;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
+
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -52,19 +56,31 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 import static bisq.core.trade.protocol.bsq_swap.BsqSwapSellerTestEnvironment.BUYER;
+import static bisq.core.trade.protocol.bsq_swap.BsqSwapSellerTestEnvironment.OFFER_ID;
 import static org.bitcoinj.core.TransactionConfidence.ConfidenceType.PENDING;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 /**
  * The BTC seller of a BSQ swap as maker. A taker who pays BSQ sends its BSQ inputs with its take offer request, the
- * seller signs the swap tx over its BTC inputs and sends it, and the taker signs its inputs and publishes the tx.
+ * seller signs the swap tx over its BTC inputs and sends it, and the taker signs its inputs and publishes the tx. The
+ * signed tx stays valid until the seller spends its inputs otherwise, so a second signature for the offer can lead to
+ * a second swap. The offer is reserved for 60 seconds after a request.
  * See docs/specifications/trade/bsq-swap-seller-signing.md.
  */
 class BsqSwapSellerAsMakerAuthorizationTest {
     private BsqSwapSellerTestEnvironment env;
+    private OfferBookService offerBookService;
     private PersistenceManager<TradableList<OpenOffer>> openOffersPersistence;
+    private final List<Runnable> pendingWrites = new ArrayList<>();
+    private final List<Consumer<Throwable>> pendingWriteFailures = new ArrayList<>();
     private OpenOfferManager openOfferManager;
     private BsqSwapTradeManager bsqSwapTradeManager;
     private TradeManager tradeManager;
@@ -77,7 +93,14 @@ class BsqSwapSellerAsMakerAuthorizationTest {
         // Our sell offer: we sell BTC for BSQ
         env = new BsqSwapSellerTestEnvironment(true);
 
+        // A write to disk completes when the test lets it complete
         openOffersPersistence = mock(PersistenceManager.class);
+        doAnswer(invocation -> {
+            pendingWrites.add(invocation.getArgument(0));
+            pendingWriteFailures.add(invocation.getArgument(1));
+            return null;
+        }).when(openOffersPersistence).persistNow(any(), any());
+        offerBookService = mock(OfferBookService.class);
         openOfferManager = new OpenOfferManager(new CoreContext(),
                 null,
                 env.keyRing,
@@ -86,7 +109,7 @@ class BsqSwapSellerAsMakerAuthorizationTest {
                 env.btcWalletService,
                 env.tradeWalletService,
                 env.bsqWalletService,
-                mock(OfferBookService.class),
+                offerBookService,
                 null,
                 null,
                 null,
@@ -136,7 +159,7 @@ class BsqSwapSellerAsMakerAuthorizationTest {
 
     @Test
     void completesTheTradeWhenTheTakerPublishesTheSwapTx() {
-        receiveRequest();
+        receiveRequestAndWrite();
         Transaction published = env.buyerSigns(env.lastSentTx(), env.buyersKey);
 
         env.walletsReceive(published, PENDING);
@@ -147,9 +170,123 @@ class BsqSwapSellerAsMakerAuthorizationTest {
         assertEquals(published.getTxId().toString(), completed.getValue().getTxId());
     }
 
+    // The taker has not published the tx, and the reservation of the offer ends after 60 seconds
+    @Test
+    void doesNotSignAgainForARequestAfterTheReservationOfTheOffer() {
+        receiveRequestAndWrite();
+        assertEquals(1, env.sentRequests.size());
+
+        ManualTimer.firePendingTimers();
+        receiveRequestAndWrite();
+
+        assertEquals(1, env.sentRequests.size());
+    }
+
+    // Pending BSQ swap trades are not persisted, and the open offers are available again after a restart. If the
+    // offer was still on disk, a restart would let it be taken again.
+    @Test
+    void sendsTheSignedTxOnlyAfterTheOfferIsRemovedFromTheOpenOffersOnDisk() {
+        List<Boolean> offerOpenAtSend = new ArrayList<>();
+        List<Integer> unfinishedWritesAtSend = new ArrayList<>();
+        env.atSend.add(() -> {
+            offerOpenAtSend.add(openOfferManager.getOpenOfferById(OFFER_ID).isPresent());
+            unfinishedWritesAtSend.add(pendingWrites.size());
+        });
+
+        receiveRequest();
+        assertTrue(env.sentRequests.isEmpty());
+        assertFalse(openOfferManager.getOpenOfferById(OFFER_ID).isPresent());
+
+        completeWrites();
+
+        assertEquals(1, env.sentRequests.size());
+        assertEquals(List.of(false), offerOpenAtSend);
+        assertEquals(List.of(0), unfinishedWritesAtSend);
+    }
+
+    // Without the signature, the taker cannot publish a swap tx, so we do not watch for one
+    @Test
+    void doesNotSendTheSignedTxIfTheOfferCannotBeRemovedFromDisk() {
+        receiveRequest();
+
+        failWrites();
+
+        assertTrue(env.sentRequests.isEmpty());
+        assertEquals(0, env.numWatchedTxs());
+        verify(bsqSwapTradeManager, never()).onTradeCompleted(any());
+        assertEquals(OpenOffer.State.AVAILABLE, openOfferManager.getOpenOfferById(OFFER_ID).orElseThrow().getState());
+        verify(offerBookService, never()).removeOffer(any(), any(), any());
+
+        receiveRequestAndWrite();
+
+        assertEquals(1, env.sentRequests.size());
+        assertTrue(openOfferManager.getOpenOfferById(OFFER_ID).isEmpty());
+        verify(offerBookService).removeOffer(any(), any(), any());
+    }
+
+    // An offer which is available can be taken by another request in the meantime
+    @Test
+    void anOfferWhichIsNotReservedForTheTradeIsNotClosedForSigning() {
+        OpenOffer openOffer = openOfferManager.getOpenOfferById(OFFER_ID).orElseThrow();
+
+        assertThrows(IllegalArgumentException.class,
+                () -> openOfferManager.closeReservedBsqSwapOffer(env.offer, () -> {
+                }, failure -> {
+                }));
+
+        assertEquals(OpenOffer.State.AVAILABLE, openOffer.getState());
+        assertTrue(openOfferManager.getOpenOfferById(OFFER_ID).isPresent());
+        verify(openOffersPersistence, never()).persistNow(any(), any());
+    }
+
+    // For example, the user removed the offer
+    @Test
+    void anOfferWhichIsNotOpenAnymoreIsNotClosedForSigning() {
+        openOfferManager.getObservableList().clear();
+
+        assertThrows(IllegalStateException.class,
+                () -> openOfferManager.closeReservedBsqSwapOffer(env.offer, () -> {
+                }, failure -> {
+                }));
+
+        verify(openOffersPersistence, never()).persistNow(any(), any());
+    }
+
+    @Test
+    void aWriteThatSucceedsAfterTimeoutDoesNotReleaseTheSignature() {
+        receiveRequest();
+        assertEquals(1, pendingWrites.size());
+
+        ManualTimer.firePendingTimers();
+        completeWrites();
+
+        assertTrue(env.sentRequests.isEmpty());
+        assertEquals(0, env.numWatchedTxs());
+        assertTrue(openOfferManager.getOpenOfferById(OFFER_ID).isEmpty());
+    }
+
+    private void receiveRequestAndWrite() {
+        receiveRequest();
+        completeWrites();
+    }
+
     private void receiveRequest() {
         tradeManager.onDirectMessage(
                 env.fromBuyer(env.buyersBsqSwapRequest(env.newBuyersBsqInput(false, env.takerFee))),
                 BUYER);
+    }
+
+    private void completeWrites() {
+        List<Runnable> writes = List.copyOf(pendingWrites);
+        pendingWrites.clear();
+        pendingWriteFailures.clear();
+        writes.forEach(Runnable::run);
+    }
+
+    private void failWrites() {
+        List<Consumer<Throwable>> failures = List.copyOf(pendingWriteFailures);
+        pendingWrites.clear();
+        pendingWriteFailures.clear();
+        failures.forEach(failure -> failure.accept(new IllegalStateException("Disk full")));
     }
 }

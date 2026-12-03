@@ -130,7 +130,6 @@ public abstract class SellerSetupTxListener extends BsqSwapTask {
         trade.setState(BsqSwapTrade.State.COMPLETED);
         protocolModel.getTradeManager().onBsqSwapTradeCompleted(trade);
         protocolModel.getTradeManager().requestPersistence();
-        onTradeCompleted();
 
         log.info("Received buyers tx from network {}", walletTx);
         return true;
@@ -170,6 +169,4 @@ public abstract class SellerSetupTxListener extends BsqSwapTask {
             }
         });
     }
-
-    protected abstract void onTradeCompleted();
 }
