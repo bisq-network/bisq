@@ -63,6 +63,7 @@ import javax.inject.Inject;
 import javax.inject.Named;
 
 import com.google.common.annotations.VisibleForTesting;
+import com.google.common.util.concurrent.MoreExecutors;
 import com.google.common.util.concurrent.Service;
 
 import org.apache.commons.lang3.StringUtils;
@@ -93,6 +94,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Collectors;
 
 import lombok.Getter;
@@ -119,7 +121,8 @@ public class WalletsSetup {
     private static final long STARTUP_TIMEOUT = 180;
     // Covers WalletConfig.PEER_GROUP_STOP_TIMEOUT_SEC plus saving the wallets and closing the SPV file. Together with
     // the open offer removal and the P2P shutdown it has to fit into the 10 sec. timeout in BisqExecutable.
-    private static final long SHUT_DOWN_TIMEOUT_SEC = WalletConfig.PEER_GROUP_STOP_TIMEOUT_SEC + 1;
+    @VisibleForTesting
+    static final long SHUT_DOWN_TIMEOUT_SEC = WalletConfig.PEER_GROUP_STOP_TIMEOUT_SEC + 1;
     private static final String BSQ_WALLET_FILE_NAME = "bisq_BSQ.wallet";
     private static final String SPV_CHAIN_FILE_NAME = "bisq.spvchain";
 
@@ -145,7 +148,8 @@ public class WalletsSetup {
     private final List<Runnable> setupCompletedHandlers = new ArrayList<>();
     public final BooleanProperty shutDownComplete = new SimpleBooleanProperty();
     private final boolean useAllProvidedNodes;
-    private WalletConfig walletConfig;
+    @VisibleForTesting
+    WalletConfig walletConfig;
 
     ///////////////////////////////////////////////////////////////////////////////////////////
     // Constructor
@@ -343,20 +347,87 @@ public class WalletsSetup {
 
     public void shutDown() {
         log.info("walletsSetup shutDown started");
-        if (walletConfig != null) {
-            try {
-                walletConfig.stopAsync();
-                walletConfig.awaitTerminated(SHUT_DOWN_TIMEOUT_SEC, TimeUnit.SECONDS);
-                log.info("walletConfig shutDown completed");
-            } catch (TimeoutException e) {
-                log.warn("walletConfig shutDown not completed after {} sec. We continue the shutdown.",
-                        SHUT_DOWN_TIMEOUT_SEC);
-            } catch (Throwable t) {
-                log.error("walletConfig shutDown failed", t);
-            }
+        AtomicBoolean completed = new AtomicBoolean();
+        try {
+            stopWalletConfig(completed);
+        } catch (Throwable t) {
+            // Our callers wait for shutDownComplete, so it must be set whatever goes wrong here.
+            log.error("walletsSetup shutDown failed", t);
+            completed.set(true);
+            shutDownComplete.set(true);
+        }
+    }
+
+    private void stopWalletConfig(AtomicBoolean completed) {
+        WalletConfig walletConfig = this.walletConfig;
+        if (walletConfig == null) {
+            shutDownComplete.set(true);
+            return;
         }
 
-        shutDownComplete.set(true);
+        Service.State state = walletConfig.state();
+        if (state == Service.State.TERMINATED || state == Service.State.FAILED) {
+            // Listeners do not get past state transitions replayed, so we cannot wait for one here.
+            log.info("walletConfig was already stopped. state={}", state);
+            shutDownComplete.set(true);
+            return;
+        }
+
+        // We do not wait for the termination on the calling thread. That is the user thread, and the WalletConfig
+        // shutDown takes up to WalletConfig.PEER_GROUP_STOP_TIMEOUT_SEC. A blocked user thread also blocks the
+        // timers of our callers, e.g. the shutdown timeout of ExecutableForAppWithP2p.
+        Timer timeoutTimer;
+        try {
+            timeoutTimer = UserThread.runAfter(() -> {
+                if (completed.compareAndSet(false, true)) {
+                    log.warn("walletConfig shutDown not completed after {} sec. We continue the shutdown.",
+                            SHUT_DOWN_TIMEOUT_SEC);
+                    shutDownComplete.set(true);
+                }
+            }, SHUT_DOWN_TIMEOUT_SEC);
+        } catch (Throwable t) {
+            // Without a timer we cannot wait, but the wallets still have to be saved.
+            walletConfig.stopAsync();
+            throw t;
+        }
+
+        walletConfig.addListener(new Service.Listener() {
+            @Override
+            public void terminated(@NotNull Service.State from) {
+                onWalletConfigStopped(completed, timeoutTimer, null);
+            }
+
+            @Override
+            public void failed(@NotNull Service.State from, @NotNull Throwable failure) {
+                onWalletConfigStopped(completed, timeoutTimer, failure);
+            }
+        }, MoreExecutors.directExecutor());
+
+        walletConfig.stopAsync();
+
+        // The service could have reached a terminal state before our listener was added, which is not replayed.
+        state = walletConfig.state();
+        if (state == Service.State.TERMINATED || state == Service.State.FAILED) {
+            onWalletConfigStopped(completed, timeoutTimer, state == Service.State.FAILED ?
+                    walletConfig.failureCause() : null);
+        }
+    }
+
+    // Called from the WalletConfig service thread
+    private void onWalletConfigStopped(AtomicBoolean completed, Timer timeoutTimer, @Nullable Throwable failure) {
+        UserThread.execute(() -> {
+            timeoutTimer.stop();
+            if (!completed.compareAndSet(false, true)) {
+                return;
+            }
+
+            if (failure != null) {
+                log.error("walletConfig shutDown failed", failure);
+            } else {
+                log.info("walletConfig shutDown completed");
+            }
+            shutDownComplete.set(true);
+        });
     }
 
     public void reSyncSPVChain() throws IOException {
@@ -493,13 +564,18 @@ public class WalletsSetup {
     // Getters
     ///////////////////////////////////////////////////////////////////////////////////////////
 
+    // The getters for the wallets and the PeerGroup return null once the WalletConfig is stopping, as the user thread
+    // keeps running during the stop and WalletConfig throws there. Same as getChain.
+    @Nullable
     public Wallet getBtcWallet() {
-        return walletConfig.btcWallet();
+        WalletConfig walletConfig = this.walletConfig;
+        return walletConfig != null && walletConfig.stateStartingOrRunning() ? walletConfig.btcWallet() : null;
     }
 
     @Nullable
     public Wallet getBsqWallet() {
-        return walletConfig.bsqWallet();
+        WalletConfig walletConfig = this.walletConfig;
+        return walletConfig != null && walletConfig.stateStartingOrRunning() ? walletConfig.bsqWallet() : null;
     }
 
     public NetworkParameters getParams() {
@@ -515,11 +591,14 @@ public class WalletsSetup {
 
     @Nullable
     public BlockChain getChain() {
+        WalletConfig walletConfig = this.walletConfig;
         return walletConfig != null && walletConfig.stateStartingOrRunning() ? walletConfig.chain() : null;
     }
 
+    @Nullable
     public PeerGroup getPeerGroup() {
-        return walletConfig.peerGroup();
+        WalletConfig walletConfig = this.walletConfig;
+        return walletConfig != null && walletConfig.stateStartingOrRunning() ? walletConfig.peerGroup() : null;
     }
 
     public WalletConfig getWalletConfig() {
@@ -551,8 +630,14 @@ public class WalletsSetup {
     }
 
     public boolean isChainHeightSyncedWithinTolerance() {
+        // The user thread keeps running while the WalletConfig stops, so this is also called then.
+        BlockChain chain = getChain();
+        if (chain == null) {
+            log.warn("The wallet is not running, we cannot tell if our chain height is in sync with peer nodes");
+            return false;
+        }
         int peersChainHeight = PeerGroup.getMostCommonChainHeight(connectedPeers.get());
-        int bestChainHeight = walletConfig.chain().getBestChainHeight();
+        int bestChainHeight = chain.getBestChainHeight();
         if (params.getId().equals(NetworkParameters.ID_REGTEST)) {
             // Regtest mines blocks in bursts far faster than bitcoinj refreshes a peer's
             // tracked best height, so our own downloaded chain height routinely runs AHEAD of
@@ -590,12 +675,17 @@ public class WalletsSetup {
                 .collect(Collectors.toSet());
     }
 
+    // A stopping or failed WalletConfig cannot broadcast, whatever the number of peers.
     public boolean hasSufficientPeersForBroadcast() {
-        return numPeers.get() >= getMinBroadcastConnections();
+        WalletConfig walletConfig = this.walletConfig;
+        return walletConfig != null && walletConfig.stateStartingOrRunning() &&
+                numPeers.get() >= walletConfig.getMinBroadcastConnections();
     }
 
+    // walletConfig is null after a failure of the WalletConfig.
     public int getMinBroadcastConnections() {
-        return walletConfig.getMinBroadcastConnections();
+        WalletConfig walletConfig = this.walletConfig;
+        return walletConfig != null ? walletConfig.getMinBroadcastConnections() : 0;
     }
 
 

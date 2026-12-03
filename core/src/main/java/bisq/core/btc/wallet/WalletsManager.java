@@ -143,9 +143,16 @@ public class WalletsManager {
     }
 
     public void maybeAddSegwitKeychains(KeyParameter aesKey) {
+        // The wallets are null while the wallet config stops or after it failed. The user can unlock the wallet then.
+        Wallet btcWallet = walletsSetup.getBtcWallet();
+        Wallet bsqWallet = walletsSetup.getBsqWallet();
+        if (btcWallet == null || bsqWallet == null) {
+            log.warn("The wallets are not running, we do not add the segwit keychains");
+            return;
+        }
         var walletConfig = walletsSetup.getWalletConfig();
-        walletConfig.maybeAddSegwitKeychain(walletConfig.btcWallet(), aesKey, false);
-        walletConfig.maybeAddSegwitKeychain(walletConfig.bsqWallet(), aesKey, true);
+        walletConfig.maybeAddSegwitKeychain(btcWallet, aesKey, false);
+        walletConfig.maybeAddSegwitKeychain(bsqWallet, aesKey, true);
     }
 
     public DeterministicSeed getDecryptedSeed(KeyParameter aesKey,

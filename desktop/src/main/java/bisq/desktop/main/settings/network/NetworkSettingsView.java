@@ -499,7 +499,12 @@ public class NetworkSettingsView extends ActivatableView<GridPane, Void> {
 
     private void updateBitcoinPeersTable() {
         bitcoinNetworkListItems.clear();
-        bitcoinNetworkListItems.setAll(walletsSetup.getPeerGroup().getConnectedPeers().stream()
+        PeerGroup peerGroup = walletsSetup.getPeerGroup();
+        if (peerGroup == null) {
+            // The wallet is stopping
+            return;
+        }
+        bitcoinNetworkListItems.setAll(peerGroup.getConnectedPeers().stream()
                 .map(BitcoinNetworkListItem::new)
                 .collect(Collectors.toList()));
         if (walletsSetup.connectedPeersProperty().get() != null) {

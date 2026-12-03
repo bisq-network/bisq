@@ -56,6 +56,7 @@ import com.google.common.annotations.VisibleForTesting;
 
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -228,6 +229,7 @@ public abstract class ExecutableForAppWithP2p extends BisqExecutable {
                 injector.getInstance(OpenBsqSwapOfferService.class).shutDown();
                 injector.getInstance(RpcService.class).shutDown();
                 injector.getInstance(DaoSetup.class).shutDown();
+                AtomicBoolean walletShutDownStarted = new AtomicBoolean();
                 injector.getInstance(OpenOfferManager.class).shutDown(() -> injector.getInstance(P2PService.class).shutDown(() -> {
                     injector.getInstance(WalletsSetup.class).shutDownComplete.addListener((ov, o, n) -> {
                         module.close(injector);
@@ -237,12 +239,21 @@ public abstract class ExecutableForAppWithP2p extends BisqExecutable {
                             log.info("Graceful shutdown completed. Exiting now.");
                         });
                     });
+                    walletShutDownStarted.set(true);
                     injector.getInstance(WalletsSetup.class).shutDown();
                     injector.getInstance(BtcWalletService.class).shutDown();
                     injector.getInstance(BsqWalletService.class).shutDown();
                 }));
                 // we wait max 5 sec.
                 UserThread.runAfter(() -> {
+                    // WalletsSetup.shutDown does not block the user thread anymore, so this timer can fire while the
+                    // wallets are saved and the SPV file is closed. Once the wallet shutdown has started, the exit
+                    // is left to the shutDownComplete listener above, which the WalletsSetup timeout bounds.
+                    if (walletShutDownStarted.get() && !injector.getInstance(WalletsSetup.class).shutDownComplete.get()) {
+                        log.warn("Graceful shutdown timeout reached while the wallet shutdown is still running. " +
+                                "We wait for the wallet shutdown to complete.");
+                        return;
+                    }
                     PersistenceManager.flushAllDataToDiskAtShutdown(() -> {
                         completeShutDown(requestedExitStatus, 1, TimeUnit.SECONDS);
                         log.info("Graceful shutdown caused a timeout. Exiting now.");

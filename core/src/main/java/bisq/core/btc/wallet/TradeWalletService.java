@@ -23,7 +23,6 @@ import bisq.core.btc.exceptions.WalletException;
 import bisq.core.btc.model.AddressEntry;
 import bisq.core.btc.model.PreparedDepositTxAndMakerInputs;
 import bisq.core.btc.model.RawTransactionInput;
-import bisq.core.btc.setup.WalletConfig;
 import bisq.core.btc.setup.WalletsSetup;
 import bisq.core.btc.wallet.utils.DepositTransactionUtils;
 import bisq.core.btc.wallet.utils.PayoutTransactionUtil;
@@ -40,6 +39,7 @@ import org.bitcoinj.core.Coin;
 import org.bitcoinj.core.ECKey;
 import org.bitcoinj.core.InsufficientMoneyException;
 import org.bitcoinj.core.NetworkParameters;
+import org.bitcoinj.core.PeerGroup;
 import org.bitcoinj.core.SegwitAddress;
 import org.bitcoinj.core.Sha256Hash;
 import org.bitcoinj.core.SignatureDecodeException;
@@ -91,8 +91,6 @@ public class TradeWalletService {
     @Nullable
     private Wallet wallet;
     @Nullable
-    private WalletConfig walletConfig;
-    @Nullable
     private KeyParameter aesKey;
 
 
@@ -106,10 +104,7 @@ public class TradeWalletService {
         this.walletsSetup = walletsSetup;
         this.preferences = preferences;
         this.params = Config.baseCurrencyNetworkParameters();
-        walletsSetup.addSetupCompletedHandler(() -> {
-            walletConfig = walletsSetup.getWalletConfig();
-            wallet = walletsSetup.getBtcWallet();
-        });
+        walletsSetup.addSetupCompletedHandler(() -> wallet = walletsSetup.getBtcWallet());
     }
 
 
@@ -1236,13 +1231,17 @@ public class TradeWalletService {
     ///////////////////////////////////////////////////////////////////////////////////////////
 
     public void broadcastTx(Transaction tx, TxBroadcaster.Callback callback) {
-        checkNotNull(walletConfig);
-        TxBroadcaster.broadcastTx(wallet, walletConfig.peerGroup(), tx, callback);
+        PeerGroup peerGroup = WalletService.getPeerGroupOrFail(walletsSetup, tx, callback);
+        if (peerGroup != null) {
+            TxBroadcaster.broadcastTx(wallet, peerGroup, tx, callback);
+        }
     }
 
     public void broadcastTx(Transaction tx, TxBroadcaster.Callback callback, int timeoutInSec) {
-        checkNotNull(walletConfig);
-        TxBroadcaster.broadcastTx(wallet, walletConfig.peerGroup(), tx, callback, timeoutInSec);
+        PeerGroup peerGroup = WalletService.getPeerGroupOrFail(walletsSetup, tx, callback);
+        if (peerGroup != null) {
+            TxBroadcaster.broadcastTx(wallet, peerGroup, tx, callback, timeoutInSec);
+        }
     }
 
 
