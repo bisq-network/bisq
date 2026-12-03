@@ -17,17 +17,23 @@
 
 package bisq.core.trade.protocol.bsq_swap;
 
+import bisq.core.btc.model.RawTransactionInput;
 import bisq.core.testutil.ManualTimer;
 import bisq.core.trade.TradeManager;
 import bisq.core.trade.model.bsq_swap.BsqSwapSellerAsTakerTrade;
 import bisq.core.trade.model.bsq_swap.BsqSwapTrade;
 import bisq.core.trade.protocol.bsq_swap.model.BsqSwapProtocolModel;
+import bisq.core.trade.protocol.bsq_swap.tasks.seller_as_taker.SellerAsTakerCreatesAndSignsTx;
 
 import bisq.common.UserThread;
 import bisq.common.crypto.PubKeyRing;
+import bisq.common.taskrunner.TaskRunner;
 
 import org.bitcoinj.core.ECKey;
 import org.bitcoinj.core.Transaction;
+
+import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -40,13 +46,17 @@ import static bisq.core.trade.protocol.bsq_swap.BsqSwapSellerTestEnvironment.wit
 import static bisq.core.trade.protocol.bsq_swap.BsqSwapSellerTestEnvironment.withoutWitnesses;
 import static org.bitcoinj.core.TransactionConfidence.ConfidenceType.BUILDING;
 import static org.bitcoinj.core.TransactionConfidence.ConfidenceType.PENDING;
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 
 /**
  * The BTC seller of a BSQ swap as taker. The maker pays BSQ: it answers the take offer request with its BSQ inputs,
  * the seller signs the swap tx over its BTC inputs and sends it, and the maker signs its inputs and publishes the tx.
+ * A signed tx stays valid until the seller spends its inputs otherwise, so the seller must sign only once for a trade.
  * The seller learns from its wallet that the maker has published the tx, also if the maker does not send it.
  * See docs/specifications/trade/bsq-swap-seller-signing.md.
  */
@@ -88,6 +98,38 @@ class BsqSwapSellerAsTakerAuthorizationTest {
 
         assertEquals(BsqSwapTrade.State.COMPLETED, trade.getTradeState());
         assertEquals(published.getTxId().toString(), trade.getTxId());
+    }
+
+    // The maker has not published the tx. The new inputs do not reach the model, which the watcher of the swap tx and
+    // the maker's message with the tx are checked against.
+    @Test
+    void signsOnlyOnceAlthoughTheMakerSendsNewInputs() {
+        receiveInputs();
+        assertEquals(1, env.sentRequests.size());
+        List<RawTransactionInput> signedInputs = trade.getBsqSwapProtocolModel().getTradePeer().getInputs();
+
+        receiveInputs();
+
+        assertEquals(1, env.sentRequests.size());
+        assertEquals(signedInputs, trade.getBsqSwapProtocolModel().getTradePeer().getInputs());
+        assertNull(trade.getErrorMessage());
+        assertEquals(BsqSwapTrade.State.PREPARATION, trade.getTradeState());
+    }
+
+    @SuppressWarnings({"rawtypes", "unchecked"})
+    @Test
+    void theSigningTaskDoesNotSignASecondTime() {
+        receiveInputs();
+        byte[] signedTx = trade.getBsqSwapProtocolModel().getTx();
+
+        AtomicReference<String> errorMessage = new AtomicReference<>();
+        TaskRunner taskRunner = new TaskRunner(trade, BsqSwapTrade.class, () -> {
+        }, errorMessage::set);
+        taskRunner.addTasks(SellerAsTakerCreatesAndSignsTx.class);
+        taskRunner.run();
+
+        assertNotNull(errorMessage.get());
+        assertArrayEquals(signedTx, trade.getBsqSwapProtocolModel().getTx());
     }
 
     // A peer can relay an unconfirmed tx which can never be mined. The witnesses are not part of the tx ID.
@@ -133,6 +175,17 @@ class BsqSwapSellerAsTakerAuthorizationTest {
         env.walletsReceive(withoutWitnesses(env.buyerSigns(env.lastSentTx(), env.buyersKey)), BUILDING);
 
         assertEquals(BsqSwapTrade.State.COMPLETED, trade.getTradeState());
+    }
+
+    @Test
+    void repeatedInputsDoNotCancelTheDeliveryTimeout() {
+        env.atSend.add(this::receiveInputs);
+        env.atSend.add(ManualTimer::firePendingTimers);
+
+        receiveInputs();
+
+        assertEquals(1, env.sentRequests.size());
+        assertTrue(trade.hasFailed());
     }
 
     private void receiveInputs() {
