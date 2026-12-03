@@ -80,8 +80,11 @@ public class BsqSwapBuyerAsMakerProtocol extends BsqSwapBuyerProtocol implements
     // Incoming message handling
     ///////////////////////////////////////////////////////////////////////////////////////////
 
+    // Once the swap has failed, for example by its timeout, the user sees it as failed, so we do not sign and publish
+    // a swap tx which arrives later. See docs/specifications/trade/bsq-swap-seller-signing.md.
     void handle(BsqSwapFinalizeTxRequest message, NodeAddress sender) {
-        expect(preCondition(PREPARATION == trade.getTradeState())
+        expect(preCondition(PREPARATION == trade.getTradeState() &&
+                !trade.hasFailed())
                 .with(message)
                 .from(sender))
                 .setup(tasks(
