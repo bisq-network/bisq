@@ -53,7 +53,8 @@ price stay exposed until they update.
   maker looks up the refund agent of the offer, which a BSQ swap offer does not have. The maker then
   frees the offer, and the failed trade stays in its pending trades.
 - A BSQ swap request that the maker accepts but that fails later in the swap, for example because of
-  invalid BSQ inputs, keeps the offer reserved until the reservation ends.
+  invalid BSQ inputs, keeps the offer reserved until the reservation ends. A maker who sells BTC
+  closes the offer before it sends its signature: [`bsq-swap-seller-signing.md`](bsq-swap-seller-signing.md).
 - The maker does not check the filter flag that disables BSQ swaps when it receives a BSQ swap
   request. The flag stops users from creating BSQ swap offers and from taking them, but not the
   maker's side of a swap.
