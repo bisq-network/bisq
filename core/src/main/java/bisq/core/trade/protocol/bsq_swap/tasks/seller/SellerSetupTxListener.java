@@ -18,6 +18,7 @@
 package bisq.core.trade.protocol.bsq_swap.tasks.seller;
 
 import bisq.core.btc.listeners.TxConfidenceListener;
+import bisq.core.btc.model.RawTransactionInput;
 import bisq.core.btc.wallet.BsqWalletService;
 import bisq.core.trade.model.bsq_swap.BsqSwapTrade;
 import bisq.core.trade.protocol.bsq_swap.tasks.BsqSwapTask;
@@ -25,20 +26,28 @@ import bisq.core.trade.protocol.bsq_swap.tasks.BsqSwapTask;
 import bisq.common.UserThread;
 import bisq.common.taskrunner.TaskRunner;
 
+import org.bitcoinj.core.NetworkParameters;
 import org.bitcoinj.core.Transaction;
 import org.bitcoinj.core.TransactionConfidence;
 
 import javafx.beans.value.ChangeListener;
 
+import java.util.List;
 import java.util.Objects;
 
 import lombok.extern.slf4j.Slf4j;
 
 import javax.annotation.Nullable;
 
+import static bisq.core.trade.validation.TransactionValidation.checkBsqSwapInputSignatures;
+import static com.google.common.base.Preconditions.checkNotNull;
 import static org.bitcoinj.core.TransactionConfidence.ConfidenceType.BUILDING;
 import static org.bitcoinj.core.TransactionConfidence.ConfidenceType.PENDING;
 
+/**
+ * Completes the trade when our wallet sees the swap tx in the network, also if the buyer does not send it to us.
+ * See docs/specifications/trade/bsq-swap-seller-signing.md.
+ */
 @Slf4j
 public abstract class SellerSetupTxListener extends BsqSwapTask {
     @Nullable
@@ -113,6 +122,10 @@ public abstract class SellerSetupTxListener extends BsqSwapTask {
             return false;
         }
 
+        if (confidence.getConfidenceType() == PENDING && !hasValidSignatures(walletTx)) {
+            return false;
+        }
+
         trade.applyTransaction(walletTx);
         trade.setState(BsqSwapTrade.State.COMPLETED);
         protocolModel.getTradeManager().onBsqSwapTradeCompleted(trade);
@@ -123,6 +136,23 @@ public abstract class SellerSetupTxListener extends BsqSwapTask {
         return true;
     }
 
+
+    // A tx in a block has passed the consensus checks, and a light wallet gets it without witness data. An unconfirmed
+    // tx is only what a peer relayed, and its tx ID does not cover the witnesses.
+    private boolean hasValidSignatures(Transaction tx) {
+        NetworkParameters params = protocolModel.getBsqWalletService().getParams();
+        List<RawTransactionInput> buyersInputs = checkNotNull(protocolModel.getTradePeer().getInputs());
+        List<RawTransactionInput> sellersInputs = checkNotNull(protocolModel.getInputs());
+        try {
+            checkBsqSwapInputSignatures(tx, 0, buyersInputs, params, "buyer");
+            checkBsqSwapInputSignatures(tx, buyersInputs.size(), sellersInputs, params, "seller");
+            return true;
+        } catch (RuntimeException e) {
+            log.warn("Ignoring an unconfirmed tx with the tx ID of our swap tx but without valid signatures. " +
+                    "tradeId={}, txId={}, error={}", trade.getId(), tx.getTxId(), e.toString());
+            return false;
+        }
+    }
 
     private boolean isInNetwork(TransactionConfidence confidence) {
         return confidence != null &&
