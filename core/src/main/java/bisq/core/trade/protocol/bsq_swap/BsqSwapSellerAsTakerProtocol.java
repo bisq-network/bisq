@@ -70,10 +70,12 @@ public class BsqSwapSellerAsTakerProtocol extends BsqSwapSellerProtocol implemen
     ///////////////////////////////////////////////////////////////////////////////////////////
 
     // The maker can publish the tx which we sign until we spend our inputs otherwise, so we sign only once, also if
-    // the maker sends other inputs. See docs/specifications/trade/bsq-swap-seller-signing.md.
+    // the maker sends other inputs, and not after our take has failed, for example by its timeout.
+    // See docs/specifications/trade/bsq-swap-seller-signing.md.
     private void handle(BsqSwapTxInputsMessage message, NodeAddress sender) {
         given(preCondition(PREPARATION == trade.getTradeState() &&
-                trade.getBsqSwapProtocolModel().getTx() == null)
+                trade.getBsqSwapProtocolModel().getTx() == null &&
+                !trade.hasFailed())
                 .with(message)
                 .from(sender))
                 .setup(tasks(

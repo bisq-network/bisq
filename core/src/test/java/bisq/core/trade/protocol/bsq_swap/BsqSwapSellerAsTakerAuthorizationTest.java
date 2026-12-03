@@ -132,6 +132,18 @@ class BsqSwapSellerAsTakerAuthorizationTest {
         assertArrayEquals(signedTx, trade.getBsqSwapProtocolModel().getTx());
     }
 
+    // The take fails when the maker does not answer within 40 seconds. The user sees the take as failed.
+    @Test
+    void doesNotSignForInputsWhichArriveAfterTheTimeoutOfTheTake() {
+        ManualTimer.firePendingTimers();
+        assertNotNull(trade.getErrorMessage());
+
+        receiveInputs();
+
+        assertTrue(env.sentRequests.isEmpty());
+        assertNull(trade.getBsqSwapProtocolModel().getTx());
+    }
+
     // A peer can relay an unconfirmed tx which can never be mined. The witnesses are not part of the tx ID.
     @Test
     void anUnconfirmedSwapTxWithAnInvalidBuyerSignatureDoesNotCompleteTheTrade() {
