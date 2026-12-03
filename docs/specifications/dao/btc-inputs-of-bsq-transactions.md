@@ -57,7 +57,9 @@ state shows that the output carries no BSQ and cannot get any:
 An output of a BSQ transaction which the DAO classifies as a BTC output, for example the BTC change of
 an earlier BSQ transaction, carries no BSQ. Once its block is parsed it may be spent.
 
-The BTC wallet applies the rules when it selects the BTC inputs.
+The BTC wallet applies the rules when it selects the BTC inputs, and again before it signs them. Before
+signing, it refuses the transaction if a BTC input spends an excluded output, or an output which the
+BTC wallet does not know, however the input was added.
 
 If the BTC wallet has not enough BTC besides the excluded outputs, the user has missing funds.
 

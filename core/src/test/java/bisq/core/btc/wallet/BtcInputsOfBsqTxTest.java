@@ -17,6 +17,7 @@
 
 package bisq.core.btc.wallet;
 
+import bisq.core.btc.exceptions.TransactionVerificationException;
 import bisq.core.btc.model.AddressEntry;
 import bisq.core.btc.model.AddressEntryList;
 import bisq.core.btc.setup.WalletsSetup;
@@ -46,11 +47,14 @@ import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -58,8 +62,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * The BTC wallet adds BTC inputs to the BSQ inputs of a prepared tx. It selects no output which the caller excludes.
- * See docs/specifications/dao/btc-inputs-of-bsq-transactions.md.
+ * The BTC wallet adds BTC inputs to the BSQ inputs of a prepared tx. It selects and signs no output which the caller
+ * excludes. See docs/specifications/dao/btc-inputs-of-bsq-transactions.md.
  */
 class BtcInputsOfBsqTxTest {
     private static final NetworkParameters PARAMS = MainNetParams.get();
@@ -123,6 +127,38 @@ class BtcInputsOfBsqTxTest {
         assertEquals(Set.of(other.getTxId()), spentWalletTxIds(tx));
     }
 
+    @ParameterizedTest
+    @EnumSource(Builder.class)
+    void signsNoOutputWhichIsExcludedBeforeSigning(Builder builder) {
+        addToWallet(tx(OTHER_VALUE, fundingAddress), 6);
+
+        assertThrows(TransactionVerificationException.class,
+                () -> complete(builder, output -> isAskedBeforeSigning()));
+    }
+
+    @Test
+    void checkBeforeSigningSkipsTheBsqInputs() {
+        Transaction other = addToWallet(tx(OTHER_VALUE, fundingAddress), 6);
+        Transaction tx = new Transaction(PARAMS);
+        tx.addInput(bsqFundingTx.getOutput(0));
+        tx.addInput(other.getOutput(0));
+        Predicate<TransactionOutput> isExcluded = output -> output.getParentTransaction() == bsqFundingTx;
+
+        assertDoesNotThrow(() -> WalletService.checkNoExcludedBtcInput(tx, 1, isExcluded));
+        assertThrows(TransactionVerificationException.class,
+                () -> WalletService.checkNoExcludedBtcInput(tx, 0, isExcluded));
+    }
+
+    @Test
+    void checkBeforeSigningRefusesBtcInputOfUnknownOutput() {
+        Transaction tx = new Transaction(PARAMS);
+        tx.addInput(bsqFundingTx.getOutput(0));
+        tx.addInput(Sha256Hash.of(new ECKey().getPubKey()), 0, ScriptBuilder.createEmpty());
+
+        assertThrows(TransactionVerificationException.class,
+                () -> WalletService.checkNoExcludedBtcInput(tx, 1, output -> false));
+    }
+
 
     ///////////////////////////////////////////////////////////////////////////////////////////
     // Helpers
@@ -167,6 +203,13 @@ class BtcInputsOfBsqTxTest {
                 .skip(1)
                 .map(input -> input.getOutpoint().getHash())
                 .collect(Collectors.toSet());
+    }
+
+    // Accepts every output in the coin selection and excludes every output in the check before signing, so that only
+    // that check can refuse the tx
+    private static boolean isAskedBeforeSigning() {
+        return StackWalker.getInstance().walk(frames ->
+                frames.anyMatch(frame -> frame.getMethodName().equals("checkNoExcludedBtcInput")));
     }
 
     // The confidence is looked up by the tx id, so we set it only after the tx is complete

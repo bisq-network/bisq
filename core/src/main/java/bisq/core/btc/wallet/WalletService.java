@@ -94,6 +94,7 @@ import java.util.Set;
 import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -274,6 +275,24 @@ public abstract class WalletService {
                         "Your wallet contains a non-SegWit (legacy) UTXO that cannot be used for trading. " +
                                 "Please consolidate your funds to a SegWit (bech32, bc1...) address before " +
                                 "creating or taking offers. Offending input scriptPubKey: " + scriptPubKey);
+            }
+        }
+    }
+
+    // The coin selection skips the outputs which the caller excludes from the BTC inputs of a transaction with BSQ
+    // inputs. Checked again before the BTC inputs are signed, so that no other way of adding inputs can sign one.
+    // See docs/specifications/dao/btc-inputs-of-bsq-transactions.md.
+    public static void checkNoExcludedBtcInput(Transaction transaction,
+                                               int indexOfBtcFirstInput,
+                                               Predicate<TransactionOutput> isExcluded)
+            throws TransactionVerificationException {
+        List<TransactionInput> inputs = transaction.getInputs();
+        for (int i = indexOfBtcFirstInput; i < inputs.size(); i++) {
+            TransactionInput input = inputs.get(i);
+            TransactionOutput connectedOutput = input.getConnectedOutput();
+            if (connectedOutput == null || isExcluded.test(connectedOutput)) {
+                throw new TransactionVerificationException("The BTC input " + i + " spends the output " +
+                        input.getOutpoint() + ", which a transaction with BSQ inputs must not spend.");
             }
         }
     }

@@ -158,9 +158,9 @@ public class BtcWalletService extends WalletService {
     // Public Methods
     ///////////////////////////////////////////////////////////////////////////////////////////
 
-    // The completePrepared...Tx methods add BTC inputs to the BSQ inputs of a prepared tx. They select no output for
-    // which isExcluded is true. This wallet does not know which of its outputs the DAO state holds as BSQ, so the
-    // caller supplies isExcluded. See docs/specifications/dao/btc-inputs-of-bsq-transactions.md.
+    // The completePrepared...Tx methods add BTC inputs to the BSQ inputs of a prepared tx. They select and sign no
+    // output for which isExcluded is true. This wallet does not know which of its outputs the DAO state holds as BSQ,
+    // so the caller supplies isExcluded. See docs/specifications/dao/btc-inputs-of-bsq-transactions.md.
 
     ///////////////////////////////////////////////////////////////////////////////////////////
     // Burn BSQ txs (some proposal txs, asset listing fee tx, proof of burn tx)
@@ -296,7 +296,7 @@ public class BtcWalletService extends WalletService {
         while (isFeeOutsideTolerance);
 
         // Sign all BTC inputs
-        signAllBtcInputs(indexOfBtcFirstInput, resultTx);
+        signAllBtcInputs(indexOfBtcFirstInput, resultTx, isExcluded);
 
         checkWalletConsistency(wallet);
         verifyTransaction(resultTx);
@@ -341,7 +341,7 @@ public class BtcWalletService extends WalletService {
         int indexOfBtcFirstInput = preparedTx.getInputs().size();
 
         Transaction tx = addInputsForMinerFee(preparedTx, opReturnData, isExcluded);
-        signAllBtcInputs(indexOfBtcFirstInput, tx);
+        signAllBtcInputs(indexOfBtcFirstInput, tx, isExcluded);
 
         checkWalletConsistency(wallet);
         verifyTransaction(tx);
@@ -420,7 +420,10 @@ public class BtcWalletService extends WalletService {
         return resultTx;
     }
 
-    private void signAllBtcInputs(int indexOfBtcFirstInput, Transaction tx) throws TransactionVerificationException {
+    private void signAllBtcInputs(int indexOfBtcFirstInput,
+                                  Transaction tx,
+                                  Predicate<TransactionOutput> isExcluded) throws TransactionVerificationException {
+        checkNoExcludedBtcInput(tx, indexOfBtcFirstInput, isExcluded);
         for (int i = indexOfBtcFirstInput; i < tx.getInputs().size(); i++) {
             TransactionInput input = tx.getInputs().get(i);
             checkArgument(input.getConnectedOutput() != null && input.getConnectedOutput().isMine(wallet),
@@ -603,7 +606,7 @@ public class BtcWalletService extends WalletService {
                 resultTx.getFee().value < txFeePerVbyte.multiply(resultTx.getVsize()).value);
 
         // Sign all BTC inputs
-        signAllBtcInputs(preparedBsqTxInputs.size(), resultTx);
+        signAllBtcInputs(preparedBsqTxInputs.size(), resultTx, isExcluded);
 
         checkWalletConsistency(wallet);
         verifyTransaction(resultTx);

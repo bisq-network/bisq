@@ -284,6 +284,7 @@ public class TradeWalletService {
             removeDust(resultTx);
 
             // Sign all BTC inputs
+            WalletService.checkNoExcludedBtcInput(resultTx, preparedBsqTxInputsSize, isExcluded);
             for (int i = preparedBsqTxInputsSize; i < resultTx.getInputs().size(); i++) {
                 TransactionInput txIn = resultTx.getInputs().get(i);
                 checkArgument(txIn.getConnectedOutput() != null &&
