@@ -78,13 +78,15 @@ public class CurrencyFormatTest {
     }
 
     @Test
-    public void toPositiveSatoshisRefusesZero() {
+    public void toPositiveSatoshisRefusesZeroAndNegativeAmounts() {
         assertEquals(1, toPositiveSatoshis("0.00000001"));
         assertEquals(5_000_000, toPositiveSatoshis("0.05"));
 
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
                 () -> toPositiveSatoshis("0"));
         assertEquals("'0' is not a positive number", exception.getMessage());
+        exception = assertThrows(IllegalArgumentException.class, () -> toPositiveSatoshis("-0.05"));
+        assertEquals("'-0.05' is not a positive number", exception.getMessage());
         exception = assertThrows(IllegalArgumentException.class, () -> toPositiveSatoshis("0.00"));
         assertEquals("'0.00' is not a positive number", exception.getMessage());
         exception = assertThrows(IllegalArgumentException.class, () -> toPositiveSatoshis("0.000000001"));

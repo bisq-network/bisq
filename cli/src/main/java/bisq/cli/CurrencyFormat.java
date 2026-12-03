@@ -141,7 +141,7 @@ public class CurrencyFormat {
     // For a request in which an amount of 0 has a meaning of its own, such as "the amount of the offer"
     public static long toPositiveSatoshis(String btc) {
         long satoshis = toSatoshis(btc);
-        if (satoshis == 0)
+        if (satoshis <= 0)
             throw new IllegalArgumentException(format("'%s' is not a positive number", btc));
 
         return satoshis;
