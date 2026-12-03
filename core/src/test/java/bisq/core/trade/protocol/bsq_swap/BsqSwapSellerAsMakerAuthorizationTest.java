@@ -56,6 +56,7 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 import static bisq.core.trade.protocol.bsq_swap.BsqSwapSellerTestEnvironment.BUYER;
+import static bisq.core.trade.protocol.bsq_swap.BsqSwapSellerTestEnvironment.NUM_SELLERS_OUTPUTS;
 import static bisq.core.trade.protocol.bsq_swap.BsqSwapSellerTestEnvironment.OFFER_ID;
 import static org.bitcoinj.core.TransactionConfidence.ConfidenceType.PENDING;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -182,6 +183,23 @@ class BsqSwapSellerAsMakerAuthorizationTest {
         assertEquals(1, env.sentRequests.size());
     }
 
+    // The taker pays with a legacy BSQ input, which would change the tx ID of the tx which we sign, publishes each tx
+    // which we sign and takes the offer again after its reservation
+    @Test
+    void aTakerWithLegacyBsqInputsGetsNoSwap() {
+        for (int round = 0; round < NUM_SELLERS_OUTPUTS; round++) {
+            receiveRequestAndWrite(true);
+            if (env.sentRequests.size() > round) {
+                env.walletsReceive(env.buyerSigns(env.lastSentTx(), env.buyersKey), PENDING);
+            }
+            ManualTimer.firePendingTimers();
+        }
+
+        assertTrue(env.sentRequests.isEmpty());
+        assertEquals(0, env.numSellersOutputsSpent());
+        assertTrue(openOfferManager.getOpenOfferById(OFFER_ID).isPresent());
+    }
+
     // Pending BSQ swap trades are not persisted, and the open offers are available again after a restart. If the
     // offer was still on disk, a restart would let it be taken again.
     @Test
@@ -266,13 +284,21 @@ class BsqSwapSellerAsMakerAuthorizationTest {
     }
 
     private void receiveRequestAndWrite() {
-        receiveRequest();
+        receiveRequestAndWrite(false);
+    }
+
+    private void receiveRequestAndWrite(boolean legacyInput) {
+        receiveRequest(legacyInput);
         completeWrites();
     }
 
     private void receiveRequest() {
+        receiveRequest(false);
+    }
+
+    private void receiveRequest(boolean legacyInput) {
         tradeManager.onDirectMessage(
-                env.fromBuyer(env.buyersBsqSwapRequest(env.newBuyersBsqInput(false, env.takerFee))),
+                env.fromBuyer(env.buyersBsqSwapRequest(env.newBuyersBsqInput(legacyInput, env.takerFee))),
                 BUYER);
     }
 

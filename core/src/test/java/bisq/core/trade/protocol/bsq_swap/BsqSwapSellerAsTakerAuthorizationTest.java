@@ -40,6 +40,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import static bisq.core.trade.protocol.bsq_swap.BsqSwapSellerTestEnvironment.BUYER;
+import static bisq.core.trade.protocol.bsq_swap.BsqSwapSellerTestEnvironment.NUM_SELLERS_OUTPUTS;
 import static bisq.core.trade.protocol.bsq_swap.BsqSwapSellerTestEnvironment.TRADE_AMOUNT;
 import static bisq.core.trade.protocol.bsq_swap.BsqSwapSellerTestEnvironment.TX_FEE_PER_VBYTE;
 import static bisq.core.trade.protocol.bsq_swap.BsqSwapSellerTestEnvironment.withForeignWitness;
@@ -144,6 +145,21 @@ class BsqSwapSellerAsTakerAuthorizationTest {
         assertNull(trade.getBsqSwapProtocolModel().getTx());
     }
 
+    // The maker pays with a legacy BSQ input, which would change the tx ID of the tx which we sign, publishes each tx
+    // which we sign and sends new inputs
+    @Test
+    void aMakerWithLegacyBsqInputsGetsNoSwap() {
+        for (int round = 0; round < NUM_SELLERS_OUTPUTS; round++) {
+            receiveInputs(true);
+            if (env.sentRequests.size() > round) {
+                env.walletsReceive(env.buyerSigns(env.lastSentTx(), env.buyersKey), PENDING);
+            }
+        }
+
+        assertTrue(env.sentRequests.isEmpty());
+        assertEquals(0, env.numSellersOutputsSpent());
+    }
+
     // A peer can relay an unconfirmed tx which can never be mined. The witnesses are not part of the tx ID.
     @Test
     void anUnconfirmedSwapTxWithAnInvalidBuyerSignatureDoesNotCompleteTheTrade() {
@@ -201,7 +217,11 @@ class BsqSwapSellerAsTakerAuthorizationTest {
     }
 
     private void receiveInputs() {
-        protocol.onDirectMessage(env.fromBuyer(env.txInputsMessage(env.newBuyersBsqInput(false, env.makerFee))),
+        receiveInputs(false);
+    }
+
+    private void receiveInputs(boolean legacyInput) {
+        protocol.onDirectMessage(env.fromBuyer(env.txInputsMessage(env.newBuyersBsqInput(legacyInput, env.makerFee))),
                 BUYER);
     }
 }
