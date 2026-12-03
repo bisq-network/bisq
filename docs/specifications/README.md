@@ -78,10 +78,12 @@ specification says so explicitly instead of describing the implementation as if 
 |---|---|
 | [`network/bisq2-bridge-block-continuity.md`](network/bisq2-bridge-block-continuity.md) | Snapshot and live-stream continuity for DAO block data exported to Bisq 2 oracle nodes. |
 | [`network/connection-out-of-memory.md`](network/connection-out-of-memory.md) | What the input handler of a connection does at an `OutOfMemoryError`: it passes the error on, so that a headless node shuts down. |
+| [`network/get-data-request-completion.md`](network/get-data-request-completion.md) | Which response completes a pending data request and which close ends it: a response only on an outbound connection to the requested node, a close only of the connection which carried the request; other responses and closes are ignored. |
 | [`network/get-data-response-size-limit.md`](network/get-data-response-size-limit.md) | How the size limit of a `GetDataResponse` decides which items it holds, when it is marked as truncated, and that an item above the limit is left out. |
 | [`network/initial-data-process-once.md`](network/initial-data-process-once.md) | From which response of the initial data a node applies account age witnesses, signed witnesses and trade statistics. |
 | [`network/inventory-requests.md`](network/inventory-requests.md) | How often a node counts its data for the inventory request of any peer: at most once in 10 seconds. |
 | [`network/local-bitcoin-node.md`](network/local-bitcoin-node.md) | When a Bitcoin node on localhost is used as the only peer of the wallet, and why a pruned node or one without bloom filters is not. |
+| [`network/mailbox-entry-removal.md`](network/mailbox-entry-removal.md) | How the receiver removes a mailbox entry from the network, and why a node completes the add of an entry before its listeners act on it, so that the removal has a higher sequence number than the add. |
 | [`network/onion-service-identity.md`](network/onion-service-identity.md) | Where the key of the node's onion service is kept, when a key may be generated, and how it is protected, so that the onion address does not change. |
 | [`network/owner-disconnect-backdating.md`](network/owner-disconnect-backdating.md) | Backdating of offers when the connection to their owner is lost, allowed only for outbound connections. |
 | [`network/peer-timestamp-validation.md`](network/peer-timestamp-validation.md) | Overflow-safe freshness validation for peer-controlled protocol timestamps. |

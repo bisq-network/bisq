@@ -240,13 +240,11 @@ public class RequestDataManager implements MessageListener, ConnectionListener, 
 
     @Override
     public void onDisconnect(CloseConnectionReason closeConnectionReason, Connection connection) {
-        closeHandler(connection);
-
-        if (peerManager.isPeerBanned(closeConnectionReason, connection) && connection.getPeersNodeAddressOptional().isPresent()) {
-            NodeAddress nodeAddress = connection.getPeersNodeAddressOptional().get();
-            seedNodeAddresses.remove(nodeAddress);
-            handlerMap.remove(nodeAddress);
+        boolean isPeerBanned = peerManager.isPeerBanned(closeConnectionReason, connection);
+        if (isPeerBanned) {
+            seedNodeAddresses.remove(connection.getPeersNodeAddressOptional().get());
         }
+        closeHandler(connection, isPeerBanned);
     }
 
 
@@ -528,12 +526,24 @@ public class RequestDataManager implements MessageListener, ConnectionListener, 
         }
     }
 
-    private void closeHandler(Connection connection) {
+    private void closeHandler(Connection connection, boolean isPeerBanned) {
         Optional<NodeAddress> peersNodeAddressOptional = connection.getPeersNodeAddressOptional();
         if (peersNodeAddressOptional.isPresent()) {
             NodeAddress nodeAddress = peersNodeAddressOptional.get();
-            if (handlerMap.containsKey(nodeAddress)) {
-                handlerMap.get(nodeAddress).cancel();
+            RequestDataHandler handler = handlerMap.get(nodeAddress);
+            if (handler == null) {
+                return;
+            }
+            // Only our own filter bans an address, and a banned node does not answer us, so the close of any of its
+            // connections fails the request and we ask the next node. Its fault handler removes it from the map.
+            if (isPeerBanned) {
+                handler.onPeerBanned();
+                return;
+            }
+            // Only the close of the connection which carried the request ends it. Any peer can claim the address of
+            // another node on an inbound connection, and we can hold several outbound connections to one address.
+            if (handler.isRequestConnection(connection)) {
+                handler.cancel();
                 handlerMap.remove(nodeAddress);
             }
         } else {
