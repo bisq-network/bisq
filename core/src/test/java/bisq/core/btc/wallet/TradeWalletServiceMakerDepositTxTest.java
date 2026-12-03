@@ -56,7 +56,6 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 
@@ -130,9 +129,10 @@ class TradeWalletServiceMakerDepositTxTest {
         assertEquals(changeAddress, change.getScriptPubKey().getToAddress(PARAMS));
     }
 
+    // The fee tx always has a BSQ change output, see BsqTradeFeeTxFundingTest
     @ParameterizedTest
-    @CsvSource({"true, true", "true, false", "false, true", "false, false"})
-    void makerSpendsOnlyTheReservedOutputOfBsqFeeTx(boolean makerIsBuyer, boolean hasBsqChange) throws Exception {
+    @ValueSource(booleans = {true, false})
+    void makerSpendsOnlyTheReservedOutputOfBsqFeeTx(boolean makerIsBuyer) throws Exception {
         ECKey fundingKey = new ECKey();
         Address fundingAddress = SegwitAddress.fromKey(PARAMS, fundingKey);
         wallet.importKey(fundingKey);
@@ -146,13 +146,10 @@ class TradeWalletServiceMakerDepositTxTest {
         Transaction bsqFundingTx = tx(Coin.valueOf(50_000), bsqAddress);
         Transaction preparedBsqTx = new Transaction(PARAMS);
         preparedBsqTx.addInput(bsqFundingTx.getOutput(0));
-        if (hasBsqChange) {
-            preparedBsqTx.addOutput(Coin.valueOf(30_000), bsqAddress);
-        }
+        preparedBsqTx.addOutput(Coin.valueOf(30_000), bsqAddress);
 
         Coin reservedFunds = makerIsBuyer ? BUYER_SECURITY_DEPOSIT : SELLER_SECURITY_DEPOSIT.add(OFFER_AMOUNT);
-        // Like CreateMakerFeeTx, we use an address of our wallet for the change. Without BSQ change it also receives
-        // output 0.
+        // Like CreateMakerFeeTx, we use an address of our wallet for the change
         Address feeTxChangeAddress = wallet.freshReceiveAddress();
         Transaction feeTx = tradeWalletService.completeBsqTradingFeeTx(preparedBsqTx,
                 fundingAddress,
