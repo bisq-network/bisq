@@ -31,6 +31,7 @@ import org.bitcoinj.core.BlockChain;
 import org.bitcoinj.core.Coin;
 import org.bitcoinj.core.Context;
 import org.bitcoinj.core.ECKey;
+import org.bitcoinj.core.InsufficientMoneyException;
 import org.bitcoinj.core.NetworkParameters;
 import org.bitcoinj.core.SegwitAddress;
 import org.bitcoinj.core.Sha256Hash;
@@ -125,6 +126,18 @@ class BtcInputsOfBsqTxTest {
         Transaction tx = complete(builder, output -> output.getParentTransaction() == excluded);
 
         assertEquals(Set.of(other.getTxId()), spentWalletTxIds(tx));
+    }
+
+    @ParameterizedTest
+    @EnumSource(Builder.class)
+    void explainsMissingFundsIfOnlyExcludedOutputsCouldPay(Builder builder) {
+        Transaction excluded = addToWallet(tx(EXCLUDED_VALUE, fundingAddress), 1_000);
+
+        InsufficientMoneyException exception = assertThrows(InsufficientMoneyException.class,
+                () -> complete(builder, output -> output.getParentTransaction() == excluded));
+
+        assertTrue(exception.getMessage().contains("uses only BTC of confirmed transactions"),
+                exception.getMessage());
     }
 
     @ParameterizedTest

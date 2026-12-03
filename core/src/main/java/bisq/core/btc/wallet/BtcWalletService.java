@@ -275,7 +275,7 @@ public class BtcWalletService extends WalletService {
 
             sendRequest.coinSelector = coinSelector;
             sendRequest.changeAddress = changeAddress;
-            wallet.completeTx(sendRequest);
+            completeBsqTx(sendRequest);
 
             resultTx = sendRequest.tx;
 
@@ -399,7 +399,7 @@ public class BtcWalletService extends WalletService {
 
             sendRequest.coinSelector = coinSelector;
             sendRequest.changeAddress = changeAddress;
-            wallet.completeTx(sendRequest);
+            completeBsqTx(sendRequest);
 
             resultTx = sendRequest.tx;
 
@@ -577,7 +577,7 @@ public class BtcWalletService extends WalletService {
 
             sendRequest.coinSelector = coinSelector;
             sendRequest.changeAddress = changeAddress;
-            wallet.completeTx(sendRequest);
+            completeBsqTx(sendRequest);
 
             resultTx = sendRequest.tx;
 
@@ -613,6 +613,14 @@ public class BtcWalletService extends WalletService {
 
         printTx("BTC wallet: Signed tx", resultTx);
         return resultTx;
+    }
+
+    private void completeBsqTx(SendRequest sendRequest) throws InsufficientMoneyException {
+        try {
+            wallet.completeTx(sendRequest);
+        } catch (InsufficientMoneyException exception) {
+            throw toInsufficientBtcForBsqTxException(exception);
+        }
     }
 
     private Tuple2<Integer, Integer> getNumInputs(Transaction tx) {

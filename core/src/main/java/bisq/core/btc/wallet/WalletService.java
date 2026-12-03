@@ -297,6 +297,17 @@ public abstract class WalletService {
         }
     }
 
+    // Names the usual reason why the BTC wallet lacks funds for a transaction with BSQ inputs although its balance
+    // looks sufficient
+    static InsufficientMoneyException toInsufficientBtcForBsqTxException(InsufficientMoneyException exception) {
+        if (exception.missing == null) {
+            return exception;
+        }
+        return new InsufficientMoneyException(exception.missing, "Not enough BTC for this transaction, missing " +
+                exception.missing.toFriendlyString() + ". A transaction with BSQ inputs uses only BTC of confirmed " +
+                "transactions, so BTC which you have received recently can be used once its transaction is confirmed.");
+    }
+
     public static void checkAllScriptSignaturesForTx(Transaction transaction) throws TransactionVerificationException {
         for (int i = 0; i < transaction.getInputs().size(); i++) {
             WalletService.checkScriptSig(transaction, transaction.getInputs().get(i), i);

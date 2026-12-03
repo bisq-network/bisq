@@ -279,7 +279,11 @@ public class TradeWalletService {
             sendRequest.changeAddress = changeAddress;
 
             checkNotNull(wallet, "Wallet must not be null");
-            wallet.completeTx(sendRequest);
+            try {
+                wallet.completeTx(sendRequest);
+            } catch (InsufficientMoneyException exception) {
+                throw WalletService.toInsufficientBtcForBsqTxException(exception);
+            }
             Transaction resultTx = sendRequest.tx;
             removeDust(resultTx);
 

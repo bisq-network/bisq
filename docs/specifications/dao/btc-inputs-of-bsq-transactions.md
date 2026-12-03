@@ -61,7 +61,9 @@ The BTC wallet applies the rules when it selects the BTC inputs, and again befor
 signing, it refuses the transaction if a BTC input spends an excluded output, or an output which the
 BTC wallet does not know, however the input was added.
 
-If the BTC wallet has not enough BTC besides the excluded outputs, the user has missing funds.
+If the BTC wallet has not enough BTC besides the excluded outputs, the user has missing funds. The
+message says that a transaction with BSQ inputs uses only BTC of confirmed transactions, as recently
+received BTC is the usual reason.
 
 The wallet check of unlock transactions in [`bond-lockup-spend.md`](bond-lockup-spend.md) stays. It
 covers all other inputs of an unlock transaction, also inputs which the BTC wallet did not select.
