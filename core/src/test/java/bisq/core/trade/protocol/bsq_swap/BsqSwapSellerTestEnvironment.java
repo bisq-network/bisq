@@ -35,6 +35,7 @@ import bisq.core.provider.fee.FeeService;
 import bisq.core.trade.bsq_swap.BsqSwapCalculation;
 import bisq.core.trade.protocol.Provider;
 import bisq.core.trade.protocol.bsq_swap.messages.BsqSwapFinalizeTxRequest;
+import bisq.core.trade.protocol.bsq_swap.messages.BsqSwapFinalizedTxMessage;
 import bisq.core.trade.protocol.bsq_swap.messages.BsqSwapTxInputsMessage;
 import bisq.core.trade.protocol.bsq_swap.messages.BuyersBsqSwapRequest;
 import bisq.core.trade.TradeFeeFactory;
@@ -238,6 +239,10 @@ class BsqSwapSellerTestEnvironment {
 
     Transaction lastSentTx() {
         return new Transaction(PARAMS, sentRequests.get(sentRequests.size() - 1).getTx());
+    }
+
+    DecryptedMessageWithPubKey finalizedMessage(Transaction transaction) {
+        return fromBuyer(new BsqSwapFinalizedTxMessage(OFFER_ID, BUYER, transaction.bitcoinSerialize()));
     }
 
     // The buyer signs its inputs of the tx we signed, with the given key

@@ -61,6 +61,8 @@ import static bisq.core.trade.protocol.bsq_swap.BsqSwapSellerTestEnvironment.OFF
 import static org.bitcoinj.core.TransactionConfidence.ConfidenceType.PENDING;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -281,6 +283,72 @@ class BsqSwapSellerAsMakerAuthorizationTest {
         assertTrue(env.sentRequests.isEmpty());
         assertEquals(0, env.numWatchedTxs());
         assertTrue(openOfferManager.getOpenOfferById(OFFER_ID).isEmpty());
+    }
+
+    @Test
+    void ignoresFinalizedMessagesWhileTheOfferWriteIsPending() {
+        receiveRequest();
+        BsqSwapSellerAsMakerProtocol protocol = registeredSellerProtocol();
+        var pendingRequest = protocol.trade.getBsqSwapProtocolModel().getTradeMessage();
+
+        protocol.onDirectMessage(env.finalizedMessage(new Transaction(BsqSwapSellerTestEnvironment.PARAMS)), BUYER);
+
+        assertSame(pendingRequest, protocol.trade.getBsqSwapProtocolModel().getTradeMessage());
+        completeWrites();
+        assertEquals(1, env.sentRequests.size());
+    }
+
+    @Test
+    void aFinalizedMessageDuringTheOfferWriteLeavesTheTimeoutRunning() {
+        receiveRequest();
+        BsqSwapSellerAsMakerProtocol protocol = registeredSellerProtocol();
+        protocol.onDirectMessage(env.finalizedMessage(new Transaction(BsqSwapSellerTestEnvironment.PARAMS)), BUYER);
+
+        ManualTimer.firePendingTimers();
+        completeWrites();
+
+        assertTrue(protocol.trade.hasFailed());
+        assertTrue(env.sentRequests.isEmpty());
+        assertEquals(0, env.numWatchedTxs());
+    }
+
+    @Test
+    void acceptsTheBuyersFinalizedTransactionAfterTheOfferWrite() {
+        receiveRequestAndWrite();
+        BsqSwapSellerAsMakerProtocol protocol = registeredSellerProtocol();
+        Transaction finalized = env.buyerSigns(env.lastSentTx(), env.buyersKey);
+
+        protocol.onDirectMessage(env.finalizedMessage(finalized), BUYER);
+
+        verify(bsqSwapTradeManager).onTradeCompleted(protocol.trade);
+        assertEquals(finalized.getTxId().toString(), protocol.trade.getTxId());
+    }
+
+    @Test
+    void onlyWalletSettlementCompletesTheSwapAfterASendTimeout() {
+        env.atSend.add(ManualTimer::firePendingTimers);
+        receiveRequestAndWrite();
+        BsqSwapSellerAsMakerProtocol protocol = registeredSellerProtocol();
+        assertTrue(protocol.trade.hasFailed());
+        Transaction published = env.buyerSigns(env.lastSentTx(), env.buyersKey);
+
+        protocol.onDirectMessage(env.finalizedMessage(published), BUYER);
+
+        assertNull(protocol.trade.getTxId());
+        verify(bsqSwapTradeManager, never()).onTradeCompleted(any());
+
+        env.walletsReceive(published, PENDING);
+
+        verify(bsqSwapTradeManager).onTradeCompleted(protocol.trade);
+        assertEquals(published.getTxId().toString(), protocol.trade.getTxId());
+        assertFalse(protocol.trade.hasFailed());
+        assertEquals(0, env.numWatchedTxs());
+    }
+
+    private BsqSwapSellerAsMakerProtocol registeredSellerProtocol() {
+        var listener = ArgumentCaptor.forClass(BsqSwapSellerAsMakerProtocol.class);
+        verify(env.p2PService).addDecryptedDirectMessageListener(listener.capture());
+        return listener.getValue();
     }
 
     private void receiveRequestAndWrite() {

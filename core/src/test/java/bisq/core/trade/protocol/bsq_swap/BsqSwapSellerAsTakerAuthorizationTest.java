@@ -49,8 +49,10 @@ import static org.bitcoinj.core.TransactionConfidence.ConfidenceType.BUILDING;
 import static org.bitcoinj.core.TransactionConfidence.ConfidenceType.PENDING;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 
@@ -214,6 +216,54 @@ class BsqSwapSellerAsTakerAuthorizationTest {
 
         assertEquals(1, env.sentRequests.size());
         assertTrue(trade.hasFailed());
+    }
+
+    // Until we have handed our signature to the network, a reply of the maker is ignored. It must leave the timeout
+    // of the take in place, so that inputs which the maker sends later still find a failed take.
+    @Test
+    void anEarlyFinalizedMessageLeavesTheTimeoutOfTheTakeRunning() {
+        protocol.onDirectMessage(env.finalizedMessage(new Transaction(BsqSwapSellerTestEnvironment.PARAMS)), BUYER);
+
+        ManualTimer.firePendingTimers();
+        receiveInputs();
+
+        assertTrue(trade.hasFailed());
+        assertTrue(env.sentRequests.isEmpty());
+        assertNull(trade.getBsqSwapProtocolModel().getTx());
+    }
+
+    @Test
+    void acceptsTheMakersFinalizedTransactionAfterSendingTheSignature() {
+        receiveInputs();
+        Transaction finalized = env.buyerSigns(env.lastSentTx(), env.buyersKey);
+
+        protocol.onDirectMessage(env.finalizedMessage(finalized), BUYER);
+
+        assertEquals(finalized.getTxId().toString(), trade.getTxId());
+        assertTrue(trade.isCompleted());
+    }
+
+    @Test
+    void onlyWalletSettlementCompletesTheSwapAfterValidationFails() {
+        receiveInputs();
+        Transaction published = env.buyerSigns(env.lastSentTx(), env.buyersKey);
+        protocol.onDirectMessage(env.finalizedMessage(env.lastSentTx()), BUYER);
+        assertTrue(trade.hasFailed());
+        var failedMessage = trade.getBsqSwapProtocolModel().getTradeMessage();
+
+        protocol.onDirectMessage(env.finalizedMessage(published), BUYER);
+
+        assertSame(failedMessage, trade.getBsqSwapProtocolModel().getTradeMessage());
+        assertNull(trade.getTxId());
+
+        env.walletsReceive(published, PENDING);
+        protocol.onDirectMessage(env.finalizedMessage(published), BUYER);
+
+        assertSame(failedMessage, trade.getBsqSwapProtocolModel().getTradeMessage());
+        assertEquals(published.getTxId().toString(), trade.getTxId());
+        assertEquals(BsqSwapTrade.State.COMPLETED, trade.getTradeState());
+        assertFalse(trade.hasFailed());
+        assertEquals(0, env.numWatchedTxs());
     }
 
     private void receiveInputs() {

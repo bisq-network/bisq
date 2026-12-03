@@ -52,6 +52,7 @@ public class SendBsqSwapFinalizeTxRequest extends SendBsqSwapMessageTask {
                     protocolModel.getBtcAddress());
 
             checkArgument(protocolModel.getDaoFacade().isDaoStateReadyAndInSync(), "DAO state is not ready and in sync");
+            protocolModel.markSellerSignatureSubmitted();
             send(request);
         } catch (Throwable t) {
             failed(t);

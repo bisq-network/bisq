@@ -127,6 +127,7 @@ public abstract class SellerSetupTxListener extends BsqSwapTask {
         }
 
         trade.applyTransaction(walletTx);
+        trade.setErrorMessage(null);
         trade.setState(BsqSwapTrade.State.COMPLETED);
         protocolModel.getTradeManager().onBsqSwapTradeCompleted(trade);
         protocolModel.getTradeManager().requestPersistence();

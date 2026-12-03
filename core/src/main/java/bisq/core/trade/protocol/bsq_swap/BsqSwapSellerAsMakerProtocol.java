@@ -40,7 +40,6 @@ import bisq.common.handlers.ErrorMessageHandler;
 
 import lombok.extern.slf4j.Slf4j;
 
-import static bisq.core.trade.model.bsq_swap.BsqSwapTrade.State.COMPLETED;
 import static bisq.core.trade.model.bsq_swap.BsqSwapTrade.State.PREPARATION;
 
 @Slf4j
@@ -81,7 +80,7 @@ public class BsqSwapSellerAsMakerProtocol extends BsqSwapSellerProtocol implemen
 
     // We treat BsqSwapFinalizedTxMessage as optional message, so we stop the timeout at handleTakeOfferRequest
     private void handle(BsqSwapFinalizedTxMessage message, NodeAddress sender) {
-        expect(preCondition(PREPARATION == trade.getTradeState() || COMPLETED == trade.getTradeState())
+        given(preCondition(canProcessFinalizedTxMessage())
                 .with(message)
                 .from(sender))
                 .setup(tasks(
