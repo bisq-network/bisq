@@ -112,8 +112,13 @@ Nodes of earlier versions still sign in the cases that rules 1 to 3 exclude, unt
   failed, for example when the delivery of its signed transaction reported an error although the
   buyer received it, can take the same offer again once the reservation of the offer ends, and it
   signs again in the new trade. If the two transactions spend different inputs of the seller, the
-  buyer can settle both at the price of the offer, and each settlement completes its own trade in
-  the history of the seller. If they spend the same inputs, only one of them can confirm.
+  buyer can settle both at the price of the offer. If they spend the same inputs, only one of them
+  can confirm. A swap trade has the ID of its offer, and the trade history keeps one trade per ID.
+  If both transactions settle, only the trade which completes first enters the history and
+  notifies the user. The other swap shows only in the seller's wallets, so in this case the history
+  does not agree with the movement of funds. Once a trade for the offer is in the history, the
+  seller cannot take the offer again. Refusing a new take while an earlier signature of the seller
+  can still be published is not part of this specification.
 - A swap trade is stored only when it is completed. After a restart, the seller has no trade for a
   transaction that it signed and the buyer has not published yet. If the buyer publishes it later,
   the seller's wallets show the transaction, but no trade completes. Storing pending swap trades
