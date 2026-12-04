@@ -66,11 +66,15 @@ public class MockNode {
     private final AtomicInteger nodeAddressCounter = new AtomicInteger();
 
     public MockNode(int maxConnections) throws IOException {
+        this(maxConnections, mock(SeedNodeRepository.class));
+    }
+
+    public MockNode(int maxConnections, SeedNodeRepository seedNodeRepository) throws IOException {
         this.maxConnections = maxConnections;
         networkNode = mock(NetworkNode.class);
         File storageDir = Files.createTempDirectory("storage").toFile();
         persistenceManager = new PersistenceManager<>(storageDir, mock(PersistenceProtoResolver.class), mock(CorruptedStorageFileHandler.class));
-        peerManager = new PeerManager(networkNode, mock(SeedNodeRepository.class), new ClockWatcher(), persistenceManager, maxConnections);
+        peerManager = new PeerManager(networkNode, seedNodeRepository, new ClockWatcher(), persistenceManager, maxConnections);
         connections = new HashSet<>();
         when(networkNode.getAllConnections()).thenReturn(connections);
         when(networkNode.getConfirmedConnections()).thenAnswer(invocation -> connections.stream()

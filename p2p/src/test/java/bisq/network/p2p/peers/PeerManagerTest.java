@@ -21,11 +21,13 @@ import bisq.network.p2p.MockNode;
 import bisq.network.p2p.NodeAddress;
 import bisq.network.p2p.network.CloseConnectionReason;
 import bisq.network.p2p.network.Connection;
+import bisq.network.p2p.network.ConnectionState;
 import bisq.network.p2p.network.InboundConnection;
 import bisq.network.p2p.network.OutboundConnection;
 import bisq.network.p2p.network.PeerType;
 import bisq.network.p2p.network.RuleViolation;
 import bisq.network.p2p.peers.peerexchange.Peer;
+import bisq.network.p2p.seed.SeedNodeRepository;
 
 import bisq.common.app.Capabilities;
 import bisq.common.app.Capability;
@@ -94,6 +96,38 @@ public class PeerManagerTest {
 
         when(inbound.isStopped()).thenReturn(true);
         assertTrue(manager.getPeersForExchange(recipient).isEmpty());
+    }
+
+    @Test
+    public void signedInboundSeedAddressIsNotADialHint() throws IOException {
+        SeedNodeRepository seedNodeRepository = mock(SeedNodeRepository.class);
+        NodeAddress seed = new NodeAddress("peer1.onion", 9999);
+        when(seedNodeRepository.getSeedNodeAddresses()).thenReturn(Set.of(seed));
+        node.getPersistenceManager().shutdown();
+        node = new MockNode(2, seedNodeRepository);
+        Connection seedInbound = node.addInboundConnection(PeerType.PEER);
+        Connection peerInbound = node.addInboundConnection(PeerType.PEER);
+        assertEquals(seed, seedInbound.getPeersNodeAddressOptional().orElseThrow());
+        when(seedInbound.hasVerifiedOnionAddressProof()).thenReturn(true);
+        when(peerInbound.hasVerifiedOnionAddressProof()).thenReturn(true);
+        NodeAddress peer = peerInbound.getPeersNodeAddressOptional().orElseThrow();
+
+        assertEquals(Set.of(new Peer(peer, new Capabilities())),
+                node.getPeerManager().getPeersForExchange(new NodeAddress("recipient.onion", 9999)));
+    }
+
+    @Test
+    public void onlyAnOutboundConnectionCountsAsAConnectionToTheClaimedPeer() {
+        Peer peer = new Peer(new NodeAddress("peer.onion", 8000), new Capabilities());
+        PeerManager manager = node.getPeerManager();
+        manager.getPersistedPeers().add(peer);
+        peer.onDisconnect();
+
+        manager.onConnection(connectionTo(InboundConnection.class, peer.getNodeAddress()));
+        assertEquals(1, peer.getFailedConnectionAttempts());
+
+        manager.onConnection(connectionTo(OutboundConnection.class, peer.getNodeAddress()));
+        assertEquals(0, peer.getFailedConnectionAttempts());
     }
 
     @Test
@@ -503,6 +537,13 @@ public class PeerManagerTest {
         peerManager.onDisconnect(CloseConnectionReason.TERMINATED, connection);
 
         assertTrue(peerManager.getPersistedPeers().contains(persistedPeer));
+    }
+
+    private static Connection connectionTo(Class<? extends Connection> connectionClass, NodeAddress address) {
+        Connection connection = mock(connectionClass);
+        when(connection.getPeersNodeAddressOptional()).thenReturn(Optional.of(address));
+        when(connection.getConnectionState()).thenReturn(mock(ConnectionState.class));
+        return connection;
     }
 
     private void useNodeWithMaxConnections(int maxConnections) throws IOException {

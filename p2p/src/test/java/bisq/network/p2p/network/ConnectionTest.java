@@ -369,6 +369,26 @@ class ConnectionTest {
     }
 
     @Test
+    void dialedConnectionAcceptsUnsignedClaimsAfterActivation() throws IOException {
+        NodeAddress peer = new NodeAddress("dialed.onion", 9999);
+        GetUpdatedDataRequest claim = new GetUpdatedDataRequest(peer, 1, Set.of());
+        Ping ping = new Ping(2, 0);
+        when(networkProtoResolver.fromProto(claim.toProtoNetworkEnvelope())).thenReturn(claim);
+        when(networkProtoResolver.fromProto(ping.toProtoNetworkEnvelope())).thenReturn(ping);
+        OnionAddressAuthentication authentication = mock(OnionAddressAuthentication.class);
+        when(authentication.isRequired()).thenReturn(true);
+
+        Connection connection = new OutboundConnection(socketWithFrames(claim.toProtoNetworkEnvelope(),
+                ping.toProtoNetworkEnvelope()), messageListener, connectionListener, peer, networkProtoResolver,
+                null, authentication);
+
+        verify(messageListener, timeout(5000)).onMessage(same(ping), same(connection));
+        verify(messageListener).onMessage(same(claim), same(connection));
+        verify(connectionListener, never()).onDisconnect(eq(CloseConnectionReason.RULE_VIOLATION), any());
+        assertEquals(peer, connection.getPeersNodeAddressOptional().orElseThrow());
+    }
+
+    @Test
     void localhostConnectionRejectsAnOnionProof() throws IOException {
         GetUpdatedDataRequest claim = new GetUpdatedDataRequest(new NodeAddress("localhost", 9999), 1, Set.of());
         when(networkProtoResolver.fromProto(claim.toProtoNetworkEnvelope())).thenReturn(claim);
