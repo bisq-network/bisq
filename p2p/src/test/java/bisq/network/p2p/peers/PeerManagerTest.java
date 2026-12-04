@@ -222,6 +222,21 @@ public class PeerManagerTest {
         assertEquals(0, peer.getFailedConnectionAttempts());
     }
 
+    // On a dialed connection the claim comes from the service we reached, so the failure counts against it.
+    @Test
+    public void outboundSenderVerificationFailureRemovesPersistedPeer() {
+        NodeAddress address = new NodeAddress("peer.onion", 8000);
+        PeerManager peerManager = node.getPeerManager();
+        peerManager.getPersistedPeers().add(new Peer(address, new Capabilities()));
+        Connection connection = mock(OutboundConnection.class);
+        when(connection.getPeersNodeAddressOptional()).thenReturn(Optional.of(address));
+        when(connection.getRuleViolation()).thenReturn(RuleViolation.SENDER_VERIFICATION_FAILED);
+
+        peerManager.onDisconnect(CloseConnectionReason.RULE_VIOLATION, connection);
+
+        assertTrue(peerManager.getPersistedPeers().isEmpty());
+    }
+
     // The first message above 10 MB closes the connection for the rule violation MAX_MSG_SIZE_EXCEEDED (see
     // ConnectionTest). The peer is then removed from the persisted peers, also an honest peer of an earlier version.
     @Test

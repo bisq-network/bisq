@@ -309,6 +309,22 @@ class ConnectionTest {
     }
 
     @Test
+    void differentSenderClaimOnADialedConnectionIsRejected() throws IOException {
+        NodeAddress peer = new NodeAddress("dialed.onion", 9999);
+        GetUpdatedDataRequest claim = new GetUpdatedDataRequest(new NodeAddress("other.onion", 9999), 1, Set.of());
+        when(networkProtoResolver.fromProto(claim.toProtoNetworkEnvelope())).thenReturn(claim);
+        OnionAddressAuthentication authentication = mock(OnionAddressAuthentication.class);
+
+        Connection connection = new OutboundConnection(socketWithFrames(claim.toProtoNetworkEnvelope()),
+                messageListener, connectionListener, peer, networkProtoResolver, null, authentication);
+
+        verify(connectionListener, timeout(5000)).onDisconnect(eq(CloseConnectionReason.RULE_VIOLATION), same(connection));
+        verify(messageListener, never()).onMessage(any(), any());
+        assertEquals(RuleViolation.SENDER_VERIFICATION_FAILED, connection.getRuleViolation());
+        assertEquals(peer, connection.getPeersNodeAddressOptional().orElseThrow());
+    }
+
+    @Test
     void localhostConnectionRejectsAnOnionProof() throws IOException {
         GetUpdatedDataRequest claim = new GetUpdatedDataRequest(new NodeAddress("localhost", 9999), 1, Set.of());
         when(networkProtoResolver.fromProto(claim.toProtoNetworkEnvelope())).thenReturn(claim);
