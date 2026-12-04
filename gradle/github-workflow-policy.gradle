@@ -59,8 +59,9 @@ tasks.named('verifyGithubActionsSecurity') {
 
             workflow.jobs.each { jobName, job ->
                 job.steps?.each { step ->
-                    // GitHub resolves action names and input names regardless of case.
-                    def uses = step.uses?.toString()?.toLowerCase()
+                    // GitHub resolves action names and input names regardless of case. The locale of the machine
+                    // must not change the result: a Turkish locale lowers I to a dotless i.
+                    def uses = step.uses?.toString()?.toLowerCase(Locale.ROOT)
                     def inputs = step.with
                     // An expression as the inputs or as an input name hides which input a step sets.
                     if (inputs != null && !(inputs instanceof Map) ||
