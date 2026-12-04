@@ -3,7 +3,7 @@
 ## Scope
 
 This specification defines how a DAO vote result consumes the untrusted vote data revealed from a
-blind vote. It covers validation that can occur only after decryption, the failure boundary for a
+blind vote. It covers P2P blind-vote admission, validation after decryption, the failure boundary for a
 malformed voter, majority blind-vote-list reconstruction, which proposals a result records, and
 compatibility with results evaluated before a rule activates. It also defines what the blind-vote
 transaction commits to. Merit-claim validity is specified separately in [`merit.md`](merit.md).
@@ -132,7 +132,11 @@ retaining every other entry in order. This handles historical stores containing 
 of a single vote without discarding a version already committed by voters. Each candidate must
 match the on-chain majority hash before use. The work for this check is bounded independently of
 the general subset search, which remains available for other differences. If neither search finds
-the committed list, the node requests missing governance data and records the failed cycle result.
+the committed list, the node records the failure and applies no result. It evaluates the cycle
+only when parsing its first RESULT block. To recover, the node needs the missing payloads and
+must replay that block. A DAO resync can do this when the bundled data and requested history
+supply a list from which the bounded searches can reconstruct the majority commitment.
+A restart alone can replay the block only if the restored DAO snapshot predates it.
 
 ## Same-transaction-ID payload selection
 

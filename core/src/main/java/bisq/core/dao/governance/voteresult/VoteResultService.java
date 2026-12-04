@@ -98,9 +98,7 @@ import static com.google.common.base.Preconditions.checkNotNull;
 /**
  * Calculates the result of the voting at the VoteResult period.
  * We take all data from the bitcoin domain and additionally the blindVote list which we received from the p2p network.
- * Due to eventual consistency we use the hash of the data view of the voters (majority by merit+stake). If our local
- * blindVote list contains the blindVotes used by the voters we can calculate the result, otherwise we need to request
- * the missing blindVotes from the network.
+ * The on-chain reveals select the majority list by stake. Applying a result requires reconstructing that list.
  */
 @Slf4j
 public class VoteResultService implements DaoStateListener, DaoSetupService {
@@ -112,7 +110,6 @@ public class VoteResultService implements DaoStateListener, DaoSetupService {
     private final BallotListService ballotListService;
     private final BlindVoteListService blindVoteListService;
     private final IssuanceService issuanceService;
-    private final MissingDataRequestService missingDataRequestService;
     @Getter
     private final ObservableList<VoteResultException> voteResultExceptions = FXCollections.observableArrayList();
     @Getter
@@ -128,14 +125,12 @@ public class VoteResultService implements DaoStateListener, DaoSetupService {
                              PeriodService periodService,
                              BallotListService ballotListService,
                              BlindVoteListService blindVoteListService,
-                             IssuanceService issuanceService,
-                             MissingDataRequestService missingDataRequestService) {
+                             IssuanceService issuanceService) {
         this.daoStateService = daoStateService;
         this.periodService = periodService;
         this.ballotListService = ballotListService;
         this.blindVoteListService = blindVoteListService;
         this.issuanceService = issuanceService;
-        this.missingDataRequestService = missingDataRequestService;
     }
 
 
@@ -184,9 +179,6 @@ public class VoteResultService implements DaoStateListener, DaoSetupService {
                 // To solve that problem we will only consider the blind votes valid which are matching the majority hash.
                 // If multiple data views would have the same stake we sort additionally by the hex value of the
                 // blind vote hash and use the first one in the sorted list as winner.
-                // A node which has a local blindVote list which does not match the winner data view will try
-                // permutations of his local list and if that does not succeed he need to recover it's
-                // local blindVote list by requesting the correct list from other peers.
                 try {
                     Map<P2PDataStorage.ByteArray, Long> stakeByHashOfBlindVoteListMap = getStakeByHashOfBlindVoteListMap(voteRevealDataSet, chainHeight);
 
@@ -660,12 +652,7 @@ public class VoteResultService implements DaoStateListener, DaoSetupService {
         if (match.isPresent())
             return match;
 
-        match = findPermutatedListMatchingMajority(majorityVoteListHash, blindVotes, resultEvaluationHeight);
-        if (match.isEmpty()) {
-            log.warn("Could not reconstruct the majority blind-vote list. Requesting missing governance data.");
-            missingDataRequestService.sendRepublishRequest();
-        }
-        return match;
+        return findPermutatedListMatchingMajority(majorityVoteListHash, blindVotes, resultEvaluationHeight);
     }
 
     // Equal transaction IDs are contiguous under both historical ordering rules. Try omitting a whole
