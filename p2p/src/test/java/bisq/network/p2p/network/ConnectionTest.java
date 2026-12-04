@@ -209,6 +209,7 @@ class ConnectionTest {
         GetUpdatedDataRequest other = new GetUpdatedDataRequest(new NodeAddress("other.onion", 9999), 2, Set.of());
         protobuf.OnionAddressProof proof = protobuf.OnionAddressProof.newBuilder().setTimestamp(42).build();
         OnionAddressAuthentication authentication = mock(OnionAddressAuthentication.class);
+        when(authentication.isRequired()).thenReturn(true);
         when(authentication.verify(sender, proof)).thenReturn(VERIFIED);
         when(networkProtoResolver.fromProto(claim.toProtoNetworkEnvelope())).thenReturn(claim);
         when(networkProtoResolver.fromProto(other.toProtoNetworkEnvelope())).thenReturn(other);
@@ -225,7 +226,7 @@ class ConnectionTest {
     }
 
     @Test
-    void invalidProofIsRejected() throws IOException {
+    void invalidProofIsRejectedDuringTheGracePeriod() throws IOException {
         GetUpdatedDataRequest claim = new GetUpdatedDataRequest(new NodeAddress("sender.onion", 9999), 1, Set.of());
         when(networkProtoResolver.fromProto(claim.toProtoNetworkEnvelope())).thenReturn(claim);
         OnionAddressAuthentication authentication = mock(OnionAddressAuthentication.class);
@@ -238,6 +239,41 @@ class ConnectionTest {
         verify(messageListener, never()).onMessage(any(), any());
         assertFalse(connection.hasPeersNodeAddress());
         assertFalse(connection.hasVerifiedOnionAddressProof());
+    }
+
+    @Test
+    void unsignedClaimIsLowTrustUntilActivationAndTheNextFrameClosesIt() throws IOException {
+        GetUpdatedDataRequest claim = new GetUpdatedDataRequest(new NodeAddress("sender.onion", 9999), 1, Set.of());
+        Ping ping = new Ping(2, 0);
+        when(networkProtoResolver.fromProto(claim.toProtoNetworkEnvelope())).thenReturn(claim);
+        when(networkProtoResolver.fromProto(ping.toProtoNetworkEnvelope())).thenReturn(ping);
+        OnionAddressAuthentication authentication = mock(OnionAddressAuthentication.class);
+        when(authentication.isRequired()).thenReturn(false, true);
+
+        Connection connection = inbound(authentication, claim.toProtoNetworkEnvelope(), ping.toProtoNetworkEnvelope());
+
+        verify(connectionListener, timeout(5000)).onDisconnect(eq(CloseConnectionReason.RULE_VIOLATION), same(connection));
+        verify(messageListener).onMessage(same(claim), same(connection));
+        verify(messageListener, never()).onMessage(same(ping), any());
+        assertEquals(claim.getSenderNodeAddress(), connection.getPeersNodeAddressOptional().orElseThrow());
+        assertFalse(connection.hasVerifiedOnionAddressProof());
+    }
+
+    @Test
+    void anonymousBootstrapIsDeliveredButUnsignedClaimIsRejectedAtActivation() throws IOException {
+        PreliminaryGetDataRequest preliminary = new PreliminaryGetDataRequest(1, Set.of());
+        GetUpdatedDataRequest claim = new GetUpdatedDataRequest(new NodeAddress("sender.onion", 9999), 2, Set.of());
+        when(networkProtoResolver.fromProto(preliminary.toProtoNetworkEnvelope())).thenReturn(preliminary);
+        when(networkProtoResolver.fromProto(claim.toProtoNetworkEnvelope())).thenReturn(claim);
+        OnionAddressAuthentication authentication = mock(OnionAddressAuthentication.class);
+        when(authentication.isRequired()).thenReturn(true);
+
+        Connection connection = inbound(authentication, preliminary.toProtoNetworkEnvelope(), claim.toProtoNetworkEnvelope());
+
+        verify(connectionListener, timeout(5000)).onDisconnect(eq(CloseConnectionReason.RULE_VIOLATION), same(connection));
+        verify(messageListener).onMessage(same(preliminary), same(connection));
+        verify(messageListener, never()).onMessage(same(claim), any());
+        assertFalse(connection.hasPeersNodeAddress());
     }
 
     @Test
@@ -256,21 +292,29 @@ class ConnectionTest {
         assertFalse(connection.hasVerifiedOnionAddressProof());
     }
 
-    @Test
-    void correctlySignedSkewedProofDoesNotVerifyTheClaim() throws IOException {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void correctlySignedSkewedProofIsLowTrustOnlyDuringTheGracePeriod(boolean activated) throws IOException {
         NodeAddress sender = new NodeAddress("sender.onion", 9999);
         GetUpdatedDataRequest claim = new GetUpdatedDataRequest(sender, 1, Set.of());
         protobuf.OnionAddressProof proof = protobuf.OnionAddressProof.newBuilder().setTimestamp(42).build();
         OnionAddressAuthentication authentication = mock(OnionAddressAuthentication.class);
         when(authentication.verify(sender, proof)).thenReturn(CLOCK_SKEW);
+        when(authentication.isRequired()).thenReturn(activated);
         when(networkProtoResolver.fromProto(claim.toProtoNetworkEnvelope())).thenReturn(claim);
 
         Connection connection = inbound(authentication,
                 claim.toProtoNetworkEnvelope().toBuilder().setOnionAddressProof(proof).build());
 
-        verify(connectionListener, timeout(5000)).onDisconnect(eq(CloseConnectionReason.NO_PROTO_BUFFER_ENV), same(connection));
-        verify(messageListener).onMessage(same(claim), same(connection));
-        assertEquals(sender, connection.getPeersNodeAddressOptional().orElseThrow());
+        if (activated) {
+            verify(connectionListener, timeout(5000)).onDisconnect(eq(CloseConnectionReason.RULE_VIOLATION), same(connection));
+            verify(messageListener, never()).onMessage(any(), any());
+            assertFalse(connection.hasPeersNodeAddress());
+        } else {
+            verify(connectionListener, timeout(5000)).onDisconnect(eq(CloseConnectionReason.NO_PROTO_BUFFER_ENV), same(connection));
+            verify(messageListener).onMessage(same(claim), same(connection));
+            assertEquals(sender, connection.getPeersNodeAddressOptional().orElseThrow());
+        }
         assertFalse(connection.hasVerifiedOnionAddressProof());
     }
 

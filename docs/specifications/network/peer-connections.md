@@ -52,10 +52,13 @@ delivering the proof confidentially to that recipient. Bisq 2 also binds the sig
 timestamp. Bisq 1 adds the network, protocol label and nonce because it carries the proof on an
 application envelope.
 
-## Connection privileges
+## Activation and legacy peers
 
-Unsigned claims and correctly signed claims outside the clock tolerance can carry ordinary messages
-at low trust.
+Before **March 1, 2027 at 00:00 UTC**, an unsigned first address claim or a correctly signed claim
+outside the four-hour window can carry ordinary messages at low trust. From activation, either
+claim closes an inbound Tor connection. A connection admitted with such a claim before activation
+closes at the next incoming message. Anonymous bootstrap can run before the first claim. Localhost
+transport has no onion key and can continue to serve unsigned peers.
 
 A fresh verified proof and a verified encrypted direct message qualify an inbound socket for direct
 message priority within its direction. A signed inbound claim can supply the label for an ordinary
@@ -63,6 +66,11 @@ peer's advisory DAO state hash and identify a configured seed address worth dial
 A seed hash, block response, inventory response or maker disconnect requires an outbound connection
 to the address. A network inventory request and public bootstrap requests can still be served on the
 socket that carried them.
+
+The release must give traders time to upgrade before the cutoff. Coordinate the signed filter's
+minimum trading version with rollout. A legacy trader may finish writing an envelope before the
+recipient rejects the unsigned claim, leaving the sender without a write failure to trigger mailbox
+fallback.
 
 ## Connection limits
 

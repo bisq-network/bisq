@@ -97,6 +97,13 @@ class OnionAddressAuthenticationTest {
     }
 
     @Test
+    void activationUsesTheReceiversUtcClock() {
+        Instant activation = Instant.parse("2027-03-01T00:00:00Z");
+        assertFalse(node(receiver, activation.minusMillis(1)).isRequired());
+        assertTrue(node(receiver, activation).isRequired());
+    }
+
+    @Test
     void duplicateStaysInvalidAfterClockRollbackAndAfterAValidSkewedClaim() {
         long now = NOW.toEpochMilli();
         long earlier = now - Duration.ofHours(5).toMillis();
