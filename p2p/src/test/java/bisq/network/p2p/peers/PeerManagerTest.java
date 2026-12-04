@@ -38,8 +38,9 @@ import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -67,6 +68,16 @@ public class PeerManagerTest {
     @AfterEach
     public void tearDown() {
         node.getPersistenceManager().shutdown();
+    }
+
+    @Test
+    public void signedInboundAddressesAreNotReportedAsLivePeers() {
+        Connection inbound = node.addInboundConnection(PeerType.PEER);
+        when(inbound.getCapabilities()).thenReturn(new Capabilities());
+
+        assertTrue(node.getPeerManager().getLivePeers().isEmpty());
+        when(inbound.hasVerifiedOnionAddressProof()).thenReturn(true);
+        assertTrue(node.getPeerManager().getLivePeers().isEmpty());
     }
 
     @Test
@@ -162,33 +173,32 @@ public class PeerManagerTest {
     }
 
     @Test
-    @Disabled
-    public void testCheckMaxConnectionsNonDirectLimitExceeded() throws InterruptedException {
-        for (int i = 0; i < maxConnectionsNonDirect + 1; i++) {
-            node.addOutboundConnection(PeerType.INITIAL_DATA_EXCHANGE);
+    public void testCheckMaxConnectionsNonDirectLimitExceeded() {
+        OutboundConnection oldest = node.addOutboundConnection(PeerType.INITIAL_DATA_EXCHANGE);
+        when(oldest.getConnectionState().getLastInitialDataMsgTimeStamp()).thenReturn(1L);
+        for (int i = 0; i < maxConnectionsNonDirect; i++) {
+            OutboundConnection peer = node.addOutboundConnection(PeerType.INITIAL_DATA_EXCHANGE);
+            when(peer.getConnectionState().getLastInitialDataMsgTimeStamp()).thenReturn(2L);
         }
-        assertEquals(maxConnectionsNonDirect + 1, node.getNetworkNode().getAllConnections().size());
-        List<Connection> sortedPeerConnections = node.getNetworkNode().getAllConnections().stream()
-                .filter(e -> e.getConnectionState().getPeerType() != PeerType.PEER)
-                .filter(e -> e.getConnectionState().getPeerType() == PeerType.INITIAL_DATA_EXCHANGE)
-                .sorted(Comparator.comparingLong(o -> o.getStatistic().getLastActivityTimestamp()))
-                .collect(Collectors.toList());
-        Connection oldestConnection = sortedPeerConnections.remove(0);
+        assertEquals(maxConnectionsNonDirect + 1, node.getConnections().size());
 
         assertTrue(node.getPeerManager().checkMaxConnections());
-        // Need to wait because the shutDownCompleteHandler calls
-        // checkMaxConnections on the user thread after a delay
-        Thread.sleep(500);
 
-        //TODO it reports "Wanted but not invoked:" but when debugging into it it is called. So seems to be some
-        // mock setup issue
-        verify(oldestConnection, times(1)).shutDown(
-                eq(CloseConnectionReason.TOO_MANY_CONNECTIONS_OPEN),
-                isA(Runnable.class));
-        sortedPeerConnections.forEach(connection ->
-                verify(connection, never()).shutDown(
-                        eq(CloseConnectionReason.TOO_MANY_CONNECTIONS_OPEN),
-                        isA(Runnable.class)));
+        verify(oldest).shutDown(eq(CloseConnectionReason.TOO_MANY_CONNECTIONS_OPEN), isA(Runnable.class));
+        node.getConnections().stream().filter(connection -> connection != oldest).forEach(connection ->
+                verify(connection, never()).shutDown(eq(CloseConnectionReason.TOO_MANY_CONNECTIONS_OPEN), isA(Runnable.class)));
+    }
+
+    @Test
+    public void inboundDirectMessageDoesNotDisplaceAnInboundBootstrapExchange() {
+        InboundConnection direct = node.addInboundConnection(PeerType.DIRECT_MSG_PEER);
+        for (int i = 0; i < maxConnectionsNonDirect; i++) {
+            node.addInboundConnection(PeerType.INITIAL_DATA_EXCHANGE);
+        }
+
+        assertTrue(node.getPeerManager().checkMaxConnections());
+
+        verify(direct).shutDown(eq(CloseConnectionReason.TOO_MANY_CONNECTIONS_OPEN), isA(Runnable.class));
     }
 
     @Test
@@ -237,6 +247,192 @@ public class PeerManagerTest {
         assertTrue(peerManager.getPersistedPeers().isEmpty());
     }
 
+    // Inbound traffic cannot evict an outbound peer. If the
+    // outBoundPeerTrigger is exceeded, an inbound DIRECT_MSG_PEER connection is closed before an outbound
+    // PEER connection.
+    @Test
+    public void testCheckMaxConnectionsInboundDirectMsgPeerClosedBeforeOutboundPeer() throws InterruptedException {
+        node.addInboundConnection(PeerType.DIRECT_MSG_PEER);
+        for (int i = 0; i < maxConnectionsPeer; i++) {
+            node.addOutboundConnection(PeerType.PEER);
+        }
+        assertEquals(maxConnectionsPeer + 1, node.getNetworkNode().getAllConnections().size());
+        Connection inboundDirectMsgPeerConnection = node.getNetworkNode().getAllConnections().stream()
+                .filter(e -> e instanceof InboundConnection)
+                .findAny()
+                .orElseThrow();
+        List<Connection> outboundPeerConnections = node.getNetworkNode().getAllConnections().stream()
+                .filter(e -> e instanceof OutboundConnection)
+                .collect(Collectors.toList());
+
+        assertTrue(node.getPeerManager().checkMaxConnections());
+        // Need to wait because the shutDownCompleteHandler calls
+        // checkMaxConnections on the user thread after a delay
+        Thread.sleep(500);
+
+        verify(inboundDirectMsgPeerConnection, times(1)).shutDown(
+                eq(CloseConnectionReason.TOO_MANY_CONNECTIONS_OPEN),
+                isA(Runnable.class));
+        outboundPeerConnections.forEach(connection ->
+                verify(connection, never()).shutDown(
+                        eq(CloseConnectionReason.TOO_MANY_CONNECTIONS_OPEN),
+                        isA(Runnable.class)));
+    }
+
+    @Test
+    public void testCheckMaxConnectionsInboundDirectMsgPeerKeptBelowOutboundPeerTrigger() {
+        node.addInboundConnection(PeerType.DIRECT_MSG_PEER);
+        for (int i = 0; i < maxConnectionsPeer - 1; i++) {
+            node.addOutboundConnection(PeerType.PEER);
+        }
+        assertEquals(maxConnectionsPeer, node.getNetworkNode().getAllConnections().size());
+
+        assertFalse(node.getPeerManager().checkMaxConnections());
+
+        node.getNetworkNode().getAllConnections().forEach(connection ->
+                verify(connection, never()).shutDown(eq(CloseConnectionReason.TOO_MANY_CONNECTIONS_OPEN), isA(Runnable.class)));
+    }
+
+    // Inbound connections cannot satisfy the minimum of outbound connections.
+    @Test
+    public void inboundConnectionsDoNotReplaceTheOutboundMinimum() throws IOException {
+        useNodeWithMaxConnections(12);
+        for (int i = 0; i < 12; i++) {
+            node.addInboundConnection(PeerType.DIRECT_MSG_PEER);
+        }
+        for (int i = 0; i < 2; i++) {
+            node.addOutboundConnection(PeerType.PEER);
+        }
+        assertEquals(3, node.getPeerManager().getMinOutboundConnections());
+        assertFalse(node.getPeerManager().hasSufficientConnections());
+
+        node.addOutboundConnection(PeerType.PEER);
+        assertTrue(node.getPeerManager().hasSufficientConnections());
+    }
+
+    @Test
+    public void inboundConnectionsCountTowardTheMinimumOfAllConnections() throws IOException {
+        useNodeWithMaxConnections(12);
+        for (int i = 0; i < 3; i++) {
+            node.addOutboundConnection(PeerType.PEER);
+        }
+        for (int i = 0; i < 4; i++) {
+            node.addInboundConnection(PeerType.PEER);
+        }
+        assertEquals(8, node.getPeerManager().getMinConnections());
+        assertFalse(node.getPeerManager().hasSufficientConnections());
+
+        InboundConnection closing = node.addInboundConnection(PeerType.PEER);
+        when(closing.isStopped()).thenReturn(true);
+        assertFalse(node.getPeerManager().hasSufficientConnections());
+
+        node.addInboundConnection(PeerType.PEER);
+        assertTrue(node.getPeerManager().hasSufficientConnections());
+    }
+
+    @Test
+    public void outboundMinimumCountsDistinctLiveOutboundPeers() throws IOException {
+        useNodeWithMaxConnections(8);
+        for (int i = 0; i < 4; i++) {
+            node.addInboundConnection(PeerType.PEER);
+        }
+        OutboundConnection first = node.addOutboundConnection(PeerType.PEER);
+        OutboundConnection duplicate = node.addOutboundConnection(PeerType.PEER);
+        Optional<NodeAddress> address = first.getPeersNodeAddressOptional();
+        when(duplicate.getPeersNodeAddressOptional()).thenReturn(address);
+        OutboundConnection closing = node.addOutboundConnection(PeerType.PEER);
+        when(closing.isStopped()).thenReturn(true);
+
+        assertEquals(2, node.getPeerManager().getMinOutboundConnections());
+        assertEquals(6, node.getPeerManager().getMinConnections());
+        assertFalse(node.getPeerManager().hasSufficientConnections());
+        node.addOutboundConnection(PeerType.PEER);
+        assertTrue(node.getPeerManager().hasSufficientConnections());
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {2, 3, 5, 10, 12, 20, 50})
+    public void theOutboundMinimumNeverExceedsHalfOfALimitOfTwoOrMore(int maxConnections) throws IOException {
+        useNodeWithMaxConnections(maxConnections);
+
+        assertTrue(2 * node.getPeerManager().getMinOutboundConnections() <= maxConnections);
+    }
+
+    // No positive minimum is at most half of a limit of one connection. A minimum of 0 would let a single
+    // inbound connection stop the node from dialing, so the minimum stays 1.
+    @Test
+    public void aSingleInboundConnectionDoesNotSatisfyANodeWithALimitOfOne() throws IOException {
+        useNodeWithMaxConnections(1);
+        node.addInboundConnection(PeerType.PEER);
+        assertFalse(node.getPeerManager().hasSufficientConnections());
+
+        node.addOutboundConnection(PeerType.PEER);
+        assertTrue(node.getPeerManager().hasSufficientConnections());
+    }
+
+    // Each outbound connection is an inbound connection of its peer, and housekeeping closes inbound
+    // connections above maxConnections. A network can only keep its connections if a node with as many
+    // inbound as outbound connections at its limit stops dialing.
+    @ParameterizedTest
+    @ValueSource(ints = {2, 4, 12, 20})
+    public void aNodeAtItsLimitWithAsManyInboundAsOutboundConnectionsStopsDialing(int maxConnections)
+            throws IOException {
+        useNodeWithMaxConnections(maxConnections);
+        for (int i = 0; i < maxConnections / 2; i++) {
+            node.addOutboundConnection(PeerType.PEER);
+            node.addInboundConnection(PeerType.PEER);
+        }
+
+        assertTrue(node.getPeerManager().hasSufficientConnections());
+        assertFalse(node.getPeerManager().checkMaxConnections());
+    }
+
+    @Test
+    public void inboundBootstrapConnectionsCannotDisplaceAnOrdinaryOutboundPeer() {
+        OutboundConnection outbound = node.addOutboundConnection(PeerType.PEER);
+        for (int i = 0; i < maxConnectionsPeer; i++) {
+            node.addInboundConnection(PeerType.INITIAL_DATA_EXCHANGE);
+        }
+
+        node.getPeerManager().checkMaxConnections();
+
+        verify(outbound, never()).shutDown(eq(CloseConnectionReason.TOO_MANY_CONNECTIONS_OPEN), isA(Runnable.class));
+    }
+
+    @Test
+    public void inboundBootstrapConnectionsAreTrimmedBeforeAnOutboundSeedExchange() {
+        OutboundConnection seed = node.addOutboundConnection(PeerType.INITIAL_DATA_EXCHANGE);
+        when(seed.getConnectionState().isSeedNode()).thenReturn(true);
+        InboundConnection oldestInbound = node.addInboundConnection(PeerType.INITIAL_DATA_EXCHANGE);
+        when(seed.getConnectionState().getLastInitialDataMsgTimeStamp()).thenReturn(1L);
+        when(oldestInbound.getConnectionState().getLastInitialDataMsgTimeStamp()).thenReturn(2L);
+        for (int i = 1; i < maxConnectionsNonDirect; i++) {
+            InboundConnection inbound = node.addInboundConnection(PeerType.INITIAL_DATA_EXCHANGE);
+            when(inbound.getConnectionState().getLastInitialDataMsgTimeStamp()).thenReturn(3L);
+        }
+
+        assertTrue(node.getPeerManager().checkMaxConnections());
+
+        verify(oldestInbound).shutDown(eq(CloseConnectionReason.TOO_MANY_CONNECTIONS_OPEN), isA(Runnable.class));
+        verify(seed, never()).shutDown(eq(CloseConnectionReason.TOO_MANY_CONNECTIONS_OPEN), isA(Runnable.class));
+    }
+
+    @Test
+    public void inboundDisconnectKeepsTheClaimedAddressInPeerLists() {
+        Peer peer = new Peer(new NodeAddress("peer.onion", 8000), new Capabilities());
+        PeerManager manager = node.getPeerManager();
+        manager.getPersistedPeers().add(peer);
+        manager.getReportedPeers().add(peer);
+        Connection connection = mock(InboundConnection.class);
+        when(connection.getPeersNodeAddressOptional()).thenReturn(Optional.of(peer.getNodeAddress()));
+        when(connection.getRuleViolation()).thenReturn(RuleViolation.DECRYPTION_FAILED);
+
+        manager.onDisconnect(CloseConnectionReason.RULE_VIOLATION, connection);
+
+        assertTrue(manager.getPersistedPeers().contains(peer));
+        assertTrue(manager.getReportedPeers().contains(peer));
+    }
+
     // The first message above 10 MB closes the connection for the rule violation MAX_MSG_SIZE_EXCEEDED (see
     // ConnectionTest). The peer is then removed from the persisted peers, also an honest peer of an earlier version.
     @Test
@@ -266,5 +462,10 @@ public class PeerManagerTest {
         peerManager.onDisconnect(CloseConnectionReason.TERMINATED, connection);
 
         assertTrue(peerManager.getPersistedPeers().contains(persistedPeer));
+    }
+
+    private void useNodeWithMaxConnections(int maxConnections) throws IOException {
+        node.getPersistenceManager().shutdown();
+        node = new MockNode(maxConnections);
     }
 }

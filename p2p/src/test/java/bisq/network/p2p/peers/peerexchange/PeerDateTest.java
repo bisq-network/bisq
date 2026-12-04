@@ -20,6 +20,8 @@ package bisq.network.p2p.peers.peerexchange;
 import bisq.network.p2p.MockNode;
 import bisq.network.p2p.NodeAddress;
 import bisq.network.p2p.network.Connection;
+import bisq.network.p2p.network.InboundConnection;
+import bisq.network.p2p.network.OutboundConnection;
 import bisq.network.p2p.peers.PeerManager;
 import bisq.network.p2p.peers.peerexchange.messages.GetPeersRequest;
 import bisq.network.p2p.peers.peerexchange.messages.GetPeersResponse;
@@ -40,6 +42,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * A peer reported by another node gets the local time of reception as its date. Dates read from the persisted peer list
@@ -110,7 +113,7 @@ class PeerDateTest {
                             .build(),
                     Version.getP2PMessageVersion());
 
-            peerManager.addToReportedPeers(request.getReportedPeers(), mock(Connection.class), new Capabilities());
+            peerManager.addToReportedPeers(request.getReportedPeers(), mock(OutboundConnection.class), new Capabilities());
             peerManager.handleConnectionFault(new NodeAddress("unrelated.onion", 9999));
 
             long after = System.currentTimeMillis();
@@ -150,7 +153,7 @@ class PeerDateTest {
         try {
             PeerManager peerManager = node.getPeerManager();
             Peer knownPeer = Peer.fromProto(peerProto("recent.onion", FIVE_DAYS_AGO));
-            peerManager.addToReportedPeers(Set.of(knownPeer), mock(Connection.class), new Capabilities());
+            peerManager.addToReportedPeers(Set.of(knownPeer), mock(OutboundConnection.class), new Capabilities());
             GetPeersRequest request = GetPeersRequest.fromProto(protobuf.GetPeersRequest.newBuilder()
                             .setSenderNodeAddress(new NodeAddress("sender.onion", 9999).toProtoMessage())
                             .setNonce(1)
@@ -158,10 +161,27 @@ class PeerDateTest {
                             .build(),
                     Version.getP2PMessageVersion());
 
-            peerManager.addToReportedPeers(request.getReportedPeers(), mock(Connection.class), new Capabilities());
+            peerManager.addToReportedPeers(request.getReportedPeers(), mock(OutboundConnection.class), new Capabilities());
 
             assertEquals(Map.of("recent.onion", FIVE_DAYS_AGO), datesByHostName(peerManager.getReportedPeers()));
             assertEquals(Map.of("recent.onion", FIVE_DAYS_AGO), datesByHostName(peerManager.getPersistedPeers()));
+        } finally {
+            node.getPersistenceManager().shutdown();
+        }
+    }
+
+    @Test
+    void signedInboundReportsAreNotUsedForPeerDiscovery() throws IOException {
+        MockNode node = new MockNode(2);
+        try {
+            PeerManager peerManager = node.getPeerManager();
+            Peer peer = Peer.fromProto(peerProto("recent.onion", FIVE_DAYS_AGO));
+            Connection inbound = mock(InboundConnection.class);
+            when(inbound.hasVerifiedOnionAddressProof()).thenReturn(true);
+            peerManager.addToReportedPeers(Set.of(peer), inbound, new Capabilities());
+
+            assertTrue(peerManager.getReportedPeers().isEmpty());
+            assertTrue(peerManager.getPersistedPeers().isEmpty());
         } finally {
             node.getPersistenceManager().shutdown();
         }

@@ -23,6 +23,7 @@ import bisq.network.p2p.network.Connection;
 import bisq.network.p2p.network.ConnectionListener;
 import bisq.network.p2p.network.InboundConnection;
 import bisq.network.p2p.network.NetworkNode;
+import bisq.network.p2p.network.OutboundConnection;
 import bisq.network.p2p.network.PeerType;
 import bisq.network.p2p.network.RuleViolation;
 import bisq.network.p2p.peers.peerexchange.Peer;
@@ -126,6 +127,8 @@ public final class PeerManager implements ConnectionListener, PersistedDataHost 
 
     @Getter
     private int minConnections;
+    @Getter
+    private int minOutboundConnections;
     private int outBoundPeerTrigger;
     private int initialDataExchangeTrigger;
     private int maxConnectionsAbsolute;
@@ -227,9 +230,11 @@ public final class PeerManager implements ConnectionListener, PersistedDataHost 
                     "------------------------------------------------------------", connection.getPeersNodeAddressOptional());
             listeners.forEach(Listener::onNewConnectionAfterAllConnectionsLost);
         }
-        connection.getPeersNodeAddressOptional()
-                .flatMap(this::findPeer)
-                .ifPresent(Peer::onConnection);
+        if (connection instanceof OutboundConnection) {
+            connection.getPeersNodeAddressOptional()
+                    .flatMap(this::findPeer)
+                    .ifPresent(Peer::onConnection);
+        }
     }
 
     @Override
@@ -266,13 +271,20 @@ public final class PeerManager implements ConnectionListener, PersistedDataHost 
     // Connection
     ///////////////////////////////////////////////////////////////////////////////////////////
 
+    // Inbound sessions cannot satisfy our outbound minimum, even with a signed claim.
     public boolean hasSufficientConnections() {
-        return networkNode.getConfirmedConnections().size() >= minConnections;
+        return getConnectedOutboundPeerAddresses().size() >= minOutboundConnections &&
+                networkNode.getConfirmedConnections().stream()
+                        .filter(connection -> !connection.isStopped())
+                        .count() >= minConnections;
     }
 
-    // Checks if that connection has the peers node address
-    public boolean isConfirmed(NodeAddress nodeAddress) {
-        return networkNode.getNodeAddressesOfConfirmedConnections().contains(nodeAddress);
+    public Set<NodeAddress> getConnectedOutboundPeerAddresses() {
+        return networkNode.getConfirmedConnections().stream()
+                .filter(connection -> connection instanceof OutboundConnection && !connection.isStopped())
+                .flatMap(connection -> connection.getPeersNodeAddressOptional().stream())
+                .filter(address -> !isSelf(address))
+                .collect(Collectors.toSet());
     }
 
     public void handleConnectionFault(Connection connection) {
@@ -284,9 +296,9 @@ public final class PeerManager implements ConnectionListener, PersistedDataHost 
     }
 
     public void handleConnectionFault(NodeAddress nodeAddress, @Nullable Connection connection) {
-        // An invalid sender claim describes a failure on this socket. It cannot be attributed
-        // to the service at the address previously claimed by the inbound peer.
-        if (connection instanceof InboundConnection && connection.getRuleViolation() == RuleViolation.SENDER_VERIFICATION_FAILED) {
+        // An inbound peer states its address. Only a failed dial or a socket we dialed
+        // supplies evidence about the peer recorded at that address.
+        if (connection != null && !(connection instanceof OutboundConnection)) {
             return;
         }
 
@@ -308,8 +320,8 @@ public final class PeerManager implements ConnectionListener, PersistedDataHost 
     }
 
     public boolean isSeedNode(Connection connection) {
-        return connection.getPeersNodeAddressOptional().isPresent() &&
-                isSeedNode(connection.getPeersNodeAddressOptional().get());
+        return connection instanceof OutboundConnection &&
+                connection.getPeersNodeAddressOptional().filter(this::isSeedNode).isPresent();
     }
 
     public boolean isSelf(NodeAddress nodeAddress) {
@@ -364,6 +376,9 @@ public final class PeerManager implements ConnectionListener, PersistedDataHost 
     public void addToReportedPeers(Set<Peer> reportedPeersToAdd,
                                    Connection connection,
                                    Capabilities capabilities) {
+        if (!(connection instanceof OutboundConnection)) {
+            return;
+        }
         applyCapabilities(connection, capabilities);
 
         Set<Peer> peers = reportedPeersToAdd.stream()
@@ -493,87 +508,56 @@ public final class PeerManager implements ConnectionListener, PersistedDataHost 
 
     @VisibleForTesting
     boolean checkMaxConnections() {
-        Set<Connection> allConnections = new HashSet<>(networkNode.getAllConnections());
-        int size = allConnections.size();
-        log.info("We have {} connections open. Our limit is {}", size, maxConnections);
+        List<Connection> inbound = new ArrayList<>();
+        List<Connection> outbound = new ArrayList<>();
+        for (Connection connection : networkNode.getAllConnections()) {
+            if (!connection.isStopped()) {
+                if (connection instanceof InboundConnection) {
+                    inbound.add(connection);
+                } else {
+                    outbound.add(connection);
+                }
+            }
+        }
 
-        if (size <= maxConnections) {
-            log.debug("We have not exceeded the maxConnections limit of {} " +
-                    "so don't need to close any connections.", size);
+        int total = inbound.size() + outbound.size();
+        if (total <= maxConnections) {
             return false;
         }
 
-        log.info("We have too many connections open. " +
-                "Lets try first to remove the inbound connections of type PEER.");
-        List<Connection> candidates = allConnections.stream()
-                .filter(e -> e instanceof InboundConnection)
-                .filter(e -> e.getConnectionState().getPeerType() == PeerType.PEER)
-                .sorted(Comparator.comparingLong(o -> o.getStatistic().getLastActivityTimestamp()))
-                .collect(Collectors.toList());
-
-        if (candidates.isEmpty()) {
-            log.info("No candidates found. We check if we exceed our " +
-                    "outBoundPeerTrigger of {}", outBoundPeerTrigger);
-            if (size <= outBoundPeerTrigger) {
-                log.info("We have not exceeded outBoundPeerTrigger of {} " +
-                        "so don't need to close any connections", outBoundPeerTrigger);
-                return false;
-            }
-
-            log.info("We have exceeded outBoundPeerTrigger of {}. " +
-                    "Lets try to remove outbound connection of type PEER.", outBoundPeerTrigger);
-            candidates = allConnections.stream()
-                    .filter(e -> e.getConnectionState().getPeerType() == PeerType.PEER)
-                    .sorted(Comparator.comparingLong(o -> o.getStatistic().getLastActivityTimestamp()))
-                    .collect(Collectors.toList());
-
-            if (candidates.isEmpty()) {
-                log.info("No candidates found. We check if we exceed our " +
-                        "initialDataExchangeTrigger of {}", initialDataExchangeTrigger);
-                if (size <= initialDataExchangeTrigger) {
-                    log.info("We have not exceeded initialDataExchangeTrigger of {} " +
-                            "so don't need to close any connections", initialDataExchangeTrigger);
-                    return false;
-                }
-
-                log.info("We have exceeded initialDataExchangeTrigger of {} " +
-                        "Lets try to remove the oldest INITIAL_DATA_EXCHANGE connection.", initialDataExchangeTrigger);
-                candidates = allConnections.stream()
-                        .filter(e -> e.getConnectionState().getPeerType() == PeerType.INITIAL_DATA_EXCHANGE)
-                        .sorted(Comparator.comparingLong(o -> o.getConnectionState().getLastInitialDataMsgTimeStamp()))
-                        .collect(Collectors.toList());
-
-                if (candidates.isEmpty()) {
-                    log.info("No candidates found. We check if we exceed our " +
-                            "maxConnectionsAbsolute limit of {}", maxConnectionsAbsolute);
-                    if (size <= maxConnectionsAbsolute) {
-                        log.info("We have not exceeded maxConnectionsAbsolute limit of {} " +
-                                "so don't need to close any connections", maxConnectionsAbsolute);
-                        return false;
-                    }
-
-                    log.info("We reached abs. max. connections. Lets try to remove ANY connection.");
-                    candidates = allConnections.stream()
-                            .sorted(Comparator.comparingLong(o -> o.getStatistic().getLastActivityTimestamp()))
-                            .collect(Collectors.toList());
-                }
-            }
+        // Inbound connections use the space left by our own dials. Only outbound connections
+        // can take the outbound pool over a limit.
+        Optional<Connection> candidate = oldestOfType(inbound, PeerType.PEER);
+        if (candidate.isEmpty() && total > outBoundPeerTrigger) {
+            candidate = oldestOfType(inbound, PeerType.DIRECT_MSG_PEER);
         }
-
-        if (!candidates.isEmpty()) {
-            Connection connection = candidates.remove(0);
-            log.info("checkMaxConnections: Num candidates (inbound/peer) for shut down={}. We close oldest connection to peer {}",
-                    candidates.size(), connection.getPeersNodeAddressOptional());
-            if (!connection.isStopped()) {
-                connection.shutDown(CloseConnectionReason.TOO_MANY_CONNECTIONS_OPEN,
-                        () -> UserThread.runAfter(this::checkMaxConnections, 100, TimeUnit.MILLISECONDS));
-                return true;
-            }
+        if (candidate.isEmpty() && outbound.size() > outBoundPeerTrigger) {
+            candidate = oldestOfType(outbound, PeerType.PEER);
         }
+        if (candidate.isEmpty() && total > initialDataExchangeTrigger) {
+            candidate = oldestOfType(inbound, PeerType.INITIAL_DATA_EXCHANGE);
+        }
+        if (candidate.isEmpty() && outbound.size() > initialDataExchangeTrigger) {
+            candidate = oldestOfType(outbound, PeerType.INITIAL_DATA_EXCHANGE);
+        }
+        if (candidate.isEmpty() && outbound.size() > maxConnectionsAbsolute) {
+            candidate = oldestOfType(outbound, PeerType.DIRECT_MSG_PEER);
+        }
+        candidate.ifPresent(connection -> {
+            log.info("Closing connection to {} at {} inbound and {} outbound connections",
+                    connection.getPeersNodeAddressOptional(), inbound.size(), outbound.size());
+            connection.shutDown(CloseConnectionReason.TOO_MANY_CONNECTIONS_OPEN,
+                    () -> UserThread.runAfter(this::checkMaxConnections, 100, TimeUnit.MILLISECONDS));
+        });
+        return candidate.isPresent();
+    }
 
-        log.info("No candidates found to remove. " +
-                "size={}, allConnections={}", size, allConnections);
-        return false;
+    private static Optional<Connection> oldestOfType(List<Connection> connections, PeerType peerType) {
+        return connections.stream()
+                .filter(connection -> connection.getConnectionState().getPeerType() == peerType)
+                .min(Comparator.comparingLong(connection -> peerType == PeerType.INITIAL_DATA_EXCHANGE
+                        ? connection.getConnectionState().getLastInitialDataMsgTimeStamp()
+                        : connection.getStatistic().getLastActivityTimestamp()));
     }
 
     private void removeAnonymousPeers() {
@@ -752,15 +736,15 @@ public final class PeerManager implements ConnectionListener, PersistedDataHost 
     private void setConnectionLimits(int maxConnections) {
         this.maxConnections = maxConnections;                                                     // app node 12; seedNode 20
         minConnections = Math.max(1, (int) Math.round(maxConnections * 0.7));                     // app node  8; seedNode 14
+        minOutboundConnections = Math.max(1, (int) Math.ceil(maxConnections * 0.2));              // app node  3; seedNode  4
         outBoundPeerTrigger = Math.max(4, (int) Math.round(maxConnections * 1.3));                // app node 16; seedNode 26
         initialDataExchangeTrigger = Math.max(8, (int) Math.round(maxConnections * 1.7));         // app node 20; seedNode 34
         maxConnectionsAbsolute = Math.max(12, (int) Math.round(maxConnections * 2.5));            // app node 30; seedNode 50
     }
 
     private Set<Peer> getConnectedReportedPeers() {
-        // networkNode.getConfirmedConnections includes:
-        // filter(connection -> connection.getPeersNodeAddressOptional().isPresent())
         return networkNode.getConfirmedConnections().stream()
+                .filter(connection -> connection instanceof OutboundConnection && !connection.isStopped())
                 .map((Connection connection) -> {
                     Capabilities supportedCapabilities = new Capabilities(connection.getCapabilities());
                     // If we have a new connection the supportedCapabilities is empty.

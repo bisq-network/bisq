@@ -77,7 +77,7 @@ public class RequestDataHandlerTest {
 
         SettableFuture<Connection> sendFuture = SettableFuture.create();
         sendFuture.set(mock(Connection.class));
-        when(networkNode.sendMessage(eq(PEER_NODE_ADDRESS), any(NetworkEnvelope.class), eq(false))).thenReturn(sendFuture);
+        when(networkNode.sendMessage(eq(PEER_NODE_ADDRESS), any(NetworkEnvelope.class))).thenReturn(sendFuture);
 
         RequestDataHandler requestDataHandler = new RequestDataHandler(networkNode, dataStorage, peerManager, listener);
         requestDataHandler.requestData(PEER_NODE_ADDRESS, true, false);
@@ -124,7 +124,7 @@ public class RequestDataHandlerTest {
 
         SettableFuture<Connection> sendFuture = SettableFuture.create();
         sendFuture.set(mock(Connection.class));
-        when(networkNode.sendMessage(eq(PEER_NODE_ADDRESS), any(NetworkEnvelope.class), eq(false))).thenReturn(sendFuture);
+        when(networkNode.sendMessage(eq(PEER_NODE_ADDRESS), any(NetworkEnvelope.class))).thenReturn(sendFuture);
 
         RequestDataHandler requestDataHandler = new RequestDataHandler(networkNode, dataStorage, peerManager, listener);
         requestDataHandler.requestData(PEER_NODE_ADDRESS, true, isSeedNode);
@@ -170,7 +170,7 @@ public class RequestDataHandlerTest {
 
         SettableFuture<Connection> sendFuture = SettableFuture.create();
         sendFuture.set(mock(Connection.class));
-        when(networkNode.sendMessage(eq(PEER_NODE_ADDRESS), any(NetworkEnvelope.class), eq(false))).thenReturn(sendFuture);
+        when(networkNode.sendMessage(eq(PEER_NODE_ADDRESS), any(NetworkEnvelope.class))).thenReturn(sendFuture);
 
         RequestDataHandler requestDataHandler = new RequestDataHandler(networkNode, dataStorage, peerManager, listener);
         requestDataHandler.requestData(PEER_NODE_ADDRESS, true, true);

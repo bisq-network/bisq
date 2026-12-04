@@ -70,7 +70,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
@@ -108,8 +107,6 @@ public class SeedNodeStateHashTest {
                 .when(networkNode).removeMessageListener(any());
         doAnswer(invocation -> send(invocation.getArgument(1)))
                 .when(networkNode).sendMessage(any(NodeAddress.class), any(NetworkEnvelope.class));
-        doAnswer(invocation -> send(invocation.getArgument(1)))
-                .when(networkNode).sendMessage(any(NodeAddress.class), any(NetworkEnvelope.class), anyBoolean());
 
         SeedNodeRepository seedNodeRepository = new DefaultSeedNodeRepository(new Config(
                 "--" + Config.APP_DATA_DIR + "=" + appDataDir,
@@ -167,6 +164,20 @@ public class SeedNodeStateHashTest {
     }
 
     @Test
+    public void signedInboundSeedCannotAcquireSeedPrivileges() {
+        Connection inbound = connection(InboundConnection.class);
+        assertFalse(peerManager.isSeedNode(inbound));
+        when(inbound.hasVerifiedOnionAddressProof()).thenReturn(true);
+        assertFalse(peerManager.isSeedNode(inbound));
+
+        daoStateService.onParseBlockChainComplete();
+        deliver(new NewDaoStateHashMessage(hash(SNAPSHOT_HEIGHT, FORK)), inbound);
+
+        assertFalse(monitor.isInConflictWithSeedNode());
+        assertTrue(daoFacade.isDaoStateReadyAndInSync());
+    }
+
+    @Test
     public void hashOnOutboundConnectionToSeedNodeMarksSeedConflict() {
         daoStateService.onParseBlockChainComplete();
 
@@ -178,12 +189,13 @@ public class SeedNodeStateHashTest {
 
     @Test
     public void hashRequestToSeedNodeDoesNotUseInboundConnection() {
-        Connection claimant = connection(InboundConnection.class);
-        when(networkNode.getConfirmedConnections()).thenReturn(Set.of(claimant));
+        Connection provenInbound = connection(InboundConnection.class);
+        when(provenInbound.hasVerifiedOnionAddressProof()).thenReturn(true);
+        when(networkNode.getConfirmedConnections()).thenReturn(Set.of(provenInbound));
 
         daoStateService.onParseBlockChainComplete();
 
-        verify(networkNode).sendMessage(eq(SEED_NODE), any(GetDaoStateHashesRequest.class), eq(false));
+        verify(networkNode).sendMessage(eq(SEED_NODE), any(GetDaoStateHashesRequest.class));
     }
 
     @Test
@@ -193,8 +205,8 @@ public class SeedNodeStateHashTest {
         when(networkNode.getConfirmedConnections()).thenReturn(Set.of(seedNode, claimant));
 
         daoStateService.onParseBlockChainComplete();
-        // One request for each connection with the seed node address
-        assertEquals(2, requests.size());
+        // Request the seed address only once.
+        assertEquals(1, requests.size());
         // Even with the nonce of our request a response on an inbound connection neither counts nor ends the request
         requests.forEach(request -> deliver(response(request, FORK), claimant));
         requests.forEach(request -> deliver(response(request, NETWORK), seedNode));

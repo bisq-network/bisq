@@ -40,7 +40,10 @@ import java.io.File;
 import java.io.IOException;
 
 import java.util.HashSet;
+import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Collectors;
 
 import lombok.Getter;
 
@@ -60,6 +63,8 @@ public class MockNode {
     @Getter
     private PersistenceManager<PeerList> persistenceManager;
 
+    private final AtomicInteger nodeAddressCounter = new AtomicInteger();
+
     public MockNode(int maxConnections) throws IOException {
         this.maxConnections = maxConnections;
         networkNode = mock(NetworkNode.class);
@@ -68,10 +73,14 @@ public class MockNode {
         peerManager = new PeerManager(networkNode, mock(SeedNodeRepository.class), new ClockWatcher(), persistenceManager, maxConnections);
         connections = new HashSet<>();
         when(networkNode.getAllConnections()).thenReturn(connections);
+        when(networkNode.getConfirmedConnections()).thenAnswer(invocation -> connections.stream()
+                .filter(connection -> connection.getPeersNodeAddressOptional().isPresent())
+                .collect(Collectors.toSet()));
     }
 
-    public void addInboundConnection(PeerType peerType) {
+    public InboundConnection addInboundConnection(PeerType peerType) {
         InboundConnection inboundConnection = mock(InboundConnection.class);
+        when(inboundConnection.getPeersNodeAddressOptional()).thenReturn(Optional.of(nextNodeAddress()));
 
         ConnectionStatistics connectionStatistics = mock(ConnectionStatistics.class);
         when(connectionStatistics.getConnectionCreationTimeStamp()).thenReturn(0L);
@@ -87,10 +96,12 @@ public class MockNode {
         when(inboundConnection.getStatistic()).thenReturn(statistic);
         doNothing().when(inboundConnection).run();
         connections.add(inboundConnection);
+        return inboundConnection;
     }
 
-    public void addOutboundConnection(PeerType peerType) {
+    public OutboundConnection addOutboundConnection(PeerType peerType) {
         OutboundConnection outboundConnection = mock(OutboundConnection.class);
+        when(outboundConnection.getPeersNodeAddressOptional()).thenReturn(Optional.of(nextNodeAddress()));
 
         ConnectionStatistics connectionStatistics = mock(ConnectionStatistics.class);
         when(connectionStatistics.getConnectionCreationTimeStamp()).thenReturn(0L);
@@ -106,5 +117,10 @@ public class MockNode {
         when(outboundConnection.getStatistic()).thenReturn(statistic);
         doNothing().when(outboundConnection).run();
         connections.add(outboundConnection);
+        return outboundConnection;
+    }
+
+    private NodeAddress nextNodeAddress() {
+        return new NodeAddress("peer" + nodeAddressCounter.incrementAndGet() + ".onion", 9999);
     }
 }

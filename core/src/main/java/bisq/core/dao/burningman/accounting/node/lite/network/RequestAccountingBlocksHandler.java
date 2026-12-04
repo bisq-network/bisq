@@ -26,6 +26,7 @@ import bisq.network.p2p.network.CloseConnectionReason;
 import bisq.network.p2p.network.Connection;
 import bisq.network.p2p.network.MessageListener;
 import bisq.network.p2p.network.NetworkNode;
+import bisq.network.p2p.network.OutboundConnection;
 import bisq.network.p2p.peers.PeerManager;
 
 import bisq.common.Timer;
@@ -37,7 +38,6 @@ import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.MoreExecutors;
 import com.google.common.util.concurrent.SettableFuture;
 
-import java.util.Optional;
 import java.util.Random;
 import java.util.concurrent.TimeUnit;
 
@@ -162,14 +162,9 @@ public class RequestAccountingBlocksHandler implements MessageListener {
                 return;
             }
 
-            Optional<NodeAddress> optionalNodeAddress = connection.getPeersNodeAddressOptional();
-            if (optionalNodeAddress.isEmpty()) {
-                log.warn("Peers node address is not present, that is not expected.");
-                // We do not return here as in case the connection has been created from the peers side we might not
-                // have the address set. As we check the nonce later we do not care that much for the check if the
-                // connection address is the same as the one we used.
-            } else if (!optionalNodeAddress.get().equals(nodeAddress)) {
-                log.warn("Peers node address is not the same we used for the request. This is not expected. We ignore that message.");
+            if (!(connection instanceof OutboundConnection) ||
+                    connection.getPeersNodeAddressOptional().filter(nodeAddress::equals).isEmpty()) {
+                log.debug("Ignoring block response from a connection without the requested peer identity.");
                 return;
             }
 
