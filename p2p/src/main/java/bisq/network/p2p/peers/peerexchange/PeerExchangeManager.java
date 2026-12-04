@@ -42,7 +42,6 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.Random;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
@@ -137,7 +136,8 @@ public class PeerExchangeManager implements MessageListener, ConnectionListener,
     @Override
     public void onDisconnect(CloseConnectionReason closeConnectionReason, Connection connection) {
         log.debug("onDisconnect closeConnectionReason={}, nodeAddressOpt={}", closeConnectionReason, connection.getPeersNodeAddressOptional());
-        closeHandler(connection);
+        boolean banned = peerManager.isPeerBanned(closeConnectionReason, connection);
+        closeHandler(connection, banned);
 
         if (retryTimer == null) {
             retryTimer = UserThread.runAfter(() -> {
@@ -147,7 +147,7 @@ public class PeerExchangeManager implements MessageListener, ConnectionListener,
             }, RETRY_DELAY_SEC);
         }
 
-        if (peerManager.isPeerBanned(closeConnectionReason, connection)) {
+        if (banned) {
             connection.getPeersNodeAddressOptional().ifPresent(seedNodeAddresses::remove);
         }
     }
@@ -236,7 +236,10 @@ public class PeerExchangeManager implements MessageListener, ConnectionListener,
                                 log.debug("PeerExchangeHandshake of outbound connection failed.\n\terrorMessage={}\n\t" +
                                         "nodeAddress={}", errorMessage, nodeAddress);
 
-                                peerManager.handleConnectionFault(nodeAddress);
+                                // PeerManager accounts for a stopped socket on disconnect.
+                                if (connection == null || !connection.isStopped()) {
+                                    peerManager.handleConnectionFault(nodeAddress, connection);
+                                }
                                 handlerMap.remove(nodeAddress);
                                 if (!remainingNodeAddresses.isEmpty()) {
                                     if (!peerManager.hasSufficientConnections()) {
@@ -388,15 +391,14 @@ public class PeerExchangeManager implements MessageListener, ConnectionListener,
         }
     }
 
-    private void closeHandler(Connection connection) {
-        Optional<NodeAddress> peersNodeAddressOptional = connection.getPeersNodeAddressOptional();
-        if (peersNodeAddressOptional.isPresent()) {
-            NodeAddress nodeAddress = peersNodeAddressOptional.get();
-            if (handlerMap.containsKey(nodeAddress)) {
-                handlerMap.get(nodeAddress).cancel();
-                handlerMap.remove(nodeAddress);
+    private void closeHandler(Connection connection, boolean banned) {
+        connection.getPeersNodeAddressOptional().ifPresent(address -> {
+            PeerExchangeHandler handler = handlerMap.get(address);
+            if (handler != null && (banned || handler.getConnection() == connection)) {
+                handler.cancel();
+                handlerMap.remove(address);
             }
-        }
+        });
     }
 
     private void closeAllHandlers() {
