@@ -202,8 +202,8 @@ directly:
   valid by the rules of its block height and whose first input spends the lockup output which it
   unlocks, and that evaluated role terms still match their role types. It also
   validates proposal common fields and transaction-ID uniqueness, resolves every stored vote reveal
-  against the bundled block history, decrypts its vote and merit ciphertexts, checks decrypted
-  proposal-ID uniqueness, and checks that the refreshed P2P stores and versioned Burning Man address
+  against the bundled block history, decrypts the vote and merit ciphertexts of the audited entries,
+  checks decrypted proposal-ID uniqueness, and checks that the refreshed P2P stores and versioned Burning Man address
   lists are readable and internally consistent. It is kept out of the regular unit-test suite because
   it scans the full bundled history, so it runs only with `-PrunResourceAudits=true`.
 - `core/src/test/java/bisq/core/dao/governance/merit/BundledMeritDuplicationAuditTest.java` checks
@@ -224,22 +224,22 @@ audit summaries. Read them in the tab "Standard output" of
 `core/build/reports/tests/test/classes/bisq.core.dao.BundledDaoStateAuditTest.html` and
 `core/build/reports/tests/test/classes/bisq.core.dao.governance.merit.BundledMeritDuplicationAuditTest.html`.
 
-`BundledDaoStateAuditTest` pins four values, so that a changed resource fails the audit until a
+`BundledDaoStateAuditTest` pins five values, so that a changed resource fails the audit until a
 person has reviewed the change:
 
 | Constant | Meaning |
 |----------|---------|
 | `EXPECTED_BLIND_VOTE_COUNT` | Number of payloads in `BlindVoteStore_BTC_MAINNET` |
-| `EXPECTED_REVEALED_BLIND_VOTE_COUNT` | Number of those payloads that have a vote reveal transaction in the bundled blocks. The audit decrypts each of them |
+| `EXPECTED_BLIND_VOTE_ENTRIES` | Number of distinct audited entries. From payload commitment activation, equivalent representations of an eligible transaction count once |
+| `EXPECTED_REVEALED_BLIND_VOTE_COUNT` | Number of entries decrypted with an audited reveal. From activation, unlock-only reveals require no payload |
 | `PREVIOUS_BOND_AUDIT_HEIGHT` | DAO-state height of the previous audit. The last line of the summary reports the lockups, unlock spends and evaluated role proposals after this height |
 | `EXPECTED_UNLOCKS_WITH_BURNT_INPUTS` | Number of unlock transactions which burnt BSQ of other inputs or further lockup outputs. The unlock input rule permits them from its activation height on. When the count changes, follow step 6 of [Activation with the seed nodes first](#activation-with-the-seed-nodes-first) |
 
 #### Refresh the audit when the resources changed
 
 After new votes, the audit fails with "bundled blind-vote count changed; refresh the compatibility
-audit" or "revealed blind-vote count changed; refresh the compatibility audit". This is expected and
-is not a reason to weaken or remove an assertion. The count check runs before all other checks, so
-none of them has run when it fails.
+audit", or gives the corresponding message for the entry or revealed count. Review each change
+before updating its pinned value.
 
 1. Set `PREVIOUS_BOND_AUDIT_HEIGHT` to the height of the previous audit. The DAO specifications name
    it as the height of their audited DAO state, for example
@@ -248,23 +248,21 @@ none of them has run when it fails.
    the change as described in the next items, set the constant to the reviewed value and run the audit
    again. Repeat until the audit passes.
 3. Review the blind votes. Compare the summary line
-   `blind-vote payloads=... (revealed and decrypted=..., without reveal=...)` with the values in
+   beginning with `blind-vote payloads=` with the values in
    [specifications/dao/vote-result-validation.md](specifications/dao/vote-result-validation.md#historical-compatibility-audit).
-   - New payloads normally belong to the most recent voting cycle. When the bundled blocks contain the
-     vote reveal phase of that cycle, each new payload also increases the revealed count, and the audit
-     has decrypted it.
-   - A new payload without a reveal is expected while the bundled DAO-state height lies before the end
-     of the vote reveal phase of its cycle. After that phase it means that the voter did not reveal.
-     Such a vote cannot enter the result. Name it in the pull request.
-   - The failure "vote reveal has no bundled blind-vote payload" means that `BlindVoteStore_BTC_MAINNET`
-     lacks a payload whose vote reveal is in the bundled blocks. `copy_dbs.sh` copies that store
-     together with the blocks, so the synced node has not received the payload. Restart the node so
-     that it requests the missing data, run `copy_dbs.sh` again and run the audit again.
+   - New payloads normally belong to the most recent voting cycle. From activation, review equivalent
+     payloads, ignored payloads and unlock-only reveals separately. A counted reveal must have an entry
+     matching the on-chain commitment. An equivalent payload increases only the raw payload count.
+   - An entry can lack an audited reveal while the vote-reveal phase is still open, or if the voter
+     missed that phase. After that phase, identify each such entry in the pull request.
+   - If an audited reveal has no matching bundled payload, obtain a store containing the committed
+     data from a synchronized node, run `copy_dbs.sh` again and repeat the audit.
 4. Review the line `since height ...: lockups=..., unlock spends=..., evaluated role proposals=...`
    and the lockup totals per reason. A new `BONDED_ROLE` lockup or a new evaluated role proposal
    changes the bonded-role evidence and needs a closer review.
 5. Every other check must pass without changing it. A checkpoint that does not match, a gap in the
-   block history, a non-canonical lockup spend, a decryption failure, a duplicate transaction ID or a
+   block history, a non-canonical lockup spend, a decryption failure, a duplicate storage key,
+   a duplicate historical blind-vote transaction ID, a mismatched payload commitment or a
    role-term mismatch stops the release until the cause is understood.
 6. Check that the `BundledMeritDuplicationAuditTest` summary reports 0 issuances claimed by several
    blind votes of one cycle. From the blind-vote payload commitment activation, it also reports the
@@ -699,8 +697,8 @@ Before the release:
      [specifications/dao/merit.md](specifications/dao/merit.md), section 7.2, against a node synced
      past the last completed voting cycle.
    - From a synced mainnet node, audit proposal, blind-vote, and completed RESULT data after the
-     bundled height for invalid proposal fields, duplicate proposal transaction IDs, duplicate
-     blind-vote transaction IDs, and vote or merit decryption failures.
+     bundled height for invalid proposal fields, duplicate proposal transaction IDs, blind-vote
+     entries under the rule of each cycle, and vote or merit decryption failures.
    - Repeat the synced-node audits after every proposal or RESULT phase between release and
      activation. Preserve the command and output used for release review.
 3. On mainnet, the `963_350` heights of the table lie below the bundled DAO-state height, and the DAO

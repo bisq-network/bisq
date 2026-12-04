@@ -317,10 +317,13 @@ compares hashes with it in conflict, and a resync of those nodes would not resol
 ## Historical compatibility audit
 
 The opt-in `BundledDaoStateAuditTest` makes the bundled-history claims executable. It reads every
-payload in `BlindVoteStore_BTC_MAINNET`, rejects duplicate blind-vote transaction IDs, resolves each
-VOTE_REVEAL transaction from the complete bundled block history, extracts the on-chain secret key,
-decrypts both ciphertexts with the production routines, and checks proposal transaction-ID
-uniqueness in every decrypted vote list. It also checks that the bundled DAO state contains no
+payload in `BlindVoteStore_BTC_MAINNET` and verifies its unique storage key. For historical cycles
+it requires one payload per transaction ID and decrypts every on-chain reveal, including late ones.
+From payload commitment activation it verifies the eligible transactions' payloads against their
+on-chain commitments and counts each distinct list entry once. A counted reveal requires a matching
+entry. An unlock-only reveal requires no payload. The audit reports equivalent representations,
+ignored payloads and unlock-only reveals separately. It checks proposal transaction-ID uniqueness
+in every decrypted vote list. It also checks that the bundled DAO state contains no
 evaluated proposal without an accept or reject vote. Run it with:
 
 ```bash
