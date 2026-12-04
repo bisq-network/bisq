@@ -116,6 +116,8 @@ public class PeerManagerTest {
                 node.getPeerManager().getPeersForExchange(new NodeAddress("recipient.onion", 9999)));
     }
 
+    // A NetworkNode lists a new connection as confirmed before it notifies its listeners, so an outbound peer
+    // has a live record next to its persisted one when the connection opens.
     @Test
     public void onlyAnOutboundConnectionCountsAsAConnectionToTheClaimedPeer() {
         Peer peer = new Peer(new NodeAddress("peer.onion", 8000), new Capabilities());
@@ -123,10 +125,14 @@ public class PeerManagerTest {
         manager.getPersistedPeers().add(peer);
         peer.onDisconnect();
 
-        manager.onConnection(connectionTo(InboundConnection.class, peer.getNodeAddress()));
+        Connection inbound = connectionTo(InboundConnection.class, peer.getNodeAddress());
+        node.getConnections().add(inbound);
+        manager.onConnection(inbound);
         assertEquals(1, peer.getFailedConnectionAttempts());
 
-        manager.onConnection(connectionTo(OutboundConnection.class, peer.getNodeAddress()));
+        Connection outbound = connectionTo(OutboundConnection.class, peer.getNodeAddress());
+        node.getConnections().add(outbound);
+        manager.onConnection(outbound);
         assertEquals(0, peer.getFailedConnectionAttempts());
     }
 
@@ -543,6 +549,7 @@ public class PeerManagerTest {
         Connection connection = mock(connectionClass);
         when(connection.getPeersNodeAddressOptional()).thenReturn(Optional.of(address));
         when(connection.getConnectionState()).thenReturn(mock(ConnectionState.class));
+        when(connection.getCapabilities()).thenReturn(new Capabilities());
         return connection;
     }
 

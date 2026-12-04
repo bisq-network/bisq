@@ -232,8 +232,10 @@ public final class PeerManager implements ConnectionListener, PersistedDataHost 
             listeners.forEach(Listener::onNewConnectionAfterAllConnectionsLost);
         }
         if (connection instanceof OutboundConnection) {
+            // Only the persisted record counts failed connection attempts. Its address can also have a live record,
+            // which a lookup over all peers can return instead.
             connection.getPeersNodeAddressOptional()
-                    .flatMap(this::findPeer)
+                    .flatMap(this::findPersistedPeer)
                     .ifPresent(Peer::onConnection);
         }
     }
