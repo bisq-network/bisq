@@ -26,9 +26,12 @@ defined for seller inputs in
 Without this rule a buyer can return the transaction with invalid signatures. The seller then
 commits its BTC inputs to a transaction which the network rejects, while the buyer keeps its BSQ.
 
-If the seller already holds the transaction, for example because its wallet received it from the
-network, it does not process the returned transaction again. How the seller recognises the
-transaction in its wallet: [`bsq-swap-seller-signing.md`](bsq-swap-seller-signing.md).
+After verifying the finalized transaction, the seller publishes it if the buyer's broadcast has
+yet to reach its wallets. Either party can skip publication if one of its wallets has the swap in
+a block or has the exact signed transaction, including its witnesses. Otherwise the party
+broadcasts the verified transaction even if it already has an unconfirmed copy with the same ID.
+The seller's independent wallet observation is specified in
+[`bsq-swap-seller-signing.md`](bsq-swap-seller-signing.md).
 
 ## Buyer inputs listed twice
 

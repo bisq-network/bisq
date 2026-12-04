@@ -505,11 +505,16 @@ public class BsqWalletService extends WalletService implements DaoStateListener 
     ///////////////////////////////////////////////////////////////////////////////////////////
 
     public void commitTx(Transaction tx, TxType txType) {
-        assertCheckpointNotFailed();
-        wallet.commitTx(tx);
-        //printTx("BSQ commit Tx", tx);
+        checkArgument(maybeCommitTx(tx, txType), "commitTx called on the same transaction twice");
+    }
 
+    boolean maybeCommitTx(Transaction tx, TxType txType) {
+        assertCheckpointNotFailed();
+        if (!wallet.maybeCommitTx(tx)) {
+            return false;
+        }
         unconfirmedBsqChangeOutputListService.onCommitTx(tx, txType, wallet);
+        return true;
     }
 
 

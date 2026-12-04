@@ -177,7 +177,9 @@ class BsqSwapSellerTestEnvironment {
         when(provider.getFeeService()).thenReturn(feeService);
         when(provider.getFilterPolicyService()).thenReturn(mock(FilterPolicyService.class));
         when(provider.getKeyRing()).thenReturn(keyRing);
-        when(provider.getWalletsManager()).thenReturn(mock(WalletsManager.class));
+        WalletsManager walletsManager = mock(WalletsManager.class);
+        when(walletsManager.maybePublishBsqSwapTx(any(), any())).thenReturn(true);
+        when(provider.getWalletsManager()).thenReturn(walletsManager);
     }
 
     void useOpenOfferManager(OpenOfferManager openOfferManager) {
@@ -299,6 +301,8 @@ class BsqSwapSellerTestEnvironment {
 
     private void setUpBtcWallet() {
         when(btcWalletService.getParams()).thenReturn(PARAMS);
+        when(btcWalletService.getTransaction(any(Sha256Hash.class))).thenAnswer(invocation ->
+                findWalletTx(invocation.getArgument(0).toString()).orElse(null));
         when(btcWalletService.getTxFromSerializedTx(any()))
                 .thenAnswer(invocation -> new Transaction(PARAMS, invocation.getArgument(0)));
         try {
@@ -346,6 +350,8 @@ class BsqSwapSellerTestEnvironment {
 
     // Builds the tx as TradeWalletService.sellerBuildBsqSwapTx does, and signs our inputs as the BTC wallet does
     private void setUpTradeWallet() {
+        when(tradeWalletService.getWalletTx(any())).thenAnswer(invocation ->
+                btcWalletService.getTransaction(invocation.<Sha256Hash>getArgument(0)));
         try {
             when(tradeWalletService.sellerBuildBsqSwapTx(any(), any(), any(), any(), any(), any(), any(), any(),
                     any(), any())).thenAnswer(invocation -> {

@@ -18,6 +18,7 @@
 package bisq.core.trade.protocol.bsq_swap;
 
 import bisq.core.btc.model.RawTransactionInput;
+import bisq.core.btc.wallet.WalletsManager;
 import bisq.core.testutil.ManualTimer;
 import bisq.core.trade.TradeManager;
 import bisq.core.trade.model.bsq_swap.BsqSwapSellerAsTakerTrade;
@@ -35,6 +36,7 @@ import bisq.common.taskrunner.TaskRunner;
 
 import org.bitcoinj.core.ECKey;
 import org.bitcoinj.core.Transaction;
+import org.bitcoinj.wallet.Wallet;
 
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
@@ -42,6 +44,10 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
+import org.mockito.ArgumentCaptor;
 
 import static bisq.core.trade.protocol.bsq_swap.BsqSwapSellerTestEnvironment.BUYER;
 import static bisq.core.trade.protocol.bsq_swap.BsqSwapSellerTestEnvironment.NUM_SELLERS_OUTPUTS;
@@ -59,10 +65,16 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isA;
+import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 /**
  * The BTC seller of a BSQ swap as taker. The maker pays BSQ: it answers the take offer request with its BSQ inputs,
@@ -282,6 +294,47 @@ class BsqSwapSellerAsTakerAuthorizationTest {
 
         assertEquals(finalized.getTxId().toString(), trade.getTxId());
         assertTrue(trade.isCompleted());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true, true", "true, false", "false, true", "false, false"})
+    void broadcastsTheVerifiedReplyWhenWalletsHoldOnlyPartialCopies(boolean btcHasPartial, boolean bsqHasPartial) {
+        receiveInputs();
+        Transaction partial = env.lastSentTx();
+        Transaction finalized = env.buyerSigns(partial, env.buyersKey);
+        partial.getConfidence().setConfidenceType(PENDING);
+        when(env.btcWalletService.getTransaction(partial.getTxId())).thenReturn(btcHasPartial ? partial : null);
+        when(env.bsqWalletService.getTransaction(partial.getTxId())).thenReturn(bsqHasPartial ? partial : null);
+        Wallet btcWallet = mock(Wallet.class);
+        when(env.btcWalletService.getWallet()).thenReturn(btcWallet);
+        when(env.btcWalletService.getClonedTransaction(any())).thenReturn(finalized);
+        when(env.provider.getWalletsManager()).thenReturn(new WalletsManager(env.btcWalletService,
+                env.tradeWalletService, env.bsqWalletService, null));
+
+        protocol.onDirectMessage(env.finalizedMessage(finalized), BUYER);
+
+        var broadcast = ArgumentCaptor.forClass(Transaction.class);
+        verify(env.bsqWalletService).broadcastTx(broadcast.capture(), any(), eq(1));
+        assertArrayEquals(finalized.bitcoinSerialize(), broadcast.getValue().bitcoinSerialize());
+        verify(btcWallet, times(btcHasPartial ? 0 : 1)).maybeCommitTx(same(finalized));
+        assertFalse(trade.hasFailed());
+    }
+
+    @Test
+    void skipsBroadcastWhenTheBsqWalletHasAConfirmedCopyWithoutWitnesses() {
+        receiveInputs();
+        Transaction finalized = env.buyerSigns(env.lastSentTx(), env.buyersKey);
+        Transaction confirmed = withoutWitnesses(finalized);
+        confirmed.getConfidence().setConfidenceType(BUILDING);
+        when(env.bsqWalletService.getTransaction(confirmed.getTxId())).thenReturn(confirmed);
+        when(env.provider.getWalletsManager()).thenReturn(new WalletsManager(env.btcWalletService,
+                env.tradeWalletService, env.bsqWalletService, null));
+
+        protocol.onDirectMessage(env.finalizedMessage(finalized), BUYER);
+
+        verify(env.bsqWalletService, never()).broadcastTx(any(), any(), eq(1));
+        assertTrue(trade.isCompleted());
+        assertFalse(trade.hasFailed());
     }
 
     @Test

@@ -346,7 +346,7 @@ class BsqSwapSellerAsMakerAuthorizationTest {
         Transaction published = env.buyerSigns(env.lastSentTx(), env.buyersKey);
         var walletsManager = env.provider.getWalletsManager();
         doThrow(new IllegalStateException("Wallet unavailable")).when(walletsManager)
-                .publishAndCommitBsqTx(any(), any(), any());
+                .maybePublishBsqSwapTx(any(), any());
         protocol.onDirectMessage(env.finalizedMessage(published), BUYER);
         assertTrue(protocol.trade.hasFailed());
         assertEquals(List.of(protocol.trade), bsqSwapTradeManager.getBsqSwapTrades());

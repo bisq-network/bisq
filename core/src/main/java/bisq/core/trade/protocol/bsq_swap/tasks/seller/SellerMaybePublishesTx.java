@@ -19,7 +19,6 @@ package bisq.core.trade.protocol.bsq_swap.tasks.seller;
 
 import bisq.core.btc.exceptions.TxBroadcastException;
 import bisq.core.btc.wallet.TxBroadcaster;
-import bisq.core.dao.state.model.blockchain.TxType;
 import bisq.core.trade.model.bsq_swap.BsqSwapTrade;
 import bisq.core.trade.protocol.bsq_swap.tasks.BsqSwapTask;
 
@@ -44,16 +43,7 @@ public class SellerMaybePublishesTx extends BsqSwapTask {
             runInterceptHook();
 
             Transaction transaction = Objects.requireNonNull(trade.getTransaction(protocolModel.getBsqWalletService()));
-            Transaction walletTx = protocolModel.getTradeWalletService().getWalletTx(transaction.getTxId());
-            if (walletTx != null) {
-                // This is expected if we have already received the tx from the network
-                complete();
-                return;
-            }
-
-            // We only publish if we do not have the tx already in our wallet received from the network
-            protocolModel.getWalletsManager().publishAndCommitBsqTx(transaction,
-                    TxType.TRANSFER_BSQ,
+            boolean submitted = protocolModel.getWalletsManager().maybePublishBsqSwapTx(transaction,
                     new TxBroadcaster.Callback() {
                         @Override
                         public void onSuccess(Transaction transaction) {
@@ -76,6 +66,9 @@ public class SellerMaybePublishesTx extends BsqSwapTask {
                             }
                         }
                     });
+            if (!submitted) {
+                complete();
+            }
         } catch (Throwable t) {
             failed(t);
         }
