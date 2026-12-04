@@ -124,10 +124,7 @@ class KeepAliveHandler implements MessageListener {
                         cleanup();
                         //peerManager.shutDownConnection(connection, CloseConnectionReason.SEND_MSG_FAILURE);
                         log.info(errorMessage);
-                        // PeerManager accounts for a stopped socket on disconnect.
-                        if (!connection.isStopped()) {
-                            peerManager.handleConnectionFault(connection);
-                        }
+                        peerManager.handleConnectionFault(connection);
                         listener.onFault(errorMessage);
                     } else {
                         log.trace("We have stopped already. We ignore that networkNode.sendMessage.onFailure call.");

@@ -17,6 +17,7 @@
 
 package bisq.network.p2p.peers.keepalive;
 
+import bisq.network.p2p.NodeAddress;
 import bisq.network.p2p.network.Connection;
 import bisq.network.p2p.network.NetworkNode;
 import bisq.network.p2p.network.OutboundConnection;
@@ -29,11 +30,14 @@ import com.google.common.util.concurrent.SettableFuture;
 
 import java.net.SocketException;
 
+import java.util.Optional;
+
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -50,12 +54,15 @@ class KeepAliveManagerTest {
         Connection connection = mock(OutboundConnection.class);
         when(connection.getStatistic()).thenReturn(mock(Statistic.class));
         when(connection.isStopped()).thenReturn(connectionStopped);
+        NodeAddress address = new NodeAddress("peer.onion", 8000);
+        when(connection.getPeersNodeAddressOptional()).thenReturn(Optional.of(address));
+        doCallRealMethod().when(peerManager).handleConnectionFault(connection);
         SettableFuture<Connection> send = SettableFuture.create();
         send.setException(new SocketException("Connection closed before sending"));
         when(networkNode.sendMessage(eq(connection), any(Pong.class))).thenReturn(send);
 
         new KeepAliveManager(networkNode, peerManager).onMessage(new Ping(1, 0), connection);
 
-        verify(peerManager, times(connectionStopped ? 0 : 1)).handleConnectionFault(connection);
+        verify(peerManager, times(connectionStopped ? 0 : 1)).handleConnectionFault(address, connection);
     }
 }

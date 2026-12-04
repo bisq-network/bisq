@@ -17,6 +17,7 @@
 
 package bisq.network.p2p.peers.keepalive;
 
+import bisq.network.p2p.NodeAddress;
 import bisq.network.p2p.network.Connection;
 import bisq.network.p2p.network.NetworkNode;
 import bisq.network.p2p.network.OutboundConnection;
@@ -33,6 +34,7 @@ import javafx.beans.property.SimpleIntegerProperty;
 
 import java.net.SocketException;
 
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.params.ParameterizedTest;
@@ -43,6 +45,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.times;
@@ -68,6 +71,9 @@ class KeepAliveHandlerTest {
             when(statistic.roundTripTimeProperty()).thenReturn(new SimpleIntegerProperty());
             when(connection.getStatistic()).thenReturn(statistic);
             when(connection.isStopped()).thenReturn(connectionStopped);
+            NodeAddress address = new NodeAddress("peer.onion", 8000);
+            when(connection.getPeersNodeAddressOptional()).thenReturn(Optional.of(address));
+            doCallRealMethod().when(peerManager).handleConnectionFault(connection);
             SettableFuture<Connection> send = SettableFuture.create();
             send.setException(new SocketException("Connection closed before sending"));
             when(networkNode.sendMessage(eq(connection), any(Ping.class))).thenReturn(send);
@@ -75,7 +81,7 @@ class KeepAliveHandlerTest {
 
             new KeepAliveHandler(networkNode, peerManager, listener).sendPingAfterRandomDelay(connection);
 
-            verify(peerManager, times(connectionStopped ? 0 : 1)).handleConnectionFault(connection);
+            verify(peerManager, times(connectionStopped ? 0 : 1)).handleConnectionFault(address, connection);
             verify(listener).onFault(anyString());
         }
     }

@@ -114,10 +114,7 @@ public class KeepAliveManager implements MessageListener, ConnectionListener, Pe
                                 " failed. That is expected if the peer is offline. " +
                                 "Exception: " + throwable.getMessage();
                         log.info(errorMessage);
-                        // PeerManager accounts for a stopped socket on disconnect.
-                        if (!connection.isStopped()) {
-                            peerManager.handleConnectionFault(connection);
-                        }
+                        peerManager.handleConnectionFault(connection);
                     } else {
                         log.warn("We have stopped already. We ignore that  networkNode.sendMessage.onFailure call.");
                     }
