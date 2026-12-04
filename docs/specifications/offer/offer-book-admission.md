@@ -26,13 +26,11 @@ not covered here.
 2. The rule applies to all offers, also to the offers of the user. The user sees and manages their own
    offers in the portfolio, whatever the rule says.
 3. The desktop application applies the rule when an offer arrives and each time it builds the list of
-   offers, for example when the offer book is opened. An offer which is not admitted when it arrives
-   stays out of the list until the list is built again.
+   offers. It rebuilds the list when the offer book opens and when the effective DAO trade limit changes.
+   A lower limit removes offers above it. A higher limit restores offers that now meet all admission rules.
 4. While an offer is in the list of the desktop application:
    - an offer whose price has left the bounds is removed with the next update of the market prices;
    - a BSQ swap offer whose proof of work is no longer valid is removed when the filter changes;
-   - an offer whose amount is above the trade limit after the DAO has lowered the limit stays in the
-     list until the list is built again;
    - an offer whose ID or maker gets banned stays in the list until the list is built again. The user
      cannot take it: it is shown dimmed and a click explains the reason.
 

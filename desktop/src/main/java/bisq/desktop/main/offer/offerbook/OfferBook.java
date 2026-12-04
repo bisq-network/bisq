@@ -17,16 +17,22 @@
 
 package bisq.desktop.main.offer.offerbook;
 
+import bisq.core.dao.state.DaoStateListener;
+import bisq.core.dao.state.DaoStateService;
+import bisq.core.dao.state.model.blockchain.Block;
 import bisq.core.filter.FilterManager;
 import bisq.core.filter.FilterPolicyService;
 import bisq.core.offer.Offer;
 import bisq.core.offer.OfferBookService;
 import bisq.core.offer.OfferFilterService;
+import bisq.core.payment.TradeLimits;
 import bisq.core.provider.price.PriceFeedService;
 
 import bisq.network.p2p.storage.P2PDataStorage;
 
 import bisq.common.UserThread;
+
+import org.bitcoinj.core.Coin;
 
 import javax.inject.Inject;
 import javax.inject.Singleton;
@@ -55,7 +61,7 @@ import static bisq.core.offer.OfferDirection.BUY;
  */
 @Singleton
 @Slf4j
-public class OfferBook {
+public class OfferBook implements DaoStateListener {
     private final OfferBookService offerBookService;
     private final ObservableList<OfferBookListItem> offerBookListItems = FXCollections.observableArrayList();
     private final Map<String, Integer> buyOfferCountMap = new HashMap<>();
@@ -63,7 +69,9 @@ public class OfferBook {
     private final FilterManager filterManager;
     private final FilterPolicyService filterPolicyService;
     private final OfferFilterService offerFilterService;
+    private final TradeLimits tradeLimits;
     private final InvalidationListener priceFeedServiceUpdateListener;
+    private Coin maxTradeLimit;
 
 
     ///////////////////////////////////////////////////////////////////////////////////////////
@@ -75,11 +83,14 @@ public class OfferBook {
               FilterManager filterManager,
               FilterPolicyService filterPolicyService,
               OfferFilterService offerFilterService,
-              PriceFeedService priceFeedService) {
+              PriceFeedService priceFeedService,
+              TradeLimits tradeLimits,
+              DaoStateService daoStateService) {
         this.offerBookService = offerBookService;
         this.filterManager = filterManager;
         this.filterPolicyService = filterPolicyService;
         this.offerFilterService = offerFilterService;
+        this.tradeLimits = tradeLimits;
 
         // Re-evaluate on every price feed update (not just the first one).
         // Otherwise offers in currencies whose market price arrived after the first tick
@@ -151,6 +162,18 @@ public class OfferBook {
         });
 
         priceFeedService.updateCounterProperty().addListener(priceFeedServiceUpdateListener);
+        maxTradeLimit = tradeLimits.getMaxTradeLimitFromDaoParam();
+        daoStateService.addDaoStateListener(this);
+    }
+
+    @Override
+    public void onParseBlockCompleteAfterBatchProcessing(Block block) {
+        Coin currentLimit = tradeLimits.getMaxTradeLimitFromDaoParam();
+        if (!currentLimit.equals(maxTradeLimit)) {
+            maxTradeLimit = currentLimit;
+            // A higher limit can admit offers that are absent from the displayed list.
+            fillOfferBookListItems();
+        }
     }
 
     private void onProofOfWorkDifficultyChanged() {
