@@ -69,6 +69,14 @@ jobs:
       shell: bash
       run: ./gradlew verifyReleaseBuild --scan
 
+    # The build runs the workflow policy on the workflow files. This test shows that the policy also rejects bad
+    # workflows.
+    - name: Test the workflow policy
+      shell: bash
+      run: |
+        python=$(command -v python3 || command -v python)
+        "$python" gradle/tests/github_workflow_policy_test.py
+
     - name: Stop Gradle before saving its cache
       if: github.event_name == 'push' && github.ref_name == github.event.repository.default_branch && steps.gradle-cache.outputs.cache-hit != 'true'
       shell: bash
