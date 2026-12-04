@@ -4,7 +4,7 @@
 
 This specification covers how often the BTC seller of a BSQ swap signs the swap transaction, when
 the seller closes its offer as maker, and how the seller learns that the buyer has published the
-transaction. It applies whether the seller is maker or taker. Rule 2 applies to the buyer as well.
+transaction. It applies whether the seller is maker or taker. Rules 1 and 2 apply to the buyer as well.
 
 The seller builds the swap transaction from the buyer's input descriptions, signs its own inputs and
 sends the transaction to the buyer. The buyer signs its inputs and publishes the transaction. Which
@@ -28,9 +28,10 @@ buyer no authorization.
 
 ## Rules
 
-1. **One signature per trade.** The seller signs the swap transaction of a trade only once. As
-   taker, the seller ignores every further message with inputs of the maker for the trade, without
-   changing the trade.
+1. **One signature per trade.** Each party signs one swap transaction per trade. Once it has signed,
+   the seller as taker ignores further input messages and the buyer in either role ignores further
+   requests to finalize a transaction, including while its broadcast result is pending. These
+   messages leave the trade and any running timeout unchanged.
 2. **No signature after a failed trade.** Once its trade has failed, for example because the peer
    did not answer within the timeout of the protocol, a party does not sign the swap transaction
    anymore and ignores a message of the peer which arrives later. The seller as taker does not
@@ -125,5 +126,5 @@ Nodes of earlier versions still sign in the cases that rules 1 to 3 exclude, unt
   needs a change of the persisted data, which this specification does not make.
 - The maker is not told that its offer was closed for a swap that has not been published. This
   needs new text in the user interface.
-- The buyer's side beyond rule 2. The buyer signs its inputs only into a transaction that it
+- The buyer's side beyond rules 1 and 2. The buyer signs its inputs only into a transaction that it
   publishes itself, and as maker it removes its offer once it has published the transaction.

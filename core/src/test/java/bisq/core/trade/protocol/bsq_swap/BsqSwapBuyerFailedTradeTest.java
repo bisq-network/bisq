@@ -24,9 +24,11 @@ import bisq.core.trade.model.bsq_swap.BsqSwapBuyerAsMakerTrade;
 import bisq.core.trade.model.bsq_swap.BsqSwapBuyerAsTakerTrade;
 import bisq.core.trade.model.bsq_swap.BsqSwapTrade;
 import bisq.core.trade.protocol.TradeProtocol;
+import bisq.core.trade.protocol.TradeTaskRunner;
 import bisq.core.trade.protocol.bsq_swap.messages.BsqSwapFinalizeTxRequest;
 import bisq.core.trade.protocol.bsq_swap.messages.SellersBsqSwapRequest;
 import bisq.core.trade.protocol.bsq_swap.model.BsqSwapProtocolModel;
+import bisq.core.trade.protocol.bsq_swap.tasks.buyer_as_taker.BuyerAsTakerCreatesAndSignsFinalizedTx;
 
 import bisq.network.p2p.DecryptedMessageWithPubKey;
 
@@ -38,6 +40,7 @@ import org.bitcoinj.core.Coin;
 import org.bitcoinj.core.Transaction;
 
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -49,10 +52,13 @@ import static bisq.core.trade.protocol.bsq_swap.BsqSwapSellerTestEnvironment.PAR
 import static bisq.core.trade.protocol.bsq_swap.BsqSwapSellerTestEnvironment.SELLER;
 import static bisq.core.trade.protocol.bsq_swap.BsqSwapSellerTestEnvironment.TRADE_AMOUNT;
 import static bisq.core.trade.protocol.bsq_swap.BsqSwapSellerTestEnvironment.TX_FEE_PER_VBYTE;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -124,6 +130,49 @@ class BsqSwapBuyerFailedTradeTest {
         BsqSwapFinalizeTxRequest request = receiveSwapTx();
 
         assertSame(request, trade.getBsqSwapProtocolModel().getTradeMessage());
+    }
+
+    @Test
+    void theTakerIgnoresFurtherRequestsWhilePublicationIsPending() throws Exception {
+        takeSellOffer();
+        assertFurtherRequestIsIgnored();
+    }
+
+    @Test
+    void theMakerIgnoresFurtherRequestsWhilePublicationIsPending() throws Exception {
+        receiveTakeOfferRequest();
+        assertFurtherRequestIsIgnored();
+    }
+
+    @Test
+    void signingTaskPreservesTheTransactionAlreadySigned() throws Exception {
+        takeSellOffer();
+        Transaction signedTx = new Transaction(PARAMS);
+        trade.getBsqSwapProtocolModel().applyTransaction(signedTx);
+        var error = new AtomicReference<String>();
+        var runner = new TradeTaskRunner(trade, () -> fail("Signed twice"), error::set);
+        runner.addTasks(BuyerAsTakerCreatesAndSignsFinalizedTx.class);
+
+        runner.run();
+
+        assertNotNull(error.get());
+        assertTrue(error.get().contains("signed a swap tx for this trade already"));
+        assertSame(signedTx, trade.getBsqSwapProtocolModel().getTransaction());
+    }
+
+    private void assertFurtherRequestIsIgnored() {
+        BsqSwapProtocolModel model = trade.getBsqSwapProtocolModel();
+        Transaction signedTx = new Transaction(PARAMS);
+        model.applyTransaction(signedTx);
+        var previousMessage = model.getTradeMessage();
+        ManualTimer timeout = ManualTimer.latest();
+
+        receiveSwapTx();
+
+        assertSame(previousMessage, model.getTradeMessage());
+        assertSame(signedTx, model.getTransaction());
+        assertNull(trade.getErrorMessage());
+        assertFalse(timeout.isStopped());
     }
 
     // We take a sell offer: the maker sells BTC for our BSQ
