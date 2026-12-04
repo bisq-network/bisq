@@ -236,9 +236,10 @@ public class PeerExchangeManager implements MessageListener, ConnectionListener,
                                 log.debug("PeerExchangeHandshake of outbound connection failed.\n\terrorMessage={}\n\t" +
                                         "nodeAddress={}", errorMessage, nodeAddress);
 
-                                // PeerManager accounts for a stopped socket on disconnect.
-                                if (connection == null || !connection.isStopped()) {
-                                    peerManager.handleConnectionFault(nodeAddress, connection);
+                                if (connection != null) {
+                                    peerManager.handleConnectionFault(connection);
+                                } else {
+                                    peerManager.handleConnectionFault(nodeAddress);
                                 }
                                 handlerMap.remove(nodeAddress);
                                 if (!remainingNodeAddresses.isEmpty()) {

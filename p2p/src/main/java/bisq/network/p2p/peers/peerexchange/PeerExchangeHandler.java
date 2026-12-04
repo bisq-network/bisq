@@ -19,6 +19,7 @@ package bisq.network.p2p.peers.peerexchange;
 
 import bisq.network.p2p.NodeAddress;
 import bisq.network.p2p.network.Connection;
+import bisq.network.p2p.network.ConnectionClosedException;
 import bisq.network.p2p.network.MessageListener;
 import bisq.network.p2p.network.NetworkNode;
 import bisq.network.p2p.peers.PeerManager;
@@ -142,7 +143,10 @@ class PeerExchangeHandler implements MessageListener {
                         if (!stopped) {
                             String errorMessage = "Sending getPeersRequest to " + nodeAddress +
                                     " failed. That is expected if the peer is offline. Exception=" + throwable.getMessage();
-                            handleFault(errorMessage, connection);
+                            Connection failedConnection = throwable instanceof ConnectionClosedException ?
+                                    ((ConnectionClosedException) throwable).getConnection() :
+                                    connection;
+                            handleFault(errorMessage, failedConnection);
                         } else {
                             log.trace("We have stopped that handler already. We ignore that sendGetPeersRequest.onFailure call.");
                         }

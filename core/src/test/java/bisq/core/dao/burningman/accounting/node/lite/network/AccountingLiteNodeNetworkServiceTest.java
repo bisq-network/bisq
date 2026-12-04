@@ -24,6 +24,7 @@ import bisq.core.testutil.ManualTimer;
 import bisq.network.p2p.NodeAddress;
 import bisq.network.p2p.network.CloseConnectionReason;
 import bisq.network.p2p.network.Connection;
+import bisq.network.p2p.network.ConnectionClosedException;
 import bisq.network.p2p.network.MessageListener;
 import bisq.network.p2p.network.NetworkNode;
 import bisq.network.p2p.network.OutboundConnection;
@@ -112,6 +113,20 @@ class AccountingLiteNodeNetworkServiceTest {
         when(dialed.isStopped()).thenReturn(true);
         service.onDisconnect(CloseConnectionReason.TERMINATED, dialed);
         send.set(dialed);
+        ManualTimer.latest().fire();
+
+        verify(node).sendMessage(eq(nextSeed), any(GetAccountingBlocksRequest.class));
+        verify(peers, never()).handleConnectionFault(address);
+    }
+
+    @Test
+    void sendFailingOnAClosedSocketRetriesWithAnotherSeedWithoutAFault() {
+        when(peers.isSeedNode(nextSeed)).thenReturn(true);
+        when(node.sendMessage(eq(nextSeed), any(GetAccountingBlocksRequest.class))).thenReturn(SettableFuture.create());
+
+        service.requestBlocks(100);
+        when(dialed.isStopped()).thenReturn(true);
+        send.setException(new ConnectionClosedException(dialed, null));
         ManualTimer.latest().fire();
 
         verify(node).sendMessage(eq(nextSeed), any(GetAccountingBlocksRequest.class));

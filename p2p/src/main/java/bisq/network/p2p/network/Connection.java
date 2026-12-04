@@ -262,7 +262,7 @@ public class Connection implements HasCapabilities, Runnable, MessageListener {
         log.debug(">> Send networkEnvelope of type: {}", networkEnvelope.getClass().getSimpleName());
 
         if (stopped) {
-            throw new SocketException("Connection closed before sending");
+            throw new ConnectionClosedException(this, null);
         }
 
         if (banFilter != null &&
@@ -294,14 +294,17 @@ public class Connection implements HasCapabilities, Runnable, MessageListener {
             lastSendTimeStamp = now;
 
             if (stopped) {
-                throw new SocketException("Connection closed before sending");
+                throw new ConnectionClosedException(this, null);
             }
             protoOutputStream.writeEnvelope(networkEnvelope);
             UserThread.execute(() -> messageListeners.forEach(e -> e.onMessageSent(networkEnvelope, this)));
             UserThread.execute(() -> connectionStatistics.addSendMsgMetrics(System.currentTimeMillis() - ts, networkEnvelopeSize));
+        } catch (ConnectionClosedException e) {
+            throw e;
         } catch (Throwable t) {
+            // Closes the connection if it is still open
             handleException(t);
-            throw new RuntimeException(t);
+            throw new ConnectionClosedException(this, t);
         }
     }
 

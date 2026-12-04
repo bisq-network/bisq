@@ -21,6 +21,7 @@ import bisq.network.p2p.MockNode;
 import bisq.network.p2p.NodeAddress;
 import bisq.network.p2p.network.CloseConnectionReason;
 import bisq.network.p2p.network.Connection;
+import bisq.network.p2p.network.ConnectionClosedException;
 import bisq.network.p2p.network.InboundConnection;
 import bisq.network.p2p.network.MessageListener;
 import bisq.network.p2p.network.NetworkNode;
@@ -46,6 +47,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
@@ -117,6 +119,20 @@ class PeerExchangeRequestLifecycleTest {
         retry.set(connected);
 
         verify(connected).addMessageListener(any(MessageListener.class));
+    }
+
+    @Test
+    void sendFailingOnAClosedSocketLeavesThePeerFaultToItsDisconnect() {
+        Peer peer = node.getPeerManager().getPersistedPeers().iterator().next();
+        OutboundConnection closed = mock(OutboundConnection.class);
+        when(closed.getPeersNodeAddressOptional()).thenReturn(Optional.of(PEER));
+        when(closed.isStopped()).thenReturn(true);
+        manager.initialRequestPeersFromReportedOrPersistedPeers();
+
+        send.setException(new ConnectionClosedException(closed, null));
+        node.getPeerManager().onDisconnect(CloseConnectionReason.SOCKET_CLOSED, closed);
+
+        assertEquals(1, peer.getFailedConnectionAttempts());
     }
 
     @ParameterizedTest

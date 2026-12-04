@@ -24,6 +24,7 @@ import bisq.core.dao.burningman.accounting.node.messages.GetAccountingBlocksResp
 import bisq.network.p2p.NodeAddress;
 import bisq.network.p2p.network.CloseConnectionReason;
 import bisq.network.p2p.network.Connection;
+import bisq.network.p2p.network.ConnectionClosedException;
 import bisq.network.p2p.network.MessageListener;
 import bisq.network.p2p.network.NetworkNode;
 import bisq.network.p2p.network.OutboundConnection;
@@ -147,7 +148,11 @@ public class RequestAccountingBlocksHandler implements MessageListener {
 
             @Override
             public void onFailure(@NotNull Throwable throwable) {
-                if (!stopped) {
+                if (!stopped && throwable instanceof ConnectionClosedException) {
+                    // The disconnect of that connection counts the peer fault.
+                    terminate();
+                    listener.onRequestConnectionClosed();
+                } else if (!stopped) {
                     String errorMessage = "Sending getBlocksRequest to " + nodeAddress +
                             " failed. That is expected if the peer is offline.\n\t" +
                             "getBlocksRequest=" + getBlocksRequest + "." +
