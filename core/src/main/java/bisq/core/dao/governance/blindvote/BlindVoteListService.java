@@ -20,6 +20,8 @@ package bisq.core.dao.governance.blindvote;
 import bisq.core.dao.DaoSetupService;
 import bisq.core.dao.governance.blindvote.storage.BlindVotePayload;
 import bisq.core.dao.governance.blindvote.storage.BlindVoteStorageService;
+import bisq.core.dao.state.DaoStateListener;
+import bisq.core.dao.state.DaoStateService;
 
 import bisq.network.p2p.P2PService;
 import bisq.network.p2p.storage.payload.PersistableNetworkPayload;
@@ -41,7 +43,8 @@ import lombok.extern.slf4j.Slf4j;
  * Maintains the DAO view of blind votes admitted to the append-only store.
  */
 @Slf4j
-public class BlindVoteListService implements AppendOnlyDataStoreListener, DaoSetupService {
+public class BlindVoteListService implements AppendOnlyDataStoreListener, DaoStateListener, DaoSetupService {
+    private final DaoStateService daoStateService;
     private final P2PService p2PService;
     private final BlindVoteStorageService blindVoteStorageService;
     private final BlindVoteValidator blindVoteValidator;
@@ -54,10 +57,12 @@ public class BlindVoteListService implements AppendOnlyDataStoreListener, DaoSet
     ///////////////////////////////////////////////////////////////////////////////////////////
 
     @Inject
-    public BlindVoteListService(P2PService p2PService,
+    public BlindVoteListService(DaoStateService daoStateService,
+                                P2PService p2PService,
                                 BlindVoteStorageService blindVoteStorageService,
                                 AppendOnlyDataStoreService appendOnlyDataStoreService,
                                 BlindVoteValidator blindVoteValidator) {
+        this.daoStateService = daoStateService;
         this.p2PService = p2PService;
         this.blindVoteStorageService = blindVoteStorageService;
         this.blindVoteValidator = blindVoteValidator;
@@ -72,6 +77,7 @@ public class BlindVoteListService implements AppendOnlyDataStoreListener, DaoSet
 
     @Override
     public void addListeners() {
+        daoStateService.addDaoStateListener(this);
         p2PService.getP2PDataStorage().addAppendOnlyDataStoreListener(this);
     }
 
@@ -80,6 +86,13 @@ public class BlindVoteListService implements AppendOnlyDataStoreListener, DaoSet
         blindVoteStorageService.getMap().values().forEach(this::onAdded);
     }
 
+
+    @Override
+    public void onParseBlockChainComplete() {
+        for (BlindVotePayload payload : blindVoteStorageService.drainPendingBroadcasts()) {
+            p2PService.getP2PDataStorage().addPersistableNetworkPayloadFromBroadcast(payload, null);
+        }
+    }
 
     ///////////////////////////////////////////////////////////////////////////////////////////
     // AppendOnlyDataStoreListener

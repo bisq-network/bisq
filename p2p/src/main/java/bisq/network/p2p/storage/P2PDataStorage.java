@@ -827,8 +827,8 @@ public class P2PDataStorage implements MessageListener, ConnectionListener, Pers
                 } else if (networkEnvelope instanceof RefreshOfferMessage) {
                     refreshTTL((RefreshOfferMessage) networkEnvelope, peersNodeAddress);
                 } else if (networkEnvelope instanceof AddPersistableNetworkPayloadMessage) {
-                    addPersistableNetworkPayload(((AddPersistableNetworkPayloadMessage) networkEnvelope).getPersistableNetworkPayload(),
-                            peersNodeAddress, PayloadSource.BROADCAST, false);
+                    addPersistableNetworkPayloadFromBroadcast(((AddPersistableNetworkPayloadMessage) networkEnvelope).getPersistableNetworkPayload(),
+                            peersNodeAddress);
                 }
             });
         }
@@ -904,6 +904,10 @@ public class P2PDataStorage implements MessageListener, ConnectionListener, Pers
                                                 @Nullable NodeAddress sender,
                                                 boolean allowReBroadcast) {
         return addPersistableNetworkPayload(payload, sender, PayloadSource.LOCAL, allowReBroadcast);
+    }
+
+    public void addPersistableNetworkPayloadFromBroadcast(PersistableNetworkPayload payload, @Nullable NodeAddress sender) {
+        addPersistableNetworkPayload(payload, sender, PayloadSource.BROADCAST, false);
     }
 
     private boolean addPersistableNetworkPayload(PersistableNetworkPayload payload,

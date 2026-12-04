@@ -80,8 +80,10 @@ to the DAO, or relay. An unknown cycle height also keeps live admission closed.
 
 The next cycle reopens admission for its own votes. A confirmed transaction belonging to a past
 cycle can still be imported in a requested data response. Before initial DAO synchronization,
-requested data responses supply missing history and the node declines live publications. Previously
-stored votes are available for replay in every phase. Publication before transaction confirmation
+requested data responses supply missing history. The node can retain a bounded set of live
+broadcasts in memory during startup. When synchronization finishes it checks them against the
+phase at that height before storing, delivering or relaying them. If reveal has already begun,
+the cutoff applies. Previously stored votes are available for replay in every phase. Publication before transaction confirmation
 is supported during the open interval.
 
 ## Majority blind-vote-list commitment

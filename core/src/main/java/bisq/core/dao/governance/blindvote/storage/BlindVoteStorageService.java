@@ -33,10 +33,17 @@ import javax.inject.Named;
 
 import java.io.File;
 
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 public class BlindVoteStorageService extends MapStoreService<BlindVoteStore, PersistableNetworkPayload> {
     private static final String FILE_NAME = "BlindVoteStore";
+
+    // Keep at most 1 MiB of publications that arrive while the node catches up.
+    private static final int MAX_PENDING_BYTES = 1024 * 1024;
+    private final Map<P2PDataStorage.ByteArray, BlindVotePayload> pendingBroadcasts = new LinkedHashMap<>();
+    private int pendingBytes;
 
     private final DaoStateService daoStateService;
     private final PeriodService periodService;
@@ -75,6 +82,13 @@ public class BlindVoteStorageService extends MapStoreService<BlindVoteStore, Per
         return store.getMap();
     }
 
+    public List<BlindVotePayload> drainPendingBroadcasts() {
+        List<BlindVotePayload> pending = List.copyOf(pendingBroadcasts.values());
+        pendingBroadcasts.clear();
+        pendingBytes = 0;
+        return pending;
+    }
+
     @Override
     public boolean canHandle(PersistableNetworkPayload payload) {
         return payload instanceof BlindVotePayload;
@@ -88,8 +102,11 @@ public class BlindVoteStorageService extends MapStoreService<BlindVoteStore, Per
     @Override
     protected boolean canAddFrom(PersistableNetworkPayload payload, PayloadSource source) {
         // Bootstrap must import missed votes before the DAO knows their cycle.
-        if (!daoStateService.isParseBlockChainComplete())
+        if (!daoStateService.isParseBlockChainComplete()) {
+            if (source == PayloadSource.BROADCAST)
+                rememberBroadcast((BlindVotePayload) payload);
             return source == PayloadSource.DATA_RESPONSE;
+        }
 
         int height = daoStateService.getChainHeight();
         String txId = ((BlindVotePayload) payload).getBlindVote().getTxId();
@@ -97,6 +114,18 @@ public class BlindVoteStorageService extends MapStoreService<BlindVoteStore, Per
             return source == PayloadSource.DATA_RESPONSE;
 
         return periodService.isBeforeVoteReveal(height);
+    }
+
+    private void rememberBroadcast(BlindVotePayload payload) {
+        P2PDataStorage.ByteArray hash = new P2PDataStorage.ByteArray(payload.getHash());
+        if (pendingBytes < MAX_PENDING_BYTES && !pendingBroadcasts.containsKey(hash)) {
+            // Charge a minimum per entry to bound the map and the work of draining small payloads.
+            int size = Math.max(1024, payload.toProtoMessage().getSerializedSize());
+            if (size <= MAX_PENDING_BYTES - pendingBytes) {
+                pendingBroadcasts.put(hash, payload);
+                pendingBytes += size;
+            }
+        }
     }
 
     @Override

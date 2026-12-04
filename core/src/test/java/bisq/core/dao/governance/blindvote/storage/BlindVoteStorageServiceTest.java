@@ -60,6 +60,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -102,7 +104,7 @@ class BlindVoteStorageServiceTest {
                 Clock.systemUTC(), 100, P2PDataStorage.getDefaultMaxSize());
         P2PService service = mock(P2PService.class);
         when(service.getP2PDataStorage()).thenReturn(p2p);
-        votes = new BlindVoteListService(service, storage, stores, new BlindVoteValidator(dao, periods));
+        votes = new BlindVoteListService(dao, service, storage, stores, new BlindVoteValidator(dao, periods));
         stores.readFromResourcesSync("_TEST");
         votes.addListeners();
         votes.start();
@@ -146,6 +148,70 @@ class BlindVoteStorageServiceTest {
         assertEquals(List.of(payload), votes.getBlindVotePayloads());
         verify(persistence).requestPersistence();
         verifyNoInteractions(broadcaster);
+    }
+
+    @Test
+    void synchronizationRechecksBroadcastsOnceAtTheCurrentHeight() {
+        when(dao.isParseBlockChainComplete()).thenReturn(false);
+        when(dao.getChainHeight()).thenReturn(CYCLE.getFirstBlockOfPhase(Phase.BLIND_VOTE));
+        p2p.onMessage(new AddPersistableNetworkPayloadMessage(payload), connection);
+        p2p.onMessage(new AddPersistableNetworkPayloadMessage(payload), connection);
+        assertTrue(storage.getMap().isEmpty());
+        verifyNoInteractions(broadcaster);
+
+        when(dao.isParseBlockChainComplete()).thenReturn(true);
+        votes.onParseBlockChainComplete();
+        votes.onParseBlockChainComplete();
+        assertEquals(List.of(payload), votes.getBlindVotePayloads());
+        verify(persistence).requestPersistence();
+        verify(broadcaster).broadcast(argThat(message -> message instanceof AddPersistableNetworkPayloadMessage added &&
+                added.getPersistableNetworkPayload().equals(payload)), isNull());
+    }
+
+    @Test
+    void synchronizationAtRevealDiscardsPendingBroadcasts() {
+        when(dao.isParseBlockChainComplete()).thenReturn(false);
+        p2p.onMessage(new AddPersistableNetworkPayloadMessage(payload), connection);
+        when(dao.isParseBlockChainComplete()).thenReturn(true);
+        when(dao.getChainHeight()).thenReturn(CYCLE.getFirstBlockOfPhase(Phase.VOTE_REVEAL));
+        votes.onParseBlockChainComplete();
+        when(dao.getChainHeight()).thenReturn(NEXT_CYCLE.getHeightOfFirstBlock());
+        votes.onParseBlockChainComplete();
+
+        assertTrue(storage.getMap().isEmpty());
+        assertTrue(votes.getBlindVotePayloads().isEmpty());
+        verify(persistence, never()).requestPersistence();
+        verifyNoInteractions(broadcaster);
+    }
+
+    @Test
+    void requestedCopyOfPendingBroadcastIsDeliveredOnlyOnce() {
+        when(dao.isParseBlockChainComplete()).thenReturn(false);
+        p2p.onMessage(new AddPersistableNetworkPayloadMessage(payload), connection);
+        receiveDataResponse(payload);
+        when(dao.getChainHeight()).thenReturn(CYCLE.getFirstBlockOfPhase(Phase.BLIND_VOTE));
+        when(dao.isParseBlockChainComplete()).thenReturn(true);
+        votes.onParseBlockChainComplete();
+
+        assertEquals(List.of(payload), votes.getBlindVotePayloads());
+        verify(persistence).requestPersistence();
+        verifyNoInteractions(broadcaster);
+    }
+
+    @Test
+    void pendingBroadcastsStayWithinTheStartupBudget() {
+        when(dao.isParseBlockChainComplete()).thenReturn(false);
+        for (int i = 0; i < 12; i++) {
+            String txId = String.format("%064x", i);
+            BlindVotePayload next = new BlindVotePayload(new BlindVote(new byte[100_000], txId, 100_000, new byte[]{1}, 1));
+            p2p.onMessage(new AddPersistableNetworkPayloadMessage(next), connection);
+        }
+        when(dao.getChainHeight()).thenReturn(CYCLE.getFirstBlockOfPhase(Phase.BLIND_VOTE));
+        when(dao.isParseBlockChainComplete()).thenReturn(true);
+        votes.onParseBlockChainComplete();
+
+        assertEquals(10, storage.getMap().size());
+        assertEquals(storage.getMap().size(), votes.getBlindVotePayloads().size());
     }
 
     @Test
