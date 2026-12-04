@@ -52,8 +52,10 @@ state shows that the output carries no BSQ and cannot get any:
 - The output is not the issuance candidate of a compensation or reimbursement request which the
   voting has not rejected yet. The DAO state holds such an output as BSQ only after the voting has
   accepted the request, which can happen before a transaction that spends it is confirmed. To use a
-  rejected candidate, the wallet and DAO must agree on a block after the request's cycle. The wallet
-  uses its current tip as evidence of that agreement.
+  rejected candidate, the wallet and DAO must agree on the wallet's current tip after the request's
+  cycle. The DAO must record the rejection, or the wallet must be able to rule out any vote for the
+  request. This also holds when the cycle had no vote reveals. If the node lacks the result and
+  cannot account for every vote reveal in the cycle's vote reveal phase, the candidate stays excluded.
 - If the DAO state does not match the bundled checkpoints (see
   [`dao-state-checkpoints.md`](dao-state-checkpoints.md)), the DAO state cannot show that an output
   carries no BSQ, and every output is excluded.

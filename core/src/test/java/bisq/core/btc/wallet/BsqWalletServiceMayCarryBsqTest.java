@@ -36,11 +36,15 @@ import bisq.core.dao.state.model.DaoState;
 import bisq.core.dao.state.model.blockchain.OpReturnType;
 import bisq.core.dao.state.model.blockchain.Tx;
 import bisq.core.dao.state.model.blockchain.TxInput;
+import bisq.core.dao.state.model.blockchain.TxOutput;
 import bisq.core.dao.state.model.blockchain.TxOutputKey;
 import bisq.core.dao.state.model.blockchain.TxOutputType;
 import bisq.core.dao.state.model.blockchain.TxType;
 import bisq.core.dao.state.model.governance.Cycle;
 import bisq.core.dao.state.model.governance.DaoPhase;
+import bisq.core.dao.state.model.governance.DecryptedBallotsWithMerits;
+import bisq.core.dao.state.model.governance.EvaluatedProposal;
+import bisq.core.dao.state.model.governance.Vote;
 import bisq.core.util.coin.BsqFormatter;
 
 import bisq.common.app.Version;
@@ -67,6 +71,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -77,7 +83,9 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 /**
@@ -105,8 +113,8 @@ class BsqWalletServiceMayCarryBsqTest {
     void setUp() {
         // Transactions look up their confidence in the context of the thread
         Context.propagate(new Context(PARAMS));
-        daoStateService = new DaoStateService(new DaoState(),
-                new GenesisTxInfo(GENESIS_TX_ID, GENESIS_HEIGHT, GENESIS_SUPPLY), new BsqFormatter());
+        daoStateService = spy(new DaoStateService(new DaoState(),
+                new GenesisTxInfo(GENESIS_TX_ID, GENESIS_HEIGHT, GENESIS_SUPPLY), new BsqFormatter()));
         blockParser = new BlockParser(new TxParser(periodService, daoStateService), daoStateService);
         // Like the CycleService, which starts a new cycle in the first block of the cycle
         daoStateService.addDaoStateListener(new DaoStateListener() {
@@ -114,7 +122,8 @@ class BsqWalletServiceMayCarryBsqTest {
             public void onNewBlockHeight(int blockHeight) {
                 if ((blockHeight - GENESIS_HEIGHT) % CYCLE_DURATION == 0) {
                     daoStateService.addCycle(new Cycle(blockHeight,
-                            ImmutableList.of(new DaoPhase(DaoPhase.Phase.PROPOSAL, CYCLE_DURATION))));
+                            ImmutableList.of(new DaoPhase(DaoPhase.Phase.PROPOSAL, CYCLE_DURATION - 1),
+                                    new DaoPhase(DaoPhase.Phase.VOTE_REVEAL, 1))));
                 }
             }
         });
@@ -271,14 +280,10 @@ class BsqWalletServiceMayCarryBsqTest {
     }
 
     @Test
-    void selectsIssuanceCandidateOfRejectedRequest() {
+    void selectsIssuanceCandidateAfterACycleWithoutVoteReveals() {
         Transaction request = compensationRequest();
         parseBlock(request);
-        while ((nextHeight - GENESIS_HEIGHT) % CYCLE_DURATION != 0) {
-            parseBlock();
-        }
-        // The next cycle starts without an issuance for the request
-        parseBlock();
+        startNextCycle();
 
         assertTrue(daoStateService.isRejectedIssuanceOutput(new TxOutputKey(request.getTxId().toString(), 1)));
         assertFalse(bsqWalletService.mayCarryBsq(request.getOutput(1)));
@@ -292,10 +297,50 @@ class BsqWalletServiceMayCarryBsqTest {
         assertTrue(bsqWalletService.mayCarryBsq(request.getOutput(1)));
     }
 
+    @Test
+    void requiresTheRequestResultWhenItsCycleHadVoteReveals() {
+        Transaction request = compensationRequest();
+        String requestId = request.getTxId().toString();
+        parseBlock(request);
+        startNextCycle();
+        TxOutput reveal = mock(TxOutput.class);
+        String revealId = hash("cycle reveal");
+        when(reveal.getBlockHeight()).thenReturn(GENESIS_HEIGHT + CYCLE_DURATION - 1);
+        when(reveal.getTxId()).thenReturn(revealId);
+        doReturn(Set.of(reveal)).when(daoStateService).getVoteRevealOpReturnTxOutputs();
+
+        assertTrue(bsqWalletService.mayCarryBsq(request.getOutput(1)));
+
+        DecryptedBallotsWithMerits ballots = mock(DecryptedBallotsWithMerits.class);
+        doReturn(List.of(ballots)).when(daoStateService).getDecryptedBallotsWithMeritsList();
+        when(ballots.getVoteRevealTxId()).thenReturn(hash("unrelated reveal"));
+        assertTrue(bsqWalletService.mayCarryBsq(request.getOutput(1)));
+        when(ballots.getVoteRevealTxId()).thenReturn(revealId);
+        when(ballots.getVote(requestId)).thenReturn(Optional.empty());
+        assertFalse(bsqWalletService.mayCarryBsq(request.getOutput(1)));
+        when(ballots.getVote(requestId)).thenReturn(Optional.of(new Vote(true)));
+        assertTrue(bsqWalletService.mayCarryBsq(request.getOutput(1)));
+
+        EvaluatedProposal result = mock(EvaluatedProposal.class);
+        when(result.getProposalTxId()).thenReturn(requestId);
+        doReturn(List.of(result)).when(daoStateService).getEvaluatedProposalList();
+        when(result.isAccepted()).thenReturn(true);
+        assertTrue(bsqWalletService.mayCarryBsq(request.getOutput(1)));
+        when(result.isAccepted()).thenReturn(false);
+        assertFalse(bsqWalletService.mayCarryBsq(request.getOutput(1)));
+    }
+
 
     ///////////////////////////////////////////////////////////////////////////////////////////
     // Helpers
     ///////////////////////////////////////////////////////////////////////////////////////////
+
+    private void startNextCycle() {
+        while ((nextHeight - GENESIS_HEIGHT) % CYCLE_DURATION != 0) {
+            parseBlock();
+        }
+        parseBlock();
+    }
 
     // Spends the genesis output: output 0 gets the BSQ, output 1 gets the rest of the input value as BTC
     private static Transaction bsqTransferWithBtcChange() {

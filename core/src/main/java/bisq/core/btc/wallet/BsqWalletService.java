@@ -34,6 +34,11 @@ import bisq.core.dao.state.model.blockchain.TxOutput;
 import bisq.core.dao.state.model.blockchain.TxOutputKey;
 import bisq.core.dao.state.model.blockchain.TxOutputType;
 import bisq.core.dao.state.model.blockchain.TxType;
+import bisq.core.dao.state.model.governance.Cycle;
+import bisq.core.dao.state.model.governance.DaoPhase;
+import bisq.core.dao.state.model.governance.DecryptedBallotsWithMerits;
+import bisq.core.dao.state.model.governance.EvaluatedProposal;
+import bisq.core.dao.state.model.governance.Vote;
 import bisq.core.dao.state.unconfirmed.UnconfirmedBsqChangeOutputListService;
 import bisq.core.provider.fee.FeeService;
 import bisq.core.user.Preferences;
@@ -406,10 +411,32 @@ public class BsqWalletService extends WalletService implements DaoStateListener 
         if (output.getTxOutputType() != TxOutputType.ISSUANCE_CANDIDATE_OUTPUT) {
             return false;
         }
-        // The request's own block establishes its candidacy. Its cycle must also have ended on the wallet's chain.
-        return !daoStateService.isRejectedIssuanceOutput(output.getKey()) ||
-                daoStateService.getStartHeightOfNextCycle(output.getBlockHeight())
-                        .filter(this::hasParsedBtcWalletTip).isEmpty();
+        String requestTxId = output.getTxId();
+        return daoStateService.isIssuanceTx(requestTxId) || daoStateService.getCycle(output.getBlockHeight())
+                .filter(cycle -> hasParsedBtcWalletTip(cycle.getHeightOfLastBlock() + 1))
+                .filter(cycle -> hasKnownIssuanceRejection(cycle, requestTxId)).isEmpty();
+    }
+
+    private boolean hasKnownIssuanceRejection(Cycle cycle, String requestTxId) {
+        Optional<EvaluatedProposal> result = daoStateService.getEvaluatedProposalList().stream()
+                .filter(proposal -> requestTxId.equals(proposal.getProposalTxId()))
+                .findFirst();
+        if (result.isPresent()) {
+            return !result.get().isAccepted();
+        }
+        // A proposal can have no recorded result when nobody voted for it or when vote data was missing.
+        // Without a result, all on-chain reveals must be accounted for and none may support issuance.
+        Set<String> remainingReveals = daoStateService.getVoteRevealOpReturnTxOutputs().stream()
+                .filter(output -> cycle.isInPhase(output.getBlockHeight(), DaoPhase.Phase.VOTE_REVEAL))
+                .map(TxOutput::getTxId)
+                .collect(Collectors.toSet());
+        for (DecryptedBallotsWithMerits ballots : daoStateService.getDecryptedBallotsWithMeritsList()) {
+            if (remainingReveals.remove(ballots.getVoteRevealTxId()) &&
+                    ballots.getVote(requestTxId).filter(Vote::isAccepted).isPresent()) {
+                return false;
+            }
+        }
+        return remainingReveals.isEmpty();
     }
 
     private boolean hasParsedBtcWalletTip(int minimumHeight) {
