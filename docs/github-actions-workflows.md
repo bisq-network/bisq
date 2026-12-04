@@ -92,6 +92,10 @@ file as YAML, reads booleans and nulls by the YAML 1.2 rules that GitHub uses, r
 - a `gradle/actions/setup-gradle` step without `validate-wrappers: true`
 - a workflow file which is not valid YAML or not a mapping
 
+`gradle/tests/github_workflow_policy_test.py` tests the second pass. It runs the policy in a temporary Gradle project
+on the current workflows, which must pass, and on invalid workflows, which must fail with the expected messages.
+Build Bisq runs it after the build.
+
 ## Build Bisq (`build.yml`)
 
 **Triggers.** `push` to any branch or tag, and `pull_request` to any base branch. A pull request from a branch of
@@ -115,9 +119,11 @@ running on the others.
    file therefore does not start with an empty cache. That would download every dependency again and hit the
    Maven Central rate limit (HTTP 429).
 6. Runs `./gradlew verifyReleaseBuild --scan`. See below.
-7. Only for a push to the default branch without an exact cache hit: stops the Gradle daemon, then saves the cache
+7. Runs the test of the workflow policy, `gradle/tests/github_workflow_policy_test.py`, with the Python of the
+   runner.
+8. Only for a push to the default branch without an exact cache hit: stops the Gradle daemon, then saves the cache
    under the exact key. Pull requests and other branches only read the cache.
-8. Uploads the artifact `release-manifests-<os>-java-21` with `SHA256SUMS`, `release-manifest.tsv`,
+9. Uploads the artifact `release-manifests-<os>-java-21` with `SHA256SUMS`, `release-manifest.tsv`,
    `build-info.json` and `release-evidence.zip` from `build/reports/release/`.
 
 **What `verifyReleaseBuild` runs.** The task is defined in [`build.gradle`](../build.gradle). The
