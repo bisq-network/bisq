@@ -20,7 +20,15 @@ package io.bisq.protobuffer;
 option java_package = "protobuf";
 option java_multiple_files = true;
 
+message OnionAddressProof {
+    int64 timestamp = 1;
+    bytes nonce = 2;
+    bytes signature = 3;
+}
+
 message NetworkEnvelope {
+    // Socket metadata on the dialer's first sender-address claim. Older peers ignore this field.
+    OnionAddressProof onion_address_proof = 64;
     int32 message_version = 1;
     oneof message {
         PreliminaryGetDataRequest preliminary_get_data_request = 2;

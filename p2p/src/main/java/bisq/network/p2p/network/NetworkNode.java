@@ -75,6 +75,9 @@ public abstract class NetworkNode implements MessageListener, Socks5ProxyInterna
     private final NetworkProtoResolver networkProtoResolver;
     @Nullable
     private final BanFilter banFilter;
+    // Set before Tor exposes its socket factory or starts the server. Localhost has no onion key.
+    @Nullable
+    volatile OnionAddressAuthentication onionAuthentication;
 
     private final CopyOnWriteArraySet<InboundConnection> inBoundConnections = new CopyOnWriteArraySet<>();
     private final CopyOnWriteArraySet<MessageListener> messageListeners = new CopyOnWriteArraySet<>();
@@ -217,7 +220,8 @@ public abstract class NetworkNode implements MessageListener, Socks5ProxyInterna
                             connectionListener,
                             peersNodeAddress,
                             networkProtoResolver,
-                            banFilter);
+                            banFilter,
+                            onionAuthentication);
 
                     if (log.isDebugEnabled()) {
                         log.debug("\n\n%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%\n" +
@@ -512,7 +516,8 @@ public abstract class NetworkNode implements MessageListener, Socks5ProxyInterna
                 NetworkNode.this,
                 connectionListener,
                 networkProtoResolver,
-                banFilter);
+                banFilter,
+                onionAuthentication);
         server.start();
     }
 
