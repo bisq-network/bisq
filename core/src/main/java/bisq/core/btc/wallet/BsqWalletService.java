@@ -159,6 +159,7 @@ public class BsqWalletService extends WalletService implements DaoStateListener 
         this.bsqFormatter = bsqFormatter;
 
         nonBsqCoinSelector.setPreferences(preferences);
+        nonBsqCoinSelector.setCanDaoStateClassify(this::canDaoStateClassify);
 
         walletsSetup.addSetupCompletedHandler(() -> {
             wallet = walletsSetup.getBsqWallet();
@@ -379,6 +380,7 @@ public class BsqWalletService extends WalletService implements DaoStateListener 
 
     // The DAO state can tell whether an output carries BSQ once it has parsed the block of the output's tx. An output of
     // a tx before the genesis block carries no BSQ. After a failed DAO checkpoint the DAO state cannot tell.
+    // The BTC send of this wallet requires it as well, see NonBsqCoinSelector.
     public boolean canDaoStateClassify(TransactionOutput output) {
         Transaction parentTransaction = output.getParentTransaction();
         if (parentTransaction == null || daoStateMonitoringService.isCheckpointFailed()) {

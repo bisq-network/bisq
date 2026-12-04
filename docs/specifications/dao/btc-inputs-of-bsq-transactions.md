@@ -13,10 +13,12 @@ proposal transactions including compensation and reimbursement requests, asset l
 of burn transactions, blind vote and vote reveal transactions, lockup and unlock transactions, and
 trade fee transactions which pay the fee in BSQ.
 
+BTC which the user sends from the BSQ wallet must not spend BSQ of the user either. Part of these
+rules applies to it, see [BTC sent from the BSQ wallet](#btc-sent-from-the-bsq-wallet).
+
 Outside this scope are BSQ swaps, whose seller inputs are specified in
-[`../trade/bsq-swap-seller-inputs.md`](../trade/bsq-swap-seller-inputs.md), BTC which the user sends
-from the BSQ wallet, as that transaction has no BSQ inputs, and transactions of the BTC wallet without
-BSQ inputs.
+[`../trade/bsq-swap-seller-inputs.md`](../trade/bsq-swap-seller-inputs.md), and transactions of the BTC
+wallet without BSQ inputs.
 
 ## Why the BTC inputs matter for the DAO
 
@@ -72,11 +74,37 @@ selection rule as the transaction that will pay the trade fee.
 
 If the BTC wallet has not enough BTC besides the excluded outputs, the user has missing funds. The
 desktop and API messages identify the BTC shortfall. Recently received BTC becomes eligible after
-confirmation and DAO processing. BTC-only transfers from the BSQ wallet use the ordinary BTC funding
-rules and report their own shortfall.
+confirmation and DAO processing.
 
 The wallet check of unlock transactions in [`bond-lockup-spend.md`](bond-lockup-spend.md) stays. It
 covers all other inputs of an unlock transaction, also inputs which the BTC wallet did not select.
+
+## BTC sent from the BSQ wallet
+
+The BSQ wallet can send BTC which it holds, for example BTC which was sent to a BSQ address, or the
+issuance candidate of a compensation or reimbursement request which the voting has not accepted. If
+such a transaction spends an output which the DAO state holds as BSQ, the DAO assigns that BSQ to the
+receiver's output or burns it. The BSQ wallet holds the user's BSQ, and it sees received BSQ and the
+BSQ change of the user's own transactions as confirmed before the DAO state has parsed their block.
+
+The BSQ wallet therefore sends an output as BTC only if the DAO state can classify it:
+
+- The transaction which created the output is confirmed in the best chain of the wallet, and the DAO
+  state has parsed its block, under the same conditions as in the rules above. Outputs of transactions
+  in blocks before the DAO genesis block need no parsed block.
+- The DAO state does not hold the output, or the output is the issuance candidate of a request whose
+  cycle has ended without an issuance.
+- If the DAO state does not match the bundled checkpoints, every output is excluded.
+
+The available BTC balance of the BSQ wallet and the coin control of the send count the same outputs.
+
+For an issuance candidate, the BSQ wallet does not require a known voting result as the rules above
+do. A node which cannot account for every vote reveal of the request's cycle would otherwise keep the
+candidate in the BSQ wallet for good, and sending that BTC is what this transfer is for. The DAO state
+applies the voting result before the request's cycle ends.
+
+The BTC wallet adds the BTC for the miner fee under the ordinary BTC funding rules, as for other
+transactions without BSQ inputs of the user, and the transfer reports its own shortfall.
 
 ## Consequences for the user
 
@@ -89,6 +117,9 @@ covers all other inputs of an unlock transaction, also inputs which the BTC wall
   sends the funds from an external wallet to the funding address of the offer.
 - Excluded outputs stay in the BTC wallet and in its balance. Transactions without BSQ inputs, for
   example a withdrawal, may spend them, as they spend no BSQ of the user.
+- BTC which the BSQ wallet receives can be sent from the BSQ wallet once its transaction is confirmed
+  and the DAO state has parsed its block. Until then the available BTC balance of the BSQ wallet does
+  not count it.
 
 ## Compatibility
 

@@ -45,6 +45,7 @@ import bisq.core.dao.state.model.governance.DaoPhase;
 import bisq.core.dao.state.model.governance.DecryptedBallotsWithMerits;
 import bisq.core.dao.state.model.governance.EvaluatedProposal;
 import bisq.core.dao.state.model.governance.Vote;
+import bisq.core.user.Preferences;
 import bisq.core.util.coin.BsqFormatter;
 
 import bisq.common.app.Version;
@@ -89,8 +90,9 @@ import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 /**
- * Which outputs of the BTC wallet a tx with BSQ inputs must not spend as BTC inputs, against a DAO state which the
- * production parser builds from blocks. See docs/specifications/dao/btc-inputs-of-bsq-transactions.md.
+ * Which outputs of the BTC wallet a tx with BSQ inputs must not spend as BTC inputs, and which outputs the BSQ wallet
+ * sends as BTC, against a DAO state which the production parser builds from blocks. See
+ * docs/specifications/dao/btc-inputs-of-bsq-transactions.md.
  */
 class BsqWalletServiceMayCarryBsqTest {
     private static final NetworkParameters PARAMS = MainNetParams.get();
@@ -106,6 +108,7 @@ class BsqWalletServiceMayCarryBsqTest {
     private DaoStateService daoStateService;
     private BlockParser blockParser;
     private BsqWalletService bsqWalletService;
+    private NonBsqCoinSelector nonBsqCoinSelector;
     private Wallet btcWallet;
     private int nextHeight;
 
@@ -130,8 +133,11 @@ class BsqWalletServiceMayCarryBsqTest {
         btcWallet = Wallet.createBasic(PARAMS);
         WalletsSetup walletsSetup = mock(WalletsSetup.class);
         when(walletsSetup.getBtcWallet()).thenReturn(btcWallet);
-        bsqWalletService = new BsqWalletService(walletsSetup, null, mock(NonBsqCoinSelector.class),
+        nonBsqCoinSelector = new NonBsqCoinSelector(daoStateService, monitor);
+        bsqWalletService = new BsqWalletService(walletsSetup, null, nonBsqCoinSelector,
                 daoStateService, monitor, null, null, null, null, null);
+        // The BSQ wallet passes its preferences to the selector, the tests need them only for the dust threshold
+        nonBsqCoinSelector.setPreferences(mock(Preferences.class));
 
         nextHeight = GENESIS_HEIGHT;
         RawTxOutput genesisOutput = new RawTxOutput(0, GENESIS_SUPPLY, GENESIS_TX_ID, null, "genesis address", null,
@@ -332,8 +338,68 @@ class BsqWalletServiceMayCarryBsqTest {
 
 
     ///////////////////////////////////////////////////////////////////////////////////////////
+    // BTC sent from the BSQ wallet
+    ///////////////////////////////////////////////////////////////////////////////////////////
+
+    @Test
+    void btcSendOfTheBsqWalletSkipsBsqOfABlockWhichTheDaoStateHasNotParsed() {
+        Transaction bsqTx = bsqTransferWithBtcChange();
+        confirm(bsqTx, nextHeight, blockHash(nextHeight));
+
+        // Until the DAO state has parsed the block, it does not hold the BSQ output
+        assertFalse(daoStateService.existsTxOutput(new TxOutputKey(bsqTx.getTxId().toString(), 0)));
+        assertTrue(selectForBtcSend(bsqTx.getOutput(0)).isEmpty());
+
+        parseBlock(bsqTx);
+        assertTrue(selectForBtcSend(bsqTx.getOutput(0)).isEmpty());
+    }
+
+    @Test
+    void btcSendOfTheBsqWalletSelectsBtcOnceTheDaoStateHasParsedItsBlock() {
+        Transaction btcTx = btcTx();
+        confirm(btcTx, nextHeight, blockHash(nextHeight));
+        assertTrue(selectForBtcSend(btcTx.getOutput(0)).isEmpty());
+
+        parseBlock(btcTx);
+        assertEquals(List.of(btcTx.getOutput(0)), selectForBtcSend(btcTx.getOutput(0)));
+    }
+
+    @Test
+    void btcSendOfTheBsqWalletAppliesTheDaoCheckToTheInputsWhichTheUserChose() {
+        Transaction btcTx = btcTx();
+        confirm(btcTx, nextHeight, blockHash(nextHeight));
+        nonBsqCoinSelector.setUtxoCandidates(Set.of(btcTx.getOutput(0)));
+        assertTrue(selectForBtcSend().isEmpty());
+
+        parseBlock(btcTx);
+        assertEquals(List.of(btcTx.getOutput(0)), selectForBtcSend());
+    }
+
+    // Unlike the rule for the BTC wallet, the BTC send of the BSQ wallet needs no known voting result, only the end of
+    // the request's cycle
+    @Test
+    void btcSendOfTheBsqWalletSelectsARejectedCandidateWithoutAKnownResult() {
+        Transaction request = compensationRequest();
+        parseBlock(request);
+        startNextCycle();
+        TxOutput reveal = mock(TxOutput.class);
+        when(reveal.getBlockHeight()).thenReturn(GENESIS_HEIGHT + CYCLE_DURATION - 1);
+        when(reveal.getTxId()).thenReturn(hash("unaccounted reveal"));
+        doReturn(Set.of(reveal)).when(daoStateService).getVoteRevealOpReturnTxOutputs();
+
+        assertTrue(bsqWalletService.mayCarryBsq(request.getOutput(1)));
+        assertEquals(List.of(request.getOutput(1)), selectForBtcSend(request.getOutput(1)));
+    }
+
+
+    ///////////////////////////////////////////////////////////////////////////////////////////
     // Helpers
     ///////////////////////////////////////////////////////////////////////////////////////////
+
+    // Selects as the BTC send of the BSQ wallet does, from the given outputs or else from the inputs the user chose
+    private List<TransactionOutput> selectForBtcSend(TransactionOutput... outputs) {
+        return new ArrayList<>(nonBsqCoinSelector.select(NetworkParameters.MAX_MONEY, List.of(outputs)).gathered);
+    }
 
     private void startNextCycle() {
         while ((nextHeight - GENESIS_HEIGHT) % CYCLE_DURATION != 0) {

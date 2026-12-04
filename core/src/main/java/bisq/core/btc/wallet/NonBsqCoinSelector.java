@@ -28,6 +28,8 @@ import org.bitcoinj.core.TransactionOutput;
 
 import javax.inject.Inject;
 
+import java.util.function.Predicate;
+
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
 
@@ -41,6 +43,9 @@ public class NonBsqCoinSelector extends BisqDefaultCoinSelector {
     private final DaoStateMonitoringService daoStateMonitoringService;
     @Setter
     private Preferences preferences;
+    // Set by the BsqWalletService, which takes this selector in its constructor. No output is spendable before.
+    @Setter
+    private Predicate<TransactionOutput> canDaoStateClassify = output -> false;
 
     @Inject
     public NonBsqCoinSelector(DaoStateService daoStateService,
@@ -63,6 +68,11 @@ public class NonBsqCoinSelector extends BisqDefaultCoinSelector {
         // It is important to not allow pending txs as otherwise unconfirmed BSQ txs would be considered nonBSQ as
         // below outputIsNotInBsqState would be true.
         if (parentTransaction.getConfidence().getConfidenceType() != TransactionConfidence.ConfidenceType.BUILDING)
+            return false;
+
+        // For the same reason the DAO state must have parsed the block of the tx, as before it does not know the BSQ
+        // outputs of the tx, for example received BSQ. See docs/specifications/dao/btc-inputs-of-bsq-transactions.md.
+        if (!canDaoStateClassify.test(output))
             return false;
 
         TxOutputKey key = new TxOutputKey(parentTransaction.getTxId().toString(), output.getIndex());
