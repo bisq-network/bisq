@@ -240,6 +240,7 @@ public class BsqSwapOfferModel {
             return;
         }
         long tradeFee = tradeFeeAsCoin.getValue();
+        Coin inputShortfall = ZERO;
         if (isBuyer()) {
             inputAmountAsCoin.set(BsqSwapCalculation.getBuyersBsqInputValue(bsqTradeAmountAsCoin.getValue(), tradeFee));
             try {
@@ -249,10 +250,7 @@ public class BsqSwapOfferModel {
                         txFeePerVbyte,
                         tradeFee));
             } catch (InsufficientBsqException e) {
-                // As this is for the output we do not set the missingFunds here.
-
-                // If we do not have sufficient funds we cannot calculate the required fee from the inputs and change,
-                // so we use an estimated size for the tx fee.
+                inputShortfall = e.missing;
                 payoutAmountAsCoin.set(BsqSwapCalculation.getEstimatedBuyersBtcPayoutValue(btcTradeAmountAsCoin,
                         txFeePerVbyte,
                         tradeFee));
@@ -265,24 +263,20 @@ public class BsqSwapOfferModel {
                         txFeePerVbyte,
                         tradeFee));
             } catch (InsufficientMoneyException e) {
-                missingFunds.set(e.missing);
-
-                // If we do not have sufficient funds we cannot calculate the required fee from the inputs and change,
-                // so we use an estimated size for the tx fee.
-                inputAmountAsCoin.set(BsqSwapCalculation.getEstimatedSellersBtcInputValue(btcTradeAmountAsCoin, txFeePerVbyte, tradeFee));
+                inputShortfall = e.missing;
+                inputAmountAsCoin.set(BsqSwapCalculation.getEstimatedSellersBtcInputValue(btcTradeAmountAsCoin,
+                        txFeePerVbyte, tradeFee));
             }
 
             payoutAmountAsCoin.set(BsqSwapCalculation.getSellersBsqPayoutValue(bsqTradeAmountAsCoin.getValue(), tradeFee));
         }
 
-        evaluateMissingFunds();
-    }
-
-    private void evaluateMissingFunds() {
         Coin walletBalance = isBuyer() ?
                 bsqWalletService.getAvailableBalanceForBsqSwap() :
                 BsqSwapCalculation.getSellersSelectableBtcBalance(btcWalletService, daoFacade);
-        missingFunds.set(offerUtil.getBalanceShortage(inputAmountAsCoin.get(), walletBalance));
+        // The estimate can understate the fee for a wallet that needs many inputs.
+        Coin balanceShortfall = offerUtil.getBalanceShortage(inputAmountAsCoin.get(), walletBalance);
+        missingFunds.set(CoinUtil.maxCoin(inputShortfall, balanceShortfall));
     }
 
 
@@ -349,7 +343,7 @@ public class BsqSwapOfferModel {
     }
 
     public boolean hasMissingFunds() {
-        evaluateMissingFunds();
+        calculateInputAndPayout();
         return missingFunds.get().isPositive();
     }
 

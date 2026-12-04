@@ -35,7 +35,9 @@ maker has answered.
    mining fees, up to the mining fee of the fee transaction, as the BSQ which that transaction burns pays
    for its mining fee, up to the amount of the fee, see
    [`../trade/bsq-trade-fee-tx.md`](../trade/bsq-trade-fee-tx.md).
-   For a BSQ swap these are the BTC or the BSQ which the taker pays. The desktop application lets the
+   For a BSQ swap the wallet must be able to select the inputs for the requested amount and fees. The
+   seller's mining fee depends on the number and type of BTC inputs. If selection reports a shortfall,
+   the take is refused even when the balance covers the estimated fee. The desktop application lets the
    user take the offer only when the funds are there. For a Bisq v1 offer a node counts the BTC which the
    fee transaction of the take can spend:
    - when the user pays from the wallet: the available balance of the BTC wallet. The funds of the address
