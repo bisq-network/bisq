@@ -408,16 +408,11 @@ public final class PeerManager implements ConnectionListener, PersistedDataHost 
     // Delivers the live peers from the last 30 min (MAX_AGE_LIVE_PEERS)
     // We include older peers to avoid risks for network partitioning
     public Set<Peer> getLivePeers() {
-        return getLivePeers(null);
-    }
-
-    public Set<Peer> getLivePeers(@Nullable NodeAddress excludedNodeAddress) {
         int oldNumLatestLivePeers = latestLivePeers.size();
 
         Set<Peer> peers = new HashSet<>(latestLivePeers);
         Set<Peer> currentLivePeers = getConnectedReportedPeers().stream()
                 .filter(e -> !isSeedNode(e))
-                .filter(e -> !e.getNodeAddress().equals(excludedNodeAddress))
                 .collect(Collectors.toSet());
         peers.addAll(currentLivePeers);
 
@@ -431,6 +426,24 @@ public final class PeerManager implements ConnectionListener, PersistedDataHost 
         if (oldNumLatestLivePeers != latestLivePeers.size())
             log.info("Num of latestLivePeers={}", latestLivePeers.size());
         return latestLivePeers;
+    }
+
+    public Set<Peer> getPeersForExchange(NodeAddress recipient) {
+        Set<Peer> peers = getLivePeers().stream()
+                .filter(peer -> !recipient.equals(peer.getNodeAddress()))
+                .collect(Collectors.toSet());
+
+        // A new seed may have only inbound connections to ordinary peers. Their signed addresses
+        // can help another node find a peer to dial. Only a dial can establish its capabilities.
+        networkNode.getConfirmedConnections().stream()
+                .filter(connection -> !connection.isStopped() && connection.hasVerifiedOnionAddressProof())
+                .flatMap(connection -> connection.getPeersNodeAddressOptional().stream())
+                .filter(address -> !recipient.equals(address) && !isSelf(address) && !isSeedNode(address))
+                .distinct()
+                .limit(maxConnections)
+                .map(address -> new Peer(address, new Capabilities()))
+                .forEach(peers::add);
+        return peers;
     }
 
 

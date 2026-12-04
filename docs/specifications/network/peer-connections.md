@@ -135,7 +135,10 @@ A message addressed to a peer uses an open outbound connection to that address o
 inbound connection arriving during the dial cannot replace the outbound socket. A reply bound to
 a request can use the socket carrying the request.
 
-Only an active outbound connection supplies directly observed destination capabilities or a live peer
-address for peer exchange. Only outbound peers can contribute reports to the peer lists. When there
-is no direct capability observation, existing reported or persisted capabilities remain routing hints.
-A reported capability can differ from the one the destination would advertise.
+Only an active outbound connection supplies directly observed destination capabilities. Only outbound
+peers can contribute third-party reports to the peer lists. When a seed has only inbound connections
+to ordinary nodes, it can still help new nodes find each other. Peer exchange includes up to the
+configured connection limit of distinct signed addresses from open inbound sockets as hints to dial.
+Such a hint carries no capabilities and does not enter the sender's local live-peer cache. When the
+node has no direct capability observation, existing reported or persisted capabilities remain routing
+hints. A reported capability can differ from the one the destination would advertise.

@@ -28,6 +28,7 @@ import bisq.network.p2p.network.RuleViolation;
 import bisq.network.p2p.peers.peerexchange.Peer;
 
 import bisq.common.app.Capabilities;
+import bisq.common.app.Capability;
 
 import java.io.IOException;
 
@@ -71,13 +72,25 @@ public class PeerManagerTest {
     }
 
     @Test
-    public void signedInboundAddressesAreNotReportedAsLivePeers() {
+    public void signedInboundAddressIsADialHintWithoutCapabilities() {
         Connection inbound = node.addInboundConnection(PeerType.PEER);
         when(inbound.getCapabilities()).thenReturn(new Capabilities());
 
-        assertTrue(node.getPeerManager().getLivePeers().isEmpty());
+        NodeAddress recipient = new NodeAddress("recipient.onion", 9999);
+        NodeAddress address = inbound.getPeersNodeAddressOptional().orElseThrow();
+        PeerManager manager = node.getPeerManager();
+        assertTrue(manager.getPeersForExchange(recipient).isEmpty());
+
         when(inbound.hasVerifiedOnionAddressProof()).thenReturn(true);
-        assertTrue(node.getPeerManager().getLivePeers().isEmpty());
+        when(inbound.getCapabilities()).thenReturn(new Capabilities(Capability.BSQ_SWAP_OFFER));
+        Peer hint = manager.getPeersForExchange(recipient).iterator().next();
+        assertEquals(address, hint.getNodeAddress());
+        assertTrue(hint.getCapabilities().isEmpty());
+        assertTrue(manager.getPeersForExchange(address).isEmpty());
+        assertTrue(manager.getAllPeers().isEmpty());
+
+        when(inbound.isStopped()).thenReturn(true);
+        assertTrue(manager.getPeersForExchange(recipient).isEmpty());
     }
 
     @Test

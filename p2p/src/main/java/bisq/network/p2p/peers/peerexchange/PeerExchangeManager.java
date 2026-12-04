@@ -353,7 +353,6 @@ public class PeerExchangeManager implements MessageListener, ConnectionListener,
     }
 
     private List<NodeAddress> getNodeAddresses(Collection<Peer> collection) {
-        Set<NodeAddress> connected = peerManager.getConnectedOutboundPeerAddresses();
         return collection.stream()
                 .map(Peer::getNodeAddress)
                 .collect(Collectors.toList());
