@@ -362,32 +362,36 @@ public class BsqWalletService extends WalletService implements DaoStateListener 
     // unless the DAO state shows that it holds no BSQ and cannot get any.
     // See docs/specifications/dao/btc-inputs-of-bsq-transactions.md.
     public boolean mayCarryBsq(TransactionOutput output) {
-        Transaction parentTransaction = output.getParentTransaction();
-        if (parentTransaction == null || daoStateMonitoringService.isCheckpointFailed()) {
+        if (!canDaoStateClassify(output)) {
             return true;
         }
-        // getAppearedAtChainHeight must only be called for a confirmed tx
-        TransactionConfidence confidence = parentTransaction.getConfidence();
-        if (confidence.getConfidenceType() != BUILDING) {
-            return true;
-        }
-        int blockHeight = confidence.getAppearedAtChainHeight();
-        if (blockHeight < daoStateService.getGenesisBlockHeight()) {
-            // BSQ starts with the genesis tx
-            return false;
-        }
-        if (!isInParsedBlock(parentTransaction, blockHeight)) {
-            return true;
-        }
-        TxOutputKey key = new TxOutputKey(parentTransaction.getTxId().toString(), output.getIndex());
+        TxOutputKey key = new TxOutputKey(output.getParentTransaction().getTxId().toString(), output.getIndex());
         if (daoStateService.isUnspent(key)) {
             return true;
         }
+        // The DAO state holds no tx from before the genesis block
         return daoStateService.getTx(key.getTxId())
                 .flatMap(tx -> tx.getTxOutputs().stream()
                         .filter(txOutput -> txOutput.getIndex() == key.getIndex()).findFirst())
                 .map(this::mayStillCarryBsq)
                 .orElse(false);
+    }
+
+    // The DAO state can tell whether an output carries BSQ once it has parsed the block of the output's tx. An output of
+    // a tx before the genesis block carries no BSQ. After a failed DAO checkpoint the DAO state cannot tell.
+    public boolean canDaoStateClassify(TransactionOutput output) {
+        Transaction parentTransaction = output.getParentTransaction();
+        if (parentTransaction == null || daoStateMonitoringService.isCheckpointFailed()) {
+            return false;
+        }
+        // getAppearedAtChainHeight must only be called for a confirmed tx
+        TransactionConfidence confidence = parentTransaction.getConfidence();
+        if (confidence.getConfidenceType() != BUILDING) {
+            return false;
+        }
+        int blockHeight = confidence.getAppearedAtChainHeight();
+        // BSQ starts with the genesis tx
+        return blockHeight < daoStateService.getGenesisBlockHeight() || isInParsedBlock(parentTransaction, blockHeight);
     }
 
     // We compare the block hash, as at a reorg the DAO state can hold another block at that height for a while
