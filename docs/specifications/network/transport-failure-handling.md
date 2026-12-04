@@ -8,6 +8,9 @@ write does not acknowledge receipt or processing by the remote peer.
 When a response or keep-alive send fails on a stopped socket, its disconnect accounts for the
 peer fault. Several failed writes on that socket still count as one disconnect.
 
+An outbound connection to a persisted peer lowers the count of failed connection attempts of that
+peer, so a session that opens and later closes leaves the count unchanged, whatever the close reason.
+
 ## Pending peer exchange
 
 A disconnect ends a pending peer exchange when the socket carrying the request closes or the local
