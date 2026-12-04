@@ -218,6 +218,29 @@ public class PeerManagerTest {
         assertEquals(1, peer.getFailedConnectionAttempts());
     }
 
+    // A NetworkNode lists a new outbound connection as confirmed before it notifies its listeners, so the peer
+    // has a live record next to its persisted one when the connection opens.
+    @Test
+    void outboundSessionsWithAPersistedPeerKeepItsRecord() {
+        NodeAddress address = new NodeAddress("peer.onion", 8000);
+        Peer peer = new Peer(address, new Capabilities());
+        PeerManager manager = node.getPeerManager();
+        manager.getPersistedPeers().add(peer);
+        OutboundConnection socket = mock(OutboundConnection.class);
+        when(socket.getPeersNodeAddressOptional()).thenReturn(Optional.of(address));
+        when(socket.getCapabilities()).thenReturn(new Capabilities());
+        when(socket.getConnectionState()).thenReturn(mock(ConnectionState.class));
+        when(node.getNetworkNode().getConfirmedConnections()).thenReturn(Set.of(socket));
+
+        for (int i = 0; i < 5; i++) {
+            manager.onConnection(socket);
+            manager.onDisconnect(CloseConnectionReason.TOO_MANY_CONNECTIONS_OPEN, socket);
+        }
+
+        assertEquals(0, peer.getFailedConnectionAttempts());
+        assertTrue(manager.getPersistedPeers().contains(peer));
+    }
+
     @Test
     public void testCheckMaxConnectionsPeerLimitNotExceeded() {
         for (int i = 0; i < maxConnectionsPeer; i++) {
