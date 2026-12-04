@@ -382,8 +382,9 @@ class TakeOfferDataModel extends OfferDataModel {
             // We sum the taker fee tx and the deposit tx together as it can be assumed that both be in the same block and
             // as they are dependent txs the miner will pick both if the fee in total is good enough.
             // We make sure that the fee is sufficient to meet our intended fee/vbyte for the larger deposit tx with 233 vbytes.
+            boolean isFeeInBtc = isCurrencyForTakerFeeBtc();
             Tuple2<Coin, Integer> estimatedFeeAndTxVsize = txFeeEstimationService.getEstimatedFeeAndTxVsizeForTaker(fundsNeededForTrade,
-                    getTakerFee());
+                    getTakerFee(isFeeInBtc), isFeeInBtc);
             txFeeFromFeeService = estimatedFeeAndTxVsize.first;
             feeTxVsize = estimatedFeeAndTxVsize.second;
         } else {

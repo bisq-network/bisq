@@ -65,6 +65,9 @@ The BTC wallet applies the rules when it selects the BTC inputs, and again befor
 signing, it refuses the transaction if a BTC input spends an excluded output, or an output which the
 BTC wallet does not know, however the input was added.
 
+When estimating a maker or taker transaction fee from wallet inputs, the wallet applies the same
+selection rule as the transaction that will pay the trade fee.
+
 If the BTC wallet has not enough BTC besides the excluded outputs, the user has missing funds. The
 message says that a transaction with BSQ inputs uses only BTC of confirmed transactions, as recently
 received BTC is the usual reason.

@@ -17,6 +17,7 @@
 
 package bisq.core.btc.wallet;
 
+import bisq.core.btc.TxFeeEstimationService;
 import bisq.core.btc.exceptions.TransactionVerificationException;
 import bisq.core.btc.model.AddressEntry;
 import bisq.core.btc.model.AddressEntryList;
@@ -87,6 +88,7 @@ class BtcInputsOfBsqTxTest {
     private Address fundingAddress;
     private BtcWalletService btcWalletService;
     private TradeWalletService tradeWalletService;
+    private FeeService feeService;
     // The BSQ wallet signs the BSQ input after the BTC wallet has added and signed the BTC inputs
     private Transaction bsqFundingTx;
 
@@ -101,7 +103,7 @@ class BtcInputsOfBsqTxTest {
         when(walletsSetup.getParams()).thenReturn(PARAMS);
         when(walletsSetup.getChain()).thenReturn(mock(BlockChain.class));
         when(walletsSetup.getAddressesByContext(AddressEntry.Context.AVAILABLE)).thenReturn(Set.of(fundingAddress));
-        FeeService feeService = mock(FeeService.class);
+        feeService = mock(FeeService.class);
         when(feeService.getTxFeePerVbyte()).thenReturn(FEE_PER_VBYTE);
         @SuppressWarnings("unchecked")
         PersistenceManager<AddressEntryList> persistenceManager = mock(PersistenceManager.class);
@@ -170,6 +172,27 @@ class BtcInputsOfBsqTxTest {
 
         assertThrows(TransactionVerificationException.class,
                 () -> WalletService.checkNoExcludedBtcInput(tx, 1, output -> false));
+    }
+
+    @Test
+    void tradeFeeEstimatesUseTheOutputsAvailableForTheFeeCurrency() {
+        Transaction large = addToWallet(tx(EXCLUDED_VALUE, fundingAddress), 100);
+        for (int i = 0; i < 5; i++) {
+            addToWallet(tx(Coin.valueOf(60_000), fundingAddress), 6);
+        }
+        BsqWalletService bsqWallet = mock(BsqWalletService.class);
+        TxFeeEstimationService estimator = new TxFeeEstimationService(feeService, btcWalletService, bsqWallet);
+        Coin reserve = RESERVED_FUNDS_FOR_OFFER;
+        Coin tradeFee = TRADE_TX_FEE;
+        int makerBefore = estimator.getEstimatedFeeAndTxVsizeForMaker(reserve, tradeFee, false).second;
+        int takerBefore = estimator.getEstimatedFeeAndTxVsizeForTaker(reserve, tradeFee, false).second;
+        int btcBefore = estimator.getEstimatedFeeAndTxVsizeForMaker(reserve, tradeFee, true).second;
+
+        when(bsqWallet.mayCarryBsq(large.getOutput(0))).thenReturn(true);
+
+        assertTrue(estimator.getEstimatedFeeAndTxVsizeForMaker(reserve, tradeFee, false).second > makerBefore);
+        assertTrue(estimator.getEstimatedFeeAndTxVsizeForTaker(reserve, tradeFee, false).second > takerBefore);
+        assertEquals(btcBefore, estimator.getEstimatedFeeAndTxVsizeForMaker(reserve, tradeFee, true).second);
     }
 
 

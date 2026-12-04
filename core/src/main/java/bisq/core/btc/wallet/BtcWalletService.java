@@ -1167,7 +1167,7 @@ public class BtcWalletService extends WalletService {
                 (txFee < targetFee || higherThanTargetFee > 1000);
     }
 
-    public int getEstimatedFeeTxVsize(List<Coin> outputValues, Coin txFee)
+    public int getEstimatedFeeTxVsize(List<Coin> outputValues, Coin txFee, Predicate<TransactionOutput> isExcluded)
             throws InsufficientMoneyException, AddressFormatException {
         Transaction transaction = new Transaction(params);
         // In reality txs have a mix of segwit/legacy ouputs, but we don't care too much because the size of
@@ -1179,7 +1179,7 @@ public class BtcWalletService extends WalletService {
         sendRequest.shuffleOutputs = false;
         sendRequest.aesKey = aesKey;
         sendRequest.coinSelector = new BtcCoinSelector(walletsSetup.getAddressesByContext(AddressEntry.Context.AVAILABLE),
-                preferences.getIgnoreDustThreshold());
+                preferences.getIgnoreDustThreshold(), isExcluded);
         sendRequest.fee = txFee;
         sendRequest.feePerKb = Coin.ZERO;
         sendRequest.ensureMinRequiredFee = false;
