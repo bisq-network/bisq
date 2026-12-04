@@ -20,6 +20,7 @@ package bisq.core.dao.monitoring;
 import bisq.core.dao.DaoFacade;
 import bisq.core.dao.monitoring.model.DaoStateHash;
 import bisq.core.dao.monitoring.network.DaoStateNetworkService;
+import bisq.core.dao.monitoring.network.StateNetworkService;
 import bisq.core.dao.monitoring.network.messages.GetDaoStateHashesRequest;
 import bisq.core.dao.monitoring.network.messages.GetDaoStateHashesResponse;
 import bisq.core.dao.monitoring.network.messages.NewDaoStateHashMessage;
@@ -73,6 +74,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -175,6 +177,27 @@ public class SeedNodeStateHashTest {
 
         assertFalse(monitor.isInConflictWithSeedNode());
         assertTrue(daoFacade.isDaoStateReadyAndInSync());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void ordinaryHashOnInboundConnectionNeedsASignedClaim() {
+        DaoStateNetworkService service = new DaoStateNetworkService(networkNode, peerManager, mock(Broadcaster.class),
+                mock(SeedNodeRepository.class));
+        StateNetworkService.Listener<NewDaoStateHashMessage, GetDaoStateHashesRequest, DaoStateHash> listener =
+                mock(StateNetworkService.Listener.class);
+        service.addListener(listener);
+        service.addListeners();
+        Connection inbound = mock(InboundConnection.class);
+        when(inbound.getPeersNodeAddressOptional()).thenReturn(Optional.of(new NodeAddress("peer.onion", 9999)));
+        NewDaoStateHashMessage message = new NewDaoStateHashMessage(hash(SNAPSHOT_HEIGHT, NETWORK));
+
+        deliver(message, inbound);
+        verify(listener, never()).onNewStateHashMessage(any(), any());
+
+        when(inbound.hasVerifiedOnionAddressProof()).thenReturn(true);
+        deliver(message, inbound);
+        verify(listener).onNewStateHashMessage(message, inbound);
     }
 
     @Test
