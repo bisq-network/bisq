@@ -212,7 +212,7 @@ class ConnectionBundleElementParseTest {
         Socket socket = mock(Socket.class);
         when(socket.getInputStream()).thenReturn(new ByteArrayInputStream(bytes));
         when(socket.getOutputStream()).thenReturn(new ByteArrayOutputStream());
-        return new Connection(socket, messageListener, connectionListener, null, networkProtoResolver, null, null);
+        return new Connection(socket, messageListener, connectionListener, null, networkProtoResolver, null);
     }
 
     private static byte[] delimited(protobuf.NetworkEnvelope envelope) throws IOException {

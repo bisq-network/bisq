@@ -186,6 +186,15 @@ public class Connection implements HasCapabilities, Runnable, MessageListener {
                ConnectionListener connectionListener,
                @Nullable NodeAddress peersNodeAddress,
                NetworkProtoResolver networkProtoResolver,
+               @Nullable BanFilter banFilter) {
+        this(socket, messageListener, connectionListener, peersNodeAddress, networkProtoResolver, banFilter, null);
+    }
+
+    Connection(Socket socket,
+               MessageListener messageListener,
+               ConnectionListener connectionListener,
+               @Nullable NodeAddress peersNodeAddress,
+               NetworkProtoResolver networkProtoResolver,
                @Nullable BanFilter banFilter,
                @Nullable OnionAddressAuthentication onionAuthentication) {
         this.onionAuthentication = onionAuthentication;

@@ -81,6 +81,6 @@ class ConnectionOutOfMemoryTest {
         Socket socket = mock(Socket.class);
         when(socket.getInputStream()).thenReturn(inputStream);
         when(socket.getOutputStream()).thenReturn(new ByteArrayOutputStream());
-        return new Connection(socket, messageListener, connectionListener, null, networkProtoResolver, null, null);
+        return new Connection(socket, messageListener, connectionListener, null, networkProtoResolver, null);
     }
 }
