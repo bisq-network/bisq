@@ -86,8 +86,8 @@ specification says so explicitly instead of describing the implementation as if 
 | [`network/mailbox-entry-removal.md`](network/mailbox-entry-removal.md) | How the receiver removes a mailbox entry from the network, and why a node completes the add of an entry before its listeners act on it, so that the removal has a higher sequence number than the add. |
 | [`network/onion-service-identity.md`](network/onion-service-identity.md) | Where the key of the node's onion service is kept, when a key may be generated, and how it is protected, so that the onion address does not change. |
 | [`network/owner-disconnect-backdating.md`](network/owner-disconnect-backdating.md) | Backdating of offers when the connection to their owner is lost, allowed only for outbound connections. |
-| [`network/peer-timestamp-validation.md`](network/peer-timestamp-validation.md) | Overflow-safe freshness validation for peer-controlled protocol timestamps. |
 | [`network/peer-connections.md`](network/peer-connections.md) | How a Tor peer signs and verifies the first message that states its onion address. |
+| [`network/peer-timestamp-validation.md`](network/peer-timestamp-validation.md) | Overflow-safe freshness validation for peer-controlled protocol timestamps. |
 | [`network/received-messages.md`](network/received-messages.md) | How a connection reads a received message, the size checks before the message reaches the handlers, and the size limits of the senders of large responses. |
 | [`network/reported-peer-dates.md`](network/reported-peer-dates.md) | The date of a peer in the peer lists: the local time of reception for reported peers, and the limits applied when the persisted list is read. |
 | [`network/storage-entry-signatures.md`](network/storage-entry-signatures.md) | When a node verifies the signature of a received storage entry, and why a signature that failed its verification is not verified again for a copy of the entry. |

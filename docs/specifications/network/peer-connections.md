@@ -9,7 +9,8 @@ the first claim carried a fresh, valid signature. The signature establishes poss
 key. The network path used by the dialer remains unknown. A different address, a misplaced or
 repeated proof, or a malformed or incorrectly signed proof closes the socket. Subsequent messages on
 that socket need no proof. An ordinary reply on the dialed connection already comes from the service
-the dialer reached.
+the dialer reached. Closing an inbound socket for a sender verification failure leaves peer records
+for its claimed address unchanged.
 
 A message that does not state an address can arrive first. In particular the preliminary data
 request remains anonymous. The proof is private to the transport endpoints and is removed before the

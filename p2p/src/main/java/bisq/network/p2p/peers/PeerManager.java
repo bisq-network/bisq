@@ -284,6 +284,12 @@ public final class PeerManager implements ConnectionListener, PersistedDataHost 
     }
 
     public void handleConnectionFault(NodeAddress nodeAddress, @Nullable Connection connection) {
+        // An invalid sender claim describes a failure on this socket. It cannot be attributed
+        // to the service at the address previously claimed by the inbound peer.
+        if (connection instanceof InboundConnection && connection.getRuleViolation() == RuleViolation.SENDER_VERIFICATION_FAILED) {
+            return;
+        }
+
         boolean doRemovePersistedPeer = false;
         removeReportedPeer(nodeAddress);
         Optional<Peer> persistedPeerOptional = findPersistedPeer(nodeAddress);
