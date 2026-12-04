@@ -83,5 +83,6 @@ each request.
   ended without the blocks. During the startup parsing only a reorg or a restart does, and for an
   unanswered request also a new connection after all connections were lost or a standby.
 - The Burning Man accounting lite node keeps the earlier behaviour: it counts its retries and asked
-  seed nodes over the whole runtime, ends a request without a retry when the asked seed node
-  disconnects, and drops a request below the start height of the last answered request.
+  seed nodes over the whole runtime and drops a request below the start height of the last answered
+  request. Like the DAO lite node, it retries when the connection used for the request closes or
+  the local filter bans the requested seed. Other connections to that seed can close independently.
