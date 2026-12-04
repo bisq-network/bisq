@@ -115,4 +115,5 @@ could take the offer again after the 60 seconds of the reservation.
 - Offers which share one maker fee transaction have different IDs. A request for one of them is not
   refused because of the handshake of another one.
 - BSQ swaps. A swap trade is stored only when it is completed, and the timeout of its handshake
-  (40 seconds) is shorter than the reservation of the offer.
+  (40 seconds) is shorter than the reservation of the offer. A maker who sells BTC closes the offer
+  before it sends its signature: [`bsq-swap-seller-signing.md`](bsq-swap-seller-signing.md).

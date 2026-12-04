@@ -20,14 +20,18 @@ package bisq.core.btc.wallet;
 import bisq.core.dao.state.model.blockchain.TxType;
 
 import org.bitcoinj.core.Transaction;
+import org.bitcoinj.wallet.Wallet;
 
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
@@ -50,6 +54,39 @@ class WalletsManagerCheckpointTest {
         verifyNoInteractions(btcWalletService, transaction, callback);
         inOrder(bsqWalletService).verify(bsqWalletService).assertCheckpointNotFailed();
         verifyNoMoreInteractions(bsqWalletService);
+    }
+
+    @Test
+    void checkpointFailureBlocksSwapPublicationBeforeEitherWalletCommits() {
+        IllegalStateException failure = new IllegalStateException("DAO checkpoint verification failed");
+        doThrow(failure).when(bsqWalletService).assertCheckpointNotFailed();
+        Transaction transaction = mock(Transaction.class);
+        TxBroadcaster.Callback callback = mock(TxBroadcaster.Callback.class);
+
+        assertSame(failure, assertThrows(IllegalStateException.class,
+                () -> walletsManager.maybePublishBsqSwapTx(transaction, callback)));
+
+        verify(btcWalletService, never()).getWallet();
+        verify(bsqWalletService, never()).maybeCommitTx(transaction, TxType.TRANSFER_BSQ);
+        verify(bsqWalletService, never()).broadcastTx(transaction, callback, 1);
+    }
+
+    @Test
+    void newSwapIsRecordedInBothWalletsBeforeBroadcast() {
+        Transaction transaction = mock(Transaction.class);
+        Transaction clonedTransaction = mock(Transaction.class);
+        Wallet btcWallet = mock(Wallet.class);
+        TxBroadcaster.Callback callback = mock(TxBroadcaster.Callback.class);
+        when(btcWalletService.getWallet()).thenReturn(btcWallet);
+        when(btcWalletService.getClonedTransaction(transaction)).thenReturn(clonedTransaction);
+
+        assertTrue(walletsManager.maybePublishBsqSwapTx(transaction, callback));
+
+        var order = inOrder(bsqWalletService, btcWallet);
+        order.verify(bsqWalletService).assertCheckpointNotFailed();
+        order.verify(btcWallet).maybeCommitTx(clonedTransaction);
+        order.verify(bsqWalletService).maybeCommitTx(transaction, TxType.TRANSFER_BSQ);
+        order.verify(bsqWalletService).broadcastTx(transaction, callback, 1);
     }
 
     @Test

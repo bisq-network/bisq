@@ -22,6 +22,7 @@ import bisq.core.dao.DaoCheckpointTestFixture;
 import bisq.core.dao.monitoring.DaoStateMonitoringService;
 import bisq.core.dao.state.DaoStateService;
 import bisq.core.dao.state.model.blockchain.TxType;
+import bisq.core.dao.state.unconfirmed.UnconfirmedBsqChangeOutputListService;
 import bisq.core.trade.TradeManager;
 import bisq.core.trade.model.bisq_v1.Trade;
 import bisq.core.trade.protocol.bisq_v1.model.ProcessModel;
@@ -54,6 +55,7 @@ import static org.mockito.Mockito.when;
 class BsqWalletServiceCheckpointTest {
     private final DaoStateMonitoringService monitor = mock(DaoStateMonitoringService.class);
     private final Wallet wallet = mock(Wallet.class);
+    private final UnconfirmedBsqChangeOutputListService changeOutputs = mock(UnconfirmedBsqChangeOutputListService.class);
     private final BsqWalletService walletService = walletService();
 
     @Test
@@ -91,6 +93,18 @@ class BsqWalletServiceCheckpointTest {
                 () -> walletService.commitTx(transaction, TxType.PAY_TRADE_FEE)));
 
         verifyNoInteractions(wallet, transaction);
+    }
+
+    @Test
+    void repeatedCommitTracksBsqChangeOnlyOnce() {
+        Transaction transaction = mock(Transaction.class);
+        when(wallet.maybeCommitTx(transaction)).thenReturn(true, false);
+
+        walletService.commitTx(transaction, TxType.TRANSFER_BSQ);
+        assertFalse(walletService.maybeCommitTx(transaction, TxType.TRANSFER_BSQ));
+        assertThrows(IllegalArgumentException.class, () -> walletService.commitTx(transaction, TxType.TRANSFER_BSQ));
+
+        verify(changeOutputs).onCommitTx(transaction, TxType.TRANSFER_BSQ, wallet);
     }
 
     @Test
@@ -174,7 +188,7 @@ class BsqWalletServiceCheckpointTest {
     private BsqWalletService walletService(DaoStateMonitoringService monitoringService) {
         BsqWalletService service = new BsqWalletService(mock(WalletsSetup.class), null,
                 mock(NonBsqCoinSelector.class), mock(DaoStateService.class), monitoringService,
-                null, null, null, null, null);
+                changeOutputs, null, null, null, null);
         service.wallet = wallet;
         return service;
     }

@@ -22,6 +22,7 @@ import bisq.core.btc.model.RawTransactionInput;
 import bisq.core.btc.wallet.BsqWalletService;
 import bisq.core.btc.wallet.BtcWalletService;
 import bisq.core.btc.wallet.Restrictions;
+import bisq.core.btc.wallet.WalletUtils;
 import bisq.core.dao.DaoFacade;
 import bisq.core.dao.state.model.blockchain.TxOutputKey;
 import bisq.core.monetary.Volume;
@@ -73,8 +74,8 @@ public class BsqSwapCalculation {
     private static final int MIN_SELLERS_TX_SIZE = 104;
 
     // Estimated size in case we do not have enough funds to calculate it from wallet inputs.
-    // We use 3 non segwit inputs. 5 + 3*149 + 62 = 514
-    public static final int ESTIMATED_V_BYTES = 514;
+    // Three P2WPKH inputs with change.
+    public static final int ESTIMATED_V_BYTES = 5 + 3 * 68 + 62;
 
     // Buyer
     public static Coin getBuyersBsqInputValue(BsqSwapTrade trade, long buyersTradeFee) {
@@ -193,7 +194,7 @@ public class BsqSwapCalculation {
                                                                                        long txFeePerVbyte,
                                                                                        long sellersTradeFee)
             throws InsufficientMoneyException {
-        Predicate<TransactionOutput> isUnspentBsqOutput = isUnspentBsqOutput(daoFacade);
+        Predicate<TransactionOutput> isExcluded = isExcludedSellerInput(daoFacade);
 
         // Figure out how large out tx will be
         int iterations = 0;
@@ -205,9 +206,8 @@ public class BsqSwapCalculation {
         Coin change = Coin.ZERO;
         Coin required = getSellersBtcInputValue(amount, txFeePerVbyte, sellersTxSize, sellersTradeFee);
 
-        // We do a first calculation here to get the size of the inputs (segwit or not) and we adjust the sellersTxSize
-        // so that we avoid to get into dangling states.
-        inputsAndChange = btcWalletService.getInputsAndChange(required, isUnspentBsqOutput);
+        // The first selection gives us the number of inputs needed.
+        inputsAndChange = btcWalletService.getInputsAndChange(required, isExcluded);
         sellersTxSize = getVBytesSize(inputsAndChange.first, 0);
         required = getSellersBtcInputValue(amount, txFeePerVbyte, sellersTxSize, sellersTradeFee);
 
@@ -215,7 +215,7 @@ public class BsqSwapCalculation {
         // inputs. We would take the latest result before we break iteration. Worst case is that we under- or
         // overpay a bit. As fee rate is anyway an estimation we ignore that imperfection.
         while (iterations < 10 && !required.equals(previous)) {
-            inputsAndChange = btcWalletService.getInputsAndChange(required, isUnspentBsqOutput);
+            inputsAndChange = btcWalletService.getInputsAndChange(required, isExcluded);
             previous = required;
 
             // We calculate more exact tx size based on resulted inputs and change
@@ -238,13 +238,11 @@ public class BsqSwapCalculation {
 
     // The value of the BTC outputs which the seller can select as inputs
     public static Coin getSellersSelectableBtcBalance(BtcWalletService btcWalletService, DaoFacade daoFacade) {
-        return btcWalletService.getSelectableBalance(isUnspentBsqOutput(daoFacade));
+        return btcWalletService.getSelectableBalance(isExcludedSellerInput(daoFacade));
     }
 
-    // The buyer rejects a seller input which spends an unspent BSQ output, so the seller does not select one.
-    // See docs/specifications/trade/bsq-swap-seller-inputs.md.
-    private static Predicate<TransactionOutput> isUnspentBsqOutput(DaoFacade daoFacade) {
-        return output -> daoFacade.isUnspentTxOutput(
+    private static Predicate<TransactionOutput> isExcludedSellerInput(DaoFacade daoFacade) {
+        return output -> !WalletUtils.isNativeP2WPKH(output) || daoFacade.isUnspentTxOutput(
                 new TxOutputKey(output.getParentTransactionHash().toString(), output.getIndex()));
     }
 
@@ -252,12 +250,7 @@ public class BsqSwapCalculation {
 
     // See https://bitcoin.stackexchange.com/questions/87275/how-to-calculate-segwit-transaction-fee-in-bytes
     public static int getVBytesSize(List<RawTransactionInput> inputs, long change) {
-        int size = 5; // Half of base tx size (10)
-        size += inputs.stream()
-                .mapToLong(input -> input.isSegwit() ? 68 : 149)
-                .sum();
-        size += change > 0 ? 62 : 31;
-        return size;
+        return 5 + inputs.size() * 68 + (change > 0 ? 62 : 31);
     }
 
     // We use the burned BSQ trade fee for funding the miner fee.

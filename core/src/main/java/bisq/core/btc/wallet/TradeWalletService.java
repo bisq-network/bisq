@@ -1225,6 +1225,8 @@ public class TradeWalletService {
 
     public void signBsqSwapTransaction(Transaction transaction, List<TransactionInput> myInputs)
             throws SigningException {
+        // The seller constructs the whole transaction, so both parties' spent outputs are connected here.
+        WalletUtils.checkBsqSwapInputs(transaction.getInputs());
         for (TransactionInput input : myInputs) {
             signInput(transaction, input, input.getIndex());
         }

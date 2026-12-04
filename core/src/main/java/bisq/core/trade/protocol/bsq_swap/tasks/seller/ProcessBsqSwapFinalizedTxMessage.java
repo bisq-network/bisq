@@ -35,7 +35,7 @@ import java.util.Objects;
 import lombok.extern.slf4j.Slf4j;
 
 import static bisq.core.trade.validation.TradeValidation.checkTradeId;
-import static bisq.core.trade.validation.TransactionValidation.checkInputSignatures;
+import static bisq.core.trade.validation.TransactionValidation.checkBsqSwapInputSignatures;
 import static bisq.core.trade.validation.TransactionValidation.checkTransaction;
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.base.Preconditions.checkNotNull;
@@ -62,10 +62,7 @@ public abstract class ProcessBsqSwapFinalizedTxMessage extends BsqSwapTask {
             int buyersInputSize = buyersBsqInputs.size();
             Objects.requireNonNull(buyersTransactionWithoutSigs.getInputs()).stream()
                     .filter(input -> input.getIndex() < buyersInputSize)
-                    .forEach(input -> {
-                        input.clearScriptBytes();
-                        input.setWitness(TransactionWitness.EMPTY);
-                    });
+                    .forEach(input -> input.setWitness(TransactionWitness.EMPTY));
             byte[] sellersPartiallySignedTx = protocolModel.getTx();
             checkArgument(Arrays.equals(buyersTransactionWithoutSigs.bitcoinSerialize(), sellersPartiallySignedTx),
                     "Buyers unsigned transaction does not match the sellers tx");
@@ -77,21 +74,18 @@ public abstract class ProcessBsqSwapFinalizedTxMessage extends BsqSwapTask {
             }
 
             Transaction buyersTransaction = btcWalletService.getTxFromSerializedTx(message.getTx());
-            // The comparison above ignores the buyer's scripts and witnesses. Without valid signatures of the buyer we
+            // The comparison above ignores the buyer's witnesses. Without valid signatures of the buyer we
             // would commit our BTC inputs to a tx which the network rejects, and close our offer.
             // See docs/specifications/trade/bsq-swap-buyer-signatures.md.
-            checkInputSignatures(buyersTransaction, 0, buyersBsqInputs, btcWalletService.getParams(), "buyer");
+            checkBsqSwapInputSignatures(buyersTransaction, 0, buyersBsqInputs, btcWalletService.getParams(), "buyer");
             trade.applyTransaction(buyersTransaction);
             trade.setState(BsqSwapTrade.State.COMPLETED);
             protocolModel.getTradeManager().onBsqSwapTradeCompleted(trade);
             protocolModel.getTradeManager().requestPersistence();
-            onTradeCompleted();
 
             complete();
         } catch (Throwable t) {
             failed(t);
         }
     }
-
-    protected abstract void onTradeCompleted();
 }

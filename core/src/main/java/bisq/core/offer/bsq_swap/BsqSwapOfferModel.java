@@ -279,9 +279,8 @@ public class BsqSwapOfferModel {
     }
 
     private void evaluateMissingFunds() {
-        // The seller counts only the BTC which it can select as inputs, not the BSQ outputs in its BTC wallet
         Coin walletBalance = isBuyer() ?
-                bsqWalletService.getVerifiedBalance() :
+                bsqWalletService.getAvailableBalanceForBsqSwap() :
                 BsqSwapCalculation.getSellersSelectableBtcBalance(btcWalletService, daoFacade);
         missingFunds.set(offerUtil.getBalanceShortage(inputAmountAsCoin.get(), walletBalance));
     }
