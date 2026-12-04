@@ -589,16 +589,25 @@ public abstract class WalletService {
     }
 
     public Coin getBalanceForAddress(Address address) {
-        return wallet != null ? getBalance(wallet.calculateAllSpendCandidates(), address) : Coin.ZERO;
+        return getBalanceForAddress(address, output -> false);
     }
 
-    protected Coin getBalance(List<TransactionOutput> transactionOutputs, Address address) {
+    // Leaves out the outputs which the caller excludes, for example those which a transaction with BSQ inputs must not
+    // spend as BTC inputs
+    public Coin getBalanceForAddress(Address address, Predicate<TransactionOutput> isExcluded) {
+        return wallet != null ? getBalance(wallet.calculateAllSpendCandidates(), address, isExcluded) : Coin.ZERO;
+    }
+
+    protected Coin getBalance(List<TransactionOutput> transactionOutputs,
+                              Address address,
+                              Predicate<TransactionOutput> isExcluded) {
         Coin balance = Coin.ZERO;
         for (TransactionOutput output : transactionOutputs) {
             if (!isDustAttackUtxo(output)) {
                 if (isOutputScriptConvertibleToAddress(output) &&
                         address != null &&
-                        address.equals(getAddressFromOutput(output)))
+                        address.equals(getAddressFromOutput(output)) &&
+                        !isExcluded.test(output))
                     balance = balance.add(output.getValue());
             }
         }

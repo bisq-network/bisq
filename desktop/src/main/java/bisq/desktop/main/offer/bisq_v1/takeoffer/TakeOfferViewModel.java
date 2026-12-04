@@ -304,9 +304,13 @@ class TakeOfferViewModel extends ActivatableWithDataModel<TakeOfferDataModel> im
             updateButtonDisableState();
             return true;
         } else {
-            new Popup().warning(Res.get("shared.notEnoughFunds",
-                            btcFormatter.formatCoinWithCode(dataModel.getTotalToPayAsCoin().get()),
-                            btcFormatter.formatCoinWithCode(dataModel.getTotalAvailableBalance())))
+            String message = Res.get("shared.notEnoughFunds",
+                    btcFormatter.formatCoinWithCode(dataModel.getTotalToPayAsCoin().get()),
+                    btcFormatter.formatCoinWithCode(dataModel.getTotalAvailableBalance()));
+            if (!dataModel.isCurrencyForTakerFeeBtc()) {
+                message += "\n\n" + Res.get("popup.warning.confirmedBtcForBsqTx");
+            }
+            new Popup().warning(message)
                     .actionButtonTextWithGoTo("navigation.funds.depositFunds")
                     .onAction(() -> navigation.navigateTo(MainView.class, FundsView.class, DepositView.class))
                     .show();
@@ -583,7 +587,9 @@ class TakeOfferViewModel extends ActivatableWithDataModel<TakeOfferDataModel> im
                 spinnerInfoText.set("Check if funding tx miner fee is sufficient...");
             }*/
         } else {
-            spinnerInfoText.set(Res.get("shared.waitingForFunds"));
+            // A trade fee in BSQ can use only confirmed BTC, see docs/specifications/dao/btc-inputs-of-bsq-transactions.md
+            spinnerInfoText.set(Res.get(dataModel.isCurrencyForTakerFeeBtc() ?
+                    "shared.waitingForFunds" : "shared.waitingForConfirmedFunds"));
         }
 
         isWaitingForFunds.set(!spinnerInfoText.get().isEmpty());

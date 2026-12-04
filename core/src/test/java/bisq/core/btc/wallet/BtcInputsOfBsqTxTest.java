@@ -216,6 +216,23 @@ class BtcInputsOfBsqTxTest {
         assertEquals(btcBefore, estimator.getEstimatedFeeAndTxVsizeForMaker(reserve, tradeFee, true).second);
     }
 
+    // The offer screens count these balances as the funds which a trade fee tx in BSQ can use
+    @Test
+    void fundingBalancesLeaveOutTheExcludedOutputs() {
+        AddressEntry savingsEntry = btcWalletService.getFreshAddressEntry();
+        Transaction excludedFunding = addToWallet(tx(EXCLUDED_VALUE, fundingAddress), 1);
+        Transaction excludedSavings = addToWallet(tx(EXCLUDED_VALUE, savingsEntry.getAddress()), 1);
+        addToWallet(tx(OTHER_VALUE, fundingAddress), 6);
+        addToWallet(tx(OTHER_VALUE, savingsEntry.getAddress()), 6);
+        Predicate<TransactionOutput> isExcluded = output -> output.getParentTransaction() == excludedFunding ||
+                output.getParentTransaction() == excludedSavings;
+
+        assertEquals(EXCLUDED_VALUE.add(OTHER_VALUE), btcWalletService.getBalanceForAddress(fundingAddress));
+        assertEquals(OTHER_VALUE, btcWalletService.getBalanceForAddress(fundingAddress, isExcluded));
+        assertEquals(EXCLUDED_VALUE.add(OTHER_VALUE), btcWalletService.getSavingWalletBalance());
+        assertEquals(OTHER_VALUE, btcWalletService.getSavingWalletBalance(isExcluded));
+    }
+
 
     ///////////////////////////////////////////////////////////////////////////////////////////
     // Helpers

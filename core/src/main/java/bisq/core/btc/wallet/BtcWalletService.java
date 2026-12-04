@@ -911,8 +911,12 @@ public class BtcWalletService extends WalletService {
     ///////////////////////////////////////////////////////////////////////////////////////////
 
     public Coin getSavingWalletBalance() {
+        return getSavingWalletBalance(output -> false);
+    }
+
+    public Coin getSavingWalletBalance(Predicate<TransactionOutput> isExcluded) {
         return Coin.valueOf(getFundedAvailableAddressEntries().stream()
-                .mapToLong(addressEntry -> getBalanceForAddress(addressEntry.getAddress()).value)
+                .mapToLong(addressEntry -> getBalanceForAddress(addressEntry.getAddress(), isExcluded).value)
                 .sum());
     }
 

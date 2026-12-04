@@ -705,9 +705,13 @@ public abstract class MutableOfferViewModel<M extends MutableOfferDataModel> ext
         if (dataModel.getIsBtcWalletFunded().get()) {
             updateButtonDisableState();
         } else {
-            new Popup().warning(Res.get("shared.notEnoughFunds",
-                            btcFormatter.formatCoinWithCode(dataModel.totalToPayAsCoinProperty().get()),
-                            btcFormatter.formatCoinWithCode(dataModel.getTotalAvailableBalance())))
+            String message = Res.get("shared.notEnoughFunds",
+                    btcFormatter.formatCoinWithCode(dataModel.totalToPayAsCoinProperty().get()),
+                    btcFormatter.formatCoinWithCode(dataModel.getTotalAvailableBalance()));
+            if (!dataModel.isCurrencyForMakerFeeBtc()) {
+                message += "\n\n" + Res.get("popup.warning.confirmedBtcForBsqTx");
+            }
+            new Popup().warning(message)
                     .actionButtonTextWithGoTo("navigation.funds.depositFunds")
                     .onAction(() -> navigation.navigateTo(MainView.class, FundsView.class, DepositView.class))
                     .show();
@@ -1326,7 +1330,9 @@ public abstract class MutableOfferViewModel<M extends MutableOfferDataModel> ext
         } else if (dataModel.getIsBtcWalletFunded().get()) {
             waitingForFundsText.set("");
         } else {
-            waitingForFundsText.set(Res.get("shared.waitingForFunds"));
+            // A trade fee in BSQ can use only confirmed BTC, see docs/specifications/dao/btc-inputs-of-bsq-transactions.md
+            waitingForFundsText.set(Res.get(dataModel.isCurrencyForMakerFeeBtc() ?
+                    "shared.waitingForFunds" : "shared.waitingForConfirmedFunds"));
         }
 
         isWaitingForFunds.set(!waitingForFundsText.get().isEmpty());

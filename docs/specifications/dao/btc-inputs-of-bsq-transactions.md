@@ -114,7 +114,9 @@ transactions without BSQ inputs of the user, and the transfer reports its own sh
   or a confirmation between them.
 - Creating or taking an offer with the trade fee paid in BSQ funds the reserved funds of the trade with
   the BTC inputs of the fee transaction. It therefore needs confirmed BTC as well, also when the user
-  sends the funds from an external wallet to the funding address of the offer.
+  sends the funds from an external wallet to the funding address of the offer. The offer screens show
+  the offer as funded only when such BTC covers the funds. Received BTC which is not usable yet still
+  counts in the shown balance, so the screens do not ask for it again.
 - Excluded outputs stay in the BTC wallet and in its balance. Transactions without BSQ inputs, for
   example a withdrawal, may spend them, as they spend no BSQ of the user.
 - BTC which the BSQ wallet receives can be sent from the BSQ wallet once its transaction is confirmed
