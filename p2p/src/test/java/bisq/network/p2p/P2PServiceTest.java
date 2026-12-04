@@ -198,7 +198,7 @@ public class P2PServiceTest {
     }
 
     @Test
-    public void onMessageClosesConnectionWhenDecryptedPayloadCannotBeParsed() throws Exception {
+    public void onMessageReportsInvalidDataTypeWhenDecryptedPayloadCannotBeParsed() throws Exception {
         DirectReceiveFixture fixture = new DirectReceiveFixture(new MockPayload("msg"),
                 ENVELOPE_SENDER,
                 ENVELOPE_SENDER,
@@ -210,18 +210,21 @@ public class P2PServiceTest {
         fixture.p2PService.onMessage(fixture.sealedMessage, fixture.connection);
 
         assertFalse(listenerCalled.get());
-        verify(fixture.connection).reportInvalidRequest(RuleViolation.DECRYPTION_FAILED);
+        verify(fixture.connection).reportInvalidRequest(RuleViolation.INVALID_DATA_TYPE);
+        verify(fixture.connection, never()).reportInvalidRequest(RuleViolation.DECRYPTION_FAILED);
+        verify(fixture.connectionState, never()).onDirectMessageVerified();
         verify(fixture.connection, never()).maybeHandleSupportedCapabilitiesMessage(any(NetworkEnvelope.class));
     }
 
     @Test
-    public void uncheckedDecoderFailureClosesTheConnectionBeforePromotion() throws Exception {
+    public void uncheckedDecoderFailureReportsInvalidDataTypeBeforePromotion() throws Exception {
         DirectReceiveFixture fixture = new DirectReceiveFixture(new MockPayload("msg"),
                 ENVELOPE_SENDER, ENVELOPE_SENDER, new IllegalArgumentException("Invalid payload field"));
 
         fixture.p2PService.onMessage(fixture.sealedMessage, fixture.connection);
 
-        verify(fixture.connection).reportInvalidRequest(RuleViolation.DECRYPTION_FAILED);
+        verify(fixture.connection).reportInvalidRequest(RuleViolation.INVALID_DATA_TYPE);
+        verify(fixture.connection, never()).reportInvalidRequest(RuleViolation.DECRYPTION_FAILED);
         verify(fixture.connectionState, never()).onDirectMessageVerified();
     }
 

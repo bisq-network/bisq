@@ -380,10 +380,16 @@ public class P2PService implements SetupListener, MessageListener, ConnectionLis
             DecryptedMessageWithPubKey decryptedMsg;
             try {
                 decryptedMsg = encryptionService.decryptAndVerify(sealedMsg.getSealedAndSigned());
-            } catch (CryptoException | ProtobufferException | RuntimeException e) {
-                // Some payload decoders reject invalid fields with an unchecked exception.
-                log.warn("Could not decrypt or decode a direct message", e);
+            } catch (CryptoException e) {
+                log.warn("Could not decrypt a direct message", e);
                 connection.reportInvalidRequest(RuleViolation.DECRYPTION_FAILED);
+                return;
+            } catch (ProtobufferException | RuntimeException e) {
+                // The signature was verified, so the author sent a payload we cannot decode, for example a
+                // message type of another version. Some payload decoders reject invalid fields with an
+                // unchecked exception.
+                log.warn("Could not decode a direct message", e);
+                connection.reportInvalidRequest(RuleViolation.INVALID_DATA_TYPE);
                 return;
             }
 

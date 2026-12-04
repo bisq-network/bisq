@@ -32,9 +32,11 @@ large responses keep.
 
 The recipient decrypts the envelope, verifies its signature, and decodes the payload. It checks
 the sender address against the connection and any sender address in the payload. It also checks
-the payload's sender signature key when the message type supplies one. A failure closes the
-connection on the first message. Only a message that passes these checks is delivered to direct
-message listeners. Direct-message priority requires a dialed connection or an inbound connection
+the payload's sender signature key when the message type supplies one. A failure of decryption, of
+the signature or of a sender check closes the connection on the first message. A signed payload
+that cannot be decoded violates `INVALID_DATA_TYPE`, like an envelope that cannot be parsed. Its
+author signed it, so it can be a message type of another version, such as a type that a later
+version adds. Only a message that passes these checks is delivered to direct message listeners. Direct-message priority requires a dialed connection or an inbound connection
 with a fresh [onion address proof](peer-connections.md#inbound-onion-address-proof) on its first
 claim. The signature inside the sealed message identifies its author, including for a message
 retrieved from mailbox storage. The [connection limits](peer-connections.md#connection-limits)
