@@ -19,7 +19,9 @@ package bisq.core.dao.governance.blindvote.storage;
 
 import bisq.core.dao.governance.period.PeriodService;
 import bisq.core.dao.state.DaoStateService;
+import bisq.core.dao.state.model.governance.Cycle;
 
+import bisq.network.p2p.peers.getdata.GetDataRequestExclusions;
 import bisq.network.p2p.storage.P2PDataStorage;
 import bisq.network.p2p.storage.payload.PersistableNetworkPayload;
 import bisq.network.p2p.storage.persistence.AppendOnlyDataStoreService.PayloadSource;
@@ -114,6 +116,17 @@ public class BlindVoteStorageService extends MapStoreService<BlindVoteStore, Per
             return source == PayloadSource.DATA_RESPONSE;
 
         return periodService.isBeforeVoteReveal(height);
+    }
+
+    @Override
+    protected void excludeFromNextPage(PersistableNetworkPayload payload, GetDataRequestExclusions exclusions) {
+        // Only the hash and its refusal window need to survive until the next page.
+        int refusedAt = daoStateService.getChainHeight();
+        int lastHeight = periodService.getCycle(refusedAt).map(Cycle::getHeightOfLastBlock).orElse(refusedAt);
+        exclusions.excludeWhile(payload.getHash(), () -> {
+            int height = daoStateService.getChainHeight();
+            return daoStateService.isParseBlockChainComplete() && height >= refusedAt && height <= lastHeight;
+        });
     }
 
     private void rememberBroadcast(BlindVotePayload payload) {

@@ -26,6 +26,7 @@ import bisq.network.p2p.network.NetworkNode;
 import bisq.network.p2p.network.OutboundConnection;
 import bisq.network.p2p.peers.BroadcastHandler;
 import bisq.network.p2p.peers.Broadcaster;
+import bisq.network.p2p.peers.getdata.GetDataRequestExclusions;
 import bisq.network.p2p.peers.getdata.messages.GetDataRequest;
 import bisq.network.p2p.peers.getdata.messages.GetDataResponse;
 import bisq.network.p2p.peers.getdata.messages.GetUpdatedDataRequest;
@@ -702,6 +703,13 @@ public class P2PDataStorage implements MessageListener, ConnectionListener, Pers
     public void processGetDataResponse(GetDataResponse getDataResponse,
                                        NodeAddress sender,
                                        boolean isSeedNodeResponse) {
+        processGetDataResponse(getDataResponse, sender, isSeedNodeResponse, null);
+    }
+
+    public void processGetDataResponse(GetDataResponse getDataResponse,
+                                       NodeAddress sender,
+                                       boolean isSeedNodeResponse,
+                                       @Nullable GetDataRequestExclusions exclusions) {
         Set<ProtectedStorageEntry> protectedStorageEntries = getDataResponse.getDataSet();
         Set<PersistableNetworkPayload> persistableNetworkPayloadSet = getDataResponse.getPersistableNetworkPayloadSet();
         long ts = System.currentTimeMillis();
@@ -749,7 +757,9 @@ public class P2PDataStorage implements MessageListener, ConnectionListener, Pers
                     seedNodeOnlyPayloadsApplied |= seedNodeOnlyPayload;
                 }
             } else {
-                addPersistableNetworkPayload(e, sender, PayloadSource.DATA_RESPONSE, false);
+                boolean accepted = addPersistableNetworkPayload(e, sender, PayloadSource.DATA_RESPONSE, false);
+                if (!accepted && exclusions != null && getDataResponse.isWasTruncated() && e.verifyHashSize())
+                    appendOnlyDataStoreService.excludeFromNextPage(e, exclusions);
             }
         }
         log.info("Processing {} persistableNetworkPayloads took {} ms.",
@@ -927,8 +937,8 @@ public class P2PDataStorage implements MessageListener, ConnectionListener, Pers
 
         // Store already knows about this payload. Ignore it unless the caller specifically requests a republish.
         if (payloadHashAlreadyInStore && !reBroadcast) {
-            log.debug("addPersistableNetworkPayload failed due to duplicate payload");
-            return false;
+            log.debug("addPersistableNetworkPayload ignored duplicate payload");
+            return source == PayloadSource.DATA_RESPONSE;
         }
 
         if (source == PayloadSource.BROADCAST && payload instanceof DateTolerantPayload dated &&

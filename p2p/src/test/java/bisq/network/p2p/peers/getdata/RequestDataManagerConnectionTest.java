@@ -131,7 +131,7 @@ public class RequestDataManagerConnectionTest {
         requestDataHandler.onMessage(getDataResponse(requestNonce.get()), requestConnection);
 
         verify(dataStorage, never()).processGetDataResponse(any(GetDataResponse.class), any(NodeAddress.class),
-                anyBoolean());
+                anyBoolean(), any(GetDataRequestExclusions.class));
         verify(listener, never()).onDataReceived();
     }
 
@@ -244,7 +244,7 @@ public class RequestDataManagerConnectionTest {
         assertFalse(ManualTimer.hasPending());
         requestDataHandler.onMessage(getDataResponse(requestNonce.get()), requestConnection);
         verify(dataStorage, never()).processGetDataResponse(any(GetDataResponse.class), any(NodeAddress.class),
-                anyBoolean());
+                anyBoolean(), any(GetDataRequestExclusions.class));
     }
 
     private Connection bannedConnection(Class<? extends Connection> type) {
@@ -254,7 +254,7 @@ public class RequestDataManagerConnectionTest {
     }
 
     private void verifyRequestCompleted() {
-        verify(dataStorage).processGetDataResponse(any(GetDataResponse.class), eq(SEED_NODE_ADDRESS), eq(true));
+        verify(dataStorage).processGetDataResponse(any(GetDataResponse.class), eq(SEED_NODE_ADDRESS), eq(true), any(GetDataRequestExclusions.class));
         verify(listener).onDataReceived();
     }
 

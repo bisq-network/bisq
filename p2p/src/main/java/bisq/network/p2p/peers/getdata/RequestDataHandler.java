@@ -92,6 +92,7 @@ class RequestDataHandler implements MessageListener {
     private final P2PDataStorage dataStorage;
     private final PeerManager peerManager;
     private final Listener listener;
+    private final GetDataRequestExclusions exclusions;
     private Timer timeoutTimer;
     private final int nonce = new Random().nextInt();
     private boolean stopped;
@@ -107,11 +108,13 @@ class RequestDataHandler implements MessageListener {
     RequestDataHandler(NetworkNode networkNode,
                        P2PDataStorage dataStorage,
                        PeerManager peerManager,
-                       Listener listener) {
+                       Listener listener,
+                       GetDataRequestExclusions exclusions) {
         this.networkNode = networkNode;
         this.dataStorage = dataStorage;
         this.peerManager = peerManager;
         this.listener = listener;
+        this.exclusions = exclusions;
     }
 
     public void cancel() {
@@ -133,6 +136,8 @@ class RequestDataHandler implements MessageListener {
                 getDataRequest = dataStorage.buildPreliminaryGetDataRequest(nonce);
             else
                 getDataRequest = dataStorage.buildGetUpdatedDataRequest(networkNode.getNodeAddress(), nonce);
+
+            exclusions.applyTo(getDataRequest);
 
             if (timeoutTimer == null) {
                 timeoutTimer = UserThread.runAfter(() -> {  // setup before sending to avoid race conditions
@@ -230,7 +235,7 @@ class RequestDataHandler implements MessageListener {
                         // The response of a seed node on the request connection is the trusted one
                         dataStorage.processGetDataResponse(getDataResponse,
                                 connection.getPeersNodeAddressOptional().get(),
-                                isSeedNode);
+                                isSeedNode, exclusions);
 
                         cleanup();
                         listener.onComplete(getDataResponse.isWasTruncated());

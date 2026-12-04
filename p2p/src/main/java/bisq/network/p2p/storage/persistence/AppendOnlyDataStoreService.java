@@ -17,6 +17,7 @@
 
 package bisq.network.p2p.storage.persistence;
 
+import bisq.network.p2p.peers.getdata.GetDataRequestExclusions;
 import bisq.network.p2p.storage.P2PDataStorage;
 import bisq.network.p2p.storage.payload.PersistableNetworkPayload;
 
@@ -107,6 +108,10 @@ public class AppendOnlyDataStoreService {
                 .filter(service -> service.canAddFrom(payload, source))
                 .map(service -> service.addIfAbsent(hashAsByteArray, payload))
                 .orElse(false);
+    }
+
+    public void excludeFromNextPage(PersistableNetworkPayload payload, GetDataRequestExclusions exclusions) {
+        findService(payload).ifPresent(service -> service.excludeFromNextPage(payload, exclusions));
     }
 
     @NotNull

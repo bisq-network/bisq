@@ -17,6 +17,7 @@
 
 package bisq.network.p2p.storage.persistence;
 
+import bisq.network.p2p.peers.getdata.GetDataRequestExclusions;
 import bisq.network.p2p.storage.P2PDataStorage;
 
 import bisq.common.persistence.PersistenceManager;
@@ -58,6 +59,9 @@ public abstract class MapStoreService<T extends PersistableEnvelope, R extends P
 
     protected boolean canAddFrom(R payload, AppendOnlyDataStoreService.PayloadSource source) {
         return true;
+    }
+
+    protected void excludeFromNextPage(R payload, GetDataRequestExclusions exclusions) {
     }
 
     void put(P2PDataStorage.ByteArray hash, R payload) {

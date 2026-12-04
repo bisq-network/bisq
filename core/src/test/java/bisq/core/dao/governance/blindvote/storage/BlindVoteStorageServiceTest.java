@@ -32,6 +32,8 @@ import bisq.network.p2p.P2PService;
 import bisq.network.p2p.network.Connection;
 import bisq.network.p2p.network.NetworkNode;
 import bisq.network.p2p.peers.Broadcaster;
+import bisq.network.p2p.peers.getdata.GetDataRequestExclusions;
+import bisq.network.p2p.peers.getdata.messages.GetDataRequest;
 import bisq.network.p2p.peers.getdata.messages.GetDataResponse;
 import bisq.network.p2p.storage.P2PDataStorage;
 import bisq.network.p2p.storage.messages.AddPersistableNetworkPayloadMessage;
@@ -40,6 +42,9 @@ import bisq.network.p2p.storage.persistence.ProtectedDataStoreService;
 import bisq.network.p2p.storage.persistence.RemovedPayloadsService;
 import bisq.network.p2p.storage.persistence.ResourceDataStoreService;
 
+import bisq.common.app.Capabilities;
+import bisq.common.app.Version;
+import bisq.common.config.Config;
 import bisq.common.persistence.PersistenceManager;
 
 import com.google.common.collect.ImmutableList;
@@ -48,9 +53,12 @@ import java.io.File;
 
 import java.time.Clock;
 
+import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -227,6 +235,53 @@ class BlindVoteStorageServiceTest {
         assertTrue(p2p.addPersistableNetworkPayload(newVote, null, false));
         receiveDataResponse(payload);
         assertEquals(List.of(newVote, payload), votes.getBlindVotePayloads());
+    }
+
+    @Test
+    void truncatedResponseAdvancesPastAClosedVoteAndExpiresTheExclusion() {
+        Version.setBaseCryptoNetworkId(Config.baseCurrencyNetwork().ordinal());
+        BlindVotePayload other = payload("b".repeat(64));
+        BlindVoteStorageService remoteStore = mock(BlindVoteStorageService.class);
+        when(remoteStore.getMap()).thenReturn(Map.of(
+                new P2PDataStorage.ByteArray(payload.getHash()), payload,
+                new P2PDataStorage.ByteArray(other.getHash()), other));
+        AppendOnlyDataStoreService remoteStores = new AppendOnlyDataStoreService();
+        remoteStores.addService(remoteStore);
+        P2PDataStorage remote = new P2PDataStorage(mock(NetworkNode.class), mock(Broadcaster.class), remoteStores,
+                new ProtectedDataStoreService(), mock(ResourceDataStoreService.class), mock(PersistenceManager.class),
+                mock(RemovedPayloadsService.class), Clock.systemUTC(), 100, P2PDataStorage.getDefaultMaxSize());
+        GetDataResponse first = page(remote, p2p.buildPreliminaryGetDataRequest(1));
+        assertTrue(first.isWasTruncated());
+        BlindVotePayload closed = (BlindVotePayload) first.getPersistableNetworkPayloadSet().iterator().next();
+        BlindVotePayload historical = closed.equals(payload) ? other : payload;
+        when(dao.getChainHeight()).thenReturn(NEXT_CYCLE.getFirstBlockOfPhase(Phase.RESULT));
+        Tx priorTx = mock(Tx.class);
+        when(priorTx.getBlockHeight()).thenReturn(CYCLE.getFirstBlockOfPhase(Phase.BLIND_VOTE));
+        when(dao.getTx(historical.getBlindVote().getTxId())).thenReturn(Optional.of(priorTx));
+
+        GetDataRequestExclusions exclusions = new GetDataRequestExclusions();
+        p2p.processGetDataResponse(first, peer, true, exclusions);
+        assertTrue(storage.getMap().isEmpty());
+        GetDataRequest retry = p2p.buildGetUpdatedDataRequest(peer, 2);
+        exclusions.applyTo(retry);
+        GetDataResponse second = page(remote, retry);
+        assertFalse(second.isWasTruncated());
+        assertEquals(Set.of(historical), second.getPersistableNetworkPayloadSet());
+        p2p.processGetDataResponse(second, peer, true, exclusions);
+        assertEquals(List.of(historical), votes.getBlindVotePayloads());
+        verifyNoInteractions(broadcaster);
+
+        GetDataRequest fresh = p2p.buildPreliminaryGetDataRequest(3);
+        assertFalse(fresh.getExcludedKeys().stream().anyMatch(hash -> Arrays.equals(hash, closed.getHash())));
+        Cycle following = new Cycle(NEXT_CYCLE.getHeightOfLastBlock() + 1, CYCLE.getDaoPhaseList());
+        when(dao.getChainHeight()).thenReturn(following.getHeightOfFirstBlock());
+        when(dao.getCycle(following.getHeightOfFirstBlock())).thenReturn(Optional.of(following));
+        exclusions.applyTo(fresh);
+        assertEquals(Set.of(closed), page(remote, fresh).getPersistableNetworkPayloadSet());
+    }
+
+    private GetDataResponse page(P2PDataStorage remote, GetDataRequest request) {
+        return remote.buildGetDataResponse(request, 1, new AtomicBoolean(), new AtomicBoolean(), new Capabilities());
     }
 
     @Test

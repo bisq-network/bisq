@@ -342,6 +342,11 @@ public class RequestDataManager implements MessageListener, ConnectionListener, 
     ///////////////////////////////////////////////////////////////////////////////////////////
 
     private void requestData(NodeAddress nodeAddress, List<NodeAddress> remainingNodeAddresses) {
+        requestData(nodeAddress, remainingNodeAddresses, new GetDataRequestExclusions());
+    }
+
+    private void requestData(NodeAddress nodeAddress, List<NodeAddress> remainingNodeAddresses,
+                             GetDataRequestExclusions exclusions) {
         if (!stopped) {
             if (!handlerMap.containsKey(nodeAddress)) {
                 RequestDataHandler requestDataHandler = new RequestDataHandler(networkNode, dataStorage, peerManager,
@@ -376,7 +381,7 @@ public class RequestDataManager implements MessageListener, ConnectionListener, 
                                         // we still repeat the request to that node for higher redundancy. Otherwise, one seed node
                                         // providing incomplete data would stop others to fill the gaps.
                                         log.info("DataResponse did not contain all data, so we repeat request until we got all data");
-                                        UserThread.runAfter(() -> requestData(nodeAddress, remainingNodeAddresses), 2);
+                                        UserThread.runAfter(() -> requestData(nodeAddress, remainingNodeAddresses, exclusions), 2);
                                     } else if (!allDataReceived) {
                                         allDataReceived = true;
                                         log.warn("\n#################################################################\n" +
@@ -429,7 +434,7 @@ public class RequestDataManager implements MessageListener, ConnectionListener, 
                                     log.info("We could not connect to seed node {} but we have other connection attempts open.", nodeAddress.getFullAddress());
                                 }
                             }
-                        });
+                        }, exclusions);
                 handlerMap.put(nodeAddress, requestDataHandler);
                 numRepeatedRequests++;
                 boolean isSeedNode = peerManager.isSeedNode(nodeAddress);
