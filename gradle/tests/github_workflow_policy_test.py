@@ -1,4 +1,4 @@
-"""Offline regression test for the workflow policy. Run after populating the Gradle cache."""
+"""Regression test for the workflow policy."""
 
 import os
 from pathlib import Path
@@ -44,7 +44,7 @@ class WorkflowPolicyTest(unittest.TestCase):
                 "          Validate-Wrappers: TRUE\n"
             )
             wrapper = ROOT / ("gradlew.bat" if os.name == "nt" else "gradlew")
-            command = [str(wrapper), "--offline", "-p", directory, "verifyGithubActionsSecurity"]
+            command = [str(wrapper), "-p", directory, "verifyGithubActionsSecurity"]
             subprocess.run(command, check=True)
 
             with notice.open("a", encoding="utf-8") as stream:
