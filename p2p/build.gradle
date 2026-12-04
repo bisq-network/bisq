@@ -15,6 +15,9 @@ dependencies {
     annotationProcessor libs.lombok
     compileOnly libs.lombok
     implementation libs.google.guava
+    // Tor stores expanded Ed25519 keys. The I2P signer accepts that format directly.
+    implementation libs.i2p
+    implementation libs.bouncycastle.bcprov.jdk18on
     implementation libs.fxmisc.easybind
     implementation libs.jetbrains.annotations
     implementation libs.slf4j.api
