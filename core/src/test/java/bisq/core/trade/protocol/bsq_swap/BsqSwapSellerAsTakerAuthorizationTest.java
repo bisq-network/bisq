@@ -24,9 +24,11 @@ import bisq.core.trade.TradeManager;
 import bisq.core.trade.model.bsq_swap.BsqSwapSellerAsTakerTrade;
 import bisq.core.trade.model.bsq_swap.BsqSwapTrade;
 import bisq.core.trade.protocol.bsq_swap.messages.BsqSwapFinalizeTxRequest;
+import bisq.core.trade.protocol.bsq_swap.messages.BsqSwapFinalizedTxMessage;
 import bisq.core.trade.protocol.bsq_swap.model.BsqSwapProtocolModel;
 import bisq.core.trade.protocol.bsq_swap.tasks.seller_as_taker.SellerAsTakerCreatesAndSignsTx;
 
+import bisq.network.p2p.AckMessage;
 import bisq.network.p2p.NetworkNotReadyException;
 import bisq.network.p2p.SendDirectMessageListener;
 
@@ -65,6 +67,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isA;
 import static org.mockito.ArgumentMatchers.same;
@@ -335,6 +338,10 @@ class BsqSwapSellerAsTakerAuthorizationTest {
         verify(env.bsqWalletService, never()).broadcastTx(any(), any(), eq(1));
         assertTrue(trade.isCompleted());
         assertFalse(trade.hasFailed());
+        verify(env.p2PService.getMailboxMessageService()).sendEncryptedMailboxMessage(any(), any(),
+                argThat(message -> message instanceof AckMessage ack && ack.isSuccess() &&
+                        ack.getSourceMsgClassName().equals(BsqSwapFinalizedTxMessage.class.getSimpleName())),
+                any());
     }
 
     @Test

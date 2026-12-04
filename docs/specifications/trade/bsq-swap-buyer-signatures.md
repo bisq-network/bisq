@@ -6,7 +6,8 @@ This specification defines what the BTC seller of a BSQ swap must verify about t
 signatures before it accepts the finalized swap transaction. Before signing, the seller also
 checks for duplicate buyer inputs and enforces the shared
 [funding input rule](bsq-swap-seller-inputs.md#funding-inputs-for-both-parties). It applies whether
-the seller is maker or taker.
+the seller is maker or taker. It also defines when either party publishes the verified
+transaction.
 
 The seller builds the swap transaction from the buyer's input descriptions, signs its own inputs and
 sends the transaction to the buyer. The buyer signs its inputs, publishes the transaction and sends
@@ -26,10 +27,14 @@ defined for seller inputs in
 Without this rule a buyer can return the transaction with invalid signatures. The seller then
 commits its BTC inputs to a transaction which the network rejects, while the buyer keeps its BSQ.
 
+## Publication
+
 After verifying the finalized transaction, the seller publishes it if the buyer's broadcast has
 yet to reach its wallets. Either party can skip publication if one of its wallets has the swap in
 a block or has the exact signed transaction, including its witnesses. Otherwise the party
 broadcasts the verified transaction even if it already has an unconfirmed copy with the same ID.
+Such a copy is only what a peer relayed. Its transaction ID does not cover the witnesses, so it
+does not show that the network has a transaction which can confirm.
 The seller's independent wallet observation is specified in
 [`bsq-swap-seller-signing.md`](bsq-swap-seller-signing.md).
 

@@ -44,11 +44,18 @@ import bisq.common.crypto.PubKeyRing;
 import bisq.common.taskrunner.Task;
 import bisq.common.taskrunner.TaskRunner;
 
+import org.bitcoinj.core.Coin;
 import org.bitcoinj.core.Context;
+import org.bitcoinj.core.ECKey;
 import org.bitcoinj.core.PeerGroup;
+import org.bitcoinj.core.Sha256Hash;
 import org.bitcoinj.core.Transaction;
 import org.bitcoinj.core.TransactionBroadcast;
+import org.bitcoinj.core.TransactionConfidence;
+import org.bitcoinj.core.TransactionWitness;
+import org.bitcoinj.crypto.TransactionSignature;
 import org.bitcoinj.params.RegTestParams;
+import org.bitcoinj.script.ScriptBuilder;
 import org.bitcoinj.wallet.Wallet;
 
 import com.google.common.util.concurrent.SettableFuture;
@@ -59,6 +66,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import org.mockito.ArgumentCaptor;
 
@@ -187,6 +196,36 @@ class BsqSwapCheckpointMessageTest {
         verify(f.p2p, never()).sendEncryptedDirectMessage(any(), any(), any(), any());
     }
 
+    // The tx ID does not cover the witnesses, so an unconfirmed wallet copy does not show that the network has the tx
+    // which the buyer signed.
+    @ParameterizedTest
+    @CsvSource({"true, false", "false, true", "true, true"})
+    void walletCopyWithOtherWitnessesDoesNotReplaceTheBroadcast(boolean btcWalletHasCopy, boolean bsqWalletHasCopy) {
+        Fixture f = new Fixture();
+        Transaction signed = signedSwapTx();
+        f.model.applyTransaction(signed);
+        Transaction copy = new Transaction(RegTestParams.get(), signed.bitcoinSerialize());
+        copy.getInput(0).setWitness(TransactionWitness.EMPTY);
+        copy.getConfidence().setConfidenceType(TransactionConfidence.ConfidenceType.PENDING);
+        if (btcWalletHasCopy) {
+            when(f.btcWallet.getTransaction(signed.getTxId())).thenReturn(copy);
+            when(f.tradeWallet.getWalletTx(signed.getTxId())).thenReturn(copy);
+        }
+        if (bsqWalletHasCopy) {
+            when(f.bsqWallet.getTransaction(signed.getTxId())).thenReturn(copy);
+        }
+
+        TaskResult result = runTasks(f, BuyerPublishesTx.class);
+
+        assertTrue(result.completed.get());
+        ArgumentCaptor<Transaction> broadcast = ArgumentCaptor.forClass(Transaction.class);
+        verify(f.bsqWallet).broadcastTx(broadcast.capture(), any(), eq(1));
+        assertArrayEquals(signed.bitcoinSerialize(), broadcast.getValue().bitcoinSerialize());
+        assertTrue(f.model.hasTransactionPublication(signed.bitcoinSerialize()));
+        verify(f.trade, never()).setState(BsqSwapTrade.State.COMPLETED);
+        verify(f.tradeManager, never()).onBsqSwapTradeCompleted(any());
+    }
+
     @Test
     void throwingPublicationDoesNotEstablishHandoffOrReleaseSignatures() {
         Fixture f = new Fixture();
@@ -272,6 +311,15 @@ class BsqSwapCheckpointMessageTest {
     }
 
     private record TaskResult(AtomicBoolean completed, AtomicReference<String> error) {
+    }
+
+    private static Transaction signedSwapTx() {
+        Transaction tx = new Transaction(RegTestParams.get());
+        ECKey key = new ECKey();
+        tx.addInput(Sha256Hash.of(new byte[]{1}), 0, ScriptBuilder.createEmpty())
+                .setWitness(TransactionWitness.redeemP2WPKH(TransactionSignature.dummy(), key));
+        tx.addOutput(Coin.valueOf(10_000), ScriptBuilder.createP2WPKHOutputScript(key));
+        return tx;
     }
 
     private static class Fixture {
