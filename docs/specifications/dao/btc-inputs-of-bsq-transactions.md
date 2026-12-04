@@ -42,14 +42,18 @@ state shows that the output carries no BSQ and cannot get any:
   an unconfirmed transaction can become BSQ when it is confirmed.
 - The DAO state has parsed the block in which the BTC wallet sees that transaction. The block hash
   must match, not only the height: at a reorganisation of the chain the DAO state can hold another
-  block at that height for a while.
+  block at that height for a while. If the wallet has recorded the transaction in several blocks,
+  it uses the output once the DAO has parsed the wallet's current tip and can identify the active branch.
 - Outputs of transactions in blocks before the DAO genesis block carry no BSQ. They need no parsed
   block.
 - The DAO state does not hold the output as unspent BSQ. This covers every kind of BSQ output, for
-  example BSQ change, stake, lockup and unlock outputs.
+  example BSQ change, stake, lockup and unlock outputs. An output the DAO records as spent BSQ is
+  also excluded. The BTC wallet can see it as available again after a reorganisation.
 - The output is not the issuance candidate of a compensation or reimbursement request which the
   voting has not rejected yet. The DAO state holds such an output as BSQ only after the voting has
-  accepted the request, which can happen before a transaction that spends it is confirmed.
+  accepted the request, which can happen before a transaction that spends it is confirmed. To use a
+  rejected candidate, the wallet and DAO must agree on a block after the request's cycle. The wallet
+  uses its current tip as evidence of that agreement.
 - If the DAO state does not match the bundled checkpoints (see
   [`dao-state-checkpoints.md`](dao-state-checkpoints.md)), the DAO state cannot show that an output
   carries no BSQ, and every output is excluded.

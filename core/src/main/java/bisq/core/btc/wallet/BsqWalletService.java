@@ -58,6 +58,7 @@ import org.bitcoinj.script.Script;
 import org.bitcoinj.script.ScriptException;
 import org.bitcoinj.wallet.CoinSelection;
 import org.bitcoinj.wallet.SendRequest;
+import org.bitcoinj.wallet.Wallet;
 
 import javax.inject.Inject;
 
@@ -357,7 +358,7 @@ public class BsqWalletService extends WalletService implements DaoStateListener 
     // See docs/specifications/dao/btc-inputs-of-bsq-transactions.md.
     public boolean mayCarryBsq(TransactionOutput output) {
         Transaction parentTransaction = output.getParentTransaction();
-        if (parentTransaction == null) {
+        if (parentTransaction == null || daoStateMonitoringService.isCheckpointFailed()) {
             return true;
         }
         // getAppearedAtChainHeight must only be called for a confirmed tx
@@ -370,32 +371,56 @@ public class BsqWalletService extends WalletService implements DaoStateListener 
             // BSQ starts with the genesis tx
             return false;
         }
-        if (!isInParsedBlock(parentTransaction, blockHeight) || daoStateMonitoringService.isCheckpointFailed()) {
+        if (!isInParsedBlock(parentTransaction, blockHeight)) {
             return true;
         }
         TxOutputKey key = new TxOutputKey(parentTransaction.getTxId().toString(), output.getIndex());
-        return daoStateService.isUnspent(key) || isIssuanceCandidateOfUndecidedRequest(key);
+        if (daoStateService.isUnspent(key)) {
+            return true;
+        }
+        return daoStateService.getTx(key.getTxId())
+                .flatMap(tx -> tx.getTxOutputs().stream()
+                        .filter(txOutput -> txOutput.getIndex() == key.getIndex()).findFirst())
+                .map(this::mayStillCarryBsq)
+                .orElse(false);
     }
 
     // We compare the block hash, as at a reorg the DAO state can hold another block at that height for a while
     private boolean isInParsedBlock(Transaction transaction, int blockHeight) {
         Map<Sha256Hash, Integer> appearsInHashes = transaction.getAppearsInHashes();
-        return appearsInHashes != null && daoStateService.getBlockAtHeight(blockHeight)
+        // bitcoinj retains side-chain appearances. A shared descendant identifies the active branch.
+        if (appearsInHashes == null || (appearsInHashes.size() > 1 && !hasParsedBtcWalletTip(blockHeight))) {
+            return false;
+        }
+        return daoStateService.getBlockAtHeight(blockHeight)
                 .map(block -> appearsInHashes.keySet().stream()
-                        .anyMatch(blockHash -> blockHash.toString().equals(block.getHash())))
+                        .anyMatch(hash -> hash.toString().equals(block.getHash())))
                 .orElse(false);
     }
 
-    // An issuance candidate output becomes BSQ if the voting accepts its request. Until the request is rejected its
-    // output may become BSQ before a tx which spends it is confirmed.
-    private boolean isIssuanceCandidateOfUndecidedRequest(TxOutputKey key) {
-        boolean isIssuanceCandidate = daoStateService.getTx(key.getTxId())
-                .flatMap(tx -> tx.getTxOutputs().stream()
-                        .filter(txOutput -> txOutput.getIndex() == key.getIndex())
-                        .findAny())
-                .filter(txOutput -> txOutput.getTxOutputType() == TxOutputType.ISSUANCE_CANDIDATE_OUTPUT)
-                .isPresent();
-        return isIssuanceCandidate && !daoStateService.isRejectedIssuanceOutput(key);
+    private boolean mayStillCarryBsq(TxOutput output) {
+        // A BSQ spend on a disconnected branch can outlive the spend in the BTC wallet.
+        if (daoStateService.getSpentInfo(output).isPresent()) {
+            return true;
+        }
+        if (output.getTxOutputType() != TxOutputType.ISSUANCE_CANDIDATE_OUTPUT) {
+            return false;
+        }
+        // The request's own block establishes its candidacy. Its cycle must also have ended on the wallet's chain.
+        return !daoStateService.isRejectedIssuanceOutput(output.getKey()) ||
+                daoStateService.getStartHeightOfNextCycle(output.getBlockHeight())
+                        .filter(this::hasParsedBtcWalletTip).isEmpty();
+    }
+
+    private boolean hasParsedBtcWalletTip(int minimumHeight) {
+        Wallet btcWallet = walletsSetup.getBtcWallet();
+        if (btcWallet == null) {
+            return false;
+        }
+        int height = btcWallet.getLastBlockSeenHeight();
+        Sha256Hash hash = btcWallet.getLastBlockSeenHash();
+        return height >= minimumHeight && hash != null && daoStateService.getBlockAtHeight(height)
+                .filter(block -> hash.toString().equals(block.getHash())).isPresent();
     }
 
 

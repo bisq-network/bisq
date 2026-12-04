@@ -58,6 +58,7 @@ import org.bitcoinj.params.MainNetParams;
 import org.bitcoinj.script.Script;
 import org.bitcoinj.script.ScriptBuilder;
 import org.bitcoinj.script.ScriptPattern;
+import org.bitcoinj.wallet.Wallet;
 
 import com.google.common.collect.ImmutableList;
 
@@ -97,6 +98,7 @@ class BsqWalletServiceMayCarryBsqTest {
     private DaoStateService daoStateService;
     private BlockParser blockParser;
     private BsqWalletService bsqWalletService;
+    private Wallet btcWallet;
     private int nextHeight;
 
     @BeforeEach
@@ -116,7 +118,10 @@ class BsqWalletServiceMayCarryBsqTest {
                 }
             }
         });
-        bsqWalletService = new BsqWalletService(mock(WalletsSetup.class), null, mock(NonBsqCoinSelector.class),
+        btcWallet = Wallet.createBasic(PARAMS);
+        WalletsSetup walletsSetup = mock(WalletsSetup.class);
+        when(walletsSetup.getBtcWallet()).thenReturn(btcWallet);
+        bsqWalletService = new BsqWalletService(walletsSetup, null, mock(NonBsqCoinSelector.class),
                 daoStateService, monitor, null, null, null, null, null);
 
         nextHeight = GENESIS_HEIGHT;
@@ -159,6 +164,15 @@ class BsqWalletServiceMayCarryBsqTest {
         confirm(btcTx, GENESIS_HEIGHT - 1, blockHash(GENESIS_HEIGHT - 1));
 
         assertFalse(bsqWalletService.mayCarryBsq(btcTx.getOutput(0)));
+    }
+
+    @Test
+    void failedCheckpointAlsoExcludesOutputsFromBeforeGenesis() {
+        Transaction btcTx = btcTx();
+        confirm(btcTx, GENESIS_HEIGHT - 1, blockHash(GENESIS_HEIGHT - 1));
+        when(monitor.isCheckpointFailed()).thenReturn(true);
+
+        assertTrue(bsqWalletService.mayCarryBsq(btcTx.getOutput(0)));
     }
 
     @Test
@@ -205,6 +219,37 @@ class BsqWalletServiceMayCarryBsqTest {
     }
 
     @Test
+    void requiresBestChainAgreementWhenTheParentAppearsOnTwoBranches() {
+        int height = nextHeight;
+        Transaction btcTx = btcTx();
+        parseBlock(btcTx);
+        String otherHash = hash("other block");
+        confirm(btcTx, height, otherHash);
+        btcWallet.setLastBlockSeenHash(Sha256Hash.wrap(otherHash));
+
+        assertTrue(bsqWalletService.mayCarryBsq(btcTx.getOutput(0)));
+
+        btcWallet.setLastBlockSeenHash(Sha256Hash.wrap(blockHash(height)));
+        assertFalse(bsqWalletService.mayCarryBsq(btcTx.getOutput(0)));
+    }
+
+    @Test
+    void excludesAnOutputTheDaoRecordsAsSpentBsq() {
+        Transaction parent = bsqTransferWithBtcChange();
+        parseBlock(parent);
+        Transaction spend = new Transaction(PARAMS);
+        spend.addInput(parent.getOutput(0));
+        spend.addOutput(parent.getOutput(0).getValue(), SegwitAddress.fromKey(PARAMS, new ECKey()));
+        parseBlock(spend);
+
+        // The BTC wallet still sees the parent but has switched away from the block containing the spend.
+        btcWallet.setLastBlockSeenHash(Sha256Hash.wrap(hash("other tip")));
+        assertFalse(daoStateService.isUnspent(new TxOutputKey(parent.getTxId().toString(), 0)));
+        assertTrue(bsqWalletService.mayCarryBsq(parent.getOutput(0)));
+        assertFalse(bsqWalletService.mayCarryBsq(parent.getOutput(1)));
+    }
+
+    @Test
     void excludesOutputWithoutParentTx() {
         TransactionOutput output = new TransactionOutput(PARAMS, null, Coin.valueOf(10_000),
                 SegwitAddress.fromKey(PARAMS, new ECKey()));
@@ -237,6 +282,14 @@ class BsqWalletServiceMayCarryBsqTest {
 
         assertTrue(daoStateService.isRejectedIssuanceOutput(new TxOutputKey(request.getTxId().toString(), 1)));
         assertFalse(bsqWalletService.mayCarryBsq(request.getOutput(1)));
+
+        btcWallet.setLastBlockSeenHash(Sha256Hash.wrap(hash("other cycle result")));
+        assertTrue(bsqWalletService.mayCarryBsq(request.getOutput(1)));
+
+        // A shared block before the decision cannot establish the voting result either.
+        btcWallet.setLastBlockSeenHeight(GENESIS_HEIGHT + 1);
+        btcWallet.setLastBlockSeenHash(Sha256Hash.wrap(blockHash(GENESIS_HEIGHT + 1)));
+        assertTrue(bsqWalletService.mayCarryBsq(request.getOutput(1)));
     }
 
 
@@ -293,6 +346,8 @@ class BsqWalletServiceMayCarryBsqTest {
         for (Transaction transaction : transactions) {
             confirm(transaction, height, blockHash(height));
         }
+        btcWallet.setLastBlockSeenHeight(height);
+        btcWallet.setLastBlockSeenHash(Sha256Hash.wrap(blockHash(height)));
     }
 
     private void parseRawBlock(RawTx... rawTxs) {
