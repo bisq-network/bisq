@@ -190,7 +190,6 @@ A node keeps its responses below the limit of 10 MB:
 
 ## Known gaps
 
-
 - Several connections can parse messages of 10 MB at the same time, each with up to 22 times its
   bytes as parsed objects. Any peer can send such a message, also as a valid request: a
   `PreliminaryGetDataRequest` of 10 MB with keys of 1 byte passes the checks of the connection and

@@ -132,8 +132,10 @@ A peer remains eligible for a dial until an outbound connection to its address e
 ## Addressed sends
 
 A message addressed to a peer uses an open outbound connection to that address or dials it. An
-inbound connection arriving during the dial cannot replace the outbound socket. A reply bound to
-a request can use the socket carrying the request.
+inbound connection arriving during the dial cannot replace the outbound socket. Responses to data,
+block and peer exchange requests use the socket carrying the request. Addressed replies, including
+acknowledgements and offer availability responses, use an outbound connection to the recipient or
+dial its address.
 
 Only an active outbound connection supplies directly observed destination capabilities. Only outbound
 peers can contribute third-party reports to the peer lists. When a seed has only inbound connections
