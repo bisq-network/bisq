@@ -34,14 +34,24 @@ import java.security.GeneralSecurityException;
 import java.util.Arrays;
 import java.util.Base64;
 
+/**
+ * Signs with the expanded Ed25519 key of the onion service and verifies against the public key in an onion address.
+ * <p>
+ * Bisq 1 keeps only the 64-byte expanded key that Tor's ADD_ONION takes, not the seed it came from
+ * (docs/specifications/network/onion-service-identity.md). The Ed25519 signers of Bouncy Castle and of the JDK accept
+ * only a 32-byte seed and hash it into the expanded key, and the Bouncy Castle code that signs with an expanded key is
+ * not public. Bisq 2 can use Bouncy Castle because it stores the seed. Signing here therefore uses the I2P EdDSA
+ * implementation, which accepts the expanded key. Writing the signing arithmetic in Bisq instead would put own code,
+ * which must be constant-time to be safe, on the node's identity key. A new seed-based key would change the onion
+ * address.
+ * Verification needs no private key and uses Bouncy Castle.
+ */
 final class OnionSignature {
     private static final BaseEncoding ONION_BASE32 = BaseEncoding.base32().lowerCase().omitPadding();
     private final EdDSAPrivateKey privateKey;
 
     OnionSignature(OnionServiceKey key) {
         byte[] expandedKey = Base64.getDecoder().decode(key.getBase64SecretScalar());
-        // Bisq 1 retains the pruned scalar and nonce prefix returned by Tor's ADD_ONION.
-        // Seed-based Ed25519 APIs would hash the scalar again and sign with a different identity.
         privateKey = new EdDSAPrivateKey(new EdDSAPrivateKeySpec(EdDSANamedCurveTable.ED_25519_CURVE_SPEC, expandedKey));
         if (!OnionServiceKeyStorage.toOnionAddress(privateKey.getAbyte()).equals(key.getOnionAddress())) {
             throw new IllegalArgumentException("Onion signing key does not match the onion address");

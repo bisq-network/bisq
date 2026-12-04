@@ -27,6 +27,16 @@ bar, without whitespace or a trailing separator.
 5. The time in Unix epoch milliseconds, in decimal.
 6. A fresh random 16-byte nonce in standard padded Base64.
 
+The dialer signs with the key of its onion service as the node keeps it
+([`onion-service-identity.md`](onion-service-identity.md)): the 64-byte expanded Ed25519 secret key,
+whose first half is the secret scalar and whose second half is the nonce prefix of RFC 8032. Signing
+must not require the 32-byte seed. Nodes created by netlayer never had it, a node that generates a
+key keeps only the expanded key, and the seed cannot be derived from it. Signing must not require a
+new key either, because a new key changes the onion address. This rules out Ed25519 signers that
+accept only a seed, such as the one Bisq 2 uses: Bisq 2 stores the seed of its onion key and derives
+the expanded key for Tor. Ed25519 signatures are deterministic, so any signer that takes the expanded
+key must produce the same signature bytes for the same key and message.
+
 The proof carries the signed timestamp, raw nonce and 64-byte Ed25519 signature. The verifier
 requires a canonical lowercase v3 onion sender address, a valid checksum and Ed25519 public key, and
 a port in the range 1 through 65535. For a fresh proof the signed time must be within four hours of
