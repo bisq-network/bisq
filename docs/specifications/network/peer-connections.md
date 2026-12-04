@@ -138,9 +138,13 @@ acknowledgements and offer availability responses, use an outbound connection to
 dial its address.
 
 Only an active outbound connection supplies directly observed destination capabilities. Only outbound
-peers can contribute third-party reports to the peer lists. When a seed has only inbound connections
-to ordinary nodes, it can still help new nodes find each other. Peer exchange includes up to the
-configured connection limit of distinct signed addresses from open inbound sockets as hints to dial.
+peers can contribute third-party reports to the peer lists. Any node can advertise signed addresses
+from open inbound sockets as hints to dial. This lets a seed with only inbound connections to
+ordinary nodes introduce them to one another. After excluding the recipient, seed nodes, the local
+node, duplicate addresses and peers already advertised from outbound observations, the sender chooses
+up to its configured connection limit of hints at random when the remaining set exceeds that limit.
+Both peer-exchange requests and responses carry hints. An older recipient can use hints in a
+request. An updated node uses the reports it receives on connections it dialed.
 Such a hint carries no capabilities and does not enter the sender's local live-peer cache. When the
 node has no direct capability observation, existing reported or persisted capabilities remain routing
 hints. A reported capability can differ from the one the destination would advertise.

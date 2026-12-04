@@ -35,6 +35,7 @@ import java.io.IOException;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.AfterEach;
@@ -83,14 +84,41 @@ public class PeerManagerTest {
 
         when(inbound.hasVerifiedOnionAddressProof()).thenReturn(true);
         when(inbound.getCapabilities()).thenReturn(new Capabilities(Capability.BSQ_SWAP_OFFER));
-        Peer hint = manager.getPeersForExchange(recipient).iterator().next();
-        assertEquals(address, hint.getNodeAddress());
-        assertTrue(hint.getCapabilities().isEmpty());
+        Set<Peer> advertised = manager.getPeersForExchange(recipient);
+        assertEquals(Set.of(new Peer(address, new Capabilities())), advertised);
+        assertTrue(advertised.iterator().next().getCapabilities().isEmpty());
+        assertTrue(manager.getLivePeers().isEmpty());
+        assertFalse(manager.peerHasCapability(address, Capability.BSQ_SWAP_OFFER));
         assertTrue(manager.getPeersForExchange(address).isEmpty());
         assertTrue(manager.getAllPeers().isEmpty());
 
         when(inbound.isStopped()).thenReturn(true);
         assertTrue(manager.getPeersForExchange(recipient).isEmpty());
+    }
+
+    @Test
+    public void hintBudgetCountsOnlyDistinctAdditionalAddresses() {
+        OutboundConnection outbound = node.addOutboundConnection(PeerType.PEER);
+        NodeAddress known = outbound.getPeersNodeAddressOptional().orElseThrow();
+        when(outbound.getCapabilities()).thenReturn(new Capabilities(Capability.BSQ_SWAP_OFFER));
+        NodeAddress first = new NodeAddress("first.onion", 9999);
+        NodeAddress second = new NodeAddress("second.onion", 9999);
+        for (NodeAddress address : List.of(known, first, first, second)) {
+            InboundConnection inbound = node.addInboundConnection(PeerType.PEER);
+            when(inbound.hasVerifiedOnionAddressProof()).thenReturn(true);
+            when(inbound.getPeersNodeAddressOptional()).thenReturn(Optional.of(address));
+        }
+
+        PeerManager manager = node.getPeerManager();
+        NodeAddress recipient = new NodeAddress("recipient.onion", 9999);
+        Set<Peer> peers = manager.getPeersForExchange(recipient);
+        assertEquals(Set.of(known, first, second), peers.stream().map(Peer::getNodeAddress).collect(Collectors.toSet()));
+        assertTrue(peers.stream().filter(peer -> peer.getNodeAddress().equals(known)).findFirst().orElseThrow()
+                .getCapabilities().contains(Capability.BSQ_SWAP_OFFER));
+
+        InboundConnection extra = node.addInboundConnection(PeerType.PEER);
+        when(extra.hasVerifiedOnionAddressProof()).thenReturn(true);
+        assertEquals(1 + manager.getMaxConnections(), manager.getPeersForExchange(recipient).size());
     }
 
     @Test

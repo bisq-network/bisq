@@ -46,6 +46,7 @@ import com.google.common.annotations.VisibleForTesting;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.Date;
 import java.util.HashSet;
@@ -431,18 +432,23 @@ public final class PeerManager implements ConnectionListener, PersistedDataHost 
     public Set<Peer> getPeersForExchange(NodeAddress recipient) {
         Set<Peer> peers = getLivePeers().stream()
                 .filter(peer -> !recipient.equals(peer.getNodeAddress()))
-                .collect(Collectors.toSet());
+                .collect(Collectors.toCollection(HashSet::new));
 
         // A new seed may have only inbound connections to ordinary peers. Their signed addresses
         // can help another node find a peer to dial. Only a dial can establish its capabilities.
-        networkNode.getConfirmedConnections().stream()
+        List<Peer> hints = networkNode.getConfirmedConnections().stream()
                 .filter(connection -> !connection.isStopped() && connection.hasVerifiedOnionAddressProof())
                 .flatMap(connection -> connection.getPeersNodeAddressOptional().stream())
                 .filter(address -> !recipient.equals(address) && !isSelf(address) && !isSeedNode(address))
                 .distinct()
-                .limit(maxConnections)
                 .map(address -> new Peer(address, new Capabilities()))
-                .forEach(peers::add);
+                .filter(peer -> !peers.contains(peer))
+                .collect(Collectors.toCollection(ArrayList::new));
+        if (hints.size() > maxConnections) {
+            Collections.shuffle(hints);
+            hints = hints.subList(0, maxConnections);
+        }
+        peers.addAll(hints);
         return peers;
     }
 
