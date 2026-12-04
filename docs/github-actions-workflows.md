@@ -90,6 +90,7 @@ file as YAML, reads booleans and nulls by the YAML 1.2 rules that GitHub uses, r
 - a step whose `with` is not a map, or whose input names contain an expression
 - an expression (`${{`) in a `run` step or in the `script` input of `actions/github-script`; pass it through `env`
 - a `gradle/actions/setup-gradle` step without `validate-wrappers: true`
+- a workflow file which is not valid YAML or not a mapping
 
 ## Build Bisq (`build.yml`)
 

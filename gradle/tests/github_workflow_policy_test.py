@@ -112,6 +112,13 @@ class WorkflowPolicyTest(unittest.TestCase):
                 "    steps:\n"
                 "      - uses: GRADLE/ACTIONS/SETUP-GRADLE@" + "0" * 40 + "\n"
             )
+            (workflows / "fixture-duplicate.yml").write_text(
+                "on: push\n"
+                "permissions: {}\n"
+                "permissions: {}\n"
+                "jobs: {}\n"
+            )
+            (workflows / "fixture-empty.yml").write_text("# No workflow\n")
             # A Turkish locale lowers I to a dotless i. The policy must still match the upper case action names.
             turkish = dict(os.environ)
             turkish["GRADLE_OPTS"] = (turkish.get("GRADLE_OPTS", "") + " -Duser.language=tr -Duser.country=TR").strip()
@@ -132,6 +139,8 @@ class WorkflowPolicyTest(unittest.TestCase):
                 "fixture-inputs.yml: wrapper-expression-inputs: use literal action input names",
                 "fixture-locale.yml: script-upper-case: pass expressions through env",
                 "fixture-locale.yml: wrapper-upper-case: enable validate-wrappers",
+                "fixture-duplicate.yml: fix the YAML syntax",
+                "fixture-empty.yml: define the workflow as a mapping",
             ):
                 self.assertIn(expected, result.stdout)
 
