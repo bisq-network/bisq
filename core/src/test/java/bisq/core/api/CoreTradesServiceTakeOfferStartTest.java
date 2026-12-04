@@ -163,11 +163,13 @@ class CoreTradesServiceTakeOfferStartTest {
         when(takeOfferModel.getFundsNeededForTrade()).thenReturn(Coin.valueOf(1_200_000));
         mempoolService = mock(MempoolService.class);
         coreOffersService = mock(CoreOffersService.class);
+        OfferUtil offerUtil = mock(OfferUtil.class);
+        when(offerUtil.maybeSetFeePaymentCurrencyPreference("BTC")).thenReturn(true);
         coreTradesService = new CoreTradesService(new CoreContext(),
                 mock(CoreWalletsService.class),
                 coreOffersService,
                 btcWalletService,
-                mock(OfferUtil.class),
+                offerUtil,
                 bsqSwapTradeManager,
                 closedTradableManager,
                 mock(ClosedTradableFormatter.class),

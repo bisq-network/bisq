@@ -78,6 +78,7 @@ class CoreTradesServiceTakeOfferRefusalTest {
         btcWalletService = mock(BtcWalletService.class);
         mempoolService = mock(MempoolService.class);
         offerUtil = mock(OfferUtil.class);
+        when(offerUtil.maybeSetFeePaymentCurrencyPreference("BTC")).thenReturn(true);
         takeOfferModel = mock(TakeOfferModel.class);
         bsqSwapTakeOfferModel = mock(BsqSwapTakeOfferModel.class);
         takeOfferPreconditions = mock(TakeOfferPreconditions.class);
@@ -152,7 +153,7 @@ class CoreTradesServiceTakeOfferRefusalTest {
     void aTakeWithAnAmountWhichTheModelRefusesStartsNothing() {
         userHasAnAccountForTheOffer();
         IllegalArgumentException refusal = new IllegalArgumentException("reason");
-        doThrow(refusal).when(takeOfferModel).initModel(any(), any(), anyLong(), anyBoolean());
+        doThrow(refusal).when(takeOfferModel).initModel(any(), any(), anyLong(), anyBoolean(), anyBoolean());
 
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
                 () -> coreTradesService.takeOffer(offer, "accountId", "BTC", AMOUNT, () -> true, trade -> {
@@ -167,7 +168,7 @@ class CoreTradesServiceTakeOfferRefusalTest {
     @Test
     void aTakeWithTheFeeInBsqIsRefusedIfTheBsqWalletCannotPayTheFee() {
         userHasAnAccountForTheOffer();
-        when(offerUtil.isBsqMissingForTakerFee(Coin.valueOf(AMOUNT))).thenReturn(true);
+        when(offerUtil.isBsqForTakerFeeAvailable(Coin.valueOf(AMOUNT))).thenReturn(false);
 
         NotAvailableException exception = assertThrows(NotAvailableException.class,
                 () -> coreTradesService.takeOffer(offer, "accountId", "BSQ", AMOUNT, () -> true, trade -> {
@@ -178,7 +179,7 @@ class CoreTradesServiceTakeOfferRefusalTest {
                 exception.getMessage());
         InOrder inOrder = inOrder(offerUtil);
         inOrder.verify(offerUtil).maybeSetFeePaymentCurrencyPreference("BSQ");
-        inOrder.verify(offerUtil).isBsqMissingForTakerFee(Coin.valueOf(AMOUNT));
+        inOrder.verify(offerUtil).isBsqForTakerFeeAvailable(Coin.valueOf(AMOUNT));
         verifyNoInteractions(takeOfferModel, mempoolService, tradeManager);
     }
 

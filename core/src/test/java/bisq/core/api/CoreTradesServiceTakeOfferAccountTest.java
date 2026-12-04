@@ -66,6 +66,7 @@ class CoreTradesServiceTakeOfferAccountTest {
     void setUp() {
         mempoolService = mock(MempoolService.class);
         offerUtil = mock(OfferUtil.class);
+        when(offerUtil.maybeSetFeePaymentCurrencyPreference("BTC")).thenReturn(true);
         takeOfferModel = mock(TakeOfferModel.class);
         tradeManager = mock(TradeManager.class);
         user = mock(User.class);
@@ -121,7 +122,7 @@ class CoreTradesServiceTakeOfferAccountTest {
         assertThrows(NotAvailableException.class, () -> takeOffer(offer));
 
         verify(offerUtil).maybeSetFeePaymentCurrencyPreference("BTC");
-        verify(takeOfferModel).initModel(offer, account, AMOUNT, true);
+        verify(takeOfferModel).initModel(offer, account, AMOUNT, true, true);
         verifyNoInteractions(tradeManager);
     }
 

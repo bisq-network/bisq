@@ -27,6 +27,7 @@ import bisq.core.offer.OfferUtil;
 import bisq.core.offer.OpenOffer;
 import bisq.core.offer.bisq_v1.TakeOfferModel;
 import bisq.core.offer.bsq_swap.BsqSwapTakeOfferModel;
+import bisq.core.payment.PaymentAccount;
 import bisq.core.provider.mempool.FeeValidationStatus;
 import bisq.core.provider.mempool.MempoolService;
 import bisq.core.trade.ClosedTradableFormatter;
@@ -177,7 +178,9 @@ class CoreTradesService {
                    ErrorMessageHandler errorMessageHandler,
                    ExceptionHandler exceptionHandler) {
         // A request which the node refuses anyway asks no block explorer
-        verifyTake(offer, paymentAccountId, takerFeeCurrencyCode, intendedTradeAmount);
+        PaymentAccount paymentAccount = verifyTakePreconditions(offer, paymentAccountId);
+        boolean payFeeInBtc = offerUtil.maybeSetFeePaymentCurrencyPreference(takerFeeCurrencyCode);
+        verifyTakeAmountAndFunds(offer, paymentAccount, intendedTradeAmount, payFeeInBtc);
 
         // The desktop does not let the user take an offer whose maker fee transaction fails the check
         mempoolService.validateOfferMakerTx(offer.getOfferPayload().orElseThrow(), txValidator -> {
@@ -197,7 +200,7 @@ class CoreTradesService {
             }
 
             try {
-                startTake(offer, paymentAccountId, takerFeeCurrencyCode, intendedTradeAmount, resultHandler,
+                startTake(offer, paymentAccountId, payFeeInBtc, intendedTradeAmount, resultHandler,
                         errorMessageHandler);
             } catch (RuntimeException e) {
                 // The request method has returned, so the daemon does not see the exception of a refusal
@@ -208,16 +211,16 @@ class CoreTradesService {
 
     // While the maker fee transaction was checked the filter, the wallet, the node, the offer and the market price
     // can have changed, and another request can have used the model, which all requests share. The take is verified
-    // again, as a request which arrives now, and its values are read in the step which hands it to the trade
-    // manager. The offer is the one of the request. It is not looked up again.
+    // again with the original offer and fee currency before it is handed to the trade manager.
     private void startTake(Offer offer,
                            String paymentAccountId,
-                           String takerFeeCurrencyCode,
+                           boolean payFeeInBtc,
                            long intendedTradeAmount,
                            Consumer<Trade> resultHandler,
                            ErrorMessageHandler errorMessageHandler) {
         coreOffersService.verifyOfferCanStillBeTaken(offer);
-        verifyTake(offer, paymentAccountId, takerFeeCurrencyCode, intendedTradeAmount);
+        PaymentAccount paymentAccount = verifyTakePreconditions(offer, paymentAccountId);
+        verifyTakeAmountAndFunds(offer, paymentAccount, intendedTradeAmount, payFeeInBtc);
 
         log.info("Initiating take {} offer, {}",
                 offer.isBuyOffer() ? "buy" : "sell",
@@ -237,12 +240,7 @@ class CoreTradesService {
                 errorMessageHandler);
     }
 
-    // Throws a RuntimeException which names the reason. Sets the fee preference of the user and the model for the
-    // take. The model resets the state of the offer of the request and selects its currency in the price feed.
-    private void verifyTake(Offer offer,
-                            String paymentAccountId,
-                            String takerFeeCurrencyCode,
-                            long intendedTradeAmount) {
+    private PaymentAccount verifyTakePreconditions(Offer offer, String paymentAccountId) {
         coreWalletsService.verifyWalletsAreAvailable();
         coreWalletsService.verifyEncryptedWalletIsUnlocked();
         takeOfferPreconditions.verify(offer);
@@ -257,18 +255,22 @@ class CoreTradesService {
                     paymentAccountId,
                     offer.getId()));
 
-        offerUtil.maybeSetFeePaymentCurrencyPreference(takerFeeCurrencyCode);
+        return paymentAccount;
+    }
 
+    private void verifyTakeAmountAndFunds(Offer offer,
+                                          PaymentAccount paymentAccount,
+                                          long intendedTradeAmount,
+                                          boolean payFeeInBtc) {
         verifyIntendedTradeAmountIsInRange(intendedTradeAmount, offer);
 
         // The desktop does not pay the taker fee in BTC either if the user has chosen BSQ
-        if (offerUtil.isBsqMissingForTakerFee(Coin.valueOf(intendedTradeAmount)))
+        if (!payFeeInBtc && !offerUtil.isBsqForTakerFeeAvailable(Coin.valueOf(intendedTradeAmount)))
             throw new NotAvailableException(
                     format("wallet has insufficient bsq to pay the taker fee for offer with id '%s'", offer.getId()));
 
-        takeOfferModel.initModel(offer, paymentAccount, intendedTradeAmount, USE_SAVINGS_WALLET);
+        takeOfferModel.initModel(offer, paymentAccount, intendedTradeAmount, USE_SAVINGS_WALLET, payFeeInBtc);
 
-        // Block attempt to take swap offer if there are insufficient funds for the trade.
         if (!takeOfferModel.isBtcWalletFunded())
             throw new NotAvailableException(
                     format("wallet has insufficient btc to take offer with id '%s'", offer.getId()));

@@ -17,12 +17,15 @@
 
 package bisq.core.api;
 
+import bisq.core.account.witness.AccountAgeWitnessService;
 import bisq.core.api.exception.FailedPreconditionException;
 import bisq.core.api.exception.NotAvailableException;
 import bisq.core.api.exception.NotFoundException;
+import bisq.core.btc.wallet.BsqWalletService;
 import bisq.core.btc.wallet.BtcWalletService;
 import bisq.core.monetary.Price;
 import bisq.core.offer.Offer;
+import bisq.core.offer.OfferDirection;
 import bisq.core.offer.OfferUtil;
 import bisq.core.offer.bisq_v1.OfferPayload;
 import bisq.core.offer.bisq_v1.TakeOfferModel;
@@ -30,15 +33,18 @@ import bisq.core.offer.bsq_swap.BsqSwapTakeOfferModel;
 import bisq.core.payment.FasterPaymentsAccount;
 import bisq.core.payment.MoneyBeamAccount;
 import bisq.core.payment.payload.PaymentMethod;
+import bisq.core.provider.fee.FeeService;
 import bisq.core.provider.mempool.FeeValidationStatus;
 import bisq.core.provider.mempool.MempoolService;
 import bisq.core.provider.mempool.TxValidator;
+import bisq.core.provider.price.PriceFeedService;
 import bisq.core.trade.ClosedTradableFormatter;
 import bisq.core.trade.ClosedTradableManager;
 import bisq.core.trade.TradeManager;
 import bisq.core.trade.bisq_v1.FailedTradesManager;
 import bisq.core.trade.bisq_v1.TradeUtil;
 import bisq.core.trade.bsq_swap.BsqSwapTradeManager;
+import bisq.core.user.Preferences;
 import bisq.core.user.User;
 
 import protobuf.AvailabilityResult;
@@ -49,14 +55,15 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 import org.mockito.ArgumentCaptor;
-import org.mockito.InOrder;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import static java.util.Arrays.stream;
@@ -70,9 +77,10 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
-import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -87,6 +95,7 @@ class CoreTradesServiceTakeOfferMakerFeeCheckTest {
     private CoreTradesService coreTradesService;
     private CoreWalletsService coreWalletsService;
     private CoreOffersService coreOffersService;
+    private BtcWalletService btcWalletService;
     private OfferUtil offerUtil;
     private MempoolService mempoolService;
     private TakeOfferModel takeOfferModel;
@@ -100,13 +109,14 @@ class CoreTradesServiceTakeOfferMakerFeeCheckTest {
     // What the service reports after its request method has returned
     private final List<Throwable> exceptions = new ArrayList<>();
     private boolean isClientWaiting = true;
-    private Coin amountOfModel;
 
     @BeforeEach
     void setUp() {
         coreWalletsService = mock(CoreWalletsService.class);
         coreOffersService = mock(CoreOffersService.class);
+        btcWalletService = mock(BtcWalletService.class);
         offerUtil = mock(OfferUtil.class);
+        when(offerUtil.maybeSetFeePaymentCurrencyPreference("BTC")).thenReturn(true);
         mempoolService = mock(MempoolService.class);
         takeOfferModel = mock(TakeOfferModel.class);
         when(takeOfferModel.isBtcWalletFunded()).thenReturn(true);
@@ -117,10 +127,14 @@ class CoreTradesServiceTakeOfferMakerFeeCheckTest {
         when(user.getPaymentAccount(ACCOUNT_ID)).thenReturn(new MoneyBeamAccount());
         offerPayload = mock(OfferPayload.class);
         offer = offer("offerId", offerPayload);
-        coreTradesService = new CoreTradesService(new CoreContext(),
+        coreTradesService = newCoreTradesService(offerUtil, takeOfferModel);
+    }
+
+    private CoreTradesService newCoreTradesService(OfferUtil offerUtil, TakeOfferModel takeOfferModel) {
+        return new CoreTradesService(new CoreContext(),
                 coreWalletsService,
                 coreOffersService,
-                mock(BtcWalletService.class),
+                btcWalletService,
                 offerUtil,
                 mock(BsqSwapTradeManager.class),
                 mock(ClosedTradableManager.class),
@@ -143,6 +157,9 @@ class CoreTradesServiceTakeOfferMakerFeeCheckTest {
         when(offer.getMinAmount()).thenReturn(Coin.valueOf(AMOUNT / 2));
         when(offer.getAmount()).thenReturn(Coin.valueOf(AMOUNT));
         when(offer.getPrice()).thenReturn(Price.valueOf("EUR", PRICE));
+        when(offer.getDirection()).thenReturn(OfferDirection.SELL);
+        when(offer.getBuyerSecurityDeposit()).thenReturn(Coin.valueOf(60_000));
+        when(offer.isFiatOffer()).thenReturn(true);
         when(offer.getOfferPayload()).thenReturn(Optional.of(offerPayload));
         return offer;
     }
@@ -236,7 +253,6 @@ class CoreTradesServiceTakeOfferMakerFeeCheckTest {
         when(takeOfferModel.getAmount()).thenReturn(Coin.valueOf(7));
         when(takeOfferModel.getTxFeeFromFeeService()).thenReturn(Coin.valueOf(7));
         when(takeOfferModel.getTakerFee()).thenReturn(Coin.valueOf(7));
-        when(takeOfferModel.isCurrencyForTakerFeeBtc()).thenReturn(false);
         when(takeOfferModel.getFundsNeededForTrade()).thenReturn(Coin.valueOf(7));
         when(offer.getPrice()).thenReturn(Price.valueOf("EUR", 7));
         Consumer<TxValidator> check = takeOffer();
@@ -257,31 +273,67 @@ class CoreTradesServiceTakeOfferMakerFeeCheckTest {
                 same(fundsNeededForTrade), same(offer), eq(ACCOUNT_ID), eq(true), eq(false), any(), any());
     }
 
-    // The model and the fee preference of the user belong to all requests. Another request can have set them while
-    // the check of this one was on its way. The take sets them for its own request again before it reads the model.
-    @Test
-    void theTakeDoesNotUseTheValuesOfAnotherRequest() {
-        when(takeOfferModel.getAmount()).thenAnswer(invocation -> amountOfModel);
-        doAnswer(invocation -> {
-            amountOfModel = Coin.valueOf(invocation.<Long>getArgument(2));
+    @ParameterizedTest
+    @CsvSource({"'', false", "BSQ, false", "'', true", "BTC, true"})
+    void aPendingTakeKeepsItsFeeCurrencyAndPreservesTheNewerPreference(String firstCurrency, boolean firstFeeInBtc) {
+        AtomicBoolean payFeeInBtc = new AtomicBoolean(firstFeeInBtc);
+        Preferences preferences = mock(Preferences.class);
+        when(preferences.isPayFeeInBtc()).thenAnswer(call -> payFeeInBtc.get());
+        when(preferences.getPayFeeInBtc()).thenAnswer(call -> payFeeInBtc.get());
+        doAnswer(call -> {
+            payFeeInBtc.set(call.getArgument(0));
             return null;
-        }).when(takeOfferModel).initModel(any(), any(), anyLong(), anyBoolean());
-        Offer otherOffer = offer("otherOfferId", mock(OfferPayload.class));
-        long otherAmount = AMOUNT / 2;
-        Consumer<TxValidator> check = takeOffer();
-        coreTradesService.takeOffer(otherOffer, ACCOUNT_ID, "BSQ", otherAmount, () -> true, trade -> {
-        }, errorMessages::add, exceptions::add);
+        }).when(preferences).setPayFeeInBtc(anyBoolean());
+        coreTradesService = tradesServiceWithFundedWallets(preferences, mock(BsqWalletService.class));
+        requestTake(firstCurrency);
+        Offer otherOffer = offer("other", mock(OfferPayload.class));
+        String newerCurrency = firstFeeInBtc ? "BSQ" : "BTC";
+        coreTradesService.takeOffer(otherOffer, ACCOUNT_ID, newerCurrency, AMOUNT / 2, () -> true, trade -> {},
+                errorMessages::add, exceptions::add);
+        assertEquals(!firstFeeInBtc, preferences.isPayFeeInBtc());
 
-        check.accept(MakerFeeTxCheck.result(FeeValidationStatus.ACK_FEE_OK));
+        makerFeeCheck().accept(MakerFeeTxCheck.result(FeeValidationStatus.ACK_FEE_OK));
 
-        InOrder inOrder = inOrder(offerUtil, takeOfferModel, tradeManager);
-        inOrder.verify(offerUtil).maybeSetFeePaymentCurrencyPreference("BSQ");
-        inOrder.verify(takeOfferModel).initModel(same(otherOffer), any(), eq(otherAmount), eq(true));
-        inOrder.verify(offerUtil).maybeSetFeePaymentCurrencyPreference("BTC");
-        inOrder.verify(takeOfferModel).initModel(same(offer), any(), eq(AMOUNT), eq(true));
-        inOrder.verify(tradeManager).onTakeOffer(eq(Coin.valueOf(AMOUNT)), any(), any(), anyBoolean(), anyLong(),
-                any(), same(offer), eq(ACCOUNT_ID), eq(true), anyBoolean(), any(), any());
-        assertTrue(exceptions.isEmpty());
+        assertTrue(exceptions.isEmpty(), exceptions.toString());
+        Coin expectedFee = Coin.valueOf(firstFeeInBtc ? 2000 : 1000);
+        verify(tradeManager).onTakeOffer(eq(Coin.valueOf(AMOUNT)), any(), eq(expectedFee), eq(firstFeeInBtc),
+                anyLong(), any(), same(offer), eq(ACCOUNT_ID), eq(true), anyBoolean(), any(), any());
+        assertEquals(!firstFeeInBtc, preferences.isPayFeeInBtc());
+    }
+
+    @Test
+    void aPendingBsqTakeStillNeedsBsqWhenTheDefaultChangesToBtc() {
+        Preferences preferences = mock(Preferences.class);
+        BsqWalletService bsqWalletService = mock(BsqWalletService.class);
+        coreTradesService = tradesServiceWithFundedWallets(preferences, bsqWalletService);
+        requestTake("");
+
+        when(preferences.isPayFeeInBtc()).thenReturn(true);
+        when(preferences.getPayFeeInBtc()).thenReturn(true);
+        when(bsqWalletService.getAvailableBalance()).thenReturn(Coin.ZERO);
+        makerFeeCheck().accept(MakerFeeTxCheck.result(FeeValidationStatus.ACK_FEE_OK));
+
+        assertEquals(1, exceptions.size());
+        NotAvailableException refusal = assertThrows(NotAvailableException.class, () -> requestTake("BSQ"));
+        assertEquals(refusal.getClass(), exceptions.get(0).getClass());
+        assertEquals(refusal.getMessage(), exceptions.get(0).getMessage());
+        verifyNoInteractions(tradeManager);
+    }
+
+    private CoreTradesService tradesServiceWithFundedWallets(Preferences preferences,
+                                                             BsqWalletService bsqWalletService) {
+        when(bsqWalletService.getAvailableBalance()).thenReturn(Coin.COIN);
+        when(btcWalletService.getSavingWalletBalance()).thenReturn(Coin.COIN);
+        OfferUtil fundedOfferUtil = spy(new OfferUtil(null, bsqWalletService, null, preferences, null, null, null, null));
+        doReturn(Coin.valueOf(1000)).when(fundedOfferUtil).getTakerFee(eq(false), any());
+        doReturn(Coin.valueOf(2000)).when(fundedOfferUtil).getTakerFee(eq(true), any());
+        AccountAgeWitnessService witnessService = mock(AccountAgeWitnessService.class);
+        when(witnessService.getMyTradeLimit(any(), any(), any())).thenReturn(AMOUNT);
+        FeeService feeService = mock(FeeService.class);
+        when(feeService.getTxFeePerVbyte()).thenReturn(Coin.valueOf(10));
+        TakeOfferModel fundedModel = new TakeOfferModel(witnessService, btcWalletService, feeService,
+                fundedOfferUtil, mock(PriceFeedService.class));
+        return newCoreTradesService(fundedOfferUtil, fundedModel);
     }
 
     // What the node has verified when the request arrived can have changed while the check was on its way. The take
@@ -359,18 +411,12 @@ class CoreTradesServiceTakeOfferMakerFeeCheckTest {
                 when(test.user.getPaymentAccount(ACCOUNT_ID)).thenReturn(new FasterPaymentsAccount());
             }
         },
-        BSQ_FOR_THE_FEE_IS_MISSING {
-            @Override
-            void apply(CoreTradesServiceTakeOfferMakerFeeCheckTest test) {
-                when(test.offerUtil.isBsqMissingForTakerFee(Coin.valueOf(AMOUNT))).thenReturn(true);
-            }
-        },
         // For example the trade limit of the payment account
         MODEL_REFUSES_THE_AMOUNT {
             @Override
             void apply(CoreTradesServiceTakeOfferMakerFeeCheckTest test) {
                 doThrow(new IllegalArgumentException("reason"))
-                        .when(test.takeOfferModel).initModel(any(), any(), anyLong(), anyBoolean());
+                        .when(test.takeOfferModel).initModel(any(), any(), anyLong(), anyBoolean(), anyBoolean());
             }
         },
         BTC_FUNDS_ARE_MISSING {
@@ -416,12 +462,16 @@ class CoreTradesServiceTakeOfferMakerFeeCheckTest {
     // The fee preference of the user and the model were set on the arrival of the request only
     private void assertTheRequestWasVerifiedOnce() {
         verify(offerUtil).maybeSetFeePaymentCurrencyPreference("BTC");
-        verify(takeOfferModel).initModel(any(), any(), anyLong(), anyBoolean());
+        verify(takeOfferModel).initModel(any(), any(), anyLong(), anyBoolean(), anyBoolean());
     }
 
     // Returns the handler which the service has passed to the check
     private Consumer<TxValidator> takeOffer() {
         requestTake();
+        return makerFeeCheck();
+    }
+
+    private Consumer<TxValidator> makerFeeCheck() {
         @SuppressWarnings("unchecked")
         ArgumentCaptor<Consumer<TxValidator>> check = ArgumentCaptor.forClass(Consumer.class);
         verify(mempoolService).validateOfferMakerTx(same(offerPayload), check.capture());
@@ -429,7 +479,11 @@ class CoreTradesServiceTakeOfferMakerFeeCheckTest {
     }
 
     private void requestTake() {
-        coreTradesService.takeOffer(offer, ACCOUNT_ID, "BTC", AMOUNT, () -> isClientWaiting, trade -> {
+        requestTake("BTC");
+    }
+
+    private void requestTake(String feeCurrency) {
+        coreTradesService.takeOffer(offer, ACCOUNT_ID, feeCurrency, AMOUNT, () -> isClientWaiting, trade -> {
         }, errorMessages::add, exceptions::add);
     }
 }

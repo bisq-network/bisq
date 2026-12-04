@@ -64,11 +64,13 @@ class CustomPaymentMethodApiTest {
         takeOfferModel = mock(TakeOfferModel.class);
         tradeManager = mock(TradeManager.class);
         user = mock(User.class);
+        OfferUtil offerUtil = mock(OfferUtil.class);
+        when(offerUtil.maybeSetFeePaymentCurrencyPreference("BTC")).thenReturn(true);
         coreTradesService = new CoreTradesService(new CoreContext(),
                 mock(CoreWalletsService.class),
                 mock(CoreOffersService.class),
                 mock(BtcWalletService.class),
-                mock(OfferUtil.class),
+                offerUtil,
                 mock(BsqSwapTradeManager.class),
                 mock(ClosedTradableManager.class),
                 mock(ClosedTradableFormatter.class),
@@ -129,7 +131,7 @@ class CustomPaymentMethodApiTest {
 
         assertThrows(NotAvailableException.class, () -> takeOffer(offer));
 
-        verify(takeOfferModel).initModel(offer, account, AMOUNT, true);
+        verify(takeOfferModel).initModel(offer, account, AMOUNT, true, true);
         verifyNoInteractions(tradeManager);
     }
 

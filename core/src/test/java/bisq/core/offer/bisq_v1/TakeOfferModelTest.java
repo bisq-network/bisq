@@ -64,6 +64,7 @@ class TakeOfferModelTest {
     private static final long OFFER_AMOUNT = 1_000_000;
     // The dust limit is 546 satoshi
     private static final long DUST = 545;
+    private static final boolean PAY_FEE_IN_BTC = true;
 
     private AccountAgeWitnessService accountAgeWitnessService;
     private BtcWalletService btcWalletService;
@@ -81,7 +82,6 @@ class TakeOfferModelTest {
         when(paymentAccount.getId()).thenReturn("accountId");
         when(feeService.getTxFeePerVbyte()).thenReturn(Coin.valueOf(10));
         when(offerUtil.getTxFeeByVsize(any(), anyInt())).thenReturn(Coin.valueOf(1920));
-        when(offerUtil.isCurrencyForTakerFeeBtc(any())).thenReturn(true);
         when(offerUtil.getTakerFee(anyBoolean(), any())).thenReturn(Coin.valueOf(5000));
         when(offerUtil.getBalanceShortage(any(), any())).thenReturn(Coin.ZERO);
         when(offerUtil.isBalanceSufficient(any(), any())).thenReturn(true);
@@ -99,7 +99,7 @@ class TakeOfferModelTest {
         Offer offer = fiatOffer(OFFER_MIN_AMOUNT, OFFER_AMOUNT);
         setTradeLimit(OFFER_AMOUNT);
 
-        model.initModel(offer, paymentAccount, OFFER_AMOUNT, true);
+        model.initModel(offer, paymentAccount, OFFER_AMOUNT, true, PAY_FEE_IN_BTC);
 
         assertEquals(Coin.valueOf(OFFER_AMOUNT), model.getAmount());
         assertTrue(model.isBtcWalletFunded());
@@ -113,7 +113,7 @@ class TakeOfferModelTest {
         setTradeLimit(OFFER_AMOUNT);
         when(offerUtil.isBalanceSufficient(any(), any())).thenReturn(false);
 
-        model.initModel(offer, paymentAccount, OFFER_AMOUNT, true);
+        model.initModel(offer, paymentAccount, OFFER_AMOUNT, true, PAY_FEE_IN_BTC);
 
         assertFalse(model.isBtcWalletFunded());
         assertEquals(Coin.COIN, model.getTotalAvailableBalance());
@@ -140,7 +140,7 @@ class TakeOfferModelTest {
         when(offerUtil.isBalanceSufficient(any(), any())).thenCallRealMethod();
         when(offerUtil.getBalanceShortage(any(), any())).thenCallRealMethod();
 
-        model.initModel(offer, paymentAccount, OFFER_AMOUNT, true);
+        model.initModel(offer, paymentAccount, OFFER_AMOUNT, true, PAY_FEE_IN_BTC);
 
         assertEquals(Coin.valueOf(160_760), model.getTotalToPayAsCoin());
         assertEquals(Coin.valueOf(savingWalletBalance), model.getTotalAvailableBalance());
@@ -156,7 +156,7 @@ class TakeOfferModelTest {
         setTradeLimit(OFFER_AMOUNT);
         stubAddressOfTheOfferWithBalance(Coin.valueOf(7));
 
-        model.initModel(offer, paymentAccount, OFFER_AMOUNT, false);
+        model.initModel(offer, paymentAccount, OFFER_AMOUNT, false, PAY_FEE_IN_BTC);
 
         assertEquals(Coin.valueOf(7), model.getBalance());
         verify(btcWalletService, never()).getSavingWalletBalance();
@@ -174,10 +174,9 @@ class TakeOfferModelTest {
     void aTradeFeeInBsqIsCreditedUpToTheMiningFeeOfTheFeeTransaction(long tradeFeeInBsq, long totalMiningFee) {
         Offer offer = fiatOffer(OFFER_MIN_AMOUNT, OFFER_AMOUNT);
         setTradeLimit(OFFER_AMOUNT);
-        when(offerUtil.isCurrencyForTakerFeeBtc(any())).thenReturn(false);
         when(offerUtil.getTakerFee(anyBoolean(), any())).thenReturn(Coin.valueOf(tradeFeeInBsq));
 
-        model.initModel(offer, paymentAccount, OFFER_AMOUNT, true);
+        model.initModel(offer, paymentAccount, OFFER_AMOUNT, true, false);
 
         assertEquals(Coin.valueOf(totalMiningFee), model.getTotalTxFee());
         assertEquals(Coin.valueOf(150_000 + totalMiningFee), model.getTotalToPayAsCoin());
@@ -189,7 +188,7 @@ class TakeOfferModelTest {
         Offer offer = fiatOffer(OFFER_MIN_AMOUNT, OFFER_AMOUNT);
         setTradeLimit(OFFER_AMOUNT);
 
-        model.initModel(offer, paymentAccount, OFFER_AMOUNT, true);
+        model.initModel(offer, paymentAccount, OFFER_AMOUNT, true, PAY_FEE_IN_BTC);
 
         assertEquals(Coin.valueOf(3 * 1920), model.getTotalTxFee());
         assertEquals(Coin.valueOf(150_000 + 3 * 1920 + 5000), model.getTotalToPayAsCoin());
@@ -200,7 +199,7 @@ class TakeOfferModelTest {
         Offer offer = fiatOffer(OFFER_MIN_AMOUNT, OFFER_AMOUNT);
         setTradeLimit(OFFER_AMOUNT);
 
-        model.initModel(offer, paymentAccount, 250_000, true);
+        model.initModel(offer, paymentAccount, 250_000, true, PAY_FEE_IN_BTC);
 
         assertEquals(Coin.valueOf(250_000), model.getAmount());
     }
@@ -212,7 +211,7 @@ class TakeOfferModelTest {
         setTradeLimit(OFFER_AMOUNT - 1);
 
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-                () -> model.initModel(offer, paymentAccount, OFFER_AMOUNT, true));
+                () -> model.initModel(offer, paymentAccount, OFFER_AMOUNT, true, PAY_FEE_IN_BTC));
 
         assertEquals("intended trade amount 0.01 is above the trade limit of 0.00999999 of payment account " +
                 "with id 'accountId'", exception.getMessage());
@@ -226,11 +225,11 @@ class TakeOfferModelTest {
         setTradeLimit(Coin.COIN.value);
 
         assertThrows(IllegalArgumentException.class,
-                () -> model.initModel(offer, paymentAccount, OFFER_MIN_AMOUNT - 1, true));
+                () -> model.initModel(offer, paymentAccount, OFFER_MIN_AMOUNT - 1, true, PAY_FEE_IN_BTC));
         assertThrows(IllegalArgumentException.class,
-                () -> model.initModel(offer, paymentAccount, OFFER_AMOUNT + 1, true));
+                () -> model.initModel(offer, paymentAccount, OFFER_AMOUNT + 1, true, PAY_FEE_IN_BTC));
         assertThrows(IllegalArgumentException.class,
-                () -> model.initModel(offer, paymentAccount, 0, true));
+                () -> model.initModel(offer, paymentAccount, 0, true, PAY_FEE_IN_BTC));
 
         verifyNoInteractions(btcWalletService);
     }
@@ -243,7 +242,7 @@ class TakeOfferModelTest {
         setTradeLimit(OFFER_AMOUNT);
 
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-                () -> model.initModel(offer, paymentAccount, OFFER_AMOUNT - DUST, true));
+                () -> model.initModel(offer, paymentAccount, OFFER_AMOUNT - DUST, true, PAY_FEE_IN_BTC));
 
         assertTrue(exception.getMessage().startsWith("Trade amount must not leave a dust amount of the offer"),
                 exception.getMessage());
@@ -255,7 +254,7 @@ class TakeOfferModelTest {
         Offer offer = fiatOffer(OFFER_MIN_AMOUNT, OFFER_AMOUNT);
         setTradeLimit(OFFER_AMOUNT);
 
-        model.initModel(offer, paymentAccount, OFFER_AMOUNT - DUST - 1, true);
+        model.initModel(offer, paymentAccount, OFFER_AMOUNT - DUST - 1, true, PAY_FEE_IN_BTC);
 
         assertEquals(Coin.valueOf(OFFER_AMOUNT - DUST - 1), model.getAmount());
     }
@@ -268,7 +267,7 @@ class TakeOfferModelTest {
         setTradeLimit(aboveMax);
 
         assertThrows(IllegalArgumentException.class,
-                () -> model.initModel(offer, paymentAccount, aboveMax, true));
+                () -> model.initModel(offer, paymentAccount, aboveMax, true, PAY_FEE_IN_BTC));
 
         verifyNoInteractions(btcWalletService);
     }
@@ -282,7 +281,7 @@ class TakeOfferModelTest {
         setTradeLimit(OFFER_AMOUNT);
 
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
-                () -> model.initModel(offer, paymentAccount, OFFER_MIN_AMOUNT, true));
+                () -> model.initModel(offer, paymentAccount, OFFER_MIN_AMOUNT, true, PAY_FEE_IN_BTC));
 
         assertTrue(exception.getMessage().startsWith("Trade volume must not be zero"), exception.getMessage());
         verifyNoInteractions(btcWalletService);

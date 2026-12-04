@@ -120,16 +120,14 @@ know the offer yet.
 
 ## Trade fee of the taker
 
-1. The taker of a Bisq v1 offer pays the trade fee in BTC or in BSQ, as the fee preference of the user
-   says. An API request can name the currency. The command line client names BTC if the user names none.
-   The currency of a request becomes the fee preference of the user once the node has checked its
-   readiness, rules 1 to 3 of the offer and the wallet, and the payment account of the request. It stays
-   the preference if the take is refused after that, whatever the reason. A take which the API verifies
-   again after the check of the maker fee transaction sets the preference again in the same way, as
-   another request can have set it in between.
-2. A node refuses to take a Bisq v1 offer if the fee preference is BSQ and the BSQ wallet cannot pay the
-   fee: the available BSQ balance is less than the fee plus 5.46 BSQ, the smallest amount which a BSQ
-   output can hold. A balance which equals the fee is not enough either.
+1. The taker of a Bisq v1 offer pays the trade fee in BTC or BSQ. Once the API has checked node readiness,
+   rules 1 to 3 of the offer and wallet, and the payment account, it selects the fee currency for the
+   request. An explicit currency becomes the user's preference even if a later check refuses the take.
+   A request that omits the currency uses the preference at that moment. The command line client sends
+   BTC by default. The take keeps its selected currency while the maker fee transaction is checked.
+   Completing an earlier request preserves any preference the user has selected since.
+2. If the taker selects BSQ for the fee, the available BSQ balance must cover both the fee and at least
+   5.46 BSQ of change, the minimum BSQ output. The node refuses the take if the balance is lower.
 3. The node does not pay the fee in BTC instead. The desktop application tells the user to get more BSQ or
    to choose BTC. The API answers with the status `UNAVAILABLE`.
 
@@ -165,8 +163,8 @@ know the offer yet.
      has found and whose maker fee transaction the node has checked. An offer which the offer book holds
      under the same ID with other content, for example after the maker has edited the offer, is another
      offer, and the API answers that the offer is not found.
-   - It makes all other checks of this document again, and the checks of the wallet and of the payment
-     account of the request.
+   - It checks the payment account and all other preconditions again, using the current wallet balances
+     and the fee currency selected by the request.
    - It reads the price of the offer and calculates the fees and the funds of the take in the step in
      which it asks the maker, so that the maker is asked for the price of the trade.
 

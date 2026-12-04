@@ -112,7 +112,8 @@ public class TakeOfferModel implements Model {
     public void initModel(Offer offer,
                           PaymentAccount paymentAccount,
                           long intendedTradeAmount,
-                          boolean useSavingsWallet) {
+                          boolean useSavingsWallet,
+                          boolean isCurrencyForTakerFeeBtc) {
         this.clearModel();
         this.offer = offer;
         this.paymentAccount = paymentAccount;
@@ -124,7 +125,7 @@ public class TakeOfferModel implements Model {
         this.securityDeposit = offer.getDirection() == SELL
                 ? offer.getBuyerSecurityDeposit()
                 : offer.getSellerSecurityDeposit();
-        this.isCurrencyForTakerFeeBtc = offerUtil.isCurrencyForTakerFeeBtc(this.amount);
+        this.isCurrencyForTakerFeeBtc = isCurrencyForTakerFeeBtc;
         this.takerFee = offerUtil.getTakerFee(isCurrencyForTakerFeeBtc, this.amount);
 
         calculateTxFees();

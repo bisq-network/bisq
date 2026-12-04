@@ -72,11 +72,13 @@ class CoreTradesServiceTakeOfferAmountTest {
         tradeManager = mock(TradeManager.class);
         User user = mock(User.class);
         when(user.getPaymentAccount(ACCOUNT_ID)).thenReturn(new MoneyBeamAccount());
+        OfferUtil offerUtil = mock(OfferUtil.class);
+        when(offerUtil.maybeSetFeePaymentCurrencyPreference("BTC")).thenReturn(true);
         coreTradesService = new CoreTradesService(new CoreContext(),
                 mock(CoreWalletsService.class),
                 mock(CoreOffersService.class),
                 mock(BtcWalletService.class),
-                mock(OfferUtil.class),
+                offerUtil,
                 mock(BsqSwapTradeManager.class),
                 mock(ClosedTradableManager.class),
                 mock(ClosedTradableFormatter.class),
