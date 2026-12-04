@@ -108,6 +108,12 @@ Nodes of earlier versions still sign in the cases that rules 1 to 3 exclude, unt
 - The buyer holds the signed transaction and can publish it later, for example after the price of
   BSQ has changed. This option is part of the protocol design. Only spending one of its inputs
   withdraws a signature of the seller.
+- Rule 1 limits the seller to one signature per trade, not per offer. A seller as taker whose take
+  failed, for example when the delivery of its signed transaction reported an error although the
+  buyer received it, can take the same offer again once the reservation of the offer ends, and it
+  signs again in the new trade. If the two transactions spend different inputs of the seller, the
+  buyer can settle both at the price of the offer, and each settlement completes its own trade in
+  the history of the seller. If they spend the same inputs, only one of them can confirm.
 - A swap trade is stored only when it is completed. After a restart, the seller has no trade for a
   transaction that it signed and the buyer has not published yet. If the buyer publishes it later,
   the seller's wallets show the transaction, but no trade completes. Storing pending swap trades
