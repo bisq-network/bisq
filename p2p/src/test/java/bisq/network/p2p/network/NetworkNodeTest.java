@@ -63,6 +63,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -315,6 +316,25 @@ public class NetworkNodeTest {
 
             ExecutionException failure = assertThrows(ExecutionException.class, () -> send.get(1, TimeUnit.SECONDS));
             assertTrue(failure.getCause() instanceof RejectedExecutionException);
+        } finally {
+            shutDownExecutors(networkNode);
+        }
+    }
+
+    // Peer request handlers test the failure itself, not its causes, for the closed connection.
+    @Test
+    void sendFailingOnAClosedConnectionReportsTheConnection() throws Exception {
+        TestNetworkNode networkNode = new TestNetworkNode();
+        try {
+            OutboundConnection connection = confirmedOutboundConnection();
+            addConnection(networkNode, "outBoundConnections", connection);
+            ConnectionClosedException closed = new ConnectionClosedException(connection, null);
+            doThrow(closed).when(connection).sendMessage(any(NetworkEnvelope.class));
+
+            SettableFuture<Connection> send = networkNode.sendMessage(PEER_NODE_ADDRESS, mock(NetworkEnvelope.class));
+
+            ExecutionException failure = assertThrows(ExecutionException.class, () -> send.get(1, TimeUnit.SECONDS));
+            assertSame(closed, failure.getCause());
         } finally {
             shutDownExecutors(networkNode);
         }

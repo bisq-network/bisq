@@ -51,6 +51,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -81,7 +82,27 @@ class ConnectionSendFailureTest {
         Connection connection = connection(new ByteArrayInputStream(new byte[0]), OutputStream.nullOutputStream());
         verify(connectionListener, timeout(2000)).onDisconnect(any(), same(connection));
 
-        assertThrows(SocketException.class, () -> connection.sendMessage(new Ping(1, 0)));
+        ConnectionClosedException failure = assertThrows(ConnectionClosedException.class,
+                () -> connection.sendMessage(new Ping(1, 0)));
+        assertSame(connection, failure.getConnection());
+    }
+
+    // The failure names the connection, which is stopped when the sender learns of it, so its disconnect accounts
+    // for the peer fault.
+    @Test
+    void aFailedWriteClosesTheConnectionBeforeReportingIt() throws IOException {
+        OutputStream broken = new OutputStream() {
+            @Override
+            public void write(int b) throws IOException {
+                throw new SocketException("Connection reset");
+            }
+        };
+        Connection connection = connection(new OpenInputStream(), broken);
+
+        ConnectionClosedException failure = assertThrows(ConnectionClosedException.class,
+                () -> connection.sendMessage(new Ping(1, 0)));
+        assertSame(connection, failure.getConnection());
+        assertTrue(connection.isStopped());
     }
 
     @Test
@@ -102,6 +123,9 @@ class ConnectionSendFailureTest {
 
             ExecutionException failure = assertThrows(ExecutionException.class, () -> send.get(5, TimeUnit.SECONDS));
             assertInstanceOf(SocketException.class, Throwables.getRootCause(failure));
+            ConnectionClosedException closed = assertInstanceOf(ConnectionClosedException.class, failure.getCause());
+            assertSame(connection, closed.getConnection());
+            assertTrue(connection.isStopped());
         }
     }
 
