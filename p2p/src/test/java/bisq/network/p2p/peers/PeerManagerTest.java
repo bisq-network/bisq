@@ -202,6 +202,23 @@ public class PeerManagerTest {
     }
 
     @Test
+    void stoppedResponseWritesLeavePeerAccountingToTheDisconnect() {
+        NodeAddress address = new NodeAddress("peer.onion", 8000);
+        Peer peer = new Peer(address, new Capabilities());
+        PeerManager manager = node.getPeerManager();
+        manager.getPersistedPeers().add(peer);
+        Connection socket = mock(OutboundConnection.class);
+        when(socket.getPeersNodeAddressOptional()).thenReturn(Optional.of(address));
+        when(socket.isStopped()).thenReturn(true);
+
+        manager.handleConnectionFault(socket);
+        assertEquals(0, peer.getFailedConnectionAttempts());
+        manager.onDisconnect(CloseConnectionReason.SOCKET_CLOSED, socket);
+        manager.handleConnectionFault(socket);
+        assertEquals(1, peer.getFailedConnectionAttempts());
+    }
+
+    @Test
     public void testCheckMaxConnectionsPeerLimitNotExceeded() {
         for (int i = 0; i < maxConnectionsPeer; i++) {
             node.addOutboundConnection(PeerType.PEER);
