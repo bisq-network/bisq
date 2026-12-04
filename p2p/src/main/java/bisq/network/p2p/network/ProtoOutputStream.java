@@ -66,12 +66,9 @@ class ProtoOutputStream {
         try {
             writeEnvelopeOrThrow(envelope);
         } catch (IOException e) {
-            if (!isConnectionActive.get()) {
-                // Connection was closed by us.
-                return;
+            if (isConnectionActive.get()) {
+                log.error("Failed to write envelope", e);
             }
-
-            log.error("Failed to write envelope", e);
             throw new BisqRuntimeException("Failed to write envelope", e);
 
         } finally {
