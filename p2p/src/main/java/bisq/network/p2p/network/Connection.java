@@ -48,6 +48,7 @@ import com.google.protobuf.InvalidProtocolBufferException;
 
 import javax.inject.Inject;
 
+import com.google.common.base.Throwables;
 import com.google.common.util.concurrent.Uninterruptibles;
 
 import javafx.beans.property.ObjectProperty;
@@ -256,13 +257,12 @@ public class Connection implements HasCapabilities, Runnable, MessageListener {
         return capabilities;
     }
 
-    void sendMessage(NetworkEnvelope networkEnvelope) {
+    void sendMessage(NetworkEnvelope networkEnvelope) throws SocketException {
         long ts = System.currentTimeMillis();
         log.debug(">> Send networkEnvelope of type: {}", networkEnvelope.getClass().getSimpleName());
 
         if (stopped) {
-            log.debug("called sendMessage but was already stopped");
-            return;
+            throw new SocketException("Connection closed before sending");
         }
 
         if (banFilter != null &&
@@ -270,7 +270,7 @@ public class Connection implements HasCapabilities, Runnable, MessageListener {
                 banFilter.isPeerBanned(peersNodeAddressOptional.get())) {
             log.warn("We tried to send a message to a banned peer. message={}", networkEnvelope.getClass().getSimpleName());
             reportInvalidRequest(RuleViolation.PEER_BANNED);
-            return;
+            throw new SocketException("Cannot send to a banned peer");
         }
 
         if (!testCapability(networkEnvelope)) {
@@ -293,11 +293,12 @@ public class Connection implements HasCapabilities, Runnable, MessageListener {
 
             lastSendTimeStamp = now;
 
-            if (!stopped) {
-                protoOutputStream.writeEnvelope(networkEnvelope);
-                UserThread.execute(() -> messageListeners.forEach(e -> e.onMessageSent(networkEnvelope, this)));
-                UserThread.execute(() -> connectionStatistics.addSendMsgMetrics(System.currentTimeMillis() - ts, networkEnvelopeSize));
+            if (stopped) {
+                throw new SocketException("Connection closed before sending");
             }
+            protoOutputStream.writeEnvelope(networkEnvelope);
+            UserThread.execute(() -> messageListeners.forEach(e -> e.onMessageSent(networkEnvelope, this)));
+            UserThread.execute(() -> connectionStatistics.addSendMsgMetrics(System.currentTimeMillis() - ts, networkEnvelopeSize));
         } catch (Throwable t) {
             handleException(t);
             throw new RuntimeException(t);
@@ -599,8 +600,14 @@ public class Connection implements HasCapabilities, Runnable, MessageListener {
 
                         Uninterruptibles.sleepUninterruptibly(200, TimeUnit.MILLISECONDS);
                     } catch (Throwable t) {
-                        log.error(t.getMessage());
-                        t.printStackTrace();
+                        if (Throwables.getRootCause(t) instanceof IOException) {
+                            // The connection closed before or while the message was written, for example by the
+                            // peer or a ban. The message is a courtesy, and the path that closed the connection
+                            // logged its cause.
+                            log.debug("Close message not sent: {}", t.toString());
+                        } else {
+                            log.error("Close message not sent", t);
+                        }
                     } finally {
                         stopped = true;
                         UserThread.execute(() -> doShutDown(closeConnectionReason, shutDownCompleteHandler));
