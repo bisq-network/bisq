@@ -69,8 +69,9 @@ When estimating a maker or taker transaction fee from wallet inputs, the wallet 
 selection rule as the transaction that will pay the trade fee.
 
 If the BTC wallet has not enough BTC besides the excluded outputs, the user has missing funds. The
-message says that a transaction with BSQ inputs uses only BTC of confirmed transactions, as recently
-received BTC is the usual reason.
+desktop and API messages identify the BTC shortfall. Recently received BTC becomes eligible after
+confirmation and DAO processing. BTC-only transfers from the BSQ wallet use the ordinary BTC funding
+rules and report their own shortfall.
 
 The wallet check of unlock transactions in [`bond-lockup-spend.md`](bond-lockup-spend.md) stays. It
 covers all other inputs of an unlock transaction, also inputs which the BTC wallet did not select.

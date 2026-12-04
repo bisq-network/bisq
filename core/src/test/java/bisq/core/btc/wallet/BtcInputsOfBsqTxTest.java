@@ -37,6 +37,7 @@ import org.bitcoinj.core.NetworkParameters;
 import org.bitcoinj.core.SegwitAddress;
 import org.bitcoinj.core.Sha256Hash;
 import org.bitcoinj.core.Transaction;
+import org.bitcoinj.core.TransactionConfidence;
 import org.bitcoinj.core.TransactionOutput;
 import org.bitcoinj.params.MainNetParams;
 import org.bitcoinj.script.Script;
@@ -56,6 +57,7 @@ import org.mockito.ArgumentCaptor;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
@@ -140,6 +142,25 @@ class BtcInputsOfBsqTxTest {
 
         assertTrue(exception.getMessage().contains("uses only BTC of confirmed transactions"),
                 exception.getMessage());
+    }
+
+    @Test
+    void btcOnlyTransferFromTheBsqWalletCanPayItsFeeWithPendingBtc() throws Exception {
+        Transaction prepared = new Transaction(PARAMS);
+        prepared.addInput(bsqFundingTx.getOutput(0));
+        prepared.addOutput(bsqFundingTx.getOutput(0).getValue(), wallet.freshReceiveAddress());
+
+        InsufficientMoneyException shortage = assertThrows(InsufficientMoneyException.class,
+                () -> btcWalletService.completePreparedSendBtcTx(prepared, null));
+        assertTrue(shortage.missing.isPositive());
+        assertFalse(shortage.getMessage().contains("confirmed"));
+
+        Transaction pending = tx(OTHER_VALUE, fundingAddress);
+        pending.getConfidence().setSource(TransactionConfidence.Source.SELF);
+        pending.getConfidence().setConfidenceType(TransactionConfidence.ConfidenceType.PENDING);
+        wallet.addWalletTransaction(new WalletTransaction(WalletTransaction.Pool.PENDING, pending));
+        Transaction completed = btcWalletService.completePreparedSendBtcTx(prepared, null);
+        assertEquals(Set.of(pending.getTxId()), spentWalletTxIds(completed));
     }
 
     @ParameterizedTest

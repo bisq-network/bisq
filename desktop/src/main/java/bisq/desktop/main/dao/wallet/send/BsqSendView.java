@@ -38,6 +38,7 @@ import bisq.desktop.util.validation.BsqValidator;
 import bisq.desktop.util.validation.BtcValidator;
 
 import bisq.core.btc.exceptions.BsqChangeBelowDustException;
+import bisq.core.btc.exceptions.InsufficientBsqException;
 import bisq.core.btc.exceptions.TxBroadcastException;
 import bisq.core.btc.listeners.BsqBalanceListener;
 import bisq.core.btc.setup.WalletsSetup;
@@ -90,7 +91,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
-import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 import javax.annotation.Nullable;
@@ -101,10 +101,6 @@ import static bisq.desktop.util.FormBuilder.addTopLabelTextField;
 
 @FxmlView
 public class BsqSendView extends ActivatableView<GridPane, Void> implements BsqBalanceListener {
-    // The BTC which is sent from the BSQ wallet does not spend BSQ of the user, as its inputs are not BSQ outputs. So
-    // the BTC wallet may spend any of its outputs for the miner fee, as for other BTC txs.
-    private static final Predicate<TransactionOutput> NO_EXCLUDED_BTC_INPUT = output -> false;
-
     private final BsqWalletService bsqWalletService;
     private final BtcWalletService btcWalletService;
     private final WalletsManager walletsManager;
@@ -353,7 +349,7 @@ public class BsqSendView extends ActivatableView<GridPane, Void> implements BsqB
             String msg = Res.get("popup.warning.bsqChangeBelowDustException", bsqFormatter.formatCoinWithCode(e.getOutputValue()));
             new Popup().warning(msg).show();
         } catch (Throwable t) {
-            handleError(t);
+            handleError(t, true);
         }
     }
 
@@ -487,8 +483,7 @@ public class BsqSendView extends ActivatableView<GridPane, Void> implements BsqB
                 opReturnData = getOpReturnData(preImageTextField.getText());
             }
             Transaction preparedSendTx = bsqWalletService.getPreparedSendBtcTx(receiversAddressString, receiverAmount, btcUtxoCandidates);
-            Transaction txWithBtcFee = btcWalletService.completePreparedBsqTx(preparedSendTx, opReturnData,
-                    NO_EXCLUDED_BTC_INPUT);
+            Transaction txWithBtcFee = btcWalletService.completePreparedSendBtcTx(preparedSendTx, opReturnData);
             Transaction signedTx = bsqWalletService.signTxAndVerifyNoDustOutputs(txWithBtcFee);
             Coin miningFee = signedTx.getFee();
 
@@ -517,7 +512,7 @@ public class BsqSendView extends ActivatableView<GridPane, Void> implements BsqB
             String msg = Res.get("popup.warning.btcChangeBelowDustException", btcFormatter.formatCoinWithCode(e.getOutputValue()));
             new Popup().warning(msg).show();
         } catch (Throwable t) {
-            handleError(t);
+            handleError(t, false);
         }
     }
 
@@ -545,11 +540,19 @@ public class BsqSendView extends ActivatableView<GridPane, Void> implements BsqB
         return Hex.encode(getOpReturnData(preImage));
     }
 
-    private void handleError(Throwable t) {
-        if (t instanceof InsufficientMoneyException) {
-            final Coin missingCoin = ((InsufficientMoneyException) t).missing;
+    private void handleError(Throwable t, boolean sendsBsq) {
+        if (t instanceof InsufficientBsqException shortage) {
+            CoinFormatter formatter = sendsBsq ? bsqFormatter : btcFormatter;
+            new Popup().warning(Res.get("popup.warning.insufficientFundsInBsqWallet",
+                    formatter.formatCoinWithCode(shortage.missing))).show();
+        } else if (t instanceof InsufficientMoneyException shortage) {
+            final Coin missingCoin = shortage.missing;
             final String missing = missingCoin != null ? missingCoin.toFriendlyString() : "null";
-            new Popup().warning(Res.get("popup.warning.insufficientBtcFundsForBsqTx", missing))
+            String message = Res.get("popup.warning.insufficientBtcFundsForBsqTx", missing);
+            if (sendsBsq) {
+                message += "\n\n" + Res.get("popup.warning.confirmedBtcForBsqTx");
+            }
+            new Popup().warning(message)
                     .actionButtonTextWithGoTo("navigation.funds.depositFunds")
                     .onAction(() -> navigation.navigateTo(MainView.class, FundsView.class, DepositView.class))
                     .show();

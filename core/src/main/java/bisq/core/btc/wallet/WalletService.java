@@ -305,7 +305,7 @@ public abstract class WalletService {
         }
         return new InsufficientMoneyException(exception.missing, "Not enough BTC for this transaction, missing " +
                 exception.missing.toFriendlyString() + ". A transaction with BSQ inputs uses only BTC of confirmed " +
-                "transactions, so BTC which you have received recently can be used once its transaction is confirmed.");
+                "transactions. Recently received BTC becomes available after confirmation and DAO block processing.");
     }
 
     public static void checkAllScriptSignaturesForTx(Transaction transaction) throws TransactionVerificationException {

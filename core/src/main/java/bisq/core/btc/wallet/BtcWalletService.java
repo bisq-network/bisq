@@ -501,8 +501,24 @@ public class BtcWalletService extends WalletService {
                                              Coin txFeePerVbyte,
                                              Predicate<TransactionOutput> isExcluded) throws
             TransactionVerificationException, WalletException, InsufficientMoneyException {
+        try {
+            return completePreparedTx(preparedBsqTx, opReturnData, txFeePerVbyte, isExcluded);
+        } catch (InsufficientMoneyException exception) {
+            throw toInsufficientBtcForBsqTxException(exception);
+        }
+    }
 
-        // preparedBsqTx has following structure:
+    public Transaction completePreparedSendBtcTx(Transaction preparedBtcTx, @Nullable byte[] opReturnData)
+            throws TransactionVerificationException, WalletException, InsufficientMoneyException {
+        return completePreparedTx(preparedBtcTx, opReturnData, getTxFeeForWithdrawalPerVbyte(), output -> false);
+    }
+
+    private Transaction completePreparedTx(Transaction preparedTx,
+                                           @Nullable byte[] opReturnData,
+                                           Coin txFeePerVbyte,
+                                           Predicate<TransactionOutput> isExcluded)
+            throws TransactionVerificationException, WalletException, InsufficientMoneyException {
+        // A prepared BSQ transfer has the following structure:
         // inputs [1-n] BSQ inputs
         // outputs [1] BSQ receiver's output
         // outputs [0-1] BSQ change output
@@ -535,11 +551,11 @@ public class BtcWalletService extends WalletService {
 
         BtcCoinSelector coinSelector = new BtcCoinSelector(walletsSetup.getAddressesByContext(AddressEntry.Context.AVAILABLE),
                 preferences.getIgnoreDustThreshold(), isExcluded);
-        List<TransactionInput> preparedBsqTxInputs = preparedBsqTx.getInputs();
-        List<TransactionOutput> preparedBsqTxOutputs = preparedBsqTx.getOutputs();
+        List<TransactionInput> preparedInputs = preparedTx.getInputs();
+        List<TransactionOutput> preparedOutputs = preparedTx.getOutputs();
         // We don't know at this point what type the btc input would be (segwit/legacy).
         // We use legacy to be on the safe side.
-        int numLegacyInputs = preparedBsqTxInputs.size() + 1; // We add 1 for the BTC fee input
+        int numLegacyInputs = preparedInputs.size() + 1; // We add 1 for the BTC fee input
         int numSegwitInputs = 0;
         Transaction resultTx = null;
         boolean isFeeOutsideTolerance;
@@ -553,13 +569,13 @@ public class BtcWalletService extends WalletService {
             }
 
             Transaction tx = new Transaction(params);
-            preparedBsqTxInputs.forEach(tx::addInput);
+            preparedInputs.forEach(tx::addInput);
 
             if (forcedChangeValue.isZero()) {
-                preparedBsqTxOutputs.forEach(tx::addOutput);
+                preparedOutputs.forEach(tx::addOutput);
             } else {
                 //TODO test that case
-                checkArgument(preparedBsqTxOutputs.size() == 0, "preparedBsqTxOutputs.size must be null in that code branch");
+                checkArgument(preparedOutputs.isEmpty(), "Cannot force a change output on a transaction with prepared outputs");
                 tx.addOutput(forcedChangeValue, changeAddress);
             }
 
@@ -577,7 +593,7 @@ public class BtcWalletService extends WalletService {
 
             sendRequest.coinSelector = coinSelector;
             sendRequest.changeAddress = changeAddress;
-            completeBsqTx(sendRequest);
+            wallet.completeTx(sendRequest);
 
             resultTx = sendRequest.tx;
 
@@ -606,7 +622,7 @@ public class BtcWalletService extends WalletService {
                 resultTx.getFee().value < txFeePerVbyte.multiply(resultTx.getVsize()).value);
 
         // Sign all BTC inputs
-        signAllBtcInputs(preparedBsqTxInputs.size(), resultTx, isExcluded);
+        signAllBtcInputs(preparedInputs.size(), resultTx, isExcluded);
 
         checkWalletConsistency(wallet);
         verifyTransaction(resultTx);
