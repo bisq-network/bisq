@@ -178,9 +178,10 @@ consensus rules below). Otherwise the owner's wallet offers the output as BSQ, a
 swap signs its BTC for an input which carries no BSQ.
 
 The output of a confiscated bond is therefore in no balance of the owner's wallet: it is not spendable
-BSQ, and the wallet does not count an output which the DAO state holds as bitcoin either. The owner
-cannot move the bitcoin value of the output with the wallet. This holds for a confiscated lockup output
-as well, and it puts no funds of other users at risk.
+BSQ, and the wallet does not take it for bitcoin either, as the DAO state holds it as unspent BSQ (see
+[btc-inputs-of-bsq-transactions.md](btc-inputs-of-bsq-transactions.md)). The owner cannot move the
+bitcoin value of the output with the wallet. This holds for a confiscated lockup output as well, and it
+puts no funds of other users at risk.
 
 The unlock transaction of a confiscated bond is found from the confiscated lockup output: it is the
 transaction which spent that output, as in the confiscation itself. This does not depend on the
