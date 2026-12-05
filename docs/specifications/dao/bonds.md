@@ -187,10 +187,11 @@ transaction which spent that output, as in the confiscation itself. This does no
 position of the lockup output among the inputs of the unlock transaction.
 
 The totals of bonded BSQ which the DAO shows (locked up, unlocking, unlocked and confiscated) count a
-confiscated bond only as confiscated, with its unlock transaction found in the same way. The locked up
-total is the BSQ of all lockup outputs except the confiscated ones, minus the unlocking and the
-unlocked BSQ. If the output of a confiscated bond counted as unlocking or unlocked, the bond would be
-subtracted from the locked up total a second time.
+confiscated bond only as confiscated, with its unlock transaction found in the same way.
+
+**Known gap:** the locked up total is the BSQ of all lockup outputs which are not confiscated, minus
+the unlocking and the unlocked BSQ. It therefore still counts a bond which a non-canonical spend ended
+(§2.1) as locked up. Open item `supply-locked-counts-burnt-bonds`.
 
 **Known gap (consensus):** below the activation height of the unlock input rule, an unlock transaction
 can spend the lockup output with any input (§2). When the parser decides whether an unlock output
