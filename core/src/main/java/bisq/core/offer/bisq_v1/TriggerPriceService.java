@@ -244,6 +244,10 @@ public class TriggerPriceService {
         String offerId = offer.getId();
         mempoolService.validateOfferMakerTx(offerPayload, (txValidator -> {
             offerIdsWithFeeCheckOnItsWay.remove(offerId);
+            if (!openOfferManager.getObservableList().contains(openOffer)) {
+                lastFeeCheckStartByOfferId.remove(offerId);
+                return;
+            }
             FeeValidationStatus status = txValidator.getStatus();
             if (isNoVerdictOnOwnFeeTx(status)) {
                 log.info("The check of the fee tx of own offer {} gave no verdict ({}). It is made again later.",
@@ -252,10 +256,15 @@ public class TriggerPriceService {
             }
 
             lastFeeCheckStartByOfferId.remove(offerId);
-            openOffer.setFeeValidationStatus(status);
             if (status.fail()) {
+                if (openOffer.getState() != OpenOffer.State.AVAILABLE) {
+                    return;
+                }
+                openOffer.setFeeValidationStatus(status);
                 deactivateOpenOffer(openOffer, Res.get("openOffer.deactivated.feeValidationIssue",
                         openOffer.getOffer().getShortId(), openOffer.getFeeValidationStatus()));
+            } else {
+                openOffer.setFeeValidationStatus(status);
             }
         }));
     }
@@ -296,7 +305,7 @@ public class TriggerPriceService {
             String currencyCode = openOffer.getOffer().getCurrencyCode();
             if (openOffersByCurrency.containsKey(currencyCode)) {
                 Set<OpenOffer> set = openOffersByCurrency.get(currencyCode);
-                set.removeIf(OpenOffer::isCanceled);
+                set.remove(openOffer);
                 if (set.isEmpty()) {
                     openOffersByCurrency.remove(currencyCode);
                 }

@@ -24,12 +24,16 @@ here. Both checks ask the block explorers in the same way and share the limit of
 2. A result which passes ends the checks of the offer while it stays active.
 3. A result which says that the transaction is not valid deactivates the offer and shows a notice with the
    result: for example a transaction which no block explorer knows, a fee which is too low, or an unknown
-   receiver of the fee. The node checks the offer again when the user activates it.
+   receiver of the fee. The node checks the offer again when the user activates it. Such a result for an
+   offer which is not available any more when the result comes, for example because a taker has reserved
+   it or the user has deactivated it, changes nothing: the node checks the offer again once it is
+   available.
 4. A result which gives no verdict on the transaction leaves the offer active and unchecked: no block
    explorer was reached (rule 1 of "Results of a lookup"), or the node could not evaluate the answer. The
    node checks the offer again at an update of the price feed which comes at least 10 minutes after the
    start of the last check.
-5. The node makes at most one check of an offer at a time.
+5. The node makes at most one check of an offer at a time. A result for an offer which the user has removed
+   or edited in the meantime is dropped. An edited offer is checked as a new one.
 6. The node starts a check of an own offer only while fewer than 3 lookups are on their way. Of the 5
    lookups which may be on their way, 2 stay free for the checks before a take and in the trade view.
 7. The take offer screen of the desktop application refuses the offer also on a result without a
@@ -48,6 +52,9 @@ here. Both checks ask the block explorers in the same way and share the limit of
 - Rule 4, delay: a lookup during an outage can take minutes, and the price feed updates about every minute.
   Without the delay a node would ask the block explorers for each of its offers at every update for as long
   as the outage lasts.
+- Rule 3, offer not available: a lookup can take minutes. A result which came while a taker had reserved
+  the offer deactivated it in the middle of the take, and a result for a removed or edited offer changed
+  the state of an offer which the node did not hold any more.
 - Rule 5: before, every update of the price feed started another lookup for an offer whose check had not
   answered yet.
 - Rule 6: the checks of the own offers do not take all lookups, so that the other checks of the node can be
