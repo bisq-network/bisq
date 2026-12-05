@@ -1092,7 +1092,8 @@ public class DaoStateService implements DaoSetupService {
 
     // Whether the given tx unlocked a bond which got confiscated. We find the unlock tx from the confiscated lockup
     // output, as confiscateBond does. isConfiscatedUnlockTxOutput looks for the lockup tx only at the first input of
-    // the unlock tx and misses an unlock tx with the lockup output at another input.
+    // the unlock tx and misses an unlock tx with the lockup output at another input, which the parser accepts below
+    // the activation height of the unlock input rule.
     // The parser must not use this method, as that would change the DAO consensus rules. It is for wallet and trade
     // code, which must not take the output of a confiscated bond as BSQ, and for the totals of bonded BSQ.
     public boolean isUnlockTxOfConfiscatedBond(String unlockTxId) {

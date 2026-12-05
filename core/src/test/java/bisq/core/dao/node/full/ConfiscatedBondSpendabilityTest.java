@@ -88,12 +88,13 @@ public class ConfiscatedBondSpendabilityTest extends LockupOutputSpendTestBase {
     }
 
     // The parser finds the lockup tx of an unlock output only at the first input of the unlock tx, so it does not
-    // enforce the confiscation here. That is a known gap of the DAO consensus rules, see dao/bonds.md in the specs.
-    // The spendability follows the confiscation, as the DAO decided it.
+    // enforce the confiscation here. That is a known gap of the DAO consensus rules for unlock txs below the activation
+    // height of the unlock input rule, see dao/bonds.md in the specs. The spendability follows the confiscation, as
+    // the DAO decided it.
     @Test
     public void theUnlockOutputOfAConfiscatedBondIsNotSpendableIfTheLockupIsNotTheFirstInput() throws IOException {
         addLockupTx("lockupTx", GENESIS_TX_ID, 0, GENESIS_SUPPLY);
-        addUnlockTx(List.of(new TxInput("btcFeeInput", 0, null), new TxInput("lockupTx", 0, null)));
+        addLegacyUnlockTxWithTheLockupAtTheSecondInput();
         assertTrue(canConfiscate("lockupTx"));
         assertFalse(daoStateService.isConfiscatedOutput(UNLOCK_OUTPUT));
         assertTrue(daoStateService.isUnlockTxOfConfiscatedBond("unlockTx"));
@@ -139,10 +140,11 @@ public class ConfiscatedBondSpendabilityTest extends LockupOutputSpendTestBase {
     @ValueSource(booleans = {true, false})
     public void theTotalsCountAConfiscatedBondOnlyAsConfiscated(boolean lockupIsFirstInput) throws IOException {
         addLockupTx("lockupTx", GENESIS_TX_ID, 0, GENESIS_SUPPLY);
-        TxInput lockupInput = new TxInput("lockupTx", 0, null);
-        addUnlockTx(lockupIsFirstInput ?
-                List.of(lockupInput) :
-                List.of(new TxInput("btcFeeInput", 0, null), lockupInput));
+        if (lockupIsFirstInput) {
+            addUnlockTx(List.of(new TxInput("lockupTx", 0, null)));
+        } else {
+            addLegacyUnlockTxWithTheLockupAtTheSecondInput();
+        }
         assertEquals(LOCKUP_AMOUNT, daoStateService.getTotalAmountOfUnLockingTxOutputs());
         assertEquals(0, daoStateService.getTotalLockupAmount());
         assertTrue(canConfiscate("lockupTx"));
@@ -165,6 +167,13 @@ public class ConfiscatedBondSpendabilityTest extends LockupOutputSpendTestBase {
     private void addUnlockTx(List<TxInput> inputs) {
         parseBlock(rawTx("unlockTx", inputs, List.of(output(0, LOCKUP_AMOUNT, "unlockTx", null))));
         assertEquals(TxType.UNLOCK, getTx("unlockTx").getTxType());
+    }
+
+    // Only below the activation height of the unlock input rule is this an unlock tx. From that height on it burns the
+    // bond, see UnlockInputRuleTest.
+    private void addLegacyUnlockTxWithTheLockupAtTheSecondInput() {
+        addUnlockTx(List.of(new TxInput("btcFeeInput", 0, null), new TxInput("lockupTx", 0, null)));
+        assertFalse(DaoHardFork.isUnlockInputRuleActivated(getTx("unlockTx").getBlockHeight()));
     }
 
     private void parseBlocksUntilTheLockTimeHasPassed() {

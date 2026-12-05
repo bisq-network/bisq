@@ -191,22 +191,26 @@ total is the BSQ of all lockup outputs except the confiscated ones, minus the un
 unlocked BSQ. If the output of a confiscated bond counted as unlocking or unlocked, the bond would be
 subtracted from the locked up total a second time.
 
-**Known gap (consensus):** the parser looks for the lockup transaction of an unlock output only at the
-first input of the unlock transaction. A canonical unlock transaction may carry the lockup output at
-another input (§2), which a hand-built transaction can do. If the DAO confiscates such a bond while it
-is unlocking, the confiscation is recorded and the bond is `CONFISCATED`, but the parser takes a spend
-of the unlock output after the lock time as an ordinary BSQ transfer, so the collateral is back in
-circulation. Closing the gap changes which transactions carry BSQ, so it is a consensus change and
-needs its own activation decision. The mainnet DAO state up to height 971800 contains no confiscated
-bond, so no transaction of the mainnet history depends on it.
+**Known gap (consensus):** below the activation height of the unlock input rule, an unlock transaction
+can spend the lockup output with any input (§2). When the parser decides whether an unlock output
+belongs to a confiscated bond, it looks only at the first input of the unlock transaction. If another
+input spends the lockup output, a confiscation of the bond while it is unlocking is recorded and the
+bond is `CONFISCATED`, but the parser does not enforce it on the unlock output: a spend of that output
+after the lock time carries its BSQ. Until the gap is closed, the requirement above still holds for
+such an unlock output: the wallet does not select it and a BSQ swap peer does not accept it, but the
+consensus rules do not prevent a hand-built transfer of it.
 
-**Open item `dao-confiscation-evasion-later-input`:** close this gap with a parser rule which takes effect
-from a hard fork activation height and finds the bond of an unlock output from the spend of the lockup
-output, as the confiscation itself does. Until then, a bonded party who expects a confiscation can keep
-the collateral with a hand-built unlock transaction which carries the lockup output at another input.
+From the activation height on, the first input of an unlock transaction spends the lockup output which
+it unlocks, so the parser finds the unlocked bond for every unlock transaction from that height on. An
+earlier unlock transaction can still be unlocking after that height. In the bundled mainnet history up
+to height 976481, every unlock transaction spends its lockup output with its first input, and no bond
+is confiscated.
 
-Until the gap is closed, the requirement above still holds for such an output: the wallet does not
-select it and a BSQ swap peer does not accept it. A hand-built transfer of it is not prevented.
+**Open item `dao-confiscation-evasion-later-input`:** once the chain has passed the activation height,
+check whether an unlock transaction above height 976481 and below the activation height spends its
+lockup output with another input than the first. Only such a transaction needs a parser rule, from a
+new activation height, which takes the bond of its unlock output from the spend of the lockup output,
+as the confiscation does. That is a consensus change and needs its own activation decision.
 
 ## 5. Freshness and fail-closed rebuilds
 
