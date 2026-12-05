@@ -302,6 +302,10 @@ public final class GrpcClient {
         return offersServiceRequest.getOffer(offerId);
     }
 
+    public OfferInfo getOffer(String offerId, String offerPayloadHash) {
+        return offersServiceRequest.getOffer(offerId, offerPayloadHash);
+    }
+
     public List<OfferInfo> getBsqSwapOffers(String direction) {
         return offersServiceRequest.getBsqSwapOffers(direction);
     }
@@ -338,15 +342,17 @@ public final class GrpcClient {
         return offersServiceRequest.getMyBsqSwapOffersSortedByDate();
     }
 
-    public TradeInfo takeBsqSwapOffer(String offerId, long amount) {
-        return tradesServiceRequest.takeBsqSwapOffer(offerId, amount);
+    public TradeInfo takeBsqSwapOffer(String offerId, String offerPayloadHash, long amount) {
+        return tradesServiceRequest.takeBsqSwapOffer(offerId, offerPayloadHash, amount);
     }
 
     public TradeInfo takeOffer(String offerId,
+                               String offerPayloadHash,
                                String paymentAccountId,
                                String takerFeeCurrencyCode,
                                long amount) {
         return tradesServiceRequest.takeOffer(offerId,
+                offerPayloadHash,
                 paymentAccountId,
                 takerFeeCurrencyCode,
                 amount);

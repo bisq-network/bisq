@@ -155,7 +155,7 @@ public class TradeScenarioTest extends DaoTestBase {
                 60_000, "bob sees offer " + offer.getId());
 
         awaitMakerReadyToRespond(alice, offer);
-        TradeInfo trade = bob.takeOffer(offer.getId(), bobF2F.getId(), "BTC", BTC_AMOUNT_SATS);
+        TradeInfo trade = bob.takeOffer(offer.getId(), offer.getOfferPayloadHash(), bobF2F.getId(), "BTC", BTC_AMOUNT_SATS);
         assertNotNull(trade);
         // Confirm bob's taker-fee tx before the deposit tx, otherwise the deposit tx
         // spends outputs not yet on chain → bitcoind rejects with bad-txns-inputs-missingorspent.
@@ -289,7 +289,7 @@ public class TradeScenarioTest extends DaoTestBase {
                 60_000, "bob sees swap offer " + offer.getId());
 
         awaitMakerReadyToRespond(alice, offer);
-        TradeInfo trade = bob.takeBsqSwapOffer(offer.getId(), BTC_AMOUNT_SATS);
+        TradeInfo trade = bob.takeBsqSwapOffer(offer.getId(), offer.getOfferPayloadHash(), BTC_AMOUNT_SATS);
         assertNotNull(trade);
         // BSQ swap produces a single atomic tx; wait briefly for tx_id then inject.
         DaoTestUtils.await(() -> {

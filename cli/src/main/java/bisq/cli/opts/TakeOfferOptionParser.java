@@ -25,7 +25,7 @@ import static bisq.cli.opts.OptLabel.OPT_AMOUNT;
 import static bisq.cli.opts.OptLabel.OPT_FEE_CURRENCY;
 import static bisq.cli.opts.OptLabel.OPT_PAYMENT_ACCOUNT_ID;
 
-public class TakeOfferOptionParser extends OfferIdOptionParser implements MethodOpts {
+public class TakeOfferOptionParser extends TakeOfferSelectionOptionParser {
 
     final OptionSpec<String> amountOpt = parser.accepts(OPT_AMOUNT, "intended amount of btc to buy or sell")
             .withRequiredArg()
@@ -38,9 +38,10 @@ public class TakeOfferOptionParser extends OfferIdOptionParser implements Method
             .defaultsTo("btc");
 
     public TakeOfferOptionParser(String[] args) {
-        super(args, true);
+        super(args);
     }
 
+    @Override
     public TakeOfferOptionParser parse() {
         super.parse();
 

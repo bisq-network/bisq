@@ -36,6 +36,10 @@ dependencies {
     testAnnotationProcessor libs.lombok
     testCompileOnly libs.lombok
     testImplementation libs.cowwoc.diff.match.patch
+    testImplementation(libs.grpc.netty.shaded) {
+        exclude(module: 'animal-sniffer-annotations')
+        exclude(module: 'guava')
+    }
 
     testRuntimeOnly libs.javax.annotation
 }

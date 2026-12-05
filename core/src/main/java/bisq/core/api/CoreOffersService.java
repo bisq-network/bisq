@@ -37,6 +37,7 @@ import bisq.core.provider.price.PriceFeedService;
 import bisq.core.user.User;
 
 import bisq.common.crypto.KeyRing;
+import bisq.common.util.Utilities;
 
 import org.bitcoinj.core.Coin;
 import org.bitcoinj.core.Transaction;
@@ -55,6 +56,7 @@ import java.util.Optional;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import lombok.extern.slf4j.Slf4j;
@@ -83,6 +85,8 @@ import static java.util.Objects.requireNonNull;
 @Singleton
 @Slf4j
 class CoreOffersService {
+
+    private static final Pattern OFFER_PAYLOAD_HASH = Pattern.compile("[0-9a-fA-F]{64}");
 
     private final Supplier<Comparator<Offer>> priceComparator = () ->
             comparing(Offer::getPrice);
@@ -169,6 +173,37 @@ class CoreOffersService {
     void verifyOfferCanStillBeTaken(Offer offer) {
         if (!isPayloadInOfferBook(offer) || !isAvailableOffer(offer))
             throw new NotFoundException(format("offer with id '%s' not found", offer.getId()));
+    }
+
+    // A request which names an offer by its ID and the payload hash of its listing gets that offer only. The maker
+    // chooses the ID, so several offers can have it. See docs/specifications/offer/offer-book-offer-id.md.
+    Offer getOffer(String id, String payloadHash) {
+        return findAvailableOffer(id, payloadHash).orElseThrow(() -> offerNotFound(id, payloadHash));
+    }
+
+    Offer getBsqSwapOffer(String id, String payloadHash) {
+        return findAvailableOffer(id, payloadHash)
+                .filter(this::checkIsBsqOffer)
+                .orElseThrow(() -> offerNotFound(id, payloadHash));
+    }
+
+    private Optional<Offer> findAvailableOffer(String id, String payloadHash) {
+        byte[] hash = toOfferPayloadHash(payloadHash);
+        return offerBookService.getOffers().stream()
+                .filter(o -> o.getId().equals(id))
+                .filter(o -> Arrays.equals(o.getOfferPayloadHash(), hash))
+                .filter(this::isAvailableOffer)
+                .findAny();
+    }
+
+    private static byte[] toOfferPayloadHash(String payloadHash) {
+        if (!OFFER_PAYLOAD_HASH.matcher(payloadHash).matches())
+            throw new IllegalArgumentException("the offer payload hash has to be 64 hex digits, as in the listing of the offer");
+        return Utilities.decodeFromHex(payloadHash.toLowerCase(Locale.ROOT));
+    }
+
+    private static NotFoundException offerNotFound(String id, String payloadHash) {
+        return new NotFoundException(format("offer with id '%s' and payload hash '%s' not found", id, payloadHash));
     }
 
     private boolean isPayloadInOfferBook(Offer offer) {

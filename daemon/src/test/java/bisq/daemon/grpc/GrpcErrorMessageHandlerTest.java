@@ -37,7 +37,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 
-import static bisq.proto.grpc.TradesGrpc.getTakeOfferMethod;
+import static bisq.proto.grpc.TradesGrpc.getTakeOfferByHashMethod;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -67,7 +67,7 @@ class GrpcErrorMessageHandlerTest {
         GrpcExceptionHandler exceptionHandler = mock(GrpcExceptionHandler.class);
         Logger log = mock(Logger.class);
 
-        new GrpcErrorMessageHandler(getTakeOfferMethod().getFullMethodName(), responseObserver, exceptionHandler, log)
+        new GrpcErrorMessageHandler(getTakeOfferByHashMethod().getFullMethodName(), responseObserver, exceptionHandler, log)
                 .handleErrorMessage(errorMessage);
 
         verify(responseObserver, never()).onNext(any());
@@ -86,7 +86,7 @@ class GrpcErrorMessageHandlerTest {
     void aRefusalOfTheMakerIsNotAnsweredAsAvailable(bisq.core.offer.availability.AvailabilityResult refusal) {
         StreamObserver<TakeOfferReply> responseObserver = mock(StreamObserver.class);
 
-        new GrpcErrorMessageHandler(getTakeOfferMethod().getFullMethodName(),
+        new GrpcErrorMessageHandler(getTakeOfferByHashMethod().getFullMethodName(),
                 responseObserver,
                 new GrpcExceptionHandler(),
                 mock(Logger.class))
@@ -109,7 +109,7 @@ class GrpcErrorMessageHandlerTest {
     void aFailedMakerFeeTransactionCheckIsAnsweredWithTheNameOfItsResult() {
         StreamObserver<TakeOfferReply> responseObserver = mock(StreamObserver.class);
 
-        new GrpcErrorMessageHandler(getTakeOfferMethod().getFullMethodName(),
+        new GrpcErrorMessageHandler(getTakeOfferByHashMethod().getFullMethodName(),
                 responseObserver,
                 new GrpcExceptionHandler(),
                 mock(Logger.class))
@@ -132,7 +132,7 @@ class GrpcErrorMessageHandlerTest {
             Locale.setDefault(Locale.forLanguageTag("tr-TR"));
             StreamObserver<TakeOfferReply> responseObserver = mock(StreamObserver.class);
 
-            new GrpcErrorMessageHandler(getTakeOfferMethod().getFullMethodName(),
+            new GrpcErrorMessageHandler(getTakeOfferByHashMethod().getFullMethodName(),
                     responseObserver,
                     new GrpcExceptionHandler(),
                     mock(Logger.class))
@@ -158,7 +158,7 @@ class GrpcErrorMessageHandlerTest {
             StreamObserver<TakeOfferReply> responseObserver = mock(StreamObserver.class);
             GrpcExceptionHandler exceptionHandler = mock(GrpcExceptionHandler.class);
             GrpcErrorMessageHandler errorMessageHandler = new GrpcErrorMessageHandler(
-                    getTakeOfferMethod().getFullMethodName(),
+                    getTakeOfferByHashMethod().getFullMethodName(),
                     responseObserver,
                     exceptionHandler,
                     mock(Logger.class));
@@ -183,7 +183,7 @@ class GrpcErrorMessageHandlerTest {
         StreamObserver<TakeOfferReply> responseObserver = mock(StreamObserver.class);
         Logger log = mock(Logger.class);
         GrpcErrorMessageHandler errorMessageHandler = new GrpcErrorMessageHandler(
-                getTakeOfferMethod().getFullMethodName(),
+                getTakeOfferByHashMethod().getFullMethodName(),
                 responseObserver,
                 new GrpcExceptionHandler(),
                 log);
@@ -195,7 +195,7 @@ class GrpcErrorMessageHandlerTest {
         errorMessageHandler.handleException(failureAfterTheAnswer);
 
         verify(responseObserver).onError(any());
-        verify(log).warn(anyString(), eq(getTakeOfferMethod().getFullMethodName()), same(failureAfterTheAnswer));
+        verify(log).warn(anyString(), eq(getTakeOfferByHashMethod().getFullMethodName()), same(failureAfterTheAnswer));
     }
 
     @Test
@@ -204,7 +204,7 @@ class GrpcErrorMessageHandlerTest {
         StreamObserver<TakeOfferReply> responseObserver = mock(StreamObserver.class);
         Logger log = mock(Logger.class);
         GrpcErrorMessageHandler errorMessageHandler = new GrpcErrorMessageHandler(
-                getTakeOfferMethod().getFullMethodName(),
+                getTakeOfferByHashMethod().getFullMethodName(),
                 responseObserver,
                 new GrpcExceptionHandler(),
                 log);
@@ -215,9 +215,9 @@ class GrpcErrorMessageHandlerTest {
         errorMessageHandler.handleException(failureAfterTrade);
 
         verifyNoInteractions(responseObserver);
-        verify(log).warn(anyString(), eq(getTakeOfferMethod().getFullMethodName()),
+        verify(log).warn(anyString(), eq(getTakeOfferByHashMethod().getFullMethodName()),
                 eq("offer availability check failed: OFFER_TAKEN"));
-        verify(log).warn(anyString(), eq(getTakeOfferMethod().getFullMethodName()), same(failureAfterTrade));
+        verify(log).warn(anyString(), eq(getTakeOfferByHashMethod().getFullMethodName()), same(failureAfterTrade));
     }
 
     // A trade which comes after the call was answered with an error gets no second answer
@@ -226,7 +226,7 @@ class GrpcErrorMessageHandlerTest {
     void aTradeAfterTheCallWasAnsweredWithAnErrorMayNotAnswerAgain() {
         StreamObserver<TakeOfferReply> responseObserver = mock(StreamObserver.class);
         GrpcErrorMessageHandler errorMessageHandler = new GrpcErrorMessageHandler(
-                getTakeOfferMethod().getFullMethodName(),
+                getTakeOfferByHashMethod().getFullMethodName(),
                 responseObserver,
                 new GrpcExceptionHandler(),
                 mock(Logger.class));

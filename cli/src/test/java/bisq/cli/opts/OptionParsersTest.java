@@ -2,6 +2,7 @@ package bisq.cli.opts;
 
 import bisq.proto.grpc.GetTradesRequest;
 
+import java.util.List;
 import java.util.Locale;
 
 import org.junit.jupiter.api.Test;
@@ -388,6 +389,59 @@ public class OptionParsersTest {
 
     // takeoffer opt parser tests
 
+    private static final String OFFER_HASH = "0123456789abcdef".repeat(4);
+
+    // The maker chooses the ID of an offer, so several offers can have it. A take names the offer by its ID and the
+    // payload hash from its listing.
+    @Test
+    public void testTakeOfferWithoutOfferHash() {
+        String[] args = new String[]{
+                PASSWORD_OPT,
+                takeoffer.name(),
+                "--" + OPT_OFFER_ID + "=" + "ABC-OFFER-ID",
+                "--" + OPT_PAYMENT_ACCOUNT_ID + "=" + "ABC-ACCT-ID"
+        };
+        for (OfferIdOptionParser parser : List.of(new TakeOfferSelectionOptionParser(args),
+                new TakeOfferOptionParser(args),
+                new TakeBsqSwapOfferOptionParser(args))) {
+            Throwable exception = assertThrows(RuntimeException.class, parser::parse);
+            assertEquals("no offer hash specified: take the hash from the listing of the offer", exception.getMessage());
+        }
+    }
+
+    @Test
+    public void testTakeOfferWithInvalidOfferHash() {
+        for (String offerHash : new String[]{"", OFFER_HASH.substring(1), OFFER_HASH + "0", "g" + OFFER_HASH.substring(1)}) {
+            String[] args = new String[]{
+                    PASSWORD_OPT,
+                    takeoffer.name(),
+                    "--" + OPT_OFFER_ID + "=" + "ABC-OFFER-ID",
+                    "--" + OPT_OFFER_HASH + "=" + offerHash
+            };
+            Throwable exception = assertThrows(RuntimeException.class, () ->
+                    new TakeOfferSelectionOptionParser(args).parse());
+            assertTrue(exception.getMessage().startsWith(offerHash.isEmpty()
+                    ? "no offer hash specified"
+                    : "invalid offer hash: '" + offerHash + "'"), exception.getMessage());
+        }
+    }
+
+    @Test
+    public void testTakeOfferSelection() {
+        String upperCaseOfferHash = OFFER_HASH.toUpperCase(Locale.ROOT);
+        String[] args = new String[]{
+                PASSWORD_OPT,
+                takeoffer.name(),
+                "--" + OPT_OFFER_ID + "=" + "ABC-OFFER-ID",
+                "--" + OPT_OFFER_HASH + "=" + upperCaseOfferHash,
+                "--" + OPT_PAYMENT_ACCOUNT_ID + "=" + "ABC-ACCT-ID"
+        };
+        var parser = new TakeOfferSelectionOptionParser(args).parse();
+        assertEquals("ABC-OFFER-ID", parser.getOfferId());
+        assertEquals(upperCaseOfferHash, parser.getOfferHash());
+        assertEquals(upperCaseOfferHash, new TakeOfferOptionParser(args).parse().getOfferHash());
+    }
+
     @Test
     public void testTakeOfferForDefaultAmount() {
         var offerId = "ABC-OFFER-ID";
@@ -398,6 +452,7 @@ public class OptionParsersTest {
                 PASSWORD_OPT,
                 takeoffer.name(),
                 "--" + OPT_OFFER_ID + "=" + offerId,
+                "--" + OPT_OFFER_HASH + "=" + OFFER_HASH,
                 "--" + OPT_PAYMENT_ACCOUNT_ID + "=" + paymentAccountId,
                 "--" + OPT_FEE_CURRENCY + "=" + takerFeeCurrencyCode
         };
@@ -418,6 +473,7 @@ public class OptionParsersTest {
                 PASSWORD_OPT,
                 takeoffer.name(),
                 "--" + OPT_OFFER_ID + "=" + offerId,
+                "--" + OPT_OFFER_HASH + "=" + OFFER_HASH,
                 "--" + OPT_PAYMENT_ACCOUNT_ID + "=" + paymentAccountId,
                 "--" + OPT_FEE_CURRENCY + "=" + takerFeeCurrencyCode,
                 "--" + OPT_AMOUNT + "=" + amount
@@ -441,6 +497,7 @@ public class OptionParsersTest {
                     PASSWORD_OPT,
                     takeoffer.name(),
                     "--" + OPT_OFFER_ID + "=" + "ABC-OFFER-ID",
+                    "--" + OPT_OFFER_HASH + "=" + OFFER_HASH,
                     "--" + OPT_PAYMENT_ACCOUNT_ID + "=" + "ABC-ACCT-ID",
                     "--" + OPT_AMOUNT + "=" + entry[0]
             };
@@ -452,6 +509,7 @@ public class OptionParsersTest {
                     PASSWORD_OPT,
                     takeoffer.name(),
                     "--" + OPT_OFFER_ID + "=" + "ABC-OFFER-ID",
+                    "--" + OPT_OFFER_HASH + "=" + OFFER_HASH,
                     "--" + OPT_AMOUNT + "=" + entry[0]
             };
             exception = assertThrows(RuntimeException.class, () ->
@@ -465,7 +523,8 @@ public class OptionParsersTest {
         String[] args = new String[]{
                 PASSWORD_OPT,
                 takeoffer.name(),
-                "--" + OPT_OFFER_ID + "=" + "ABC-OFFER-ID"
+                "--" + OPT_OFFER_ID + "=" + "ABC-OFFER-ID",
+                "--" + OPT_OFFER_HASH + "=" + OFFER_HASH
         };
         var parser = new TakeBsqSwapOfferOptionParser(args).parse();
         assertEquals("0", parser.getAmount());
@@ -481,6 +540,7 @@ public class OptionParsersTest {
                 PASSWORD_OPT,
                 takeoffer.name(),
                 "--" + OPT_OFFER_ID + "=" + offerId,
+                "--" + OPT_OFFER_HASH + "=" + OFFER_HASH,
                 "--" + OPT_PAYMENT_ACCOUNT_ID + "=" + paymentAccountId,
                 "--" + OPT_FEE_CURRENCY + "=" + takerFeeCurrencyCode,
                 "--" + OPT_AMOUNT + "=" + amount
@@ -501,6 +561,7 @@ public class OptionParsersTest {
                 PASSWORD_OPT,
                 takeoffer.name(),
                 "--" + OPT_OFFER_ID + "=" + offerId,
+                "--" + OPT_OFFER_HASH + "=" + OFFER_HASH,
                 "--" + OPT_FEE_CURRENCY + "=" + takerFeeCurrencyCode,
                 "--" + OPT_AMOUNT + "=" + amount
         };
@@ -518,6 +579,7 @@ public class OptionParsersTest {
                 PASSWORD_OPT,
                 takeoffer.name(),
                 "--" + OPT_OFFER_ID + "=" + offerId,
+                "--" + OPT_OFFER_HASH + "=" + OFFER_HASH,
                 "--" + OPT_PAYMENT_ACCOUNT_ID + "=" + paymentAccountId,
                 "--" + OPT_AMOUNT + "=" + amount
         };
@@ -535,6 +597,7 @@ public class OptionParsersTest {
                 PASSWORD_OPT,
                 takeoffer.name(),
                 "--" + OPT_OFFER_ID + "=" + offerId,
+                "--" + OPT_OFFER_HASH + "=" + OFFER_HASH,
                 "--" + OPT_AMOUNT + "=" + amount
         };
         var parser = new TakeBsqSwapOfferOptionParser(args).parse();

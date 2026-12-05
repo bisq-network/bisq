@@ -86,6 +86,7 @@ import bisq.cli.opts.SetWalletPasswordOptionParser;
 import bisq.cli.opts.SimpleMethodOptionParser;
 import bisq.cli.opts.TakeBsqSwapOfferOptionParser;
 import bisq.cli.opts.TakeOfferOptionParser;
+import bisq.cli.opts.TakeOfferSelectionOptionParser;
 import bisq.cli.opts.UnlockWalletOptionParser;
 import bisq.cli.opts.VerifyBsqSentToAddressOptionParser;
 import bisq.cli.opts.WithdrawFundsOptionParser;
@@ -509,27 +510,26 @@ public class CliMain {
                     return;
                 }
                 case takeoffer: {
-                    var offerIdOpt = new OfferIdOptionParser(args, true).parse();
-                    if (offerIdOpt.isForHelp()) {
+                    var offerSelectionOpts = new TakeOfferSelectionOptionParser(args).parse();
+                    if (offerSelectionOpts.isForHelp()) {
                         out.println(client.getMethodHelp(method));
                         return;
                     }
-                    var offerId = offerIdOpt.getOfferId();
+                    var offerId = offerSelectionOpts.getOfferId();
+                    var offerHash = offerSelectionOpts.getOfferHash();
                     TradeInfo trade;
-                    // We only send an 'offer-id' param when taking a BsqSwapOffer.
-                    // Find out what kind of offer is being taken before sending a
-                    // 'takeoffer' request.
-                    var offerCategory = client.getAvailableOfferCategory(offerId);
-                    if (offerCategory.equals(BSQ_SWAP)) {
+                    // A BSQ swap offer is taken with other params than a Bisq v1 offer. Find out what kind of offer
+                    // the offer with the ID and the hash is before sending the 'takeoffer' request.
+                    if (client.getOffer(offerId, offerHash).getIsBsqSwapOffer()) {
                         var opts = new TakeBsqSwapOfferOptionParser(args).parse();
                         var amount = toSatoshis(opts.getAmount());
-                        trade = client.takeBsqSwapOffer(offerId, amount);
+                        trade = client.takeBsqSwapOffer(offerId, offerHash, amount);
                     } else {
                         var opts = new TakeOfferOptionParser(args).parse();
                         var amount = toSatoshis(opts.getAmount());
                         var paymentAccountId = opts.getPaymentAccountId();
                         var takerFeeCurrencyCode = opts.getTakerFeeCurrencyCode();
-                        trade = client.takeOffer(offerId, paymentAccountId, takerFeeCurrencyCode, amount);
+                        trade = client.takeOffer(offerId, offerHash, paymentAccountId, takerFeeCurrencyCode, amount);
                     }
                     out.printf("trade %s successfully taken%n", trade.getTradeId());
                     return;
@@ -1084,7 +1084,8 @@ public class CliMain {
             stream.format(rowFormat, getmyoffers.name(), "--direction=<buy|sell> \\", "Get my current offers");
             stream.format(rowFormat, "", "--currency-code=<currency-code>", "");
             stream.println();
-            stream.format(rowFormat, takeoffer.name(), "--offer-id=<offer-id> \\", "Take offer with id");
+            stream.format(rowFormat, takeoffer.name(), "--offer-id=<offer-id> \\", "Take offer with id and hash");
+            stream.format(rowFormat, "", "--offer-hash=<offer-hash> \\", "");
             stream.format(rowFormat, "", "[--payment-account-id=<payment-account-id>]", "");
             stream.format(rowFormat, "", "[--fee-currency=<btc|bsq>]", "");
             stream.format(rowFormat, "", "[--amount=<min-btc-amount >= amount <= btc-amount>]", "");

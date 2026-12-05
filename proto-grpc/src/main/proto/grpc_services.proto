@@ -134,9 +134,15 @@ service Trades {
     // Get currently open, or historical trades (closed or failed).
     rpc GetTrades (GetTradesRequest) returns (GetTradesReply) {
     }
-    // Take an available offer.  Your node must have a payment account with the same payment method as
-    // the offer's payment method, e.g., NATIONAL_BANK, SEPA, SWIFT, etc.
+    // Refused with FAILED_PRECONDITION: a take which names the offer by its ID only. Use TakeOfferByHash.
     rpc TakeOffer (TakeOfferRequest) returns (TakeOfferReply) {
+        option deprecated = true;
+    }
+    // Take the available offer with the ID and the payload hash of the request.  Your node must have a payment
+    // account with the same payment method as the offer's payment method, e.g., NATIONAL_BANK, SEPA, SWIFT, etc.
+    // A daemon older than this method answers UNIMPLEMENTED, so a client does not take an offer by its ID only
+    // without learning it.
+    rpc TakeOfferByHash (TakeOfferRequest) returns (TakeOfferReply) {
     }
     // Send a 'payment started' message to a trading peer (the BTC seller).
     rpc ConfirmPaymentStarted (ConfirmPaymentStartedRequest) returns (ConfirmPaymentStartedReply) {

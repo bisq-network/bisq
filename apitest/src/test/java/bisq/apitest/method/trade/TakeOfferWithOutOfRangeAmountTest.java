@@ -68,14 +68,14 @@ public class TakeOfferWithOutOfRangeAmountTest extends DockerTradeTest {
 
     private void assertDustRemainderRejected(OfferInfo offer, long amount) {
         Throwable ex = assertThrows(StatusRuntimeException.class,
-                () -> bobClient.takeOffer(offer.getId(), bobsF2F.getId(), BTC, amount));
+                () -> bobClient.takeOffer(offer.getId(), offer.getOfferPayloadHash(), bobsF2F.getId(), BTC, amount));
         String expected = "INVALID_ARGUMENT: Trade amount must not leave a dust amount of the offer.";
         assertTrue(ex.getMessage().startsWith(expected), ex.getMessage());
     }
 
     private void assertOutOfRangeRejected(OfferInfo offer, long invalidAmount) {
         Throwable ex = assertThrows(StatusRuntimeException.class,
-                () -> bobClient.takeOffer(offer.getId(), bobsF2F.getId(), BTC, invalidAmount));
+                () -> bobClient.takeOffer(offer.getId(), offer.getOfferPayloadHash(), bobsF2F.getId(), BTC, invalidAmount));
         String expected = format(
                 "INVALID_ARGUMENT: intended trade amount %s is outside offer's min - max amount range of %s - %s",
                 Coin.valueOf(invalidAmount).toPlainString(),

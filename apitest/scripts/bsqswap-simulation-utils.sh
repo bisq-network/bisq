@@ -39,12 +39,12 @@ executebsqswap() {
     echo "$OFFERS"
     printbreak
 
-    OFFER_ID=$(getfirstofferid "$BOB_PORT")
+    readfirstoffer "$OFFERS"
     exitoncommandalert $?
     printdate "First BSQ offer found: $OFFER_ID"
 
     # Take Alice's BSQ swap offer.
-    CMD="$CLI_BASE --port=$BOB_PORT takeoffer --offer-id=$OFFER_ID"
+    CMD="$CLI_BASE --port=$BOB_PORT takeoffer --offer-id=$OFFER_ID --offer-hash=$OFFER_HASH"
     printdate "BOB CLI: $CMD"
     TRADE=$($CMD)
     commandalert $? "Could not take BSQ swap offer."

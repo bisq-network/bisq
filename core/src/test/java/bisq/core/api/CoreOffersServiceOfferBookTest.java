@@ -34,10 +34,12 @@ import bisq.core.user.User;
 
 import bisq.common.crypto.Hash;
 import bisq.common.crypto.KeyRing;
+import bisq.common.util.Utilities;
 
 import javafx.collections.FXCollections;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -242,6 +244,95 @@ class CoreOffersServiceOfferBookTest {
         when(offer.isMyOffer(keyRing)).thenReturn(true);
 
         assertThrows(CannotTakeOfferException.class, () -> coreOffersService.verifyOfferCanStillBeTaken(offer));
+    }
+
+    // The maker chooses the ID of an offer, so several offers can have it. The lookup with the payload hash from the
+    // listing of an offer returns that offer, whichever other offers have its ID.
+    @Test
+    void theLookupByIdAndPayloadHashReturnsTheOfferWithThatPayload() {
+        Offer offer = fiatOffer(OFFER_ID, true);
+        Offer otherOfferWithTheId = fiatOffer(OFFER_ID, true);
+        when(offerBookService.getOffers()).thenReturn(List.of(otherOfferWithTheId, offer));
+
+        assertSame(offer, coreOffersService.getOffer(OFFER_ID, payloadHash(offer)));
+        assertSame(otherOfferWithTheId, coreOffersService.getOffer(OFFER_ID, payloadHash(otherOfferWithTheId)));
+        assertSame(offer, coreOffersService.getOffer(OFFER_ID, payloadHash(offer).toUpperCase(Locale.ROOT)));
+    }
+
+    // For example an offer which was taken while another offer with its ID is still listed, or which the maker has
+    // edited. The take is not made for an offer whose terms the client has not chosen.
+    @Test
+    void theLookupByIdAndPayloadHashOfAnOfferWhichTheOfferBookDoesNotHoldIsNotFound() {
+        Offer offer = fiatOffer(OFFER_ID, true);
+        Offer otherOfferWithTheId = fiatOffer(OFFER_ID, true);
+        when(offerBookService.getOffers()).thenReturn(List.of(otherOfferWithTheId));
+
+        NotFoundException exception = assertThrows(NotFoundException.class,
+                () -> coreOffersService.getOffer(OFFER_ID, payloadHash(offer)));
+
+        assertEquals("offer with id 'offerId' and payload hash '" + payloadHash(offer) + "' not found",
+                exception.getMessage());
+    }
+
+    @Test
+    void thePayloadHashFindsAnOfferOnlyWithTheIdOfThatOffer() {
+        Offer offer = fiatOffer(OFFER_ID, true);
+        when(offerBookService.getOffers()).thenReturn(List.of(offer));
+
+        assertThrows(NotFoundException.class, () -> coreOffersService.getOffer("otherOfferId", payloadHash(offer)));
+    }
+
+    @Test
+    void aPayloadHashWhichIsNotAHashOf64HexDigitsIsRefused() {
+        Offer offer = fiatOffer(OFFER_ID, true);
+        when(offerBookService.getOffers()).thenReturn(List.of(offer));
+        String hash = payloadHash(offer);
+
+        for (String payloadHash : List.of("", hash.substring(1), hash + "0", "g" + hash.substring(1), " " + hash)) {
+            assertThrows(IllegalArgumentException.class, () -> coreOffersService.getOffer(OFFER_ID, payloadHash),
+                    payloadHash);
+            assertThrows(IllegalArgumentException.class,
+                    () -> coreOffersService.getBsqSwapOffer(OFFER_ID, payloadHash), payloadHash);
+        }
+    }
+
+    // The lookup by the payload hash applies the rules of the lookup by the ID to the offer of the hash
+    @Test
+    void theLookupByIdAndPayloadHashAppliesTheRulesOfTheOfferBookToItsOffer() {
+        Offer notAdmitted = fiatOffer(OFFER_ID, false);
+        Offer myOffer = fiatOffer(OFFER_ID, true);
+        when(myOffer.isMyOffer(keyRing)).thenReturn(true);
+        Offer offerOfABannedCurrency = fiatOffer(OFFER_ID, true);
+        when(offerFilterService.canTakeOffer(offerOfABannedCurrency, false))
+                .thenReturn(OfferFilterService.Result.IS_CURRENCY_BANNED);
+        when(offerBookService.getOffers()).thenReturn(List.of(notAdmitted, myOffer, offerOfABannedCurrency));
+
+        assertThrows(NotFoundException.class, () -> coreOffersService.getOffer(OFFER_ID, payloadHash(notAdmitted)));
+        CannotTakeOfferException myOfferRefusal = assertThrows(CannotTakeOfferException.class,
+                () -> coreOffersService.getOffer(OFFER_ID, payloadHash(myOffer)));
+        assertEquals("You can't take your own offer ('offerId').", myOfferRefusal.getMessage());
+        CannotTakeOfferException refusal = assertThrows(CannotTakeOfferException.class,
+                () -> coreOffersService.getOffer(OFFER_ID, payloadHash(offerOfABannedCurrency)));
+        assertEquals("You can't take this offer ('offerId') because of the following reason: IS_CURRENCY_BANNED.",
+                refusal.getMessage());
+    }
+
+    @Test
+    void theLookupOfABsqSwapOfferByIdAndPayloadHashRefusesABisqV1Offer() {
+        Offer bisqV1Offer = fiatOffer(OFFER_ID, true);
+        Offer swapOffer = swapOffer(OFFER_ID, true);
+        when(offerBookService.getOffers()).thenReturn(List.of(bisqV1Offer, swapOffer));
+
+        assertSame(swapOffer, coreOffersService.getBsqSwapOffer(OFFER_ID, payloadHash(swapOffer)));
+        CannotTakeOfferException exception = assertThrows(CannotTakeOfferException.class,
+                () -> coreOffersService.getBsqSwapOffer(OFFER_ID, payloadHash(bisqV1Offer)));
+        assertEquals("You can't take a non-BSQ offer ('offerId')", exception.getMessage());
+        assertThrows(NotFoundException.class,
+                () -> coreOffersService.getBsqSwapOffer(OFFER_ID, payloadHash(fiatOffer(OFFER_ID, true))));
+    }
+
+    private static String payloadHash(Offer offer) {
+        return Utilities.encodeToHex(offer.getOfferPayloadHash());
     }
 
     // An admitted offer which a lookup has returned, and which the offer book still holds
