@@ -34,6 +34,7 @@ import bisq.common.util.Tuple2;
 
 import org.bitcoinj.core.Address;
 import org.bitcoinj.core.AddressFormatException;
+import org.bitcoinj.core.BlockChain;
 import org.bitcoinj.core.Coin;
 import org.bitcoinj.core.ECKey;
 import org.bitcoinj.core.InsufficientMoneyException;
@@ -104,11 +105,17 @@ public class BtcWalletService extends WalletService {
         this.addressEntryList = addressEntryList;
 
         walletsSetup.addSetupCompletedHandler(() -> {
+            // Both are null if the shutdown started before this handler runs.
             wallet = walletsSetup.getBtcWallet();
-            addListenersToWallet();
+            if (wallet != null) {
+                addListenersToWallet();
+            }
 
-            walletsSetup.getChain().addNewBestBlockListener(block -> chainHeightProperty.set(block.getHeight()));
-            chainHeightProperty.set(walletsSetup.getChain().getBestChainHeight());
+            BlockChain chain = walletsSetup.getChain();
+            if (chain != null) {
+                chain.addNewBestBlockListener(block -> chainHeightProperty.set(block.getHeight()));
+                chainHeightProperty.set(chain.getBestChainHeight());
+            }
         });
     }
 

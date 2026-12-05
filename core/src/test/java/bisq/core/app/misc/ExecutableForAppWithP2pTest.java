@@ -18,14 +18,40 @@
 package bisq.core.app.misc;
 
 import bisq.core.app.BisqExecutable;
+import bisq.core.btc.model.AddressEntryList;
+import bisq.core.btc.nodes.BtcNodes;
+import bisq.core.btc.nodes.LocalBitcoinNode;
+import bisq.core.btc.setup.RegTestHost;
+import bisq.core.btc.setup.WalletsSetup;
+import bisq.core.filter.DenyList;
+import bisq.core.offer.OpenOfferManager;
+import bisq.core.user.Preferences;
 
+import bisq.network.Socks5ProxyProvider;
+import bisq.network.p2p.P2PService;
+
+import bisq.common.UserThread;
+import bisq.common.app.AppModule;
+import bisq.common.config.Config;
+
+import com.google.inject.Injector;
+
+import java.io.File;
+
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class ExecutableForAppWithP2pTest {
     @Test
@@ -104,7 +130,58 @@ class ExecutableForAppWithP2pTest {
         assertEquals(1, completionCount.get());
     }
 
+    // The wallet shutdown does not block the user thread anymore. The 5 sec. timeout must not end the process while
+    // the wallets are still saved, it waits for the wallet shutdown, which has its own timeout.
+    @Test
+    void timeoutWaitsForTheWalletShutDownOnceItHasStarted() throws Exception {
+        UserThread.resetForTests();
+        WalletsSetup walletsSetup = new WalletsSetup(RegTestHost.NONE, mock(AddressEntryList.class),
+                mock(Preferences.class), mock(Socks5ProxyProvider.class), new Config(), mock(DenyList.class),
+                mock(LocalBitcoinNode.class), mock(BtcNodes.class), "Bisq", new File("."), false, 9, "ALL") {
+            @Override
+            public void shutDown() {
+                // Stands in for a WalletConfig which is still saving the wallets
+            }
+        };
+        OpenOfferManager openOfferManager = mock(OpenOfferManager.class);
+        doAnswer(invocation -> {
+            ((Runnable) invocation.getArgument(0)).run();
+            return null;
+        }).when(openOfferManager).shutDown(any());
+        P2PService p2PService = mock(P2PService.class);
+        // The wallet shutdown starts late, as the P2P shutdown takes time. The 5 sec. timer fires while it is running.
+        doAnswer(invocation -> UserThread.runAfter(invocation.getArgument(0), 3))
+                .when(p2PService).shutDown(any());
+        Injector injector = mock(Injector.class);
+        when(injector.getInstance(any(Class.class))).thenAnswer(invocation -> {
+            Class<?> type = invocation.getArgument(0);
+            if (type == WalletsSetup.class) {
+                return walletsSetup;
+            } else if (type == OpenOfferManager.class) {
+                return openOfferManager;
+            } else if (type == P2PService.class) {
+                return p2PService;
+            }
+            return mock(type);
+        });
+        TestExecutable executable = new TestExecutable();
+        executable.setUp(injector, mock(AppModule.class));
+
+        executable.gracefulShutDown(() -> {
+        });
+
+        assertFalse(executable.exited.await(6, TimeUnit.SECONDS),
+                "the process must not exit while the wallet shutdown is running");
+
+        walletsSetup.shutDownComplete.set(true);
+
+        assertTrue(executable.exited.await(2, TimeUnit.SECONDS),
+                "the process must exit after the wallet shutdown completed");
+        UserThread.resetForTests();
+    }
+
     private static final class TestExecutable extends ExecutableForAppWithP2p {
+        private final CountDownLatch exited = new CountDownLatch(1);
         private int additionalShutDownCalls;
         private Integer exitStatus;
         private boolean failAdditionalShutDown;
@@ -127,7 +204,13 @@ class ExecutableForAppWithP2pTest {
         protected void completeShutDown(int status, long delay, TimeUnit timeUnit) {
             assertNull(exitStatus);
             exitStatus = status;
+            exited.countDown();
             notifyGracefulShutDownComplete();
+        }
+
+        private void setUp(Injector injector, AppModule module) {
+            this.injector = injector;
+            this.module = module;
         }
 
         private void requestFailureShutDown() {
