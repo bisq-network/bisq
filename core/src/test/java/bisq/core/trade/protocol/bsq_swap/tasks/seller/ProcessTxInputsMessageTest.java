@@ -125,6 +125,19 @@ class ProcessTxInputsMessageTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
+    void rejectsBuyersInputWhichTheDaoStateHoldsWithItsValueButNotAsSpendableBsq(boolean sellerAsMaker) {
+        // The DAO state holds a lockup output with its value, as it holds the output of a confiscated bond, but
+        // neither is BSQ which the buyer can spend. See dao/bonds.md in the specs.
+        Fixture fixture = new Fixture(parentTx(REQUIRED_BSQ_INPUT), TxOutputType.LOCKUP_OUTPUT);
+
+        TaskResult result = fixture.process(sellerAsMaker, fixture.buyersInputs);
+
+        assertFalse(result.completed.get());
+        assertThat(result.errorMessage.get(), containsString("not from spendable BSQ"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
     void acceptsTwoOutputsOfTheSameParentTx(boolean sellerAsMaker) {
         // For example the payout and the change of one earlier tx of the buyer
         Fixture fixture = new Fixture(REQUIRED_BSQ_INPUT / 2, REQUIRED_BSQ_INPUT / 2);
@@ -196,9 +209,13 @@ class ProcessTxInputsMessageTest {
         }
 
         Fixture(Transaction buyersParent) {
+            this(buyersParent, TxOutputType.BSQ_OUTPUT);
+        }
+
+        Fixture(Transaction buyersParent, TxOutputType outputType) {
             this.buyersParent = buyersParent;
             TxOutputType[] outputTypes = new TxOutputType[buyersParent.getOutputs().size()];
-            Arrays.fill(outputTypes, TxOutputType.BSQ_OUTPUT);
+            Arrays.fill(outputTypes, outputType);
             dao.addParsedTx(buyersParent, outputTypes);
             buyersInputs = buyersParent.getOutputs().stream()
                     .map(output -> new RawTransactionInput(new Transaction(PARAMS).addInput(output)))
