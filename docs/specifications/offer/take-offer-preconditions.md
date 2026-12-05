@@ -16,6 +16,22 @@ refused take starts nothing: no trade is created and the maker is not asked. One
 maker was asked: the second check of rule 1 of the offer and the wallet, which the node makes when the
 maker has answered.
 
+## Trade amount
+
+1. A node refuses to take a BSQ swap offer if
+   - the minimum amount or the amount of the offer is not positive, or the minimum amount is above the amount
+     of the offer;
+   - the trade amount is not positive, is below the dust limit or the minimum amount, or is above the amount
+     of the offer;
+   - the price of the offer is not positive, or the trade amount at that price does not give a positive BSQ
+     trade amount;
+   - the BSQ payout of the seller or the BTC payout of the buyer is below the dust limit. If the taker is
+     the buyer, its payout is the one with the BSQ inputs which its wallet selects. If the taker is the
+     seller, the payout of the maker depends on the inputs of the maker: the taker estimates it with the
+     smallest transaction of a buyer, one BSQ input without change.
+2. The desktop application does not let the user confirm such an amount or an amount above the trade limit
+   of BSQ swaps, or it refuses the take with a warning.
+
 ## Offer and wallet
 
 1. A node refuses to take an offer which it has used in a trade before, in whatever state that trade is.
@@ -47,6 +63,9 @@ maker has answered.
 
 ## Reasons
 
+- Trade amount, rule 1: no external price feed gives a price for BSQ, so the price of a BSQ swap offer is not
+  checked against a market price. Without these checks a node started a swap for an amount which gives no
+  valid payout, and the swap failed in the trade protocol after the taker had asked the maker.
 - Offer and wallet, rule 1, second check: two takes of one offer can wait for the answer of the maker at
   the same time, for example two API requests. Both have passed the first check. The node created a trade
   for each answer. The second trade had the ID of the first one and reset its trade protocol. The list of

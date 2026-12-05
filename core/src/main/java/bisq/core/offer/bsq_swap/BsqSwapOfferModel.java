@@ -104,9 +104,9 @@ public class BsqSwapOfferModel {
     private BsqBalanceListener bsqBalanceListener;
 
     //utils
-    private final Predicate<ObjectProperty<Coin>> isNonZeroAmount = (c) -> c.get() != null && !c.get().isZero();
-    private final Predicate<ObjectProperty<Price>> isNonZeroPrice = (p) -> p.get() != null && !p.get().isZero();
-    private final Predicate<ObjectProperty<Volume>> isNonZeroVolume = (v) -> v.get() != null && !v.get().isZero();
+    private final Predicate<ObjectProperty<Coin>> isPositiveAmount = (c) -> c.get() != null && c.get().isPositive();
+    private final Predicate<ObjectProperty<Price>> isPositivePrice = (p) -> p.get() != null && p.get().isPositive();
+    private final Predicate<ObjectProperty<Volume>> isPositiveVolume = (v) -> v.get() != null && v.get().getValue() > 0;
 
 
     ///////////////////////////////////////////////////////////////////////////////////////////
@@ -132,15 +132,13 @@ public class BsqSwapOfferModel {
     ///////////////////////////////////////////////////////////////////////////////////////////
 
     public void init(OfferDirection direction, boolean isMaker, @Nullable Offer offer) {
+        clearOfferValues();
         this.direction = direction;
         this.isMaker = isMaker;
 
         if (offer != null) {
             setPrice(offer.getPrice());
-
             setBtcAmount(Coin.valueOf(Math.min(offer.getAmount().value, getMaxTradeLimit())));
-            calculateVolumeForAmount(getBtcAmount());
-
             setMinAmount(offer.getMinAmount());
             calculateMinVolume();
         }
@@ -192,23 +190,28 @@ public class BsqSwapOfferModel {
     // Calculations
     ///////////////////////////////////////////////////////////////////////////////////////////
 
+    // Without a price or an amount the volume keeps its value, as the user can type the volume before the amount.
+    // A volume which cannot be calculated from them is cleared, so that no volume of another amount stays.
     public void calculateVolume() {
-        if (isNonZeroPrice.test(price) && isNonZeroAmount.test(btcAmount)) {
+        if (isPositivePrice.test(price) && isPositiveAmount.test(btcAmount)) {
             try {
                 setVolume(calculateVolumeForAmount(btcAmount));
                 calculateMinVolume();
             } catch (Throwable t) {
                 log.error(t.toString());
+                setVolume(null);
+                minVolume.set(null);
             }
         }
     }
 
     public void calculateMinVolume() {
-        if (isNonZeroPrice.test(price) && isNonZeroAmount.test(minAmount)) {
+        if (isPositivePrice.test(price) && isPositiveAmount.test(minAmount)) {
             try {
                 minVolume.set(calculateVolumeForAmount(minAmount));
             } catch (Throwable t) {
                 log.error(t.toString());
+                minVolume.set(null);
             }
         }
     }
@@ -218,7 +221,7 @@ public class BsqSwapOfferModel {
     }
 
     public void calculateAmount(Function<Coin, Coin> reduceTo4DecimalsFunction) {
-        if (isNonZeroPrice.test(price) && isNonZeroVolume.test(volume)) {
+        if (isPositivePrice.test(price) && isPositiveVolume.test(volume)) {
             try {
                 Coin amount = price.get().getAmountByVolume(volume.get());
                 calculateVolume();
@@ -235,8 +238,18 @@ public class BsqSwapOfferModel {
     public void calculateInputAndPayout() {
         Coin bsqTradeAmountAsCoin = bsqAmount.get();
         Coin btcTradeAmountAsCoin = btcAmount.get();
+        if (bsqTradeAmountAsCoin == null || !bsqTradeAmountAsCoin.isPositive()
+                || btcTradeAmountAsCoin == null || !btcTradeAmountAsCoin.isPositive()) {
+            inputAmountAsCoin.set(null);
+            payoutAmountAsCoin.set(null);
+            resetTxFeeAndMissingFunds();
+            return;
+        }
         Coin tradeFeeAsCoin = getTradeFee();
-        if (bsqTradeAmountAsCoin == null || btcTradeAmountAsCoin == null || tradeFeeAsCoin == null) {
+        if (tradeFeeAsCoin == null) {
+            inputAmountAsCoin.set(null);
+            payoutAmountAsCoin.set(null);
+            resetTxFeeAndMissingFunds();
             return;
         }
         long tradeFee = tradeFeeAsCoin.getValue();
@@ -397,6 +410,18 @@ public class BsqSwapOfferModel {
         resetTxFeeAndMissingFunds();
         txFeePerVbyte = feeService.getTxFeePerVbyte().getValue();
         calculateInputAndPayout();
+        resetTxFeeAndMissingFunds();
+    }
+
+    private void clearOfferValues() {
+        price.set(null);
+        btcAmount.set(null);
+        bsqAmount.set(null);
+        minAmount.set(null);
+        volume.set(null);
+        minVolume.set(null);
+        inputAmountAsCoin.set(null);
+        payoutAmountAsCoin.set(null);
         resetTxFeeAndMissingFunds();
     }
 

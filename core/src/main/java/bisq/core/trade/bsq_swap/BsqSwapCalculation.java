@@ -71,7 +71,7 @@ import static com.google.common.base.Preconditions.checkNotNull;
  */
 @Slf4j
 public class BsqSwapCalculation {
-    private static final int MIN_SELLERS_TX_SIZE = 104;
+    public static final int MIN_SELLERS_TX_SIZE = 104;
 
     // Estimated size in case we do not have enough funds to calculate it from wallet inputs.
     // Three P2WPKH inputs with change.
