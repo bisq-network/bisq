@@ -720,12 +720,10 @@ public class BsqWalletService extends WalletService implements DaoStateListener 
     // Burn fee txs
     ///////////////////////////////////////////////////////////////////////////////////////////
 
+    // The trade fee tx always has a BSQ change output, so that the burned fee pays for a part of the mining fee and the
+    // reserved funds are in output 1. See docs/specifications/trade/bsq-trade-fee-tx.md
     public Transaction getPreparedTradeFeeTx(Coin fee) throws InsufficientBsqException {
-        daoKillSwitch.assertDaoIsNotDisabled();
-
-        Transaction tx = new Transaction(params);
-        addInputsAndChangeOutputForTx(tx, fee, bsqCoinSelector);
-        return tx;
+        return getPreparedTxWithMandatoryBsqChangeOutput(fee);
     }
 
     // We create a tx with Bsq inputs for the fee and optional BSQ change output.

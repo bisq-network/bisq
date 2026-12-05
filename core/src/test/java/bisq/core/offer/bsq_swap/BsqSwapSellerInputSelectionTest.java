@@ -36,6 +36,7 @@ import bisq.core.offer.OfferUtil;
 import bisq.core.offer.OpenOffer;
 import bisq.core.provider.fee.FeeService;
 import bisq.core.provider.price.PriceFeedService;
+import bisq.core.trade.TradeFeeFactory;
 import bisq.core.trade.TradeManager;
 import bisq.core.trade.bsq_swap.BsqSwapCalculation;
 import bisq.core.trade.statistics.ReferralIdService;
@@ -181,6 +182,31 @@ class BsqSwapSellerInputSelectionTest {
     }
 
     @Test
+    void takeUsesTheFeeForTheSelectedSellerInputs() {
+        Coin amount = Coin.valueOf(100_000);
+        Coin takerFee = TradeFeeFactory.getTakerFee(false, amount);
+        Coin estimatedInput = BsqSwapCalculation.getEstimatedSellersBtcInputValue(amount, TX_FEE_PER_VBYTE,
+                takerFee.value);
+        long[] values = new long[10];
+        Arrays.fill(values, Math.ceilDiv(estimatedInput.value, values.length));
+        List<TransactionOutput> outputs = confirmedTx(1, values).getOutputs();
+        BtcWalletService wallet = btcWalletService(outputs.toArray(new TransactionOutput[0]));
+        BsqSwapTakeOfferModel model = sellersTakeOfferModel(wallet);
+        model.applyAmount(amount);
+
+        // The balance covers the estimate of 514 vbytes. Spending all ten inputs requires more.
+        InsufficientMoneyException shortage = assertThrows(InsufficientMoneyException.class, () ->
+                BsqSwapCalculation.getSellersBtcInputValue(wallet, dao.facade, amount, TX_FEE_PER_VBYTE,
+                        model.getTakerFee().value));
+        assertEquals(shortage.missing, model.getMissingFundsAsCoin());
+        assertTrue(model.hasMissingFunds());
+
+        model.applyAmount(Coin.valueOf(95_000));
+        assertEquals(Coin.ZERO, model.getMissingFundsAsCoin());
+        assertFalse(model.hasMissingFunds());
+    }
+
+    @Test
     void openSellOfferGetsMissingFundsOnceTheDaoStateHoldsItsOutputAsBsq() {
         // The DAO state does not hold the BSQ output yet, so it still counts as BTC and covers the offer
         TransactionOutput bsqOutput = confirmedTx(10, 200_000).getOutput(0);
@@ -249,7 +275,7 @@ class BsqSwapSellerInputSelectionTest {
         when(offer.getDirection()).thenReturn(OfferDirection.BUY);
         when(offer.getPrice()).thenReturn(Price.valueOf("BSQ", 2_000));
         when(offer.getAmount()).thenReturn(Coin.valueOf(100_000));
-        when(offer.getMinAmount()).thenReturn(Coin.valueOf(100_000));
+        when(offer.getMinAmount()).thenReturn(Coin.valueOf(95_000));
         model.initWithData(offer);
         return model;
     }

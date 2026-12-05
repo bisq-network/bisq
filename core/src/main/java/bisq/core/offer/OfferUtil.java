@@ -307,6 +307,12 @@ public class OfferUtil {
         return payFeeInBtc || !bsqForFeeAvailable;
     }
 
+    // The user has chosen BSQ for the trade fee and the BSQ wallet cannot pay the taker fee. A node does not pay
+    // the fee in BTC instead: the user has to get more BSQ or to choose BTC.
+    public boolean isBsqMissingForTakerFee(@Nullable Coin amount) {
+        return !preferences.getPayFeeInBtc() && !isBsqForTakerFeeAvailable(amount);
+    }
+
     public boolean isBsqForTakerFeeAvailable(@Nullable Coin amount) {
         Coin availableBalance = bsqWalletService.getAvailableBalance();
         Coin takerFee = getTakerFee(false, amount);
@@ -507,6 +513,22 @@ public class OfferUtil {
         } else {
             return Optional.empty();
         }
+    }
+
+    // The mining fees which the taker of a Bisq v1 offer funds in BTC: for the fee transaction, the deposit
+    // transaction and the payout transaction. The BSQ which the fee transaction burns for a trade fee in BSQ pays
+    // for a part of its mining fee. It is credited up to the mining fee of the fee transaction, so that the result
+    // is never below the mining fees of the deposit and of the payout transaction.
+    public static Coin getTakersTotalTxFee(Coin feeTxFee,
+                                           Coin depositTxFee,
+                                           Coin payoutTxFee,
+                                           boolean isCurrencyForTakerFeeBtc,
+                                           @Nullable Coin takerFee) {
+        Coin totalTxFees = feeTxFee.add(depositTxFee).add(payoutTxFee);
+        if (isCurrencyForTakerFeeBtc || takerFee == null) {
+            return totalTxFees;
+        }
+        return totalTxFees.subtract(Coin.valueOf(Math.min(takerFee.value, feeTxFee.value)));
     }
 
     public static boolean isFiatOffer(Offer offer) {

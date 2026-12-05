@@ -651,15 +651,11 @@ class TakeOfferDataModel extends OfferDataModel implements BsqBalanceListener {
     }
 
     public Coin getTotalTxFee() {
-        Coin totalTxFees = txFeeFromFeeService.add(getTxFeeForDepositTx()).add(getTxFeeForPayoutTx());
-        if (isCurrencyForTakerFeeBtc()) {
-            return totalTxFees;
-        } else {
-            // when BSQ is burnt to pay the Bisq taker fee, it has the benefit of those sats also going to the miners.
-            // so that reduces the explicit mining fee for the taker transaction
-            Coin takerFee = getTakerFee() != null ? getTakerFee() : Coin.ZERO;
-            return totalTxFees.subtract(Coin.valueOf(Math.min(takerFee.longValue(), txFeeFromFeeService.longValue())));
-        }
+        return OfferUtil.getTakersTotalTxFee(txFeeFromFeeService,
+                getTxFeeForDepositTx(),
+                getTxFeeForPayoutTx(),
+                isCurrencyForTakerFeeBtc(),
+                getTakerFee());
     }
 
     @NotNull
@@ -739,7 +735,7 @@ class TakeOfferDataModel extends OfferDataModel implements BsqBalanceListener {
     }
 
     boolean isTakerFeeValid() {
-        return preferences.getPayFeeInBtc() || offerUtil.isBsqForTakerFeeAvailable(amount.get());
+        return !offerUtil.isBsqMissingForTakerFee(amount.get());
     }
 
     public boolean isBsqForFeeAvailable() {

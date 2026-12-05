@@ -166,6 +166,7 @@ public class Offer implements NetworkPayload, PersistablePayload {
 
     public void checkOfferAvailability(OfferAvailabilityModel model, ResultHandler resultHandler,
                                        ErrorMessageHandler errorMessageHandler) {
+        cancelAvailabilityRequest();
         availabilityProtocol = new OfferAvailabilityProtocol(model,
                 () -> {
                     cancelAvailabilityRequest();

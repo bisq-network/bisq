@@ -43,11 +43,15 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 class GrpcErrorMessageHandlerTest {
-    // The handler reads an AvailabilityResult from any enum name in the text of a take offer error. The refusal of
-    // the trade tx fee must not contain one, or an API client gets it as the reason, for example AVAILABLE.
+    // The handler reads an AvailabilityResult from any enum name in the text of a take offer error. A refusal of
+    // the trade manager must not contain one, or an API client gets it as the reason, for example AVAILABLE.
     @ParameterizedTest
-    @ValueSource(strings = {"takeOffer.failed.tradeTxFeeTooHigh", "takeOffer.failed.tradeTxFeeTooLow"})
-    void tradeTxFeeRefusalIsNoAvailabilityResult(String key) {
+    @ValueSource(strings = {
+            "takeOffer.failed.tradeTxFeeTooHigh",
+            "takeOffer.failed.tradeTxFeeTooLow",
+            "offerbook.warning.offerWasAlreadyUsedInTrade"
+    })
+    void aRefusalOfTheTradeManagerIsNoAvailabilityResult(String key) {
         Res.setup();
         String errorMessage = Res.get(key);
         @SuppressWarnings("unchecked")
