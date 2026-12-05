@@ -64,6 +64,8 @@ import com.google.common.collect.ImmutableList;
 import javax.crypto.SecretKey;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -83,8 +85,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anySet;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -101,8 +105,252 @@ class VoteResultServiceTest {
     private static final String SECOND_BLIND_VOTE_TX_ID = "1111111111111111111111111111111111111111111111111111111111111111";
     private static final String SECOND_VOTE_REVEAL_TX_ID = "2222222222222222222222222222222222222222222222222222222222222222";
     private static final String IGNORED_PROPOSAL_TX_ID = "3333333333333333333333333333333333333333333333333333333333333333";
+    private static final String UNSEEN_BLIND_VOTE_TX_ID = "4444444444444444444444444444444444444444444444444444444444444444";
     private static final long ISSUANCE_AMOUNT = 100_000;
     private static final byte[] HASH_OF_BLIND_VOTE_LIST = new byte[]{0x01, 0x02, 0x03};
+    private static final int BEFORE_PAYLOAD_COMMITMENT_ACTIVATION =
+            DaoHardFork.getBlindVotePayloadCommitmentActivationHeight() - 1;
+
+    @Test
+    void fromPayloadCommitmentActivationPayloadsOfOneTxMatchTheMajorityAsOneEntry() throws Exception {
+        SecretKey key = BlindVoteConsensus.createSecretKey();
+        Proposal proposal = new GenericProposal("name", "https://bisq.network", null).cloneProposal(PROPOSAL_TX_ID);
+        BlindVote committed = blindVote(key, true);
+        BlindVote otherCommitted = withTxId(blindVote(BlindVoteConsensus.createSecretKey(), false),
+                SECOND_BLIND_VOTE_TX_ID);
+        // Anyone can publish further payloads of a blind vote transaction which differ only in the fields the
+        // transaction does not commit to.
+        List<BlindVote> stored = new ArrayList<>();
+        for (int i = 0; i < 20; i++) {
+            stored.add(withDate(committed, committed.getDate() + i));
+            stored.add(withDate(otherCommitted, otherCommitted.getDate() + i));
+        }
+
+        ActivatedCycle cycle = processVoteResultOfActivatedCycle(key, stored, List.of(committed, otherCommitted),
+                proposal);
+
+        assertProposalAcceptedWithoutRepublishRequest(cycle);
+    }
+
+    @Test
+    void fromPayloadCommitmentActivationABlindVoteTxWhichTheMajorityDidNotSeeIsLeftOut() throws Exception {
+        SecretKey key = BlindVoteConsensus.createSecretKey();
+        Proposal proposal = new GenericProposal("name", "https://bisq.network", null).cloneProposal(PROPOSAL_TX_ID);
+        BlindVote committed = blindVote(key, true);
+        BlindVote otherCommitted = withTxId(blindVote(BlindVoteConsensus.createSecretKey(), false),
+                SECOND_BLIND_VOTE_TX_ID);
+        // A valid blind vote transaction whose payload reached this node but not the voters of the majority.
+        BlindVote unseenByMajority = withTxId(blindVote(BlindVoteConsensus.createSecretKey(), false),
+                UNSEEN_BLIND_VOTE_TX_ID);
+        List<BlindVote> stored = new ArrayList<>();
+        for (int i = 0; i < 3; i++) {
+            stored.add(withDate(committed, committed.getDate() + i));
+            stored.add(withDate(unseenByMajority, unseenByMajority.getDate() + i));
+            stored.add(withDate(otherCommitted, otherCommitted.getDate() + i));
+        }
+
+        ActivatedCycle cycle = processVoteResultOfActivatedCycle(key, stored, List.of(committed, otherCommitted),
+                proposal);
+
+        assertProposalAcceptedWithoutRepublishRequest(cycle);
+    }
+
+    @Test
+    void fromPayloadCommitmentActivationTheMajorityDecidesBetweenPayloadsOfOneTxWithOtherCiphertexts()
+            throws Exception {
+        SecretKey key = BlindVoteConsensus.createSecretKey();
+        Proposal proposal = new GenericProposal("name", "https://bisq.network", null).cloneProposal(PROPOSAL_TX_ID);
+        // Valid payloads of one transaction with other encrypted votes need a collision of the commitment.
+        BlindVote accepting = blindVote(key, true);
+        BlindVote rejecting = blindVote(key, false);
+        List<BlindVote> stored = List.of(withDate(rejecting, rejecting.getDate() + 1),
+                accepting,
+                rejecting,
+                withDate(accepting, accepting.getDate() + 1));
+
+        ActivatedCycle acceptingMajority = processVoteResultOfActivatedCycle(key, stored, List.of(accepting),
+                proposal);
+        ActivatedCycle rejectingMajority = processVoteResultOfActivatedCycle(key, stored, List.of(rejecting),
+                proposal);
+
+        assertProposalAcceptedWithoutRepublishRequest(acceptingMajority);
+        verify(rejectingMajority.dao()).addDecryptedBallotsWithMeritsSet(argThat(ballots -> ballots.size() == 1 &&
+                !ballots.iterator().next().getVote(PROPOSAL_TX_ID).orElseThrow().isAccepted()));
+        verify(rejectingMajority.dao()).addEvaluatedProposalSet(argThat(proposals ->
+                proposals.size() == 1 && !proposals.iterator().next().isAccepted()));
+        assertTrue(rejectingMajority.results().getVoteResultExceptions().isEmpty());
+        verifyNoInteractions(rejectingMajority.requests());
+    }
+
+    @Test
+    void fromPayloadCommitmentActivationTheHashOfTheCiphertextsSelectsAmongCommittedPayloadsOfOneTx()
+            throws Exception {
+        SecretKey key = BlindVoteConsensus.createSecretKey();
+        Proposal proposal = new GenericProposal("name", "https://bisq.network", null).cloneProposal(PROPOSAL_TX_ID);
+        // Equal encrypted votes, so that the stake field, which anyone can change, decides the canonical order.
+        BlindVote withoutMerit = blindVote(key, true);
+        MeritList meritList = new MeritList(List.of(new Merit(compensationIssuance(new ECKey()), new byte[]{0x01})));
+        BlindVote withMerit = new BlindVote(withoutMerit.getEncryptedVotes(),
+                withoutMerit.getTxId(),
+                withoutMerit.getStake(),
+                BlindVoteConsensus.getEncryptedMeritList(meritList.toProtoMessage().toByteArray(), key),
+                withoutMerit.getDate());
+        int expectedMeritClaims = Arrays.compareUnsigned(BlindVoteConsensus.getHashOfCiphertexts(withoutMerit),
+                BlindVoteConsensus.getHashOfCiphertexts(withMerit)) < 0 ? 0 : 1;
+
+        for (long[] stakeFields : new long[][]{{1, 9}, {9, 1}}) {
+            List<BlindVote> stored = List.of(withStake(withoutMerit, stakeFields[0]),
+                    withStake(withMerit, stakeFields[1]));
+
+            ActivatedCycle cycle = processVoteResultOfActivatedCycle(key, stored, stored, proposal);
+
+            verify(cycle.dao()).addDecryptedBallotsWithMeritsSet(argThat(ballots -> ballots.size() == 1 &&
+                    ballots.iterator().next().getMeritList().getList().size() == expectedMeritClaims));
+            assertTrue(cycle.results().getVoteResultExceptions().isEmpty());
+        }
+    }
+
+    @Test
+    void fromPayloadCommitmentActivationTheRevealOfABlindVoteTxOfAnEarlierClientDoesNotCount() throws Exception {
+        int height = DaoHardFork.getBlindVotePayloadCommitmentActivationHeight();
+        SecretKey key = BlindVoteConsensus.createSecretKey();
+        Proposal proposal = new GenericProposal("name", "https://bisq.network", null).cloneProposal(PROPOSAL_TX_ID);
+        BlindVote committed = blindVote(key, true);
+        // A client without the rule created a blind vote with the earlier OP_RETURN version, which no node with the
+        // rule stores, and revealed with the list hash of the earlier rule. With 25 % of the revealed stake it would
+        // keep the list hash of the voters with the rule below 80 %.
+        SecretKey earlierClientKey = BlindVoteConsensus.createSecretKey();
+        BlindVote ofEarlierClient = withTxId(blindVote(earlierClientKey, false), SECOND_BLIND_VOTE_TX_ID);
+        List<RevealOnChain> reveals = List.of(new RevealOnChain(VOTE_REVEAL_TX_ID,
+                        BLIND_VOTE_TX_ID,
+                        750_000,
+                        VoteRevealConsensus.getOpReturnData(VoteRevealConsensus.getHashOfBlindVoteList(
+                                List.of(committed), height), key),
+                        BlindVoteConsensus.getPayloadCommitmentOpReturnData(committed.getEncryptedVotes(),
+                                committed.getEncryptedMeritList())),
+                new RevealOnChain(SECOND_VOTE_REVEAL_TX_ID,
+                        SECOND_BLIND_VOTE_TX_ID,
+                        250_000,
+                        VoteRevealConsensus.getOpReturnData(VoteRevealConsensus.getHashOfBlindVoteList(
+                                List.of(ofEarlierClient), BEFORE_PAYLOAD_COMMITMENT_ACTIVATION), earlierClientKey),
+                        BlindVoteConsensus.getOpReturnData(BlindVoteConsensus.getHashOfEncryptedVotes(
+                                ofEarlierClient.getEncryptedVotes()))));
+
+        ActivatedCycle cycle = processVoteResultOfActivatedCycle(reveals, List.of(committed), proposal);
+
+        assertProposalAcceptedWithoutRepublishRequest(cycle);
+    }
+
+    @Test
+    void beforePayloadCommitmentActivationTheRevealOfABlindVoteTxCountsWhateverItsVersion() throws Exception {
+        SecretKey key = BlindVoteConsensus.createSecretKey();
+        DaoStateService daoStateService = mock(DaoStateService.class);
+        PeriodService periodService = mock(PeriodService.class);
+        BlindVote blindVote = blindVote(key, true);
+        configureVoteReveals(daoStateService, periodService, BEFORE_PAYLOAD_COMMITMENT_ACTIVATION,
+                List.of(new RevealOnChain(VOTE_REVEAL_TX_ID,
+                        BLIND_VOTE_TX_ID,
+                        123_456,
+                        VoteRevealConsensus.getOpReturnData(new byte[20], key),
+                        BlindVoteConsensus.getPayloadCommitmentOpReturnData(blindVote.getEncryptedVotes(),
+                                blindVote.getEncryptedMeritList()))));
+        VoteResultService voteResultService = voteResultService(daoStateService,
+                periodService,
+                mock(BlindVoteListService.class),
+                new GenericProposal("name", "https://bisq.network", null).cloneProposal(PROPOSAL_TX_ID));
+
+        Set<DecryptedBallotsWithMerits> result =
+                voteResultService.getVoteRevealDataSet(BEFORE_PAYLOAD_COMMITMENT_ACTIVATION);
+
+        assertEquals(1, result.size());
+        assertEquals(123_456, result.iterator().next().getStake());
+    }
+
+    // The reveal of a blind vote tx of an earlier cycle, and from the payload commitment activation that of a blind
+    // vote tx without the OP_RETURN version of the rule, only unlock the stake. A cycle with only such reveals had no
+    // vote, which is no failure of the vote result.
+    @Test
+    void aCycleWithOnlyVoteRevealsWhichDoNotCountHasNoVoteAndNoVoteResultException() throws Exception {
+        int height = DaoHardFork.getBlindVotePayloadCommitmentActivationHeight();
+        SecretKey key = BlindVoteConsensus.createSecretKey();
+        DaoStateService daoStateService = mock(DaoStateService.class);
+        PeriodService periodService = mock(PeriodService.class);
+        BlindVote blindVote = blindVote(key, true);
+        configureVoteReveals(daoStateService, periodService, height,
+                List.of(new RevealOnChain(VOTE_REVEAL_TX_ID,
+                                BLIND_VOTE_TX_ID,
+                                123_456,
+                                VoteRevealConsensus.getOpReturnData(new byte[20], key),
+                                BlindVoteConsensus.getOpReturnData(
+                                        BlindVoteConsensus.getHashOfEncryptedVotes(blindVote.getEncryptedVotes()))),
+                        new RevealOnChain(SECOND_VOTE_REVEAL_TX_ID,
+                                SECOND_BLIND_VOTE_TX_ID,
+                                654_321,
+                                VoteRevealConsensus.getOpReturnData(new byte[20], key),
+                                BlindVoteConsensus.getPayloadCommitmentOpReturnData(blindVote.getEncryptedVotes(),
+                                        blindVote.getEncryptedMeritList()))));
+        when(periodService.isTxInPhaseAndCycle(SECOND_BLIND_VOTE_TX_ID, DaoPhase.Phase.BLIND_VOTE, height))
+                .thenReturn(false);
+        VoteResultService voteResultService = voteResultService(daoStateService,
+                periodService,
+                mock(BlindVoteListService.class),
+                new GenericProposal("name", "https://bisq.network", null).cloneProposal(PROPOSAL_TX_ID));
+
+        assertEquals(Set.of(), voteResultService.getVoteRevealDataSet(height));
+        assertTrue(voteResultService.getVoteResultExceptions().isEmpty());
+    }
+
+    private record ActivatedCycle(DaoStateService dao, VoteResultService results,
+                                  MissingDataRequestService requests) {
+    }
+
+    // Runs the vote result of the first cycle with the payload commitment, in which the voter of BLIND_VOTE_TX_ID
+    // revealed with the given key and the majority committed to the given list.
+    private static ActivatedCycle processVoteResultOfActivatedCycle(SecretKey key,
+                                                                    List<BlindVote> stored,
+                                                                    List<BlindVote> majorityList,
+                                                                    Proposal proposal) throws Exception {
+        int height = DaoHardFork.getBlindVotePayloadCommitmentActivationHeight();
+        return processVoteResultOfActivatedCycle(List.of(new RevealOnChain(VOTE_REVEAL_TX_ID,
+                        BLIND_VOTE_TX_ID,
+                        123_456,
+                        VoteRevealConsensus.getOpReturnData(VoteRevealConsensus.getHashOfBlindVoteList(majorityList,
+                                height), key),
+                        blindVoteOpReturnDataOfRule(height))),
+                stored,
+                proposal);
+    }
+
+    private static ActivatedCycle processVoteResultOfActivatedCycle(List<RevealOnChain> reveals,
+                                                                    List<BlindVote> stored,
+                                                                    Proposal proposal) {
+        DaoStateService dao = mock(DaoStateService.class);
+        PeriodService periods = mock(PeriodService.class);
+        int height = DaoHardFork.getBlindVotePayloadCommitmentActivationHeight();
+        configureVoteReveals(dao, periods, height, reveals);
+        when(periods.getFirstBlockOfPhase(height, DaoPhase.Phase.RESULT)).thenReturn(height);
+        when(dao.getParamValueAsCoin(any(Param.class), anyInt())).thenReturn(Coin.valueOf(100));
+        when(dao.getParamValueAsPercentDouble(any(Param.class), anyInt())).thenReturn(0.5);
+        BlindVoteListService votes = mock(BlindVoteListService.class);
+        when(votes.getBlindVotesInPhaseAndCycle()).thenReturn(stored);
+        MissingDataRequestService requests = mock(MissingDataRequestService.class);
+        VoteResultService results = voteResultService(dao, periods, votes, requests, proposal);
+        Block block = mock(Block.class);
+        when(block.getHeight()).thenReturn(height);
+
+        results.onParseBlockComplete(block);
+
+        return new ActivatedCycle(dao, results, requests);
+    }
+
+    private static void assertProposalAcceptedWithoutRepublishRequest(ActivatedCycle cycle) {
+        verify(cycle.dao()).addDecryptedBallotsWithMeritsSet(argThat(ballots ->
+                ballots.size() == 1 && ballots.iterator().next().getVote(PROPOSAL_TX_ID).orElseThrow().isAccepted()));
+        verify(cycle.dao()).addEvaluatedProposalSet(argThat(proposals ->
+                proposals.size() == 1 && proposals.iterator().next().isAccepted()));
+        assertTrue(cycle.results().getVoteResultExceptions().isEmpty());
+        verifyNoInteractions(cycle.requests());
+    }
 
     @Test
     void getCombinedStakeAddsStakeAndMerit() {
@@ -477,7 +725,8 @@ class VoteResultServiceTest {
                 .cloneProposal(PROPOSAL_TX_ID);
         BlindVote honestBlindVote = blindVote(secretKey, false);
         BlindVote forgedBlindVote = blindVoteWithMalformedMerit(secretKey, false);
-        byte[] majorityBlindVoteListHash = VoteRevealConsensus.getHashOfBlindVoteList(List.of(honestBlindVote));
+        byte[] majorityBlindVoteListHash = VoteRevealConsensus.getHashOfBlindVoteList(List.of(honestBlindVote),
+                chainHeight);
 
         DaoStateService daoStateService = mock(DaoStateService.class);
         PeriodService periodService = mock(PeriodService.class);
@@ -518,7 +767,7 @@ class VoteResultServiceTest {
                 .cloneProposal(PROPOSAL_TX_ID);
         BlindVote malformedBlindVote = blindVoteWithMalformedMerit(secretKey, false);
         byte[] majorityBlindVoteListHash = VoteRevealConsensus.getHashOfBlindVoteList(
-                List.of(malformedBlindVote));
+                List.of(malformedBlindVote), chainHeight);
 
         DaoStateService daoStateService = mock(DaoStateService.class);
         PeriodService periodService = mock(PeriodService.class);
@@ -625,7 +874,8 @@ class VoteResultServiceTest {
         Proposal proposal = new GenericProposal("name", "https://bisq.network", null)
                 .cloneProposal(PROPOSAL_TX_ID);
         BlindVote missingBlindVote = blindVote(secretKey, false);
-        byte[] majorityBlindVoteListHash = VoteRevealConsensus.getHashOfBlindVoteList(List.of(missingBlindVote));
+        byte[] majorityBlindVoteListHash = VoteRevealConsensus.getHashOfBlindVoteList(List.of(missingBlindVote),
+                ACTIVATION_HEIGHT);
         DaoStateService daoStateService = mock(DaoStateService.class);
         PeriodService periodService = mock(PeriodService.class);
         BlindVoteListService blindVoteListService = mock(BlindVoteListService.class);
@@ -648,6 +898,9 @@ class VoteResultServiceTest {
         voteResultService.onParseBlockComplete(block);
 
         verify(missingDataRequestService).sendRepublishRequest();
+        assertEquals(1, voteResultService.getVoteResultExceptions().size());
+        verify(daoStateService, never()).addDecryptedBallotsWithMeritsSet(anySet());
+        verify(daoStateService, never()).addEvaluatedProposalSet(anySet());
     }
 
     @Test
@@ -864,7 +1117,8 @@ class VoteResultServiceTest {
         int chainHeight = DaoHardFork.getBlindVoteMeritDecryptabilityActivationHeight();
         SecretKey secretKey = BlindVoteConsensus.createSecretKey();
         BlindVote blindVote = blindVote(voteWithProposalTxIdListBytes, secretKey);
-        byte[] majorityBlindVoteListHash = VoteRevealConsensus.getHashOfBlindVoteList(List.of(blindVote));
+        byte[] majorityBlindVoteListHash = VoteRevealConsensus.getHashOfBlindVoteList(List.of(blindVote),
+                chainHeight);
 
         DaoStateService daoStateService = mock(DaoStateService.class);
         PeriodService periodService = mock(PeriodService.class);
@@ -953,33 +1207,72 @@ class VoteResultServiceTest {
                                                           SecretKey secretKey,
                                                           byte[] hashOfBlindVoteList,
                                                           int chainHeight) throws Exception {
-        TxOutput voteRevealTxOutput = voteRevealTxOutput(secretKey, hashOfBlindVoteList);
-        when(daoStateService.getVoteRevealOpReturnTxOutputs()).thenReturn(Set.of(voteRevealTxOutput));
-        when(periodService.isTxInCorrectCycle(VOTE_REVEAL_TX_ID, chainHeight)).thenReturn(true);
-        when(periodService.isTxInPhase(VOTE_REVEAL_TX_ID, DaoPhase.Phase.VOTE_REVEAL)).thenReturn(true);
-        when(periodService.getCurrentCycle()).thenReturn(mock(Cycle.class));
+        configureVoteReveals(daoStateService, periodService, chainHeight, List.of(new RevealOnChain(VOTE_REVEAL_TX_ID,
+                BLIND_VOTE_TX_ID,
+                123_456,
+                VoteRevealConsensus.getOpReturnData(hashOfBlindVoteList, secretKey),
+                blindVoteOpReturnDataOfRule(chainHeight))));
+    }
 
-        Tx voteRevealTx = mock(Tx.class);
-        TxInput stakeTxInput = mock(TxInput.class);
-        when(voteRevealTx.getTxInputs()).thenReturn(ImmutableList.of(stakeTxInput));
-        when(daoStateService.getTx(VOTE_REVEAL_TX_ID)).thenReturn(Optional.of(voteRevealTx));
+    // A vote reveal transaction, the blind vote transaction whose stake it spends, and their OP_RETURN data.
+    private record RevealOnChain(String voteRevealTxId,
+                                 String blindVoteTxId,
+                                 long stake,
+                                 byte[] voteRevealOpReturnData,
+                                 byte[] blindVoteOpReturnData) {
+    }
 
-        TxOutput blindVoteStakeOutput = mock(TxOutput.class);
-        when(blindVoteStakeOutput.getTxOutputType()).thenReturn(TxOutputType.BLIND_VOTE_LOCK_STAKE_OUTPUT);
-        when(blindVoteStakeOutput.getTxId()).thenReturn(BLIND_VOTE_TX_ID);
-        when(blindVoteStakeOutput.getValue()).thenReturn(123_456L);
-        when(daoStateService.getConnectedTxOutput(stakeTxInput)).thenReturn(Optional.of(blindVoteStakeOutput));
-        when(periodService.isTxInPhaseAndCycle(BLIND_VOTE_TX_ID, DaoPhase.Phase.BLIND_VOTE, chainHeight))
-                .thenReturn(true);
-
+    private static void configureVoteReveals(DaoStateService daoStateService,
+                                             PeriodService periodService,
+                                             int chainHeight,
+                                             List<RevealOnChain> reveals) {
+        Set<TxOutput> voteRevealTxOutputs = new HashSet<>();
         int blindVoteBlockHeight = chainHeight - 10;
-        Tx blindVoteTx = mock(Tx.class);
-        when(blindVoteTx.getId()).thenReturn(BLIND_VOTE_TX_ID);
-        when(blindVoteTx.getBlockHeight()).thenReturn(blindVoteBlockHeight);
-        when(daoStateService.getTx(BLIND_VOTE_TX_ID)).thenReturn(Optional.of(blindVoteTx));
-        when(daoStateService.getOptionalTxType(BLIND_VOTE_TX_ID)).thenReturn(Optional.of(TxType.BLIND_VOTE));
+        for (RevealOnChain reveal : reveals) {
+            TxOutput voteRevealTxOutput = mock(TxOutput.class);
+            when(voteRevealTxOutput.getTxId()).thenReturn(reveal.voteRevealTxId());
+            when(voteRevealTxOutput.getOpReturnData()).thenReturn(reveal.voteRevealOpReturnData());
+            voteRevealTxOutputs.add(voteRevealTxOutput);
+            when(periodService.isTxInCorrectCycle(reveal.voteRevealTxId(), chainHeight)).thenReturn(true);
+            when(periodService.isTxInPhase(reveal.voteRevealTxId(), DaoPhase.Phase.VOTE_REVEAL)).thenReturn(true);
+
+            Tx voteRevealTx = mock(Tx.class);
+            TxInput stakeTxInput = mock(TxInput.class);
+            when(voteRevealTx.getTxInputs()).thenReturn(ImmutableList.of(stakeTxInput));
+            when(daoStateService.getTx(reveal.voteRevealTxId())).thenReturn(Optional.of(voteRevealTx));
+
+            TxOutput blindVoteStakeOutput = mock(TxOutput.class);
+            when(blindVoteStakeOutput.getTxOutputType()).thenReturn(TxOutputType.BLIND_VOTE_LOCK_STAKE_OUTPUT);
+            when(blindVoteStakeOutput.getTxId()).thenReturn(reveal.blindVoteTxId());
+            when(blindVoteStakeOutput.getValue()).thenReturn(reveal.stake());
+            when(daoStateService.getConnectedTxOutput(stakeTxInput)).thenReturn(Optional.of(blindVoteStakeOutput));
+            when(periodService.isTxInPhaseAndCycle(reveal.blindVoteTxId(), DaoPhase.Phase.BLIND_VOTE, chainHeight))
+                    .thenReturn(true);
+
+            TxOutput blindVoteOpReturnOutput = mock(TxOutput.class);
+            when(blindVoteOpReturnOutput.getOpReturnData()).thenReturn(reveal.blindVoteOpReturnData());
+            Tx blindVoteTx = mock(Tx.class);
+            when(blindVoteTx.getId()).thenReturn(reveal.blindVoteTxId());
+            when(blindVoteTx.getBlockHeight()).thenReturn(blindVoteBlockHeight);
+            when(blindVoteTx.getTxOutputs()).thenReturn(ImmutableList.of(blindVoteStakeOutput, blindVoteOpReturnOutput));
+            when(blindVoteTx.getLastTxOutput()).thenReturn(blindVoteOpReturnOutput);
+            when(daoStateService.getTx(reveal.blindVoteTxId())).thenReturn(Optional.of(blindVoteTx));
+            when(daoStateService.getOptionalTxType(reveal.blindVoteTxId())).thenReturn(Optional.of(TxType.BLIND_VOTE));
+        }
+        when(daoStateService.getVoteRevealOpReturnTxOutputs()).thenReturn(voteRevealTxOutputs);
+        when(periodService.getCurrentCycle()).thenReturn(mock(Cycle.class));
         when(periodService.isTxInCorrectCycle(blindVoteBlockHeight, chainHeight)).thenReturn(true);
         when(periodService.isInPhase(blindVoteBlockHeight, DaoPhase.Phase.BLIND_VOTE)).thenReturn(true);
+    }
+
+    // The OP_RETURN data of a blind vote transaction created with the rule of the cycle with the given result
+    // evaluation height.
+    private static byte[] blindVoteOpReturnDataOfRule(int resultEvaluationHeight) throws Exception {
+        byte[] encryptedVotes = {0x01};
+        byte[] encryptedMeritList = {0x02};
+        return DaoHardFork.isBlindVotePayloadCommitmentActivated(resultEvaluationHeight) ?
+                BlindVoteConsensus.getPayloadCommitmentOpReturnData(encryptedVotes, encryptedMeritList) :
+                BlindVoteConsensus.getOpReturnData(BlindVoteConsensus.getHashOfEncryptedVotes(encryptedVotes));
     }
 
     private static TxOutput voteRevealTxOutput(SecretKey secretKey) throws Exception {
@@ -1054,6 +1347,22 @@ class VoteResultServiceTest {
                 blindVote.getStake(),
                 blindVote.getEncryptedMeritList(),
                 blindVote.getDate());
+    }
+
+    private static BlindVote withStake(BlindVote blindVote, long stake) {
+        return new BlindVote(blindVote.getEncryptedVotes(),
+                blindVote.getTxId(),
+                stake,
+                blindVote.getEncryptedMeritList(),
+                blindVote.getDate());
+    }
+
+    private static BlindVote withDate(BlindVote blindVote, long date) {
+        return new BlindVote(blindVote.getEncryptedVotes(),
+                blindVote.getTxId(),
+                blindVote.getStake(),
+                blindVote.getEncryptedMeritList(),
+                date);
     }
 
     private static DecryptedBallotsWithMerits voteRevealData(String blindVoteTxId,

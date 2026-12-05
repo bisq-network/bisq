@@ -30,6 +30,8 @@ import org.bitcoinj.core.Sha256Hash;
 
 import com.google.common.annotations.VisibleForTesting;
 
+import java.util.Optional;
+
 import lombok.extern.slf4j.Slf4j;
 
 import static com.google.common.base.Preconditions.checkArgument;
@@ -42,16 +44,26 @@ public class MeritConsensusLegacy {
     public static long getMeritStake(String blindVoteTxId, MeritList meritList, DaoStateService daoStateService) {
         // We need to take the chain height when the blindVoteTx got published so we get the same merit for the vote even at
         // later blocks (merit decreases with each block).
-        int blindVoteTxHeight = daoStateService.getTx(blindVoteTxId).map(Tx::getBlockHeight).orElse(0);
+        Optional<Tx> blindVoteTx = daoStateService.getTx(blindVoteTxId);
+        int blindVoteTxHeight = blindVoteTx.map(Tx::getBlockHeight).orElse(0);
         if (blindVoteTxHeight == 0) {
             log.error("Error at getMeritStake: blindVoteTx not found in daoStateService. blindVoteTxId=" + blindVoteTxId);
+            return 0;
+        }
+        // The signed message is selected by the cycle of the blind vote, not by the rules evaluating it.
+        Optional<Sha256Hash> meritSignatureMessage =
+                MeritConsensus.getMeritSignatureMessage(blindVoteTxId, blindVoteTx.get(), daoStateService);
+        if (meritSignatureMessage.isEmpty()) {
             return 0;
         }
 
         // We only use past issuance. In case we would calculate the merit after the vote result phase we have the
         // issuance from the same cycle but we must not add that to the merit.
         return meritList.getList().stream()
-                .filter(merit -> isSignatureValid(merit.getSignature(), merit.getIssuance().getPubKey(), blindVoteTxId))
+                .filter(merit -> isSignatureValid(merit.getSignature(),
+                        merit.getIssuance().getPubKey(),
+                        blindVoteTxId,
+                        meritSignatureMessage.get()))
                 .filter(merit -> merit.getIssuance().getChainHeight() <= blindVoteTxHeight)
                 .mapToLong(merit -> {
                     try {
@@ -71,9 +83,12 @@ public class MeritConsensusLegacy {
     }
 
     @VisibleForTesting
-    private static boolean isSignatureValid(byte[] signatureFromMerit, String pubKeyAsHex, String blindVoteTxId) {
-        // We verify if signature of hash of blindVoteTxId is correct. EC key from first input for blind vote tx is
-        // used for signature.
+    private static boolean isSignatureValid(byte[] signatureFromMerit,
+                                            String pubKeyAsHex,
+                                            String blindVoteTxId,
+                                            Sha256Hash meritSignatureMessage) {
+        // We verify if signature of the merit signature message is correct. EC key from first input for blind vote tx
+        // is used for signature.
         if (pubKeyAsHex == null) {
             log.error("Error at isSignatureValid: pubKeyAsHex is null");
             return false;
@@ -83,8 +98,7 @@ public class MeritConsensusLegacy {
         try {
             ECKey pubKey = ECKey.fromPublicOnly(Utilities.decodeFromHex(pubKeyAsHex));
             ECKey.ECDSASignature signature = ECKey.ECDSASignature.decodeFromDER(signatureFromMerit).toCanonicalised();
-            Sha256Hash msg = Sha256Hash.wrap(blindVoteTxId);
-            result = pubKey.verify(msg, signature);
+            result = pubKey.verify(meritSignatureMessage, signature);
         } catch (Throwable t) {
             log.error("Signature verification of issuance failed: " + t.toString());
         }

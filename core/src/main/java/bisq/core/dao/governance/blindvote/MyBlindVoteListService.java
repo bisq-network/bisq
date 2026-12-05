@@ -25,6 +25,7 @@ import bisq.core.btc.wallet.BtcWalletService;
 import bisq.core.btc.wallet.TxBroadcaster;
 import bisq.core.btc.wallet.WalletsManager;
 import bisq.core.crypto.LowRSigningKey;
+import bisq.core.dao.DaoHardFork;
 import bisq.core.dao.DaoSetupService;
 import bisq.core.dao.exceptions.PublishToP2PNetworkException;
 import bisq.core.dao.governance.ballot.BallotListService;
@@ -63,6 +64,7 @@ import org.bitcoinj.core.ECKey;
 import org.bitcoinj.core.InsufficientMoneyException;
 import org.bitcoinj.core.Sha256Hash;
 import org.bitcoinj.core.Transaction;
+import org.bitcoinj.core.TransactionOutPoint;
 
 import javax.inject.Inject;
 import javax.inject.Named;
@@ -207,15 +209,26 @@ public class MyBlindVoteListService implements PersistedDataHost, DaoStateListen
 
     public void publishBlindVote(Coin stake, ResultHandler resultHandler, ExceptionHandler exceptionHandler) {
         try {
+            int chainHeight = daoStateService.getChainHeight();
+            // The rules for the blind vote are selected by the result evaluation height of its cycle.
+            int resultEvaluationHeight = periodService.getFirstBlockOfPhase(chainHeight, DaoPhase.Phase.RESULT);
+            if (resultEvaluationHeight <= 0) {
+                exceptionHandler.handleException(new IllegalStateException(
+                        "No DAO cycle found for the blind vote. chainHeight=" + chainHeight));
+                return;
+            }
+
             SecretKey secretKey = BlindVoteConsensus.createSecretKey();
             BallotList sortedBallotList = BlindVoteConsensus.getSortedBallotList(ballotListService);
             byte[] encryptedVotes = getEncryptedVotes(sortedBallotList, secretKey);
-            byte[] opReturnData = getOpReturnData(encryptedVotes);
-            Coin blindVoteFee = BlindVoteConsensus.getFee(daoStateService, daoStateService.getChainHeight());
-            Transaction blindVoteTx = getBlindVoteTx(stake, blindVoteFee, opReturnData);
+            Coin blindVoteFee = BlindVoteConsensus.getFee(daoStateService, chainHeight);
+            Tuple2<Transaction, byte[]> blindVoteTxAndEncryptedMeritList =
+                    DaoHardFork.isBlindVotePayloadCommitmentActivated(resultEvaluationHeight) ?
+                            getBlindVoteTxCommittingToMeritList(stake, blindVoteFee, encryptedVotes, secretKey) :
+                            getBlindVoteTxWithUncommittedMeritList(stake, blindVoteFee, encryptedVotes, secretKey);
+            Transaction blindVoteTx = blindVoteTxAndEncryptedMeritList.first;
+            byte[] encryptedMeritList = blindVoteTxAndEncryptedMeritList.second;
             String blindVoteTxId = blindVoteTx.getTxId().toString();
-
-            byte[] encryptedMeritList = getEncryptedMeritList(blindVoteTxId, secretKey);
 
             // We prefer to not wait for the tx broadcast as if the tx broadcast would fail we still prefer to have our
             // blind vote stored and broadcasted to the p2p network. The tx might get re-broadcasted at a restart and
@@ -295,16 +308,53 @@ public class MyBlindVoteListService implements PersistedDataHost, DaoStateListen
         }
     }
 
+    // From the blind-vote payload commitment activation the merit list is signed for the outpoint which the first input
+    // spends. That outpoint is fixed before the transaction ID exists, so the transaction commits to the encrypted
+    // merit list as well as to the encrypted votes.
+    private Tuple2<Transaction, byte[]> getBlindVoteTxCommittingToMeritList(Coin stake,
+                                                                            Coin fee,
+                                                                            byte[] encryptedVotes,
+                                                                            SecretKey secretKey)
+            throws InsufficientMoneyException, WalletException, TransactionVerificationException, CryptoException,
+            IOException {
+        Transaction preparedTx = bsqWalletService.getPreparedBlindVoteTx(fee, stake);
+        TransactionOutPoint spentOutPoint = preparedTx.getInput(0).getOutpoint();
+        Sha256Hash meritSignatureMessage = MeritConsensus.getFirstInputMeritSignatureMessage(spentOutPoint);
+        byte[] encryptedMeritList = getEncryptedMeritList(meritSignatureMessage, secretKey);
+        byte[] opReturnData = BlindVoteConsensus.getPayloadCommitmentOpReturnData(encryptedVotes, encryptedMeritList);
+        Transaction blindVoteTx = completeBlindVoteTx(preparedTx, opReturnData);
+        // The merit list is only valid if the completed transaction spends the same outpoint with its first input.
+        if (!MeritConsensus.getFirstInputMeritSignatureMessage(blindVoteTx.getInput(0).getOutpoint())
+                .equals(meritSignatureMessage)) {
+            throw new TransactionVerificationException("The first input of the blind vote tx does not spend the " +
+                    "outpoint which the merit list is signed for. blindVoteTxId=" + blindVoteTx.getTxId());
+        }
+        return new Tuple2<>(blindVoteTx, encryptedMeritList);
+    }
+
+    // Before the blind-vote payload commitment activation the merit list is signed for the transaction ID, so the
+    // transaction commits only to the encrypted votes.
+    private Tuple2<Transaction, byte[]> getBlindVoteTxWithUncommittedMeritList(Coin stake,
+                                                                               Coin fee,
+                                                                               byte[] encryptedVotes,
+                                                                               SecretKey secretKey)
+            throws InsufficientMoneyException, WalletException, TransactionVerificationException, CryptoException,
+            IOException {
+        Transaction blindVoteTx = getBlindVoteTx(stake, fee, getOpReturnData(encryptedVotes));
+        byte[] encryptedMeritList = getEncryptedMeritList(Sha256Hash.wrap(blindVoteTx.getTxId().toString()),
+                secretKey);
+        return new Tuple2<>(blindVoteTx, encryptedMeritList);
+    }
+
     private byte[] getOpReturnData(byte[] encryptedVotes) throws IOException {
-        // We cannot use hash of whole blindVote data because we create the merit signature with the blindVoteTxId
-        // So we use the encryptedVotes for the hash only.
         final byte[] hash = BlindVoteConsensus.getHashOfEncryptedVotes(encryptedVotes);
         log.info("Sha256Ripemd160 hash of encryptedVotes: " + Utilities.bytesAsHexString(hash));
         return BlindVoteConsensus.getOpReturnData(hash);
     }
 
-    private byte[] getEncryptedMeritList(String blindVoteTxId, SecretKey secretKey) throws CryptoException {
-        MeritList meritList = getMerits(blindVoteTxId);
+    private byte[] getEncryptedMeritList(Sha256Hash meritSignatureMessage, SecretKey secretKey)
+            throws CryptoException {
+        MeritList meritList = getMerits(meritSignatureMessage);
         byte[] canonicalPlaintext = meritList.encodeCanonical();
         if (verifyBlindVoteEncryptedMeritListSerialization) {
             verifyBlindVotePlaintextSerializationMatchesLegacy("encrypted merit list",
@@ -319,8 +369,8 @@ public class MyBlindVoteListService implements PersistedDataHost, DaoStateListen
         return meritList.serializeForHash();
     }
 
-    // blindVoteTxId is null if we use the method from the getCurrentlyAvailableMerit call.
-    public MeritList getMerits(@Nullable String blindVoteTxId) {
+    // meritSignatureMessage is null if we use the method from the getCurrentlyAvailableMerit call.
+    public MeritList getMerits(@Nullable Sha256Hash meritSignatureMessage) {
         // Create a lookup set for txIds of own comp. requests from past cycles (we ignore request form that cycle)
         Set<String> myCompensationProposalTxIs = myProposalListService.getList().stream()
                 .filter(proposal -> proposal instanceof CompensationProposal)
@@ -337,7 +387,7 @@ public class MyBlindVoteListService implements PersistedDataHost, DaoStateListen
                         return null;
 
                     byte[] signatureAsBytes;
-                    if (blindVoteTxId != null) {
+                    if (meritSignatureMessage != null) {
                         String pubKey = issuance.getPubKey();
                         if (pubKey == null) {
                             // Maybe add exception
@@ -354,8 +404,8 @@ public class MyBlindVoteListService implements PersistedDataHost, DaoStateListen
                             return null;
                         }
 
-                        // We sign the txId so we be sure that the signature could not be used by anyone else
-                        // In the verification the txId will be checked as well.
+                        // The message binds the signature to one blind vote, so that it cannot be used by anyone
+                        // else. The verification uses the same message.
 
                         // As we use BitcoinJ EC keys we extend our consensus dependency to BitcoinJ.
                         // Alternative would be to use our own Sig Key but then we need to share the key separately.
@@ -363,8 +413,8 @@ public class MyBlindVoteListService implements PersistedDataHost, DaoStateListen
                         // in BitcoinJ would break our consensus we would need to fall back to the old BitcoinJ EC
                         // implementation.
                         ECKey.ECDSASignature signature = bsqWalletService.isEncrypted() ?
-                                key.sign(Sha256Hash.wrap(blindVoteTxId), bsqWalletService.getAesKey()) :
-                                key.sign(Sha256Hash.wrap(blindVoteTxId));
+                                key.sign(meritSignatureMessage, bsqWalletService.getAesKey()) :
+                                key.sign(meritSignatureMessage);
                         signatureAsBytes = signature.encodeToDER();
                     } else {
                         // In case we use it for requesting the currently available merit we don't apply a signature
@@ -397,6 +447,11 @@ public class MyBlindVoteListService implements PersistedDataHost, DaoStateListen
     private Transaction getBlindVoteTx(Coin stake, Coin fee, byte[] opReturnData)
             throws InsufficientMoneyException, WalletException, TransactionVerificationException {
         Transaction preparedTx = bsqWalletService.getPreparedBlindVoteTx(fee, stake);
+        return completeBlindVoteTx(preparedTx, opReturnData);
+    }
+
+    private Transaction completeBlindVoteTx(Transaction preparedTx, byte[] opReturnData)
+            throws InsufficientMoneyException, WalletException, TransactionVerificationException {
         Transaction txWithBtcFee = btcWalletService.completePreparedBlindVoteTx(preparedTx, opReturnData);
         return bsqWalletService.signTxAndVerifyNoDustOutputs(txWithBtcFee);
     }

@@ -17,11 +17,14 @@
 
 package bisq.core.dao.monitoring;
 
+import bisq.core.dao.DaoHardFork;
 import bisq.core.dao.DaoSetupService;
 import bisq.core.dao.governance.blindvote.BlindVote;
+import bisq.core.dao.governance.blindvote.BlindVoteConsensus;
 import bisq.core.dao.governance.blindvote.BlindVoteListService;
 import bisq.core.dao.governance.blindvote.MyBlindVoteList;
 import bisq.core.dao.governance.period.PeriodService;
+import bisq.core.dao.governance.votereveal.VoteRevealConsensus;
 import bisq.core.dao.monitoring.model.BlindVoteStateBlock;
 import bisq.core.dao.monitoring.model.BlindVoteStateHash;
 import bisq.core.dao.monitoring.network.BlindVoteStateNetworkService;
@@ -41,6 +44,8 @@ import bisq.network.p2p.seed.SeedNodeRepository;
 
 import bisq.common.UserThread;
 import bisq.common.crypto.Hash;
+
+import com.google.common.annotations.VisibleForTesting;
 
 import javax.inject.Inject;
 
@@ -267,8 +272,8 @@ public class BlindVoteStateMonitoringService implements DaoSetupService, DaoStat
                     .sorted(Comparator.comparing(BlindVote::getTxId))
                     .collect(Collectors.toList());
 
-            // We use MyBlindVoteList to get the canonical bytes from the blindVotes list
-            byte[] serializedBlindVotes = new MyBlindVoteList(blindVotes).encodeCanonical();
+            int resultEvaluationHeight = cycle.getFirstBlockOfPhase(DaoPhase.Phase.RESULT);
+            byte[] blindVoteStateData = getBlindVoteStateData(blindVotes, resultEvaluationHeight);
 
             byte[] prevHash;
             if (blindVoteStateBlockChain.isEmpty()) {
@@ -276,10 +281,11 @@ public class BlindVoteStateMonitoringService implements DaoSetupService, DaoStat
             } else {
                 prevHash = blindVoteStateBlockChain.getLast().getHash();
             }
-            byte[] combined = ArrayUtils.addAll(prevHash, serializedBlindVotes);
+            byte[] combined = ArrayUtils.addAll(prevHash, blindVoteStateData);
             byte[] hash = Hash.getSha256Ripemd160hash(combined);
 
-            BlindVoteStateHash myBlindVoteStateHash = new BlindVoteStateHash(blockHeight, hash, blindVotes.size());
+            BlindVoteStateHash myBlindVoteStateHash = new BlindVoteStateHash(blockHeight, hash,
+                    getNumBlindVotes(blindVotes, resultEvaluationHeight));
             BlindVoteStateBlock blindVoteStateBlock = new BlindVoteStateBlock(myBlindVoteStateHash);
             blindVoteStateBlockChain.add(blindVoteStateBlock);
             blindVoteStateHashChain.add(myBlindVoteStateHash);
@@ -346,6 +352,26 @@ public class BlindVoteStateMonitoringService implements DaoSetupService, DaoStat
         }
 
         return changed.get();
+    }
+
+    // From the blind-vote payload commitment activation the state of a cycle is the list hash which its vote reveals
+    // commit to, so payloads which differ only in the fields their transaction does not commit to give the same state
+    // on every node. Before the activation it covers the canonical bytes of every payload in the given order.
+    @VisibleForTesting
+    static byte[] getBlindVoteStateData(List<BlindVote> blindVotes, int resultEvaluationHeight) {
+        if (DaoHardFork.isBlindVotePayloadCommitmentActivated(resultEvaluationHeight)) {
+            return VoteRevealConsensus.getHashOfBlindVoteList(blindVotes, resultEvaluationHeight);
+        }
+        // We use MyBlindVoteList to get the canonical bytes from the blindVotes list
+        return new MyBlindVoteList(blindVotes).encodeCanonical();
+    }
+
+    @VisibleForTesting
+    static int getNumBlindVotes(List<BlindVote> blindVotes, int resultEvaluationHeight) {
+        if (DaoHardFork.isBlindVotePayloadCommitmentActivated(resultEvaluationHeight)) {
+            return BlindVoteConsensus.getSortedBlindVoteListOfCycle(blindVotes, resultEvaluationHeight).size();
+        }
+        return blindVotes.size();
     }
 
     private boolean isFirstBlockOfBlindVotePhase(int blockHeight) {

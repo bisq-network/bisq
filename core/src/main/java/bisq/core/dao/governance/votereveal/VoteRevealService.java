@@ -137,7 +137,7 @@ public class VoteRevealService implements DaoStateListener, DaoSetupService {
         int resultEvaluationHeight = periodService.getFirstBlockOfPhase(chainHeight, DaoPhase.Phase.RESULT);
         List<BlindVote> blindVotes = BlindVoteConsensus.getSortedBlindVoteListOfCycle(blindVoteListService,
                 resultEvaluationHeight);
-        byte[] hashOfBlindVoteList = VoteRevealConsensus.getHashOfBlindVoteList(blindVotes);
+        byte[] hashOfBlindVoteList = VoteRevealConsensus.getHashOfBlindVoteList(blindVotes, resultEvaluationHeight);
         log.debug("blindVoteList for creating hash: {}", blindVotes);
         log.info("Sha256Ripemd160 hash of hashOfBlindVoteList {}", Utilities.bytesAsHexString(hashOfBlindVoteList));
         return hashOfBlindVoteList;
