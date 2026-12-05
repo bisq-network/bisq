@@ -84,7 +84,7 @@ public class RequestDataManagerConnectionTest {
         networkNode = mock(NetworkNode.class);
         when(networkNode.nodeAddressProperty()).thenReturn(new SimpleObjectProperty<>());
         sendFuture = SettableFuture.create();
-        when(networkNode.sendMessage(eq(SEED_NODE_ADDRESS), any(NetworkEnvelope.class), eq(false))).thenReturn(sendFuture);
+        when(networkNode.sendMessage(eq(SEED_NODE_ADDRESS), any(NetworkEnvelope.class))).thenReturn(sendFuture);
         dataStorage = mock(P2PDataStorage.class);
         when(dataStorage.buildPreliminaryGetDataRequest(anyInt())).thenAnswer(invocation -> {
             int nonce = invocation.getArgument(0);

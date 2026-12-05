@@ -52,5 +52,99 @@ delivering the proof confidentially to that recipient. Bisq 2 also binds the sig
 timestamp. Bisq 1 adds the network, protocol label and nonce because it carries the proof on an
 application envelope.
 
-Unsigned claims and correctly signed claims outside the clock tolerance can still carry ordinary
-messages. The receiver records both as unverified. A later proof cannot upgrade that socket.
+## Activation and legacy peers
+
+Before **March 1, 2027 at 00:00 UTC**, an unsigned first address claim or a correctly signed claim
+outside the four-hour window can carry ordinary messages at low trust. From activation, either
+claim closes an inbound Tor connection. A connection admitted with such a claim before activation
+closes at the next incoming message. Anonymous bootstrap can run before the first claim. Localhost
+transport has no onion key and can continue to serve unsigned peers.
+
+A fresh verified proof and a verified encrypted direct message qualify an inbound socket for direct
+message priority within its direction. A signed inbound claim can supply the label for an ordinary
+peer's advisory DAO state hash and identify a configured seed address worth dialing for state hashes.
+A seed hash, block response, inventory response or maker disconnect requires an outbound connection
+to the address. A network inventory request and public bootstrap requests can still be served on the
+socket that carried them.
+
+The release must give traders time to upgrade before the cutoff. Coordinate the signed filter's
+minimum trading version with rollout. A legacy trader may finish writing an envelope before the
+recipient rejects the unsigned claim, leaving the sender without a write failure to trigger mailbox
+fallback.
+
+## Connection limits
+
+A node keeps room for peers it dials. Incoming connections may use the remaining capacity.
+During housekeeping, only the number of open outbound connections can lead to the closing of an
+outbound connection, including a connection to a seed node. Housekeeping applies the following
+limits.
+
+| Connection eligible for closure | Count that must exceed its limit | Limit |
+| --- | --- | --- |
+| Ordinary inbound peer | All open connections | Configured maximum |
+| Inbound direct-message peer | All open connections | Ordinary outbound peer threshold |
+| Ordinary outbound peer | Open outbound connections | Ordinary outbound peer threshold |
+| Inbound initial data exchange | All open connections | Initial data exchange threshold |
+| Outbound initial data exchange | Open outbound connections | Initial data exchange threshold |
+| Outbound direct-message peer | Open outbound connections | Absolute maximum |
+
+The node checks the rows in order. Within a row it closes the least recently active connection.
+For an initial data exchange, it uses the time of the last initial data message. It checks the
+limits again after the close. This lets seed nodes finish serving bootstrap requests while the
+number of connections is within the initial data exchange threshold.
+
+## Peer records
+
+Among connection events, only those of a dial or an outbound connection change the recorded failure
+count of the peer at an address or remove the address from reported or persisted peers. An inbound
+connection opening, closing, or violating a rule cannot do so for the address it claims. A ban
+imposed by the node's local filter still applies to the address in either direction. Peers also
+leave the reported and persisted peers by age (see [reported peer dates](reported-peer-dates.md))
+and when the lists exceed their size limits.
+
+## Peer exchange
+
+A node dials reported peers, persisted peers and seed nodes until it meets two minimums:
+
+- Outbound minimum: a fifth of the configured maximum, rounded up. This is 3 for the default maximum
+  of 12 and 4 for the maximum of 20 of seed nodes, and at most half of any maximum of 2 or more. It
+  counts distinct remote addresses on open, confirmed outbound connections. Multiple sockets to one
+  address count once.
+- Connection minimum: 70% of the configured maximum, rounded. It counts all open, confirmed
+  connections in either direction.
+
+Inbound connections can fill the connection minimum, but not the outbound minimum. A peer that opens
+many inbound connections therefore cannot stop the node from dialing peers it chose, although the
+node then stops dialing once it has the outbound minimum.
+
+For a configured maximum of 2 or more, the outbound minimum must not exceed half of it. Each
+outbound connection is an inbound connection of its peer, so on average a node has as many inbound
+as outbound connections. Housekeeping closes ordinary inbound connections above the configured
+maximum, so on average at most half of the maximum can be outbound. With a higher outbound minimum
+the nodes could not all meet it: each close of an inbound connection would remove an outbound
+connection of another node, which would dial again, without end. The rule concerns the average over
+the network, so a node with a maximum of 1 keeps an outbound minimum of 1: a minimum of 0 would let
+a single inbound connection end its dialing. Bisq 2 decides to dial by the same two conditions, and
+its outbound minimums for these two maximums are also 3 and 4.
+
+A peer remains eligible for a dial until an outbound connection to its address exists.
+
+## Addressed sends
+
+A message addressed to a peer uses an open outbound connection to that address or dials it. An
+inbound connection arriving during the dial cannot replace the outbound socket. Responses to data,
+block and peer exchange requests use the socket carrying the request. Addressed replies, including
+acknowledgements and offer availability responses, use an outbound connection to the recipient or
+dial its address.
+
+Only an active outbound connection supplies directly observed destination capabilities. Only outbound
+peers can contribute third-party reports to the peer lists. Any node can advertise signed addresses
+from open inbound sockets as hints to dial. This lets a seed with only inbound connections to
+ordinary nodes introduce them to one another. After excluding the recipient, seed nodes, the local
+node, duplicate addresses and peers already advertised from outbound observations, the sender chooses
+up to its configured connection limit of hints at random when the remaining set exceeds that limit.
+Both peer-exchange requests and responses carry hints. An older recipient can use hints in a
+request. An updated node uses the reports it receives on connections it dialed.
+Such a hint carries no capabilities and does not enter the sender's local live-peer cache. When the
+node has no direct capability observation, existing reported or persisted capabilities remain routing
+hints. A reported capability can differ from the one the destination would advertise.

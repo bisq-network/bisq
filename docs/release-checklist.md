@@ -833,6 +833,13 @@ delayed payout transaction from them, so a difference breaks the trade.
 `core/src/main/java/bisq/core/dao/burningman/accounting/BurningManAccountingService.java`:
 `EARLIEST_BLOCK_HEIGHT` (`656035`).
 
+### Inbound onion address proof
+
+Before releasing the version that requires signed onion address claims, confirm that the deployment schedule
+gives traders time to upgrade before March 1, 2027 at 00:00 UTC. Coordinate the minimum trading version
+in the signed filter with that cutoff. Revisit the activation date if the signing release is delayed.
+[Peer connection activation](specifications/network/peer-connections.md#activation-and-legacy-peers)
+
 ### Protocol and database version numbers
 
 File: `common/src/main/java/bisq/common/app/Version.java`

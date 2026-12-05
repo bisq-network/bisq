@@ -800,6 +800,11 @@ public class Connection implements HasCapabilities, Runnable, MessageListener {
                 return RuleViolation.SENDER_VERIFICATION_FAILED;
             }
         }
+        if (this instanceof InboundConnection && onionAuthentication != null &&
+                (existing != null || sender != null) && !verifiedOnionAddressProof && !verified &&
+                onionAuthentication.isRequired()) {
+            return RuleViolation.SENDER_VERIFICATION_FAILED;
+        }
         if (sender != null && existing == null) {
             verifiedOnionAddressProof = verified;
             setPeersNodeAddress(sender);

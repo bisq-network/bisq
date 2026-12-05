@@ -144,6 +144,9 @@ public abstract class StateNetworkService<Msg extends NewStateHashMessage<StH>,
     @Override
     public void onMessage(NetworkEnvelope networkEnvelope, Connection connection) {
         if (isNewStateHashMessage(networkEnvelope)) {
+            if (!(connection instanceof OutboundConnection) && !connection.hasVerifiedOnionAddressProof()) {
+                return;
+            }
             Msg newStateHashMessage = castToNewStateHashMessage(networkEnvelope);
             // A peer can claim a seed node address on an inbound connection, so we trust seed node hashes only on
             // outbound connections. We check the seed node list of the monitors, as PeerManager drops banned addresses.
@@ -209,9 +212,12 @@ public abstract class StateNetworkService<Msg extends NewStateHashMessage<StH>,
 
     public void requestHashesFromAllConnectedSeedNodes(int fromHeight) {
         networkNode.getConfirmedConnections().stream()
+                .filter(connection -> !connection.isStopped() &&
+                        (connection instanceof OutboundConnection || connection.hasVerifiedOnionAddressProof()))
+                .flatMap(connection -> connection.getPeersNodeAddressOptional().stream())
                 .filter(peerManager::isSeedNode)
-                .forEach(connection -> connection.getPeersNodeAddressOptional()
-                        .ifPresent(e -> requestHashesFromSeedNode(fromHeight, e)));
+                .distinct()
+                .forEach(address -> requestHashesFromSeedNode(fromHeight, address));
     }
 
     public void broadcastMyStateHash(StH myStateHash) {

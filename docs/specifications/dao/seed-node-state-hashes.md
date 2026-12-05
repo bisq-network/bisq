@@ -21,9 +21,10 @@ The hashes of seed nodes have two effects that the hashes of other peers do not 
 
 A state hash counts as the hash of a seed node only if the node knows that the seed node sent it.
 
-The node knows the address of a peer only on an outbound connection: it is the address that the node
-dialed. On an inbound connection the peer only claims its address in its messages, and the node
-cannot verify it.
+For seed-node monitoring the node requires a connection it initiated to the configured seed.
+This keeps selection of the source for seed data under the control of the requesting node.
+The monitor can display an ordinary inbound peer hash under its signed address claim.
+See [peer connections](../network/peer-connections.md#inbound-onion-address-proof).
 
 If a hash on an inbound connection counted as the hash of the seed node whose address the peer
 claims, any peer could mark a conflict with the seed nodes and block new trades of another node. If
@@ -81,7 +82,7 @@ The conflict mark still stays until restart. With these rules only a seed node o
 connection can set it, and a DAO resync remains the recovery. A node that already stored hashes
 from an unverified peer keeps the conflict until a DAO resync.
 
-The DAO monitor view still shows the hashes of other peers under the address that they claim. This
+The DAO monitor view shows the hashes of other peers under their dialed address or signed address claim. This
 affects only the display.
 
 Unless the full mode DAO monitor is enabled, a node whose last DAO state hash is more than 50000

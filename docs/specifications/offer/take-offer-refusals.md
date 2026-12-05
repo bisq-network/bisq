@@ -23,9 +23,9 @@ the offer. The take screen reports it, and no second popup repeats the maker's t
 
 A timeout is not an answer. It is still reported as the maker being offline.
 
-An answer counts only if it is signed with the signature key of the offer. The sender chooses the
-address of an inbound connection, so an answer that only claims the maker's address is ignored, and
-the request ends with the timeout if the maker does not answer.
+An answer counts only if it is signed with the signature key of the offer. The onion proof signs an address claim. The offer's signature key identifies the maker authorized to answer for that
+offer. If the maker does not answer, the request times out. Only losing an outbound connection to
+the offer address can report the maker as disconnected.
 
 ## A maker who ignores the taker
 

@@ -359,10 +359,11 @@ public class PeerExchangeManager implements MessageListener, ConnectionListener,
     }
 
     private List<NodeAddress> getFilteredList(Collection<NodeAddress> collection, List<NodeAddress> list) {
+        Set<NodeAddress> connected = peerManager.getConnectedOutboundPeerAddresses();
         return collection.stream()
                 .filter(e -> !list.contains(e) &&
                         !peerManager.isSelf(e) &&
-                        !peerManager.isConfirmed(e))
+                        !connected.contains(e))
                 .collect(Collectors.toList());
     }
 

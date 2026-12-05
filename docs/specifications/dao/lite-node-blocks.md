@@ -8,6 +8,9 @@ defines which of these blocks a lite node uses and relays.
 
 ## Rules
 
+- A requested BSQ or Burning Man accounting block response must arrive on an outbound connection to
+  the requested peer with the request nonce.
+
 - A full node signs each block that it sends with the signature key of its node.
 - A lite node uses a block only if the block is signed and the signature verifies against a trusted
   block provider. The trusted block providers are the node addresses and public keys of the release,

@@ -125,27 +125,19 @@ public abstract class NetworkNode implements MessageListener, Socks5ProxyInterna
     // when the events happen.
     public abstract void start(@Nullable SetupListener setupListener);
 
+    // Only a dial to the destination establishes where an addressed message will be delivered.
     public SettableFuture<Connection> sendMessage(@NotNull NodeAddress peersNodeAddress,
                                                   NetworkEnvelope networkEnvelope) {
-        return sendMessage(peersNodeAddress, networkEnvelope, true);
-    }
-
-    public SettableFuture<Connection> sendMessage(@NotNull NodeAddress peersNodeAddress,
-                                                  NetworkEnvelope networkEnvelope,
-                                                  boolean allowInboundConnection) {
         log.debug("Send {} to {}. Message details: {}",
                 networkEnvelope.getClass().getSimpleName(), peersNodeAddress, Utilities.toTruncatedString(networkEnvelope));
 
         checkNotNull(peersNodeAddress, "peerAddress must not be null");
 
         Connection connection = getOutboundConnection(peersNodeAddress);
-        if (connection == null && allowInboundConnection)
-            connection = getInboundConnection(peersNodeAddress);
-
         if (connection != null) {
             return sendMessage(connection, networkEnvelope);
         } else {
-            log.debug("We have not found any connection for peerAddress {}.\n\t" +
+            log.debug("We have not found any outbound connection for peerAddress {}.\n\t" +
                     "We will create a new outbound connection.", peersNodeAddress);
 
             SettableFuture<Connection> resultFuture = SettableFuture.create();
@@ -170,20 +162,15 @@ public abstract class NetworkNode implements MessageListener, Socks5ProxyInterna
                     throw new TimeoutException("A timeout occurred when creating a socket.");
 
                 // Tor needs sometimes quite long to create a connection. To avoid that we get too many
-                // connections with the same peer we check again if we still don't have any connection for that node address.
-                Connection existingConnection = null;
-                if (allowInboundConnection) {
-                    existingConnection = getInboundConnection(peersNodeAddress);
-                }
-
-                if (existingConnection == null)
-                    existingConnection = getOutboundConnection(peersNodeAddress);
+                // connections with the same peer we check again if we still don't have an outbound connection
+                // for that node address. We never discard the new outbound socket in favor of an inbound
+                // connection because the latter supplies no evidence of reaching our destination.
+                Connection existingConnection = getOutboundConnection(peersNodeAddress);
 
                 if (existingConnection != null) {
-                    log.debug("We found in the meantime a connection for peersNodeAddress {}, " +
+                    log.debug("We found in the meantime an outbound connection for peersNodeAddress {}, " +
                                     "so we use that for sending the message.\n" +
-                                    "That can happen if Tor needs long for creating a new outbound connection.\n" +
-                                    "We might have got a new inbound or outbound connection.",
+                                    "That can happen if Tor needs long for creating a new outbound connection.",
                             peersNodeAddress.getFullAddress());
 
                     try {
@@ -255,24 +242,6 @@ public abstract class NetworkNode implements MessageListener, Socks5ProxyInterna
             }, MoreExecutors.directExecutor());
 
             return resultFuture;
-        }
-    }
-
-    @Nullable
-    private InboundConnection getInboundConnection(@NotNull NodeAddress peersNodeAddress) {
-        Optional<InboundConnection> inboundConnectionOptional = lookupInBoundConnection(peersNodeAddress);
-        if (inboundConnectionOptional.isPresent()) {
-            InboundConnection connection = inboundConnectionOptional.get();
-            log.trace("We have found a connection in inBoundConnections. Connection.uid={}", connection.getUid());
-            if (connection.isStopped()) {
-                log.warn("We have a connection which is already stopped in inBoundConnections. Connection.uid=" + connection.getUid());
-                inBoundConnections.remove(connection);
-                return null;
-            } else {
-                return connection;
-            }
-        } else {
-            return null;
         }
     }
 
@@ -536,14 +505,6 @@ public abstract class NetworkNode implements MessageListener, Socks5ProxyInterna
         log.debug(sb.toString());
     }
 
-    private Optional<InboundConnection> lookupInBoundConnection(NodeAddress peersNodeAddress) {
-        log.trace("lookupInboundConnection for peersNodeAddress={}", peersNodeAddress.getFullAddress());
-        printInboundConnections();
-        return inBoundConnections.stream()
-                .filter(connection -> connection.hasPeersNodeAddress() &&
-                        peersNodeAddress.equals(connection.getPeersNodeAddressOptional().get())).findAny();
-    }
-
     private void printInboundConnections() {
         StringBuilder sb = new StringBuilder("inBoundConnections size()=")
                 .append(inBoundConnections.size()).append("\n\tinBoundConnections=");
@@ -559,9 +520,9 @@ public abstract class NetworkNode implements MessageListener, Socks5ProxyInterna
     }
 
     public Optional<Capabilities> findPeersCapabilities(NodeAddress nodeAddress) {
-        return getConfirmedConnections().stream()
-                .filter(c -> c.getPeersNodeAddressProperty().get() != null)
-                .filter(c -> c.getPeersNodeAddressProperty().get().equals(nodeAddress))
+        return outBoundConnections.stream()
+                .filter(connection -> !connection.isStopped())
+                .filter(c -> c.getPeersNodeAddressOptional().filter(nodeAddress::equals).isPresent())
                 .map(Connection::getCapabilities)
                 .findAny();
     }

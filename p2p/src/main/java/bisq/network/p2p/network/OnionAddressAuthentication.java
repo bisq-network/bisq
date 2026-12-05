@@ -37,6 +37,7 @@ import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
 final class OnionAddressAuthentication {
+    static final Instant ACTIVATION = Instant.parse("2027-03-01T00:00:00Z");
     static final long TOLERANCE_MS = Duration.ofHours(4).toMillis();
     static final int NONCE_BYTES = 16;
 
@@ -63,6 +64,10 @@ final class OnionAddressAuthentication {
         this.local = local;
         signer = new OnionSignature(key);
         this.clock = clock;
+    }
+
+    boolean isRequired() {
+        return !clock.instant().isBefore(ACTIVATION);
     }
 
     protobuf.OnionAddressProof sign(NodeAddress recipient) {
