@@ -63,6 +63,44 @@ public class OfferUtilTest {
         assertThrows(IllegalArgumentException.class, () -> offerUtil.getTxFeeByVsize(Coin.valueOf(2), -1));
     }
 
+    // The mining fee of each of the three transactions is 1920 satoshi. A trade fee in BSQ is credited up to the
+    // mining fee of the fee transaction.
+    @ParameterizedTest
+    @CsvSource({
+            "0, 5760",
+            "1000, 4760",
+            "1919, 3841",
+            "1920, 3840",
+            "1921, 3840",
+            "5000, 3840",
+            "50000, 3840"
+    })
+    public void testTakersTotalTxFeeCreditsATradeFeeInBsqUpToTheMiningFeeOfTheFeeTx(long tradeFeeInBsq,
+                                                                                    long expected) {
+        Coin txFee = Coin.valueOf(1920);
+
+        assertEquals(Coin.valueOf(expected),
+                OfferUtil.getTakersTotalTxFee(txFee, txFee, txFee, false, Coin.valueOf(tradeFeeInBsq)));
+    }
+
+    @Test
+    public void testTakersTotalTxFeeCreditsOnlyTheMiningFeeOfTheFeeTx() {
+        assertEquals(Coin.valueOf(100 + 20_000 + 30_000 - 100),
+                OfferUtil.getTakersTotalTxFee(Coin.valueOf(100),
+                        Coin.valueOf(20_000),
+                        Coin.valueOf(30_000),
+                        false,
+                        Coin.valueOf(5000)));
+    }
+
+    @Test
+    public void testTakersTotalTxFeeHasNoCreditForATradeFeeInBtcOrWithoutATradeFee() {
+        Coin txFee = Coin.valueOf(1920);
+
+        assertEquals(Coin.valueOf(5760), OfferUtil.getTakersTotalTxFee(txFee, txFee, txFee, true, Coin.valueOf(1000)));
+        assertEquals(Coin.valueOf(5760), OfferUtil.getTakersTotalTxFee(txFee, txFee, txFee, false, null));
+    }
+
     @Test
     public void testIsFiatOffer() {
         Offer offer;

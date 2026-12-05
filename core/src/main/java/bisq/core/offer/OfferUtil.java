@@ -515,6 +515,22 @@ public class OfferUtil {
         }
     }
 
+    // The mining fees which the taker of a Bisq v1 offer funds in BTC: for the fee transaction, the deposit
+    // transaction and the payout transaction. The BSQ which the fee transaction burns for a trade fee in BSQ pays
+    // for a part of its mining fee. It is credited up to the mining fee of the fee transaction, so that the result
+    // is never below the mining fees of the deposit and of the payout transaction.
+    public static Coin getTakersTotalTxFee(Coin feeTxFee,
+                                           Coin depositTxFee,
+                                           Coin payoutTxFee,
+                                           boolean isCurrencyForTakerFeeBtc,
+                                           @Nullable Coin takerFee) {
+        Coin totalTxFees = feeTxFee.add(depositTxFee).add(payoutTxFee);
+        if (isCurrencyForTakerFeeBtc || takerFee == null) {
+            return totalTxFees;
+        }
+        return totalTxFees.subtract(Coin.valueOf(Math.min(takerFee.value, feeTxFee.value)));
+    }
+
     public static boolean isFiatOffer(Offer offer) {
         return offer.getBaseCurrencyCode().equals("BTC") && !offer.isBsqSwapOffer();
     }

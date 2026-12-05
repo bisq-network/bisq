@@ -51,6 +51,7 @@ import org.mockito.ArgumentCaptor;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static bisq.desktop.maker.OfferMaker.btcUsdOffer;
@@ -157,6 +158,19 @@ class TakeOfferDataModelTest {
         when(offerUtil.isBsqMissingForTakerFee(offer.getAmount())).thenReturn(isBsqMissing);
 
         assertEquals(!isBsqMissing, dataModel.isTakerFeeValid());
+    }
+
+    // The desktop calculates the mining fees which a taker funds by OfferUtil.getTakersTotalTxFee. The mining fee
+    // of each of the three transactions is 2120 satoshi here.
+    @ParameterizedTest
+    @CsvSource({
+            "1000, 5360",
+            "5000, 4240"
+    })
+    void aTradeFeeInBsqIsCreditedUpToTheMiningFeeOfTheFeeTransaction(long tradeFeeInBsq, long totalMiningFee) {
+        doReturn(Coin.valueOf(tradeFeeInBsq)).when(dataModel).getTakerFee();
+
+        assertEquals(Coin.valueOf(totalMiningFee), dataModel.getTotalTxFee());
     }
 
     // A refusal that the offer state reports, such as an offline maker, is shown through the offer state alone
