@@ -29,7 +29,9 @@ specification says so explicitly instead of describing the implementation as if 
 | Specification | Covers |
 |---|---|
 | [`api/market-price.md`](api/market-price.md) | How the API answers a market price request from the prices the node holds, without waiting for a price provider, and when a price is unavailable. |
+| [`api/cli-btc-amounts.md`](api/cli-btc-amounts.md) | How the command line client converts a BTC amount of an option into satoshis without changing it, which values it refuses, and that a take offer amount which the user gives has to be above zero. |
 | [`api/daemon-api-access.md`](api/daemon-api-access.md) | Who can reach the gRPC API of the daemon: the required password, the loopback addresses on which it listens by default, the default host of the CLI, and the known gaps. |
+| [`api/call-rate-limits.md`](api/call-rate-limits.md) | How often the API of the daemon runs a method for its callers, and that it does not run the method of a call above the limit. |
 
 
 ### `account/`
@@ -102,10 +104,10 @@ specification says so explicitly instead of describing the implementation as if 
 |---|---|
 | [`offer/take-offer-refusals.md`](offer/take-offer-refusals.md) | What the taker is told when the maker refuses an availability request, and what the client remembers about the maker afterwards. |
 | [`offer/own-offer-fee-check.md`](offer/own-offer-fee-check.md) | When the node of a maker checks the maker fee transaction of its own offers, which results deactivate an offer and which leave it active to be checked again, and how a lookup tells an unknown transaction from no answer. |
-| [`offer/take-offer-preconditions.md`](offer/take-offer-preconditions.md) | What the node of a taker checks before it starts to take an offer in the desktop application and for every take, and that a refused take starts nothing. |
+| [`offer/take-offer-preconditions.md`](offer/take-offer-preconditions.md) | What the node of a taker checks before it starts to take an offer, in the desktop application and in the API, and that a refused take starts nothing. |
 | [`offer/offer-edit-and-removal.md`](offer/offer-edit-and-removal.md) | The completion contracts of offer edit and removal, and the preconditions they impose on wallet restore, wallet emptying and BSQ swap republishing. |
 | [`offer/offer-book-offer-id.md`](offer/offer-book-offer-id.md) | When an offer replaces a listed offer with the same ID in the offer book: only for the same owner. |
-| [`offer/offer-book-admission.md`](offer/offer-book-admission.md) | Which offers of the network a node presents to its user in the desktop application: price bounds, the trade limit of the payment method, bans, the Tor v3 address of the maker and the proof of work of BSQ swap offers, and when the rule is applied. |
+| [`offer/offer-book-admission.md`](offer/offer-book-admission.md) | Which offers of the network a node presents to its user in the desktop application and in the API: price bounds, the trade limit of the payment method, bans, the Tor v3 address of the maker and the proof of work of BSQ swap offers, and when the rule is applied. |
 | [`offer/security-deposit-bounds.md`](offer/security-deposit-bounds.md) | The lower and upper bounds of the security deposits of an offer, which node checks them before a take and at the start of a trade, and which offers of earlier versions pass. |
 | [`offer/bsq-offer-price-range.md`](offer/bsq-offer-price-range.md) | Which BSQ offers the BSQ offer book hides because their price is far from the average BSQ price of 90 days, the factor in the preferences, and the hint when the range hides every offer. |
 

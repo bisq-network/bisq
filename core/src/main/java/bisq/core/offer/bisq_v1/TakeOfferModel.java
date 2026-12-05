@@ -18,7 +18,7 @@
 package bisq.core.offer.bisq_v1;
 
 import bisq.core.account.witness.AccountAgeWitnessService;
-import bisq.core.btc.model.AddressEntry;
+import bisq.core.btc.wallet.BsqWalletService;
 import bisq.core.btc.wallet.BtcWalletService;
 import bisq.core.locale.CurrencyUtil;
 import bisq.core.monetary.Price;
@@ -34,12 +34,14 @@ import bisq.core.trade.validation.TradeAmountValidation;
 import bisq.common.taskrunner.Model;
 
 import org.bitcoinj.core.Coin;
+import org.bitcoinj.core.TransactionOutput;
 
 import javax.inject.Inject;
 
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
+import java.util.function.Predicate;
 
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
@@ -62,13 +64,12 @@ public class TakeOfferModel implements Model {
     // Immutable
     private final AccountAgeWitnessService accountAgeWitnessService;
     private final BtcWalletService btcWalletService;
+    private final BsqWalletService bsqWalletService;
     private final FeeService feeService;
     private final OfferUtil offerUtil;
     private final PriceFeedService priceFeedService;
 
     // Mutable
-    @Getter
-    private AddressEntry addressEntry;
     @Getter
     private Coin amount;
     @Getter
@@ -102,11 +103,13 @@ public class TakeOfferModel implements Model {
     @Inject
     public TakeOfferModel(AccountAgeWitnessService accountAgeWitnessService,
                           BtcWalletService btcWalletService,
+                          BsqWalletService bsqWalletService,
                           FeeService feeService,
                           OfferUtil offerUtil,
                           PriceFeedService priceFeedService) {
         this.accountAgeWitnessService = accountAgeWitnessService;
         this.btcWalletService = btcWalletService;
+        this.bsqWalletService = bsqWalletService;
         this.feeService = feeService;
         this.offerUtil = offerUtil;
         this.priceFeedService = priceFeedService;
@@ -115,23 +118,23 @@ public class TakeOfferModel implements Model {
     public void initModel(Offer offer,
                           PaymentAccount paymentAccount,
                           long intendedTradeAmount,
-                          boolean useSavingsWallet) {
+                          boolean useSavingsWallet,
+                          boolean isCurrencyForTakerFeeBtc) {
         this.clearModel();
         this.offer = offer;
         this.paymentAccount = paymentAccount;
-        this.addressEntry = btcWalletService.getOrCreateAddressEntry(offer.getId(), OFFER_FUNDING);
         validateModelInputs();
+        this.amount = checkTradeAmount(intendedTradeAmount);
+        calculateVolume();
 
         this.useSavingsWallet = useSavingsWallet;
-        this.amount = valueOf(Math.min(intendedTradeAmount, getMaxTradeLimit()));
         this.securityDeposit = offer.getDirection() == SELL
                 ? offer.getBuyerSecurityDeposit()
                 : offer.getSellerSecurityDeposit();
-        this.isCurrencyForTakerFeeBtc = offerUtil.isCurrencyForTakerFeeBtc(this.amount);
+        this.isCurrencyForTakerFeeBtc = isCurrencyForTakerFeeBtc;
         this.takerFee = offerUtil.getTakerFee(isCurrencyForTakerFeeBtc, this.amount);
 
         calculateTxFees();
-        calculateVolume();
         calculateTotalToPay();
         offer.resetState();
 
@@ -200,23 +203,45 @@ public class TakeOfferModel implements Model {
                     CurrencyUtil.getCryptoPrecision(offer.getCurrencyCode()));
 
         volume = TradeAmountValidation.checkTradeVolume(volumeByAmount);
+    }
 
-        updateBalance();
+    // The trade is made for the amount which the taker asked for, or the take is refused. A reduced amount would
+    // be a trade which the taker did not order. The amount input of the desktop refuses the same amounts.
+    private Coin checkTradeAmount(long intendedTradeAmount) {
+        Coin tradeAmount = TradeAmountValidation.checkTradeAmount(valueOf(intendedTradeAmount),
+                offer.getMinAmount(),
+                offer.getAmount());
+        Coin maxTradeLimit = valueOf(getMaxTradeLimit());
+        checkArgument(!tradeAmount.isGreaterThan(maxTradeLimit),
+                "intended trade amount %s is above the trade limit of %s of payment account with id '%s'",
+                tradeAmount.toPlainString(), maxTradeLimit.toPlainString(), paymentAccount.getId());
+        return tradeAmount;
     }
 
     private void updateBalance() {
-        Coin tradeWalletBalance = btcWalletService.getBalanceForAddress(addressEntry.getAddress());
+        // The model reserves no address for the take, so that a take which is refused leaves nothing behind. The
+        // trade protocol reserves the addresses when the trade starts.
+        Predicate<TransactionOutput> isExcluded = getOutputsExcludedFromFunding();
         if (useSavingsWallet) {
-            Coin savingWalletBalance = btcWalletService.getSavingWalletBalance();
-            totalAvailableBalance = savingWalletBalance.add(tradeWalletBalance);
+            // The fee transaction of the take then spends from the available addresses only. The funds of an
+            // address which the wallet holds reserved for the offer are not among them.
+            totalAvailableBalance = btcWalletService.getSavingWalletBalance(isExcluded);
             if (totalToPayAsCoin != null)
                 balance = minCoin(totalToPayAsCoin, totalAvailableBalance);
 
         } else {
-            balance = tradeWalletBalance;
+            balance = btcWalletService.getAddressEntry(offer.getId(), OFFER_FUNDING)
+                    .map(addressEntry -> btcWalletService.getBalanceForAddress(addressEntry.getAddress(), isExcluded))
+                    .orElse(ZERO);
         }
         missingCoin = offerUtil.getBalanceShortage(totalToPayAsCoin, balance);
         isBtcWalletFunded = offerUtil.isBalanceSufficient(totalToPayAsCoin, balance);
+    }
+
+    // The fee transaction of a take with the trade fee in BSQ does not spend an output which may carry BSQ, see
+    // docs/specifications/dao/btc-inputs-of-bsq-transactions.md
+    private Predicate<TransactionOutput> getOutputsExcludedFromFunding() {
+        return isCurrencyForTakerFeeBtc ? output -> false : bsqWalletService::mayCarryBsq;
     }
 
     private long getMaxTradeLimit() {
@@ -226,11 +251,11 @@ public class TakeOfferModel implements Model {
     }
 
     public Coin getTotalTxFee() {
-        Coin totalTxFees = txFeeFromFeeService.add(getTxFeeForDepositTx()).add(getTxFeeForPayoutTx());
-        if (isCurrencyForTakerFeeBtc)
-            return totalTxFees;
-        else
-            return totalTxFees.subtract(takerFee);
+        return OfferUtil.getTakersTotalTxFee(txFeeFromFeeService,
+                getTxFeeForDepositTx(),
+                getTxFeeForPayoutTx(),
+                isCurrencyForTakerFeeBtc,
+                takerFee);
     }
 
     @NotNull
@@ -266,11 +291,9 @@ public class TakeOfferModel implements Model {
         checkArgument(offer.getAmount().value > 0, "offer amount must not be zero");
         checkNotNull(offer.getPrice(), "offer price must not be null");
         checkNotNull(paymentAccount, "payment account must not be null");
-        checkNotNull(addressEntry, "address entry must not be null");
     }
 
     private void clearModel() {
-        this.addressEntry = null;
         this.amount = null;
         this.balance = null;
         this.isBtcWalletFunded = false;
@@ -296,7 +319,6 @@ public class TakeOfferModel implements Model {
                 ", paymentAccount.id=" + paymentAccount.getId() + "\n" +
                 ", paymentAccount.method.id=" + paymentAccount.getPaymentMethod().getId() + "\n" +
                 ", useSavingsWallet=" + useSavingsWallet + "\n" +
-                ", addressEntry=" + addressEntry + "\n" +
                 ", amount=" + amount + "\n" +
                 ", securityDeposit=" + securityDeposit + "\n" +
                 ", feeTxVsize=" + feeTxVsize + "\n" +

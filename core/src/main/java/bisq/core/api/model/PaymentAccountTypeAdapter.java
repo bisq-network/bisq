@@ -165,7 +165,7 @@ class PaymentAccountTypeAdapter extends TypeAdapter<PaymentAccount> {
                     if (fieldName.equals("country"))
                         out.value("your two letter country code");
                     else
-                        out.value("your " + fieldName.toLowerCase());
+                        out.value("your " + fieldName.toLowerCase(Locale.ROOT));
                 }
             } catch (Exception ex) {
                 String errMsg = format("cannot create a new %s json form",

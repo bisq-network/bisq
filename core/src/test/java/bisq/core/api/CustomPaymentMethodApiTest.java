@@ -26,6 +26,7 @@ import bisq.core.offer.bisq_v1.TakeOfferModel;
 import bisq.core.offer.bsq_swap.BsqSwapTakeOfferModel;
 import bisq.core.payment.CustomPaymentMethodAccount;
 import bisq.core.payment.payload.PaymentMethod;
+import bisq.core.provider.mempool.MempoolService;
 import bisq.core.trade.ClosedTradableFormatter;
 import bisq.core.trade.ClosedTradableManager;
 import bisq.core.trade.TradeManager;
@@ -63,16 +64,21 @@ class CustomPaymentMethodApiTest {
         takeOfferModel = mock(TakeOfferModel.class);
         tradeManager = mock(TradeManager.class);
         user = mock(User.class);
+        OfferUtil offerUtil = mock(OfferUtil.class);
+        when(offerUtil.maybeSetFeePaymentCurrencyPreference("BTC")).thenReturn(true);
         coreTradesService = new CoreTradesService(new CoreContext(),
                 mock(CoreWalletsService.class),
+                mock(CoreOffersService.class),
                 mock(BtcWalletService.class),
-                mock(OfferUtil.class),
+                offerUtil,
                 mock(BsqSwapTradeManager.class),
                 mock(ClosedTradableManager.class),
                 mock(ClosedTradableFormatter.class),
                 mock(FailedTradesManager.class),
-                takeOfferModel,
-                mock(BsqSwapTakeOfferModel.class),
+                mock(MempoolService.class),
+                () -> takeOfferModel,
+                () -> mock(BsqSwapTakeOfferModel.class),
+                mock(TakeOfferPreconditions.class),
                 tradeManager,
                 mock(TradeUtil.class),
                 user);
@@ -125,14 +131,14 @@ class CustomPaymentMethodApiTest {
 
         assertThrows(NotAvailableException.class, () -> takeOffer(offer));
 
-        verify(takeOfferModel).initModel(offer, account, AMOUNT, true);
+        verify(takeOfferModel).initModel(offer, account, AMOUNT, true, true);
         verifyNoInteractions(tradeManager);
     }
 
     private void takeOffer(Offer offer) {
-        coreTradesService.takeOffer(offer, ACCOUNT_ID, "BTC", AMOUNT, trade -> {
+        coreTradesService.takeOffer(offer, ACCOUNT_ID, "BTC", AMOUNT, () -> true, trade -> {
         }, errorMessage -> {
-        });
+        }, MakerFeeTxCheck::failOnException);
     }
 
     private static CustomPaymentMethodAccount account(String paymentMethodName, String accountData) {

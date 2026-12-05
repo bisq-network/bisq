@@ -33,6 +33,11 @@ Take an existing offer. There are currently two types offers and trade protocols
 
         The offer-id and payment-account parameters are required.  The amount parameter is optional.
         The fee-currency parameter can be optionally used to pay the taker fee in BSQ.
+        On mainnet the daemon checks the maker fee transaction of the offer with a block explorer before it
+        takes the offer.  The check takes some seconds, or minutes if block explorers do not respond.  The
+        request is refused if the check fails.  If the client ends the request during the check, the daemon
+        does not take the offer.  After the check the take goes on without the client:  use gettrades to see
+        whether a trade was created.
 
 OPTIONS
 -------
@@ -47,6 +52,8 @@ OPTIONS
 
 --fee-currency
 		The wallet currency used to pay a Bisq v1 protocol trade's taker fee (BSQ|BTC).  Default is BTC.
+		The request is refused if BSQ is chosen and the BSQ wallet cannot pay the fee.  The fee is not paid
+		in BTC instead.
 		This parameter is not valid for taking BSQ Swaps, due to swaps' different transaction structure,
 		where BSQ is always used to BSQ swap trade fees.
 
@@ -54,6 +61,11 @@ OPTIONS
 		The trade's intended btc amount.  The amount must be within the offer's min-amount and (max) amount range.
 		If the taken offer's min-amount = amount, this request parameter must be equal the offer's amount (or omitted).
 		If this optional request parameter is omitted, the offers (max) amount is set on the new trade.
+		A given amount must be above 0 and must not have more than 8 decimal places.
+		The trade is made for exactly this amount.  A request for a Bisq v1 protocol offer is refused if the amount
+		is above your trade limit for the payment account, or if it would leave a remainder of the offer below the
+		dust limit (546 satoshis).  A request for a BSQ swap offer is refused if the amount is above the trade limit
+		of BSQ swaps.
 
 EXAMPLES
 --------

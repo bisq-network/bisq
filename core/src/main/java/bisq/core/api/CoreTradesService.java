@@ -22,11 +22,15 @@ import bisq.core.api.exception.NotAvailableException;
 import bisq.core.api.exception.NotFoundException;
 import bisq.core.btc.model.AddressEntry;
 import bisq.core.btc.wallet.BtcWalletService;
+import bisq.core.btc.wallet.Restrictions;
 import bisq.core.offer.Offer;
 import bisq.core.offer.OfferUtil;
 import bisq.core.offer.OpenOffer;
 import bisq.core.offer.bisq_v1.TakeOfferModel;
 import bisq.core.offer.bsq_swap.BsqSwapTakeOfferModel;
+import bisq.core.payment.PaymentAccount;
+import bisq.core.provider.mempool.FeeValidationStatus;
+import bisq.core.provider.mempool.MempoolService;
 import bisq.core.trade.ClosedTradableFormatter;
 import bisq.core.trade.ClosedTradableManager;
 import bisq.core.trade.TradeManager;
@@ -44,17 +48,21 @@ import bisq.core.user.User;
 import bisq.core.util.validation.BtcAddressValidator;
 
 import bisq.common.handlers.ErrorMessageHandler;
+import bisq.common.handlers.ExceptionHandler;
 
 import bisq.proto.grpc.GetTradesRequest;
 
 import org.bitcoinj.core.Coin;
 
 import javax.inject.Inject;
+import javax.inject.Provider;
 import javax.inject.Singleton;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
@@ -70,20 +78,31 @@ import static java.lang.String.format;
 @Singleton
 @Slf4j
 class CoreTradesService {
+    // The text goes through the error handler of the take, which reads the name of an AvailabilityResult from any
+    // text which contains one. It contains no text of a peer, such as the ID of the offer.
+    static final String MAKER_FEE_TX_CHECK_FAILED = "maker fee transaction of the offer failed the check: ";
+    // An API take pays from the wallet of the node
+    private static final boolean USE_SAVINGS_WALLET = true;
 
     private final CoreContext coreContext;
     // Dependencies on core api services in this package must be kept to an absolute
     // minimum, but some trading functions require an unlocked wallet's key, so an
     // exception is made in this case.
     private final CoreWalletsService coreWalletsService;
+    // A take applies the rules of the offer lookup again when it starts
+    private final CoreOffersService coreOffersService;
     private final BtcWalletService btcWalletService;
     private final OfferUtil offerUtil;
     private final BsqSwapTradeManager bsqSwapTradeManager;
     private final ClosedTradableManager closedTradableManager;
     private final ClosedTradableFormatter closedTradableFormatter;
     private final FailedTradesManager failedTradesManager;
-    private final TakeOfferModel takeOfferModel;
-    private final BsqSwapTakeOfferModel bsqSwapTakeOfferModel;
+    private final MempoolService mempoolService;
+    // Each take gets its own model. A Bisq v1 take continues after the check of the maker fee transaction, while
+    // other requests are made.
+    private final Provider<TakeOfferModel> takeOfferModelProvider;
+    private final Provider<BsqSwapTakeOfferModel> bsqSwapTakeOfferModelProvider;
+    private final TakeOfferPreconditions takeOfferPreconditions;
     private final TradeManager tradeManager;
     private final TradeUtil tradeUtil;
     private final User user;
@@ -91,27 +110,33 @@ class CoreTradesService {
     @Inject
     public CoreTradesService(CoreContext coreContext,
                              CoreWalletsService coreWalletsService,
+                             CoreOffersService coreOffersService,
                              BtcWalletService btcWalletService,
                              OfferUtil offerUtil,
                              BsqSwapTradeManager bsqSwapTradeManager,
                              ClosedTradableManager closedTradableManager,
                              ClosedTradableFormatter closedTradableFormatter,
                              FailedTradesManager failedTradesManager,
-                             TakeOfferModel takeOfferModel,
-                             BsqSwapTakeOfferModel bsqSwapTakeOfferModel,
+                             MempoolService mempoolService,
+                             Provider<TakeOfferModel> takeOfferModelProvider,
+                             Provider<BsqSwapTakeOfferModel> bsqSwapTakeOfferModelProvider,
+                             TakeOfferPreconditions takeOfferPreconditions,
                              TradeManager tradeManager,
                              TradeUtil tradeUtil,
                              User user) {
         this.coreContext = coreContext;
         this.coreWalletsService = coreWalletsService;
+        this.coreOffersService = coreOffersService;
         this.btcWalletService = btcWalletService;
         this.offerUtil = offerUtil;
         this.bsqSwapTradeManager = bsqSwapTradeManager;
         this.closedTradableManager = closedTradableManager;
         this.closedTradableFormatter = closedTradableFormatter;
         this.failedTradesManager = failedTradesManager;
-        this.takeOfferModel = takeOfferModel;
-        this.bsqSwapTakeOfferModel = bsqSwapTakeOfferModel;
+        this.mempoolService = mempoolService;
+        this.takeOfferModelProvider = takeOfferModelProvider;
+        this.bsqSwapTakeOfferModelProvider = bsqSwapTakeOfferModelProvider;
+        this.takeOfferPreconditions = takeOfferPreconditions;
         this.tradeManager = tradeManager;
         this.tradeUtil = tradeUtil;
         this.user = user;
@@ -123,35 +148,112 @@ class CoreTradesService {
                           ErrorMessageHandler errorMessageHandler) {
         coreWalletsService.verifyWalletsAreAvailable();
         coreWalletsService.verifyEncryptedWalletIsUnlocked();
+        takeOfferPreconditions.verify(offer);
 
         verifyIntendedTradeAmountIsInRange(intendedTradeAmount, offer);
+        verifyIntendedTradeAmountIsAboveDust(intendedTradeAmount);
+        BsqSwapTakeOfferModel bsqSwapTakeOfferModel = bsqSwapTakeOfferModelProvider.get();
+        verifyIntendedTradeAmountIsWithinBsqSwapLimit(bsqSwapTakeOfferModel, intendedTradeAmount);
 
         bsqSwapTakeOfferModel.initWithData(offer);
         bsqSwapTakeOfferModel.applyAmount(Coin.valueOf(intendedTradeAmount));
+        bsqSwapTakeOfferModel.verifySwapAmounts();
 
         // Block attempt to take swap offer if there are insufficient funds for the trade.
         var missingCoin = bsqSwapTakeOfferModel.getMissingFundsAsCoin();
         if (missingCoin.value > 0)
             throw new NotAvailableException(
                     format("wallet has insufficient funds to take offer with id '%s'", offer.getId()));
+        bsqSwapTakeOfferModel.verifyPayoutIsAboveDust();
 
         log.info("Initiating take {} offer, {}",
                 offer.isBuyOffer() ? "buy" : "sell",
                 bsqSwapTakeOfferModel);
+        // The model reports a take which it refuses as a warning. The request needs an answer in that case as well.
         bsqSwapTakeOfferModel.onTakeOffer(tradeResultHandler,
-                log::warn,
+                errorMessageHandler,
                 errorMessageHandler,
                 coreContext.isApiUser());
     }
 
+    // isClientWaiting answers false once the client has ended its request and does not wait for the result any more.
+    // The exceptionHandler gets the exception of a refusal which is made after this method has returned.
     void takeOffer(Offer offer,
                    String paymentAccountId,
                    String takerFeeCurrencyCode,
                    long intendedTradeAmount,
+                   BooleanSupplier isClientWaiting,
                    Consumer<Trade> resultHandler,
-                   ErrorMessageHandler errorMessageHandler) {
+                   ErrorMessageHandler errorMessageHandler,
+                   ExceptionHandler exceptionHandler) {
+        // A request which the node refuses anyway asks no block explorer
+        PaymentAccount paymentAccount = verifyTakePreconditions(offer, paymentAccountId);
+        boolean payFeeInBtc = offerUtil.maybeSetFeePaymentCurrencyPreference(takerFeeCurrencyCode);
+        verifyTakeAmountAndFunds(offer, paymentAccount, intendedTradeAmount, payFeeInBtc);
+
+        // The desktop does not let the user take an offer whose maker fee transaction fails the check
+        mempoolService.validateOfferMakerTx(offer.getOfferPayload().orElseThrow(), txValidator -> {
+            FeeValidationStatus status = txValidator.getStatus();
+            if (!status.pass()) {
+                // The name of the status. Its description is a text of the desktop in the language of the user.
+                errorMessageHandler.handleErrorMessage(MAKER_FEE_TX_CHECK_FAILED + status.name());
+                return;
+            }
+
+            // The check can take minutes. A client which has ended its request does not expect a trade any more
+            // and can have taken another offer.
+            if (!isClientWaiting.getAsBoolean()) {
+                log.warn("Take of offer {} is not started. The client has ended the request during the check of " +
+                        "the maker fee transaction.", offer.getId());
+                return;
+            }
+
+            try {
+                startTake(offer, paymentAccountId, payFeeInBtc, intendedTradeAmount, resultHandler,
+                        errorMessageHandler);
+            } catch (RuntimeException e) {
+                // The request method has returned, so the daemon does not see the exception of a refusal
+                exceptionHandler.handleException(e);
+            }
+        });
+    }
+
+    // While the maker fee transaction was checked the filter, the wallet, the node, the offer and the market price
+    // can have changed. The take is verified again with the original offer and fee currency before it is handed to
+    // the trade manager.
+    private void startTake(Offer offer,
+                           String paymentAccountId,
+                           boolean payFeeInBtc,
+                           long intendedTradeAmount,
+                           Consumer<Trade> resultHandler,
+                           ErrorMessageHandler errorMessageHandler) {
+        coreOffersService.verifyOfferCanStillBeTaken(offer);
+        PaymentAccount paymentAccount = verifyTakePreconditions(offer, paymentAccountId);
+        TakeOfferModel takeOfferModel = verifyTakeAmountAndFunds(offer, paymentAccount, intendedTradeAmount,
+                payFeeInBtc);
+
+        log.info("Initiating take {} offer, {}",
+                offer.isBuyOffer() ? "buy" : "sell",
+                takeOfferModel);
+        //noinspection ConstantConditions
+        tradeManager.onTakeOffer(takeOfferModel.getAmount(),
+                takeOfferModel.getTxFeeFromFeeService(),
+                takeOfferModel.getTakerFee(),
+                takeOfferModel.isCurrencyForTakerFeeBtc(),
+                offer.getPrice().getValue(),
+                takeOfferModel.getFundsNeededForTrade(),
+                offer,
+                paymentAccountId,
+                USE_SAVINGS_WALLET,
+                coreContext.isApiUser(),
+                resultHandler::accept,
+                errorMessageHandler);
+    }
+
+    private PaymentAccount verifyTakePreconditions(Offer offer, String paymentAccountId) {
         coreWalletsService.verifyWalletsAreAvailable();
         coreWalletsService.verifyEncryptedWalletIsUnlocked();
+        takeOfferPreconditions.verify(offer);
 
         var paymentAccount = user.getPaymentAccount(paymentAccountId);
         if (paymentAccount == null)
@@ -163,36 +265,27 @@ class CoreTradesService {
                     paymentAccountId,
                     offer.getId()));
 
-        offerUtil.maybeSetFeePaymentCurrencyPreference(takerFeeCurrencyCode);
+        return paymentAccount;
+    }
 
+    private TakeOfferModel verifyTakeAmountAndFunds(Offer offer,
+                                                    PaymentAccount paymentAccount,
+                                                    long intendedTradeAmount,
+                                                    boolean payFeeInBtc) {
         verifyIntendedTradeAmountIsInRange(intendedTradeAmount, offer);
 
-        var useSavingsWallet = true;
+        // The desktop does not pay the taker fee in BTC either if the user has chosen BSQ
+        if (!payFeeInBtc && !offerUtil.isBsqForTakerFeeAvailable(Coin.valueOf(intendedTradeAmount)))
+            throw new NotAvailableException(
+                    format("wallet has insufficient bsq to pay the taker fee for offer with id '%s'", offer.getId()));
 
-        takeOfferModel.initModel(offer, paymentAccount, intendedTradeAmount, useSavingsWallet);
-        log.info("Initiating take {} offer, {}",
-                offer.isBuyOffer() ? "buy" : "sell",
-                takeOfferModel);
+        TakeOfferModel takeOfferModel = takeOfferModelProvider.get();
+        takeOfferModel.initModel(offer, paymentAccount, intendedTradeAmount, USE_SAVINGS_WALLET, payFeeInBtc);
 
-        // Block attempt to take swap offer if there are insufficient funds for the trade.
         if (!takeOfferModel.isBtcWalletFunded())
             throw new NotAvailableException(
                     format("wallet has insufficient btc to take offer with id '%s'", offer.getId()));
-
-        //noinspection ConstantConditions
-        tradeManager.onTakeOffer(Coin.valueOf(intendedTradeAmount),
-                takeOfferModel.getTxFeeFromFeeService(),
-                takeOfferModel.getTakerFee(),
-                takeOfferModel.isCurrencyForTakerFeeBtc(),
-                offer.getPrice().getValue(),
-                takeOfferModel.getFundsNeededForTrade(),
-                offer,
-                paymentAccountId,
-                useSavingsWallet,
-                coreContext.isApiUser(),
-                resultHandler::accept,
-                errorMessageHandler
-        );
+        return takeOfferModel;
     }
 
     void confirmPaymentStarted(String tradeId, @Nullable String txId, @Nullable String txKey) {
@@ -527,11 +620,38 @@ class CoreTradesService {
 
     // Throws a RuntimeException if the takeoffer's amount parameter is out of range.
     void verifyIntendedTradeAmountIsInRange(long intendedTradeAmount, Offer offer) {
+        if (offer.getMinAmount().value <= 0 || offer.getAmount().value <= 0
+                || offer.getMinAmount().value > offer.getAmount().value)
+            throw new IllegalArgumentException(
+                    format("offer with id '%s' has an invalid amount range", offer.getId()));
+        if (intendedTradeAmount <= 0)
+            throw new IllegalArgumentException("intended trade amount must be positive");
         if (intendedTradeAmount < offer.getMinAmount().value || intendedTradeAmount > offer.getAmount().value)
             throw new IllegalArgumentException(
                     format("intended trade amount %s is outside offer's min - max amount range of %s - %s",
-                            Coin.valueOf(intendedTradeAmount).toPlainString().toLowerCase(),
-                            offer.getMinAmount().toPlainString().toLowerCase(),
-                            offer.getAmount().toPlainString().toLowerCase()));
+                            Coin.valueOf(intendedTradeAmount).toPlainString().toLowerCase(Locale.ROOT),
+                            offer.getMinAmount().toPlainString().toLowerCase(Locale.ROOT),
+                            offer.getAmount().toPlainString().toLowerCase(Locale.ROOT)));
+    }
+
+    private void verifyIntendedTradeAmountIsAboveDust(long intendedTradeAmount) {
+        if (!Restrictions.isAboveDust(Coin.valueOf(intendedTradeAmount)))
+            throw new IllegalArgumentException(
+                    format("intended trade amount %s is below the minimum non-dust amount of %s",
+                            Coin.valueOf(intendedTradeAmount).toPlainString(),
+                            Restrictions.getMinNonDustOutput().toPlainString()));
+    }
+
+    // The model of the swap reduces an amount above the limit, as the amount input of the desktop needs it. The
+    // API takes the amount which the taker asked for, or refuses. The offer lookup of the API hides an offer
+    // above this limit, so the check guards a caller which gets the offer in another way.
+    private void verifyIntendedTradeAmountIsWithinBsqSwapLimit(BsqSwapTakeOfferModel bsqSwapTakeOfferModel,
+                                                               long intendedTradeAmount) {
+        long maxTradeLimit = bsqSwapTakeOfferModel.getMaxTradeLimit();
+        if (intendedTradeAmount > maxTradeLimit)
+            throw new IllegalArgumentException(
+                    format("intended trade amount %s is above the bsq swap trade limit of %s",
+                            Coin.valueOf(intendedTradeAmount).toPlainString(),
+                            Coin.valueOf(maxTradeLimit).toPlainString()));
     }
 }

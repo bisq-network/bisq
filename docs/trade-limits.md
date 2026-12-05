@@ -275,11 +275,16 @@ When taking an offer, the taker uses the mirrored offer direction:
 takerLimit = getMyTradeLimit(paymentAccount, offerCurrency, offer.getMirroredDirection())
 ```
 
-The selected amount is initialized as:
+The desktop take-offer flow limits the amount which the user enters to the taker
+limit, and shows the result before the user confirms:
 
 ```text
-selectedAmount = min(intendedTradeAmount, takerLimit)
+selectedAmount = min(enteredAmount, takerLimit)
 ```
+
+The Core API path does not reduce the requested amount. It refuses a take with an
+amount above the taker limit, see
+[`specifications/offer/take-offer-preconditions.md`](specifications/offer/take-offer-preconditions.md).
 
 The offer book also filters or warns when the local user's best matching payment
 account has a limit below the offer minimum.

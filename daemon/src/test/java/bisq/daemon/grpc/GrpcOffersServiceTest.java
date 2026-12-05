@@ -1,0 +1,127 @@
+/*
+ * This file is part of Bisq.
+ *
+ * Bisq is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Affero General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or (at
+ * your option) any later version.
+ *
+ * Bisq is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with Bisq. If not, see <http://www.gnu.org/licenses/>.
+ */
+
+package bisq.daemon.grpc;
+
+import bisq.core.api.CoreApi;
+import bisq.core.api.exception.CannotTakeOfferException;
+import bisq.core.api.exception.NotFoundException;
+import bisq.core.api.model.OfferInfo;
+import bisq.core.offer.Offer;
+import bisq.core.offer.OpenOffer;
+
+import bisq.proto.grpc.GetBsqSwapOfferReply;
+import bisq.proto.grpc.GetOfferReply;
+import bisq.proto.grpc.GetOfferRequest;
+
+import io.grpc.Status;
+import io.grpc.StatusRuntimeException;
+import io.grpc.stub.StreamObserver;
+
+import java.util.Optional;
+
+import org.mockito.ArgumentCaptor;
+import org.mockito.MockedStatic;
+
+import org.junit.jupiter.api.Test;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+class GrpcOffersServiceTest {
+    // The core api has one lookup for the Bisq v1 offers and one for the BSQ swap offers, and the second one
+    // refuses an offer which is no BSQ swap offer. getbsqswapoffer used the first one, so it returned a Bisq v1
+    // offer with the requested ID as a BSQ swap offer.
+    @Test
+    void theLookupOfABsqSwapOfferDoesNotReturnABisqV1Offer() {
+        CoreApi coreApi = mock(CoreApi.class);
+        when(coreApi.getOffer("offerId")).thenReturn(mock(Offer.class));
+        when(coreApi.getBsqSwapOffer("offerId"))
+                .thenThrow(new CannotTakeOfferException("You can't take a non-BSQ offer ('%s')", "offerId"));
+        @SuppressWarnings("unchecked")
+        StreamObserver<GetBsqSwapOfferReply> responseObserver = mock(StreamObserver.class);
+        GrpcOffersService service = new GrpcOffersService(coreApi, new GrpcExceptionHandler());
+
+        assertThrows(StatusRuntimeException.class,
+                () -> service.getBsqSwapOffer(GetOfferRequest.newBuilder().setId("offerId").build(),
+                        responseObserver));
+
+        ArgumentCaptor<Throwable> error = ArgumentCaptor.forClass(Throwable.class);
+        verify(responseObserver).onError(error.capture());
+        verify(responseObserver, never()).onNext(any());
+        Status status = ((StatusRuntimeException) error.getValue()).getStatus();
+        assertEquals(Status.Code.UNKNOWN, status.getCode());
+        assertEquals("You can't take a non-BSQ offer ('offerId')", status.getDescription());
+        verify(coreApi, never()).getOffer(any());
+    }
+
+    // getoffer answers an offer of the user from the open offers of the node and not with the lookup for a take,
+    // so it also returns an own offer which is deactivated or which the API does not present.
+    @Test
+    void theLookupOfAnOfferAnswersAnOfferOfTheUserWithoutTheLookupForATake() {
+        CoreApi coreApi = mock(CoreApi.class);
+        OpenOffer myOpenOffer = mock(OpenOffer.class);
+        when(myOpenOffer.getOffer()).thenReturn(mock(Offer.class));
+        when(coreApi.findMyOpenOffer("offerId")).thenReturn(Optional.of(myOpenOffer));
+        bisq.proto.grpc.OfferInfo answer = bisq.proto.grpc.OfferInfo.newBuilder()
+                .setId("offerId")
+                .setIsMyOffer(true)
+                .build();
+        OfferInfo myOfferInfo = mock(OfferInfo.class);
+        when(myOfferInfo.toProtoMessage()).thenReturn(answer);
+        @SuppressWarnings("unchecked")
+        StreamObserver<GetOfferReply> responseObserver = mock(StreamObserver.class);
+        GrpcOffersService service = new GrpcOffersService(coreApi, new GrpcExceptionHandler());
+
+        try (MockedStatic<OfferInfo> offerInfo = mockStatic(OfferInfo.class)) {
+            offerInfo.when(() -> OfferInfo.toMyOfferInfo(myOpenOffer)).thenReturn(myOfferInfo);
+
+            service.getOffer(GetOfferRequest.newBuilder().setId("offerId").build(), responseObserver);
+        }
+
+        verify(responseObserver).onNext(GetOfferReply.newBuilder().setOffer(answer).build());
+        verify(responseObserver).onCompleted();
+        verify(coreApi, never()).getOffer(any());
+    }
+
+    // An offer which is no offer of the user gets the answer of the lookup for a take
+    @Test
+    void theLookupOfAnOfferOfAnotherUserGetsTheAnswerOfTheLookupForATake() {
+        CoreApi coreApi = mock(CoreApi.class);
+        when(coreApi.findMyOpenOffer("offerId")).thenReturn(Optional.empty());
+        when(coreApi.getOffer("offerId")).thenThrow(new NotFoundException("offer with id 'offerId' not found"));
+        @SuppressWarnings("unchecked")
+        StreamObserver<GetOfferReply> responseObserver = mock(StreamObserver.class);
+        GrpcOffersService service = new GrpcOffersService(coreApi, new GrpcExceptionHandler());
+
+        assertThrows(StatusRuntimeException.class,
+                () -> service.getOffer(GetOfferRequest.newBuilder().setId("offerId").build(), responseObserver));
+
+        ArgumentCaptor<Throwable> error = ArgumentCaptor.forClass(Throwable.class);
+        verify(responseObserver).onError(error.capture());
+        verify(responseObserver, never()).onNext(any());
+        Status status = ((StatusRuntimeException) error.getValue()).getStatus();
+        assertEquals(Status.Code.NOT_FOUND, status.getCode());
+        assertEquals("offer with id 'offerId' not found", status.getDescription());
+    }
+}

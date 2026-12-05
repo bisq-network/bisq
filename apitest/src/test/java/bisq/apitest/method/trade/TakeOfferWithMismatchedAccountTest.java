@@ -47,6 +47,8 @@ public class TakeOfferWithMismatchedAccountTest extends DockerMethodTest {
     @Test
     public void testTakeOfferWithMismatchedAccount() {
         PaymentAccount bobsUsF2F = createDummyF2FAccount(bobClient, "US");
+        // Alice needs a matching account to see the offer before she can take it with the wrong account.
+        createDummyF2FAccount(aliceClient, "US");
         PaymentAccount alicesDeF2F = createDummyF2FAccount(aliceClient, "DE");
 
         OfferInfo offer = DaoTestUtils.placeV1OfferWhenReady(() -> bobClient.createFixedPricedOffer(BUY.name(),

@@ -66,6 +66,7 @@ import javax.inject.Inject;
 import javax.inject.Singleton;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Predicate;
@@ -158,17 +159,18 @@ public class OfferUtil {
         return split[6];
     }
 
-    public void maybeSetFeePaymentCurrencyPreference(String feeCurrencyCode) {
-        if (!feeCurrencyCode.isEmpty()) {
-            if (!isValidFeePaymentCurrencyCode.test(feeCurrencyCode))
-                throw new IllegalStateException(format("%s cannot be used to pay trade fees",
-                        feeCurrencyCode.toUpperCase()));
+    // An empty code keeps the current preference. Returns true for BTC and false for BSQ.
+    public boolean maybeSetFeePaymentCurrencyPreference(String feeCurrencyCode) {
+        if (feeCurrencyCode.isEmpty())
+            return preferences.isPayFeeInBtc();
+        if (!isValidFeePaymentCurrencyCode.test(feeCurrencyCode))
+            throw new IllegalStateException(format("%s cannot be used to pay trade fees",
+                    feeCurrencyCode.toUpperCase(Locale.ROOT)));
 
-            if (feeCurrencyCode.equalsIgnoreCase("BSQ") && preferences.isPayFeeInBtc())
-                preferences.setPayFeeInBtc(false);
-            else if (feeCurrencyCode.equalsIgnoreCase("BTC") && !preferences.isPayFeeInBtc())
-                preferences.setPayFeeInBtc(true);
-        }
+        boolean payFeeInBtc = feeCurrencyCode.equalsIgnoreCase("BTC");
+        if (preferences.isPayFeeInBtc() != payFeeInBtc)
+            preferences.setPayFeeInBtc(payFeeInBtc);
+        return payFeeInBtc;
     }
 
     /**

@@ -676,7 +676,7 @@ class CoreWalletsService {
             throw new IllegalStateException(
                     format("could not get transaction with id %s%ncause: %s",
                             txId,
-                            ex.getMessage().toLowerCase()));
+                            ex.getMessage().toLowerCase(Locale.ROOT)));
         }
     }
 

@@ -43,6 +43,7 @@ import bisq.core.trade.statistics.TradeStatisticsManager;
 import bisq.common.app.Version;
 import bisq.common.config.Config;
 import bisq.common.handlers.ErrorMessageHandler;
+import bisq.common.handlers.ExceptionHandler;
 import bisq.common.handlers.ResultHandler;
 import bisq.common.util.Tuple2;
 
@@ -58,6 +59,7 @@ import com.google.common.util.concurrent.FutureCallback;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 import lombok.Getter;
@@ -323,15 +325,19 @@ public class CoreApi {
                           String paymentAccountId,
                           String takerFeeCurrencyCode,
                           long intendedTradeAmount,
+                          BooleanSupplier isClientWaiting,
                           Consumer<Trade> resultHandler,
-                          ErrorMessageHandler errorMessageHandler) {
+                          ErrorMessageHandler errorMessageHandler,
+                          ExceptionHandler exceptionHandler) {
         Offer offer = coreOffersService.getOffer(offerId);
         coreTradesService.takeOffer(offer,
                 paymentAccountId,
                 takerFeeCurrencyCode,
                 intendedTradeAmount,
+                isClientWaiting,
                 resultHandler,
-                errorMessageHandler);
+                errorMessageHandler,
+                exceptionHandler);
     }
 
     public void confirmPaymentStarted(String tradeId, @Nullable String txId, @Nullable String txKey) {

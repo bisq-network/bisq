@@ -64,7 +64,9 @@ moving BTC or from acting on running trades.
 
 ## Not covered
 
-- The API does not use this gate. The checks of the trade protocol still apply to it.
+- The API does not use this gate. Before it takes an offer it checks the DAO state by a rule of its
+  own, see [`../offer/take-offer-preconditions.md`](../offer/take-offer-preconditions.md). For its other
+  actions only the checks of the trade protocol apply.
 - The automatic vote reveal is not blocked: blocking it would lose the vote of the user.
 - Editing an offer and activating a deactivated offer are not blocked. A maker whose DAO state is
   not in sync rejects the takers of the offer.

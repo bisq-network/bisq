@@ -14,6 +14,7 @@ import bisq.core.util.coin.BsqFormatter;
 
 import org.bitcoinj.core.Coin;
 
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
@@ -64,7 +65,8 @@ public class OfferUtilTest {
     }
 
     // The mining fee of each of the three transactions is 1920 satoshi. A trade fee in BSQ is credited up to the
-    // mining fee of the fee transaction.
+    // mining fee of the fee transaction. The API credited the whole trade fee and so required less BTC for a take
+    // than the desktop, by the part of the trade fee above the mining fee of the fee transaction.
     @ParameterizedTest
     @CsvSource({
             "0, 5760",
@@ -213,6 +215,22 @@ public class OfferUtilTest {
         doReturn(Coin.valueOf(150)).when(offerUtil).getTakerFee(false, amount);
 
         assertEquals(expected, offerUtil.isBsqForTakerFeeAvailable(amount));
+    }
+
+    @Test
+    public void testMaybeSetFeePaymentCurrencyPreferenceRejectsInvalidCurrencyInRootLocale() {
+        Locale defaultLocale = Locale.getDefault();
+        try {
+            Locale.setDefault(Locale.forLanguageTag("tr-TR"));
+            OfferUtil offerUtil = createOfferUtil();
+
+            IllegalStateException exception = assertThrows(IllegalStateException.class,
+                    () -> offerUtil.maybeSetFeePaymentCurrencyPreference("bi"));
+
+            assertEquals("BI cannot be used to pay trade fees", exception.getMessage());
+        } finally {
+            Locale.setDefault(defaultLocale);
+        }
     }
 
     private static OfferUtil createOfferUtil() {

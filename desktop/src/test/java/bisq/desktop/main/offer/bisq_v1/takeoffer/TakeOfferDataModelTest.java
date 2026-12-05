@@ -151,7 +151,7 @@ class TakeOfferDataModelTest {
                 anyBoolean(), anyBoolean(), any(), any());
     }
 
-    // With the trade fee in BSQ the BSQ wallet has to be able to pay it.
+    // With the trade fee in BSQ the BSQ wallet has to be able to pay it. The API applies the same rule.
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void theTakerFeeIsValidUnlessBsqIsMissingForIt(boolean isBsqMissing) {
@@ -160,8 +160,8 @@ class TakeOfferDataModelTest {
         assertEquals(!isBsqMissing, dataModel.isTakerFeeValid());
     }
 
-    // The desktop calculates the mining fees which a taker funds by OfferUtil.getTakersTotalTxFee. The mining fee
-    // of each of the three transactions is 2120 satoshi here.
+    // The desktop and the API calculate the mining fees which a taker funds by one rule, see
+    // OfferUtil.getTakersTotalTxFee. The mining fee of each of the three transactions is 2120 satoshi here.
     @ParameterizedTest
     @CsvSource({
             "1000, 5360",
