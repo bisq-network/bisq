@@ -33,4 +33,12 @@ public class UtilsTest {
     public void checkV3Address() {
         assertTrue(Utils.isV3Address("vww6ybal4bd7szmgncyruucpgfkqahzddi37ktceo3ah7ngmcopnpyyd.onion"));
     }
+
+    // The dot of the pattern stood for any character
+    @Test
+    public void checkV3AddressNeedsTheDotBeforeOnion() {
+        assertFalse(Utils.isV3Address("vww6ybal4bd7szmgncyruucpgfkqahzddi37ktceo3ah7ngmcopnpyydxonion"));
+        assertFalse(Utils.isV3Address("vww6ybal4bd7szmgncyruucpgfkqahzddi37ktceo3ah7ngmcopnpyyd:onion"));
+        assertFalse(Utils.isV3Address("vww6ybal4bd7szmgncyruucpgfkqahzddi37ktceo3ah7ngmcopnpyydonion"));
+    }
 }

@@ -19,12 +19,20 @@ package bisq.desktop.main.offer.offerbook;
 
 import bisq.desktop.maker.OfferMaker;
 
+import bisq.core.account.witness.AccountAgeWitnessService;
+import bisq.core.dao.state.DaoStateListener;
+import bisq.core.dao.state.DaoStateService;
+import bisq.core.dao.state.model.blockchain.Block;
 import bisq.core.filter.Filter;
 import bisq.core.filter.FilterManager;
 import bisq.core.filter.FilterPolicyService;
 import bisq.core.offer.Offer;
 import bisq.core.offer.OfferBookService;
+import bisq.core.offer.OfferFilterService;
+import bisq.core.payment.TradeLimits;
+import bisq.core.payment.payload.PaymentMethod;
 import bisq.core.provider.price.PriceFeedService;
+import bisq.core.user.Preferences;
 
 import bisq.network.p2p.NodeAddress;
 
@@ -32,6 +40,8 @@ import bisq.common.UserThread;
 import bisq.common.crypto.Encryption;
 import bisq.common.crypto.PubKeyRing;
 import bisq.common.crypto.Sig;
+
+import org.bitcoinj.core.Coin;
 
 import javafx.beans.property.SimpleIntegerProperty;
 import javafx.beans.property.SimpleObjectProperty;
@@ -49,7 +59,11 @@ import static com.natpryce.makeiteasy.MakeItEasy.make;
 import static com.natpryce.makeiteasy.MakeItEasy.with;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -58,8 +72,13 @@ class OfferBookTest {
     private static final String OFFER_ID = "offer-id";
     // Outside of regtest the offer book shows only offers of makers with a Tor v3 address
     private static final NodeAddress MAKER_NODE_ADDRESS = new NodeAddress("a".repeat(56) + ".onion", 9999);
+    // Every trade limit is at most the maximum trade amount of 0.5 BTC, whatever the DAO has set
+    private static final long ABOVE_EVERY_TRADE_LIMIT = TradeLimits.MAX_TRADE_AMOUNT.value + 1;
 
     private OfferBookService offerBookService;
+    private DaoStateService daoStateService;
+    private TradeLimits tradeLimits;
+    private FilterPolicyService filterPolicyService;
     private OfferBook offerBook;
     private OfferBookService.OfferBookChangedListener listener;
 
@@ -68,13 +87,22 @@ class OfferBookTest {
         UserThread.resetForTests();
 
         offerBookService = mock(OfferBookService.class);
+        daoStateService = mock(DaoStateService.class);
+        tradeLimits = mock(TradeLimits.class);
+        when(tradeLimits.getMaxTradeLimitFromDaoParam()).thenReturn(TradeLimits.MAX_TRADE_AMOUNT);
         FilterManager filterManager = mock(FilterManager.class);
-        FilterPolicyService filterPolicyService = mock(FilterPolicyService.class);
+        filterPolicyService = mock(FilterPolicyService.class);
         PriceFeedService priceFeedService = mock(PriceFeedService.class);
         when(filterManager.filterProperty()).thenReturn(new SimpleObjectProperty<Filter>());
+        when(filterPolicyService.isPriceInBounds(any())).thenReturn(true);
         when(priceFeedService.updateCounterProperty()).thenReturn(new SimpleIntegerProperty());
 
-        offerBook = new OfferBook(offerBookService, filterManager, filterPolicyService, priceFeedService);
+        OfferFilterService offerFilterService = new OfferFilterService(null,
+                mock(Preferences.class),
+                filterPolicyService,
+                mock(AccountAgeWitnessService.class));
+        offerBook = new OfferBook(offerBookService, filterManager, filterPolicyService, offerFilterService,
+                priceFeedService, tradeLimits, daoStateService);
         var listenerCaptor = ArgumentCaptor.forClass(OfferBookService.OfferBookChangedListener.class);
         verify(offerBookService).addOfferBookChangedListener(listenerCaptor.capture());
         listener = listenerCaptor.getValue();
@@ -106,6 +134,92 @@ class OfferBookTest {
         listener.onAdded(offerWithCopiedId);
 
         assertEquals(List.of(listedOffer, offerWithCopiedId), offersInBook());
+    }
+
+    // The offer book holds the offers which pass the admission rule of core
+    @Test
+    void fillListsOnlyAdmittedOffers() {
+        Offer admittedOffer = offer("admitted", pubKeyRing(), 100_000);
+        Offer offerWithPriceOutOfBounds = offer("out-of-bounds", pubKeyRing(), 100_000);
+        when(filterPolicyService.isPriceInBounds(offerWithPriceOutOfBounds)).thenReturn(false);
+        when(offerBookService.getOffers()).thenReturn(List.of(admittedOffer, offerWithPriceOutOfBounds));
+
+        offerBook.fillOfferBookListItems();
+
+        assertEquals(List.of(admittedOffer), offersInBook());
+    }
+
+    // An arriving offer passes the same rule. It was listed with a price out of bounds until the next price update,
+    // and with a banned maker until the list was filled again.
+    @Test
+    void arrivingOfferWithPriceOutOfBoundsIsNotListed() {
+        Offer offer = offer(OFFER_ID, pubKeyRing(), 100_000);
+        when(filterPolicyService.isPriceInBounds(offer)).thenReturn(false);
+
+        listener.onAdded(offer);
+
+        assertEquals(List.of(), offersInBook());
+    }
+
+    // The offer book view hid such an offer by a filter of its own, but the chart and the spread view showed it
+    @Test
+    void arrivingOfferAboveTheTradeLimitOfItsPaymentMethodIsNotListed() {
+        Offer offer = offer(OFFER_ID, pubKeyRing(), ABOVE_EVERY_TRADE_LIMIT);
+
+        listener.onAdded(offer);
+
+        assertEquals(List.of(), offersInBook());
+    }
+
+    @Test
+    void fillLeavesOutAnOfferAboveTheTradeLimitOfItsPaymentMethod() {
+        Offer offerWithinLimit = offer("within-limit", pubKeyRing(), 100_000);
+        Offer offerAboveLimit = offer("above-limit", pubKeyRing(), ABOVE_EVERY_TRADE_LIMIT);
+        when(offerBookService.getOffers()).thenReturn(List.of(offerWithinLimit, offerAboveLimit));
+
+        offerBook.fillOfferBookListItems();
+
+        assertEquals(List.of(offerWithinLimit), offersInBook());
+    }
+
+    @Test
+    void openBookReappliesAdmissionWhenTheDaoTradeLimitChanges() {
+        var daoListener = ArgumentCaptor.forClass(DaoStateListener.class);
+        verify(daoStateService).addDaoStateListener(daoListener.capture());
+        Block block = mock(Block.class);
+        PaymentMethod paymentMethod = mock(PaymentMethod.class);
+        when(paymentMethod.getMaxTradeLimitAsCoin("USD"))
+                .thenAnswer(invocation -> tradeLimits.getMaxTradeLimitFromDaoParam());
+        Offer offer = spy(offer(OFFER_ID, pubKeyRing(), 100_000));
+        doReturn(paymentMethod).when(offer).getPaymentMethod();
+        when(offerBookService.getOffers()).thenReturn(List.of(offer));
+        offerBook.fillOfferBookListItems();
+        assertEquals(List.of(offer), offersInBook());
+
+        daoListener.getValue().onParseBlockCompleteAfterBatchProcessing(block);
+        verify(offerBookService).getOffers();
+
+        when(tradeLimits.getMaxTradeLimitFromDaoParam()).thenReturn(Coin.valueOf(80_000));
+        daoListener.getValue().onParseBlockCompleteAfterBatchProcessing(block);
+        assertEquals(List.of(), offersInBook());
+
+        when(tradeLimits.getMaxTradeLimitFromDaoParam()).thenReturn(Coin.valueOf(100_000));
+        daoListener.getValue().onParseBlockCompleteAfterBatchProcessing(block);
+        assertEquals(List.of(offer), offersInBook());
+
+        // The book compares with the limit it saw last, not with the first one
+        daoListener.getValue().onParseBlockCompleteAfterBatchProcessing(block);
+        verify(offerBookService, times(3)).getOffers();
+    }
+
+    @Test
+    void arrivingOfferOfBannedMakerIsNotListed() {
+        Offer offer = offer(OFFER_ID, pubKeyRing(), 100_000);
+        when(filterPolicyService.isNodeAddressBanned(MAKER_NODE_ADDRESS)).thenReturn(true);
+
+        listener.onAdded(offer);
+
+        assertEquals(List.of(), offersInBook());
     }
 
     @Test
