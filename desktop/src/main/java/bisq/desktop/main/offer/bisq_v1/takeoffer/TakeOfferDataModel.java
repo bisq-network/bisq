@@ -739,7 +739,7 @@ class TakeOfferDataModel extends OfferDataModel implements BsqBalanceListener {
     }
 
     boolean isTakerFeeValid() {
-        return preferences.getPayFeeInBtc() || offerUtil.isBsqForTakerFeeAvailable(amount.get());
+        return !offerUtil.isBsqMissingForTakerFee(amount.get());
     }
 
     public boolean isBsqForFeeAvailable() {

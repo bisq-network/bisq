@@ -55,6 +55,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import static bisq.desktop.maker.OfferMaker.btcUsdOffer;
 import static com.natpryce.makeiteasy.MakeItEasy.make;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -147,6 +148,15 @@ class TakeOfferDataModelTest {
         verify(refusalHandler).handleErrorMessage(Res.get(refusalKey));
         verify(tradeManager, never()).onTakeOffer(any(), any(), any(), anyBoolean(), anyLong(), any(), any(), any(),
                 anyBoolean(), anyBoolean(), any(), any());
+    }
+
+    // With the trade fee in BSQ the BSQ wallet has to be able to pay it.
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void theTakerFeeIsValidUnlessBsqIsMissingForIt(boolean isBsqMissing) {
+        when(offerUtil.isBsqMissingForTakerFee(offer.getAmount())).thenReturn(isBsqMissing);
+
+        assertEquals(!isBsqMissing, dataModel.isTakerFeeValid());
     }
 
     // A refusal that the offer state reports, such as an offline maker, is shown through the offer state alone

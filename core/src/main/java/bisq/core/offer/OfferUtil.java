@@ -307,6 +307,12 @@ public class OfferUtil {
         return payFeeInBtc || !bsqForFeeAvailable;
     }
 
+    // The user has chosen BSQ for the trade fee and the BSQ wallet cannot pay the taker fee. A node does not pay
+    // the fee in BTC instead: the user has to get more BSQ or to choose BTC.
+    public boolean isBsqMissingForTakerFee(@Nullable Coin amount) {
+        return !preferences.getPayFeeInBtc() && !isBsqForTakerFeeAvailable(amount);
+    }
+
     public boolean isBsqForTakerFeeAvailable(@Nullable Coin amount) {
         Coin availableBalance = bsqWalletService.getAvailableBalance();
         Coin takerFee = getTakerFee(false, amount);

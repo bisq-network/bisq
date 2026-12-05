@@ -1,5 +1,7 @@
 package bisq.core.offer;
 
+import bisq.core.btc.wallet.BsqWalletService;
+import bisq.core.btc.wallet.Restrictions;
 import bisq.core.locale.FiatCurrency;
 import bisq.core.monetary.Volume;
 import bisq.core.payment.payload.PaymentMethod;
@@ -19,12 +21,16 @@ import java.util.TreeSet;
 import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 public class OfferUtilTest {
@@ -128,6 +134,47 @@ public class OfferUtilTest {
         Optional<Volume> fee = offerUtil.getFeeInUserFiatCurrency(Coin.valueOf(10_000), false, new BsqFormatter());
 
         assertEquals(Optional.empty(), fee);
+    }
+
+    // Only a user who has chosen BSQ for the trade fee misses BSQ
+    @ParameterizedTest
+    @CsvSource({
+            "true, true, false",
+            "true, false, false",
+            "false, true, false",
+            "false, false, true"
+    })
+    public void testIsBsqMissingForTakerFee(boolean payFeeInBtc, boolean isBsqAvailable, boolean expected) {
+        Coin amount = Coin.valueOf(1_000_000);
+        Preferences preferences = mock(Preferences.class);
+        when(preferences.getPayFeeInBtc()).thenReturn(payFeeInBtc);
+        OfferUtil offerUtil = spy(new OfferUtil(null, null, null, preferences, null, null, null, null));
+        doReturn(isBsqAvailable).when(offerUtil).isBsqForTakerFeeAvailable(amount);
+
+        assertEquals(expected, offerUtil.isBsqMissingForTakerFee(amount));
+    }
+
+    // The BSQ wallet can pay a taker fee of 1.5 BSQ if it holds the fee and on top of it the smallest amount which
+    // a BSQ output can hold, 5.46 BSQ. A balance which equals the fee is not enough.
+    @ParameterizedTest
+    @CsvSource({
+            "0, false",
+            "149, false",
+            "150, false",
+            "695, false",
+            "696, true",
+            "100000, true"
+    })
+    public void testIsBsqForTakerFeeAvailableAtTheDustLimit(long availableBalance, boolean expected) {
+        assertEquals(546, Restrictions.getMinNonDustOutput().value);
+        Coin amount = Coin.valueOf(1_000_000);
+        BsqWalletService bsqWalletService = mock(BsqWalletService.class);
+        when(bsqWalletService.getAvailableBalance()).thenReturn(Coin.valueOf(availableBalance));
+        OfferUtil offerUtil = spy(new OfferUtil(null, bsqWalletService, null, null, null, null, null, null));
+        // The fee comes from the DAO parameters, which are statics of the JVM
+        doReturn(Coin.valueOf(150)).when(offerUtil).getTakerFee(false, amount);
+
+        assertEquals(expected, offerUtil.isBsqForTakerFeeAvailable(amount));
     }
 
     private static OfferUtil createOfferUtil() {
