@@ -41,11 +41,10 @@ user can take a presented offer, for example with one of their payment accounts,
    more to the offer of its request before the take starts, see rule 8 of the maker fee transaction in
    [`take-offer-preconditions.md`](take-offer-preconditions.md). A request which names the offer by its ID
    and its payload hash gets that offer only if it passes, see
-   [`offer-book-offer-id.md`](offer-book-offer-id.md). If several offers have the ID of a request which
-   names the offer by its ID only, the ones which do not pass are left out before the API selects one.
-   The requests for the user's own offers, such as `getmyoffers`, are not affected. `getbsqswapoffer`
-   returns a BSQ swap offer only: for the ID of a Bisq v1 offer which passes it answers with an error
-   which says that the offer is no BSQ offer.
+   [`offer-book-offer-id.md`](offer-book-offer-id.md). Which offers with the ID count for a request which
+   names the offer by its ID only is defined there as well. The requests for the user's own offers, such
+   as `getmyoffers`, are not affected. `getbsqswapoffer` returns a BSQ swap offer only: for the ID of a
+   Bisq v1 offer which passes it answers with an error which says that the offer is no BSQ offer.
 
    For the ID of an offer of the user the answers differ, whether the offer passes or not:
    - `getoffer` returns an open offer of the user, also a deactivated one, as the user manages their
@@ -104,7 +103,3 @@ which offers it presents.
   `api-bsq-offer-price-range`.
 - Between two updates of the market prices the list of the desktop application can hold an offer whose
   price has left the bounds.
-- The ID of an offer is chosen by its maker, so two admitted offers can have the same ID. A take names
-  the offer by its ID and its payload hash. The requests which name an offer by its ID only, and which of
-  two admitted offers with the same ID they answer with, are listed in
-  [`offer-book-offer-id.md`](offer-book-offer-id.md).

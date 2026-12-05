@@ -35,7 +35,12 @@ application lists such offers, and how a client of the API names the offer which
    `FAILED_PRECONDITION`, before it looks up an offer. The text of the answer tells the client to
    upgrade.
 5. `getoffer` and `getbsqswapoffer` with a payload hash answer with the offer with the ID and the
-   payload hash, found as a take finds it. Without a payload hash they find the offer by its ID only.
+   payload hash, found as a take finds it. Without a payload hash they find the offer by its ID only, as
+   `getoffercategory` does for an offer to take. Such a request is refused with the status
+   `FAILED_PRECONDITION` if more than one offer with the ID counts. An offer counts if the API presents
+   it, see [`offer-book-admission.md`](offer-book-admission.md), or if it is an offer of the user. A
+   `getoffer` for the ID of an open offer of the user answers with that offer, as rule 5 of
+   [`offer-book-admission.md`](offer-book-admission.md) says.
 6. The payload hash fixes the terms of the offer, not those of the trade which the client chooses. The
    client chooses the amount within the amount range of the offer. A take without an amount is made for
    the amount of the offer. For an offer with a price relative to the market price the hash fixes the
@@ -59,10 +64,8 @@ application lists such offers, and how a client of the API names the offer which
   by its ID only. It answers a method which it does not know with `UNIMPLEMENTED`, so the client learns
   that the daemon cannot take by payload hash. The old method is refused and not kept beside the new
   one, because a take by the ID only is what rule 2 prevents.
-
-## Known gaps
-
-- `getoffer` and `getbsqswapoffer` without a payload hash and `getoffercategory` find an offer by its
-  ID only. Which of two offers with the same ID they answer with is not defined. The answer of `getoffer`
-  and `getbsqswapoffer` carries the payload hash of its offer, so a take with that hash gets the offer of
-  the answer.
+- API rule 5: a request by the ID only answered with one of several offers with the ID, depending on the
+  order of the offer book. The refusal tells the client that the ID does not name one offer. An offer
+  which the API does not present is not part of the offer book, and it does not stand in the way of the
+  one which the API presents. An offer of the user counts whether the API presents it or not, as a
+  request for an offer to take tells the user that the offer is their own.

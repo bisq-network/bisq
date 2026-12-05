@@ -18,6 +18,7 @@
 package bisq.core.api;
 
 import bisq.core.api.exception.CannotTakeOfferException;
+import bisq.core.api.exception.FailedPreconditionException;
 import bisq.core.api.exception.NotFoundException;
 import bisq.core.monetary.Altcoin;
 import bisq.core.monetary.Price;
@@ -160,10 +161,23 @@ class CoreOffersService {
     // The API presents and takes only offers which pass the admission rule of the offer book of the desktop. See
     // docs/specifications/offer/offer-book-admission.md.
     Optional<Offer> findAvailableOffer(String id) throws IllegalStateException {
-        return offerBookService.getOffers().stream()
+        return findOnlyOfferWithId(id).filter(this::isAvailableOffer);
+    }
+
+    // For a request which names an offer by its ID only. The maker chooses the ID, so several offers can have it. Of
+    // the offers with the ID, those count which the API presents and those of the user, which a request for an offer
+    // to take refuses as the user's own. If more than one counts, the ID does not name one offer. See
+    // docs/specifications/offer/offer-book-offer-id.md.
+    private Optional<Offer> findOnlyOfferWithId(String id) {
+        List<Offer> offers = offerBookService.getOffers().stream()
                 .filter(o -> o.getId().equals(id))
-                .filter(this::isAvailableOffer)
-                .findAny();
+                .filter(o -> o.isMyOffer(keyRing) || offerFilterService.isAdmittableToOfferBook(o))
+                .limit(2)
+                .collect(Collectors.toList());
+        if (offers.size() > 1)
+            throw new FailedPreconditionException(format("several offers have the id '%s': name the offer by its id " +
+                    "and its payload hash, as in its listing", id));
+        return offers.stream().findAny();
     }
 
     // For an offer which findAvailableOffer has returned before: refuses it with the answer of a lookup if a lookup
@@ -254,13 +268,11 @@ class CoreOffersService {
     }
 
     Optional<Offer> findAvailableBsqSwapOffer(String id) {
-        return offerBookService.getOffers().stream()
-                .filter(o -> o.getId().equals(id))
+        return findOnlyOfferWithId(id)
                 .filter(this::checkIsNotMyOffer)
                 .filter(offerFilterService::isAdmittableToOfferBook)
                 .filter(this::checkIsBsqOffer)
-                .filter(this::checkCanTakeOffer)
-                .findAny();
+                .filter(this::checkCanTakeOffer);
     }
 
     private boolean checkIsBsqOffer(Offer offer) {

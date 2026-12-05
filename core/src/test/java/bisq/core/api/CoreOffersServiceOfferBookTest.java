@@ -18,6 +18,7 @@
 package bisq.core.api;
 
 import bisq.core.api.exception.CannotTakeOfferException;
+import bisq.core.api.exception.FailedPreconditionException;
 import bisq.core.api.exception.NotFoundException;
 import bisq.core.monetary.Price;
 import bisq.core.offer.Offer;
@@ -329,6 +330,45 @@ class CoreOffersServiceOfferBookTest {
         assertEquals("You can't take a non-BSQ offer ('offerId')", exception.getMessage());
         assertThrows(NotFoundException.class,
                 () -> coreOffersService.getBsqSwapOffer(OFFER_ID, payloadHash(fiatOffer(OFFER_ID, true))));
+    }
+
+    // A lookup by the ID only refuses an ID which more than one offer has, instead of answering with one of them by
+    // chance. The lookup by the payload hash still finds each of them.
+    @Test
+    void theLookupsByIdOnlyRefuseAnIdOfSeveralAdmittedOffers() {
+        Offer offer = fiatOffer(OFFER_ID, true);
+        Offer otherOfferWithTheId = fiatOffer(OFFER_ID, true);
+        when(offerBookService.getOffers()).thenReturn(List.of(offer, otherOfferWithTheId));
+
+        FailedPreconditionException exception = assertThrows(FailedPreconditionException.class,
+                () -> coreOffersService.getOffer(OFFER_ID));
+        assertEquals("several offers have the id 'offerId': name the offer by its id and its payload hash, as in " +
+                "its listing", exception.getMessage());
+        assertThrows(FailedPreconditionException.class, () -> coreOffersService.findAvailableOffer(OFFER_ID));
+        assertSame(offer, coreOffersService.getOffer(OFFER_ID, payloadHash(offer)));
+        assertSame(otherOfferWithTheId, coreOffersService.getOffer(OFFER_ID, payloadHash(otherOfferWithTheId)));
+    }
+
+    @Test
+    void theLookupOfABsqSwapOfferByIdOnlyRefusesAnIdOfSeveralAdmittedOffers() {
+        Offer swapOffer = swapOffer(OFFER_ID, true);
+        Offer otherSwapOfferWithTheId = swapOffer(OFFER_ID, true);
+        when(offerBookService.getOffers()).thenReturn(List.of(swapOffer, otherSwapOfferWithTheId));
+
+        assertThrows(FailedPreconditionException.class, () -> coreOffersService.getBsqSwapOffer(OFFER_ID));
+        assertSame(swapOffer, coreOffersService.getBsqSwapOffer(OFFER_ID, payloadHash(swapOffer)));
+    }
+
+    // An offer of the user counts also if the API does not present it, as a lookup of it for a take tells the user
+    // that the offer is their own
+    @Test
+    void anOfferOfTheUserCountsForTheLookupsByIdOnlyAlsoIfItIsNotAdmitted() {
+        Offer myOffer = fiatOffer(OFFER_ID, false);
+        when(myOffer.isMyOffer(keyRing)).thenReturn(true);
+        Offer otherOfferWithTheId = fiatOffer(OFFER_ID, true);
+        when(offerBookService.getOffers()).thenReturn(List.of(otherOfferWithTheId, myOffer));
+
+        assertThrows(FailedPreconditionException.class, () -> coreOffersService.getOffer(OFFER_ID));
     }
 
     private static String payloadHash(Offer offer) {
