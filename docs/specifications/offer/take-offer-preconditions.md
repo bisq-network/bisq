@@ -29,6 +29,18 @@ maker has answered.
    transactions. Transactions with a lock time are not counted.
 3. A node refuses to take a Bisq v1 offer with a price relative to the market price while it has no recent
    market price for the currency of the offer.
+4. A node refuses to take an offer while the wallet does not hold the funds for the take. For a Bisq v1
+   offer these are the BTC for the security deposit, for the mining fees, for the trade fee if it is paid
+   in BTC, and for the trade amount if the taker sells BTC. A trade fee in BSQ is credited against the
+   mining fees, up to the mining fee of the fee transaction, as the BSQ which that transaction burns pays
+   for its mining fee, up to the amount of the fee.
+   For a BSQ swap these are the BTC or the BSQ which the taker pays. The desktop application lets the
+   user take the offer only when the funds are there. For a Bisq v1 offer a node counts the BTC which the
+   fee transaction of the take can spend:
+   - when the user pays from the wallet: the available balance of the BTC wallet. The funds of the address
+     which the wallet holds reserved for the offer do not count;
+   - when the user of the desktop application pays to the address which the take offer screen shows:
+     the balance of that address.
 
 ## Reasons
 
@@ -43,6 +55,11 @@ maker has answered.
   and answers that the offer is taken while it does. If the maker answered that the offer was available
   while the earlier swap was still on its way, the node created a second trade, which ended the trade
   protocol of the earlier swap.
+- Offer and wallet, rule 4, funds of the address of the offer: the desktop application counted the
+  available balance and the balance of the address which it shows for the offer together, when the user
+  paid from the wallet. A user who had sent a part of the funds to that address and paid the rest from
+  the wallet passed the check, and the fee transaction then failed for lack of funds. The create offer
+  screen counted the same way and counts as the take offer screen now.
 
 ## Known gaps
 

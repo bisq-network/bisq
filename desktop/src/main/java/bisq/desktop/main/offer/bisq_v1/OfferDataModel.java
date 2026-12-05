@@ -70,20 +70,19 @@ public abstract class OfferDataModel extends ActivatableDataModel {
 
     protected void updateBalance() {
         Predicate<TransactionOutput> isExcluded = getOutputsExcludedFromFunding();
-        Address address = addressEntry.getAddress();
-        // The shown balance and the missing amount count all received funds, so that the funding address does not ask
-        // again for funds which the trade cannot use yet. The funded state counts only the usable funds.
-        Coin receivedBalance = btcWalletService.getBalanceForAddress(address);
-        Coin usableBalance = btcWalletService.getBalanceForAddress(address, isExcluded);
+        Coin usableBalance;
         if (useSavingsWallet) {
-            receivedBalance = receivedBalance.add(btcWalletService.getSavingWalletBalance());
-            usableBalance = usableBalance.add(btcWalletService.getSavingWalletBalance(isExcluded));
-            totalAvailableBalance = usableBalance;
+            // The fee transaction spends only from the available addresses when paying from the wallet.
+            totalAvailableBalance = btcWalletService.getSavingWalletBalance(isExcluded);
+            usableBalance = totalAvailableBalance;
             if (totalToPayAsCoin.get() != null) {
-                balance.set(minCoin(totalToPayAsCoin.get(), receivedBalance));
+                balance.set(minCoin(totalToPayAsCoin.get(), btcWalletService.getSavingWalletBalance()));
             }
         } else {
-            balance.set(receivedBalance);
+            Address address = addressEntry.getAddress();
+            // Count all received funds in the displayed balance so the funding address does not ask for them again.
+            balance.set(btcWalletService.getBalanceForAddress(address));
+            usableBalance = btcWalletService.getBalanceForAddress(address, isExcluded);
         }
         missingCoin.set(offerUtil.getBalanceShortage(totalToPayAsCoin.get(), balance.get()));
         isBtcWalletFunded.set(offerUtil.isBalanceSufficient(totalToPayAsCoin.get(), usableBalance));

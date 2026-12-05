@@ -73,6 +73,8 @@ class OfferDataModelFundingTest {
     // yet must not be asked for again
     @Test
     void fundingAddressIsFundedOnlyWhenUsableFundsCoverTheTotal() {
+        when(btcWalletService.getSavingWalletBalance()).thenReturn(TOTAL_TO_PAY);
+        when(btcWalletService.getSavingWalletBalance(isExcluded)).thenReturn(TOTAL_TO_PAY);
         when(btcWalletService.getBalanceForAddress(address)).thenReturn(TOTAL_TO_PAY);
         when(btcWalletService.getBalanceForAddress(address, isExcluded)).thenReturn(Coin.valueOf(40_000));
 
@@ -90,31 +92,30 @@ class OfferDataModelFundingTest {
         assertTrue(model.getShowWalletFundedNotification().get());
     }
 
-    // The funding address stays visible when the savings wallet funds the trade. The shortage popup reports the usable
-    // funds.
+    // The fee transaction cannot spend funds at the offer address when paying from the savings wallet.
     @Test
     void savingsWalletIsFundedOnlyWhenUsableFundsCoverTheTotal() {
         model.useSavingsWallet = true;
         when(btcWalletService.getSavingWalletBalance()).thenReturn(Coin.valueOf(60_000));
-        when(btcWalletService.getBalanceForAddress(address)).thenReturn(Coin.valueOf(30_000));
+        when(btcWalletService.getBalanceForAddress(address)).thenReturn(Coin.valueOf(50_000));
         when(btcWalletService.getSavingWalletBalance(isExcluded)).thenReturn(Coin.valueOf(50_000));
-        when(btcWalletService.getBalanceForAddress(address, isExcluded)).thenReturn(Coin.valueOf(20_000));
+        when(btcWalletService.getBalanceForAddress(address, isExcluded)).thenReturn(Coin.valueOf(50_000));
 
         model.updateBalance();
 
-        assertEquals(Coin.valueOf(70_000), model.getTotalAvailableBalance());
-        assertEquals(Coin.valueOf(90_000), model.getBalance().get());
-        assertEquals(Coin.valueOf(10_000), model.getMissingCoin().get());
+        assertEquals(Coin.valueOf(50_000), model.getTotalAvailableBalance());
+        assertEquals(Coin.valueOf(60_000), model.getBalance().get());
+        assertEquals(Coin.valueOf(40_000), model.getMissingCoin().get());
         assertFalse(model.getIsBtcWalletFunded().get());
 
-        when(btcWalletService.getSavingWalletBalance()).thenReturn(Coin.valueOf(80_000));
+        when(btcWalletService.getSavingWalletBalance()).thenReturn(TOTAL_TO_PAY);
         model.updateBalance();
 
         assertEquals(TOTAL_TO_PAY, model.getBalance().get());
         assertEquals(Coin.ZERO, model.getMissingCoin().get());
         assertFalse(model.getIsBtcWalletFunded().get());
 
-        when(btcWalletService.getSavingWalletBalance(isExcluded)).thenReturn(Coin.valueOf(80_000));
+        when(btcWalletService.getSavingWalletBalance(isExcluded)).thenReturn(TOTAL_TO_PAY);
         model.updateBalance();
 
         assertEquals(Coin.valueOf(100_000), model.getTotalAvailableBalance());
