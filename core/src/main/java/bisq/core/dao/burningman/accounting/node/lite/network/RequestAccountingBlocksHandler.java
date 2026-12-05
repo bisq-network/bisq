@@ -24,6 +24,7 @@ import bisq.core.dao.burningman.accounting.node.messages.GetAccountingBlocksResp
 import bisq.network.p2p.NodeAddress;
 import bisq.network.p2p.network.CloseConnectionReason;
 import bisq.network.p2p.network.Connection;
+import bisq.network.p2p.network.ConnectionClosedException;
 import bisq.network.p2p.network.MessageListener;
 import bisq.network.p2p.network.NetworkNode;
 import bisq.network.p2p.network.OutboundConnection;
@@ -59,6 +60,8 @@ public class RequestAccountingBlocksHandler implements MessageListener {
     public interface Listener {
         void onComplete(GetAccountingBlocksResponse getBlocksResponse);
 
+        void onRequestConnectionClosed();
+
         @SuppressWarnings("UnusedParameters")
         void onFault(String errorMessage, @SuppressWarnings("SameParameterValue") @Nullable Connection connection);
     }
@@ -74,6 +77,8 @@ public class RequestAccountingBlocksHandler implements MessageListener {
     private Timer timeoutTimer;
     private final int nonce = new Random().nextInt();
     private boolean stopped;
+    @Nullable
+    private Connection requestConnection;
 
 
     ///////////////////////////////////////////////////////////////////////////////////////////
@@ -130,12 +135,24 @@ public class RequestAccountingBlocksHandler implements MessageListener {
         Futures.addCallback(future, new FutureCallback<>() {
             @Override
             public void onSuccess(Connection connection) {
+                if (stopped) {
+                    return;
+                }
+                requestConnection = connection;
+                if (connection.isStopped()) {
+                    // A response already queued before the close can complete the request first.
+                    UserThread.execute(() -> onDisconnect(connection, false));
+                }
                 log.info("Sending of GetAccountingBlocksRequest message to peer {} succeeded.", nodeAddress.getFullAddress());
             }
 
             @Override
             public void onFailure(@NotNull Throwable throwable) {
-                if (!stopped) {
+                if (!stopped && throwable instanceof ConnectionClosedException) {
+                    // The disconnect of that connection counts the peer fault.
+                    terminate();
+                    listener.onRequestConnectionClosed();
+                } else if (!stopped) {
                     String errorMessage = "Sending getBlocksRequest to " + nodeAddress +
                             " failed. That is expected if the peer is offline.\n\t" +
                             "getBlocksRequest=" + getBlocksRequest + "." +
@@ -182,6 +199,14 @@ public class RequestAccountingBlocksHandler implements MessageListener {
             log.info("We received from peer {} a BlocksResponse with {} blocks",
                     nodeAddress.getFullAddress(), getBlocksResponse.getBlocks().size());
             listener.onComplete(getBlocksResponse);
+        }
+    }
+
+    void onDisconnect(Connection connection, boolean peerBanned) {
+        if (!stopped && (connection == requestConnection ||
+                (peerBanned && connection.getPeersNodeAddressOptional().filter(nodeAddress::equals).isPresent()))) {
+            terminate();
+            listener.onRequestConnectionClosed();
         }
     }
 

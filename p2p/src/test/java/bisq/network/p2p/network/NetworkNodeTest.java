@@ -44,6 +44,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -62,6 +63,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -303,6 +305,39 @@ public class NetworkNodeTest {
         Field field = NetworkNode.class.getDeclaredField(fieldName);
         field.setAccessible(true);
         ((CopyOnWriteArraySet<T>) field.get(networkNode)).add(connection);
+    }
+
+    @Test
+    void rejectedDialCompletesTheSendFutureWithFailure() throws Exception {
+        TestNetworkNode networkNode = new TestNetworkNode();
+        try {
+            shutDownExecutor(networkNode, "connectionExecutor");
+            SettableFuture<Connection> send = networkNode.sendMessage(PEER_NODE_ADDRESS, mock(NetworkEnvelope.class));
+
+            ExecutionException failure = assertThrows(ExecutionException.class, () -> send.get(1, TimeUnit.SECONDS));
+            assertTrue(failure.getCause() instanceof RejectedExecutionException);
+        } finally {
+            shutDownExecutors(networkNode);
+        }
+    }
+
+    // Peer request handlers test the failure itself, not its causes, for the closed connection.
+    @Test
+    void sendFailingOnAClosedConnectionReportsTheConnection() throws Exception {
+        TestNetworkNode networkNode = new TestNetworkNode();
+        try {
+            OutboundConnection connection = confirmedOutboundConnection();
+            addConnection(networkNode, "outBoundConnections", connection);
+            ConnectionClosedException closed = new ConnectionClosedException(connection, null);
+            doThrow(closed).when(connection).sendMessage(any(NetworkEnvelope.class));
+
+            SettableFuture<Connection> send = networkNode.sendMessage(PEER_NODE_ADDRESS, mock(NetworkEnvelope.class));
+
+            ExecutionException failure = assertThrows(ExecutionException.class, () -> send.get(1, TimeUnit.SECONDS));
+            assertSame(closed, failure.getCause());
+        } finally {
+            shutDownExecutors(networkNode);
+        }
     }
 
     private static void shutDownExecutors(NetworkNode networkNode) throws Exception {

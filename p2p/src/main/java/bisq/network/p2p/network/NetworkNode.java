@@ -49,6 +49,7 @@ import java.util.Date;
 import java.util.HashSet;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -141,7 +142,7 @@ public abstract class NetworkNode implements MessageListener, Socks5ProxyInterna
                     "We will create a new outbound connection.", peersNodeAddress);
 
             SettableFuture<Connection> resultFuture = SettableFuture.create();
-            ListenableFuture<Connection> future = connectionExecutor.submit(() -> {
+            Callable<Connection> dialAndSend = () -> {
                 Thread.currentThread().setName("NetworkNode.connectionExecutor:SendMessage-to-" + Utilities.toTruncatedString(peersNodeAddress.getFullAddress(), 15));
                 if (peersNodeAddress.equals(getNodeAddress())) {
                     log.warn("We are sending a message to ourselves");
@@ -223,8 +224,15 @@ public abstract class NetworkNode implements MessageListener, Socks5ProxyInterna
                     outboundConnection.sendMessage(networkEnvelope);
                     return outboundConnection;
                 }
-            });
+            };
 
+            ListenableFuture<Connection> future;
+            try {
+                future = connectionExecutor.submit(dialAndSend);
+            } catch (RejectedExecutionException e) {
+                UserThread.execute(() -> resultFuture.setException(e));
+                return resultFuture;
+            }
             Futures.addCallback(future, new FutureCallback<>() {
                 public void onSuccess(Connection connection) {
                     UserThread.execute(() -> resultFuture.set(connection));

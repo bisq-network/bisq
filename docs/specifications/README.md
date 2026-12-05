@@ -93,6 +93,7 @@ specification says so explicitly instead of describing the implementation as if 
 | [`network/storage-entry-signatures.md`](network/storage-entry-signatures.md) | When a node verifies the signature of a received storage entry, and why a signature that failed its verification is not verified again for a copy of the entry. |
 | [`network/tor-startup.md`](network/tor-startup.md) | Starting Tor or connecting to a running Tor, the torrc entries of the user, and the bridges and pluggable transports. |
 | [`network/tor-stream-isolation.md`](network/tor-stream-isolation.md) | Which connections may share a Tor circuit, and what `--torStreamIsolation` changes for the HTTP requests. |
+| [`network/transport-failure-handling.md`](network/transport-failure-handling.md) | When a failed direct write uses mailbox storage and how a closed socket affects peer faults and pending requests. |
 
 ### `offer/`
 

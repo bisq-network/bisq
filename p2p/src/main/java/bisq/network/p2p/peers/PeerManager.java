@@ -244,7 +244,7 @@ public final class PeerManager implements ConnectionListener, PersistedDataHost 
     public void onDisconnect(CloseConnectionReason closeConnectionReason, Connection connection) {
         log.debug("onDisconnect called: nodeAddress={}, closeConnectionReason={}",
                 connection.getPeersNodeAddressOptional(), closeConnectionReason);
-        handleConnectionFault(connection);
+        recordConnectionFault(connection);
 
         boolean previousLostAllConnections = lostAllConnections;
         lostAllConnections = networkNode.getAllConnections().isEmpty();
@@ -291,6 +291,13 @@ public final class PeerManager implements ConnectionListener, PersistedDataHost 
     }
 
     public void handleConnectionFault(Connection connection) {
+        // A send failure can arrive before or after the disconnect callback for a stopped socket.
+        if (!connection.isStopped()) {
+            recordConnectionFault(connection);
+        }
+    }
+
+    private void recordConnectionFault(Connection connection) {
         connection.getPeersNodeAddressOptional().ifPresent(nodeAddress -> handleConnectionFault(nodeAddress, connection));
     }
 
