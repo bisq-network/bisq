@@ -69,6 +69,7 @@ public class TradeScenarioTest extends DaoTestBase {
 
     private static PaymentAccount aliceF2F;
     private static PaymentAccount bobF2F;
+    private static boolean hasSwapEligibleBsq;
 
     private PaymentAccount ensureF2F(GrpcClient c, String accountName) {
         for (PaymentAccount existing : c.getPaymentAccounts()) {
@@ -114,6 +115,7 @@ public class TradeScenarioTest extends DaoTestBase {
     @Test
     @Order(3)
     public void aliceSellsBtcForBsq_bobTakes_swap() {
+        ensureSwapEligibleBsq();
         OfferInfo offer = alice.createBsqSwapOffer(
                 "SELL", BTC_AMOUNT_SATS, BTC_AMOUNT_SATS, BSQ_SWAP_PRICE);
         runSwapTrade(offer);
@@ -122,6 +124,7 @@ public class TradeScenarioTest extends DaoTestBase {
     @Test
     @Order(4)
     public void aliceBuysBtcForBsq_bobTakes_swap() {
+        ensureSwapEligibleBsq();
         OfferInfo offer = alice.createBsqSwapOffer(
                 "BUY", BTC_AMOUNT_SATS, BTC_AMOUNT_SATS, BSQ_SWAP_PRICE);
         runSwapTrade(offer);
@@ -245,6 +248,28 @@ public class TradeScenarioTest extends DaoTestBase {
     private static long totalBtc(GrpcClient c) {
         var b = c.getBalances().getBtc();
         return b.getAvailableBalance() + b.getReservedBalance() + b.getLockedBalance();
+    }
+
+    /**
+     * A BSQ swap spends only native segwit (P2WPKH) BSQ outputs, and the DAO setup holds the BSQ of Alice and
+     * Bob in legacy outputs. Each of them first sends part of it to an unused address of its own wallet, as a
+     * user with legacy BSQ has to. Runs once per class.
+     */
+    private void ensureSwapEligibleBsq() {
+        if (hasSwapEligibleBsq) return;
+        for (GrpcClient c : new GrpcClient[]{alice, bob}) {
+            String address = c.getUnusedBsqAddress();
+            assertTrue(address.startsWith("Bbcrt1q"), "unused BSQ address is not native segwit: " + address);
+            String txId = c.sendBsq(address, "1000", "100").getTxId();
+            dao.confirmTxAfterFilterPropagation(c, txId);
+        }
+        for (GrpcClient c : new GrpcClient[]{alice, bob}) {
+            DaoTestUtils.await(() -> {
+                var bsq = c.getBalances().getBsq();
+                return bsq.getUnverifiedBalance() == 0 && bsq.getUnconfirmedChangeBalance() == 0;
+            }, 60_000, "BSQ sent to own segwit address is confirmed and parsed");
+        }
+        hasSwapEligibleBsq = true;
     }
 
     /**
