@@ -323,9 +323,11 @@ public class UnlockInputRuleTest extends LockupOutputSpendTestBase {
 
         assertConfiscationTakesUnlockOutput("otherBondTx", "unlockTx");
 
-        // After the lock time a spend of the confiscated output carries no BSQ, so it is no BSQ tx.
+        // After the lock time a spend of the confiscated output carries no BSQ, so it is no BSQ tx, and the wallet
+        // must not take the output as spendable BSQ.
         parseBlock();
         assertTrue(daoStateService.getChainHeight() >= getTx("unlockTx").getUnlockBlockHeight());
+        assertFalse(daoStateService.isTxOutputSpendable(new TxOutputKey("unlockTx", 0)));
         parseBlock(rawTx("spendTx",
                 List.of(new TxInput("unlockTx", 0, null)),
                 List.of(output(0, OTHER_BOND, "spendTx", null))));
