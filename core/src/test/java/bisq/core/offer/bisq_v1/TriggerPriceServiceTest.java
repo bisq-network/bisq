@@ -25,7 +25,9 @@ import bisq.core.offer.OpenOfferManager;
 import bisq.core.provider.PriceFeedNodeAddressProvider;
 import bisq.core.provider.PriceHttpClient;
 import bisq.core.provider.fee.FeeService;
+import bisq.core.provider.mempool.FeeValidationStatus;
 import bisq.core.provider.mempool.MempoolService;
+import bisq.core.provider.mempool.TxValidator;
 import bisq.core.provider.price.MarketPrice;
 import bisq.core.provider.price.PriceFeedService;
 import bisq.core.user.Preferences;
@@ -35,22 +37,32 @@ import bisq.network.p2p.P2PService;
 import javafx.beans.property.SimpleIntegerProperty;
 
 import javafx.collections.FXCollections;
+import javafx.collections.ObservableList;
 
 import java.time.Instant;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
+import java.util.function.Consumer;
 
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import static bisq.core.offer.OfferMaker.btcUsdOffer;
 import static bisq.core.offer.OfferMaker.direction;
 import static bisq.core.offer.OfferMaker.price;
 import static com.natpryce.makeiteasy.MakeItEasy.make;
 import static com.natpryce.makeiteasy.MakeItEasy.with;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.same;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -118,5 +130,204 @@ class TriggerPriceServiceTest {
         when(priceFeedService.getMarketPrice("USD")).thenReturn(externalPrice(60));
         updateCounter.set(updateCounter.get() + 1);
         verify(openOfferManager, times(1)).deactivateOpenOffer(any(), any(), any());
+    }
+
+    // The check of the fee tx of an own offer without a trigger price, started by price feed updates
+    private static class OwnOfferFeeCheck {
+        final OpenOffer openOffer = new OpenOffer(make(btcUsdOffer), 0);
+        final ObservableList<OpenOffer> openOffers = FXCollections.observableArrayList(openOffer);
+        final OpenOfferManager openOfferManager = mock(OpenOfferManager.class);
+        final MempoolService mempoolService = mock(MempoolService.class);
+        final SimpleIntegerProperty updateCounter = new SimpleIntegerProperty(0);
+        final PriceFeedService priceFeedService = mock(PriceFeedService.class);
+        final List<Consumer<TxValidator>> startedChecks = new ArrayList<>();
+        final List<String> disabledNotifications = new ArrayList<>();
+        long now = 1_000_000_000L;
+
+        OwnOfferFeeCheck() {
+            when(openOfferManager.getObservableList()).thenReturn(openOffers);
+            P2PService p2PService = mock(P2PService.class);
+            when(p2PService.isBootstrapped()).thenReturn(true);
+            when(priceFeedService.updateCounterProperty()).thenReturn(updateCounter);
+            when(priceFeedService.getMarketPrice("USD")).thenReturn(externalPrice(60));
+            when(mempoolService.canCheckOwnOfferFee(any())).thenReturn(true);
+            doAnswer(invocation -> startedChecks.add(invocation.getArgument(1)))
+                    .when(mempoolService).validateOfferMakerTx(any(OfferPayload.class), any());
+            new TriggerPriceService(p2PService, openOfferManager, mempoolService, priceFeedService, () -> now)
+                    .onAllServicesInitialized(disabledNotifications::add);
+        }
+
+        void priceUpdate() {
+            updateCounter.set(updateCounter.get() + 1);
+        }
+
+        void lastCheckEndsWith(FeeValidationStatus status) {
+            TxValidator txValidator = mock(TxValidator.class);
+            when(txValidator.getStatus()).thenReturn(status);
+            startedChecks.get(startedChecks.size() - 1).accept(txValidator);
+        }
+    }
+
+    @Test
+    void aFeeTxWhichFailsTheCheckDeactivatesTheOwnOffer() {
+        OwnOfferFeeCheck check = new OwnOfferFeeCheck();
+
+        check.priceUpdate();
+        check.lastCheckEndsWith(FeeValidationStatus.NACK_BTC_TX_NOT_FOUND);
+
+        verify(check.openOfferManager).deactivateOpenOffer(same(check.openOffer), any(), any());
+        assertEquals(FeeValidationStatus.NACK_BTC_TX_NOT_FOUND, check.openOffer.getFeeValidationStatus());
+    }
+
+    // An outage of the block explorers or an answer which the node cannot evaluate says nothing against the fee tx
+    // which the node has made itself
+    @ParameterizedTest
+    @EnumSource(value = FeeValidationStatus.class, names = {"NACK_TX_LOOKUP_UNREACHABLE", "NACK_JSON_ERROR"})
+    void aCheckWithoutVerdictKeepsTheOwnOfferActiveAndIsMadeAgainAfterTheDelay(FeeValidationStatus status) {
+        OwnOfferFeeCheck check = new OwnOfferFeeCheck();
+
+        check.priceUpdate();
+        check.lastCheckEndsWith(status);
+
+        verify(check.openOfferManager, never()).deactivateOpenOffer(any(), any(), any());
+        assertEquals(FeeValidationStatus.NOT_CHECKED_YET, check.openOffer.getFeeValidationStatus());
+
+        check.now += TriggerPriceService.FEE_CHECK_RETRY_DELAY_MS - 1;
+        check.priceUpdate();
+        assertEquals(1, check.startedChecks.size());
+
+        check.now += 1;
+        check.priceUpdate();
+        assertEquals(2, check.startedChecks.size());
+
+        check.lastCheckEndsWith(FeeValidationStatus.ACK_FEE_OK);
+        check.now += TriggerPriceService.FEE_CHECK_RETRY_DELAY_MS;
+        check.priceUpdate();
+        assertEquals(2, check.startedChecks.size());
+        assertEquals(FeeValidationStatus.ACK_FEE_OK, check.openOffer.getFeeValidationStatus());
+    }
+
+    // The price feed has no price for the currency of every offer. The check of the fee tx does not need one.
+    @Test
+    void theFeeTxOfAnOwnOfferIsCheckedAlsoWithoutAMarketPriceForItsCurrency() {
+        OwnOfferFeeCheck check = new OwnOfferFeeCheck();
+        when(check.priceFeedService.getMarketPrice("USD")).thenReturn(null);
+
+        check.priceUpdate();
+        check.lastCheckEndsWith(FeeValidationStatus.NACK_BTC_TX_NOT_FOUND);
+
+        verify(check.openOfferManager).deactivateOpenOffer(same(check.openOffer), any(), any());
+    }
+
+    // A lookup can take minutes. Each price feed update would otherwise start another one for the same offer.
+    @Test
+    void aCheckOnItsWayIsNotStartedAgain() {
+        OwnOfferFeeCheck check = new OwnOfferFeeCheck();
+
+        check.priceUpdate();
+        check.priceUpdate();
+        check.now += TriggerPriceService.FEE_CHECK_RETRY_DELAY_MS;
+        check.priceUpdate();
+
+        assertEquals(1, check.startedChecks.size());
+    }
+
+    // A check which cannot be started gives no result. The offer is checked again after the delay. The listener of
+    // the price feed updates hands the exception to the handler of uncaught exceptions.
+    @Test
+    void aCheckWhichCannotBeStartedIsMadeAgainAfterTheDelay() {
+        OwnOfferFeeCheck check = new OwnOfferFeeCheck();
+        doThrow(new IllegalStateException("test"))
+                .doAnswer(invocation -> check.startedChecks.add(invocation.getArgument(1)))
+                .when(check.mempoolService).validateOfferMakerTx(any(OfferPayload.class), any());
+
+        check.priceUpdate();
+        check.priceUpdate();
+        assertEquals(0, check.startedChecks.size());
+        verify(check.mempoolService, times(1)).validateOfferMakerTx(any(OfferPayload.class), any());
+
+        check.now += TriggerPriceService.FEE_CHECK_RETRY_DELAY_MS;
+        check.priceUpdate();
+        assertEquals(1, check.startedChecks.size());
+    }
+
+    @Test
+    void noCheckIsStartedWhileTheLookupsForOwnOffersAreTaken() {
+        OwnOfferFeeCheck check = new OwnOfferFeeCheck();
+        when(check.mempoolService.canCheckOwnOfferFee(any())).thenReturn(false);
+
+        check.priceUpdate();
+
+        assertEquals(0, check.startedChecks.size());
+    }
+
+    // While a lookup is on its way the user can cancel or edit the offer, replacing it with a new OpenOffer with the
+    // same ID. Completing the old lookup must not deactivate the canceled offer or delay checking the edited one.
+    @Test
+    void aCheckCompletingAfterTheOfferWasEditedDoesNotDeactivateItOrBlockTheEditedOffer() {
+        OwnOfferFeeCheck check = new OwnOfferFeeCheck();
+        check.priceUpdate();
+        assertEquals(1, check.startedChecks.size());
+
+        check.openOffer.setState(OpenOffer.State.CANCELED);
+        check.openOffers.remove(check.openOffer);
+        OpenOffer editedOffer = new OpenOffer(check.openOffer.getOffer(), 0);
+        check.openOffers.add(editedOffer);
+
+        check.lastCheckEndsWith(FeeValidationStatus.NACK_BTC_TX_NOT_FOUND);
+
+        verify(check.openOfferManager, never()).deactivateOpenOffer(any(), any(), any());
+        assertTrue(check.disabledNotifications.isEmpty());
+        assertEquals(OpenOffer.State.CANCELED, check.openOffer.getState());
+        assertEquals(FeeValidationStatus.NOT_CHECKED_YET, check.openOffer.getFeeValidationStatus());
+
+        check.priceUpdate();
+        assertEquals(2, check.startedChecks.size());
+    }
+
+    @Test
+    void aFailedCheckCompletingWhileTheOfferIsReservedDoesNotDeactivateItMidHandshake() {
+        OwnOfferFeeCheck check = new OwnOfferFeeCheck();
+        check.priceUpdate();
+        check.openOffer.setState(OpenOffer.State.RESERVED);
+
+        check.lastCheckEndsWith(FeeValidationStatus.NACK_BTC_TX_NOT_FOUND);
+
+        verify(check.openOfferManager, never()).deactivateOpenOffer(any(), any(), any());
+        assertTrue(check.disabledNotifications.isEmpty());
+        assertEquals(OpenOffer.State.RESERVED, check.openOffer.getState());
+        assertEquals(FeeValidationStatus.NOT_CHECKED_YET, check.openOffer.getFeeValidationStatus());
+
+        // If the handshake fails and unreserves the offer, the next price update checks it again without delay
+        check.openOffer.setState(OpenOffer.State.AVAILABLE);
+        check.priceUpdate();
+        assertEquals(2, check.startedChecks.size());
+    }
+
+    // OpenOfferManager.closeOpenOffer removes an offer from the observable list before setting its state to CLOSED or
+    // CANCELED. Removing it must drop it from TriggerPriceService so later price updates do not trigger closed offers.
+    @Test
+    void aClosedOfferRemovedBeforeItsStateChangesIsNotTriggeredLater() {
+        OpenOffer triggeredOffer = openOffer();
+        ObservableList<OpenOffer> openOffers = FXCollections.observableArrayList(triggeredOffer);
+        OpenOfferManager openOfferManager = mock(OpenOfferManager.class);
+        when(openOfferManager.getObservableList()).thenReturn(openOffers);
+        P2PService p2PService = mock(P2PService.class);
+        when(p2PService.isBootstrapped()).thenReturn(true);
+        PriceFeedService priceFeedService = mock(PriceFeedService.class);
+        SimpleIntegerProperty updateCounter = new SimpleIntegerProperty(0);
+        when(priceFeedService.updateCounterProperty()).thenReturn(updateCounter);
+        new TriggerPriceService(p2PService, openOfferManager, mock(MempoolService.class), priceFeedService)
+                .onAllServicesInitialized(message -> {
+                });
+
+        triggeredOffer.setState(OpenOffer.State.RESERVED);
+        openOffers.remove(triggeredOffer);
+        triggeredOffer.setState(OpenOffer.State.CLOSED);
+
+        when(priceFeedService.getMarketPrice("USD")).thenReturn(externalPrice(60));
+        updateCounter.set(updateCounter.get() + 1);
+
+        verify(openOfferManager, never()).deactivateOpenOffer(any(), any(), any());
     }
 }

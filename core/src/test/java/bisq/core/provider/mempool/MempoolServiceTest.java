@@ -23,6 +23,7 @@ import bisq.core.dao.burningman.BurningManAddressListService;
 import bisq.core.dao.burningman.BurningManPresentationService;
 import bisq.core.dao.state.DaoStateService;
 import bisq.core.filter.FilterPolicyService;
+import bisq.core.offer.bisq_v1.OfferPayload;
 import bisq.core.user.Preferences;
 
 import bisq.network.Socks5ProxyProvider;
@@ -30,6 +31,10 @@ import bisq.network.http.HttpException;
 import bisq.network.http.UrlSafetyChecker;
 
 import bisq.common.config.Config;
+
+import org.bitcoinj.core.Coin;
+
+import com.google.common.util.concurrent.SettableFuture;
 
 import java.io.IOException;
 
@@ -39,17 +44,30 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class MempoolServiceTest {
@@ -57,6 +75,20 @@ class MempoolServiceTest {
     private static final int SELECTION_HEIGHT = 767950;
     private static final String DONATION_ADDRESS = "donationAddress";
     private static final String LIST_LEGACY_ADDRESS = "listLegacyAddress";
+    private static final String TX_ID = "00".repeat(32);
+    private static final String STATUS = "\"status\":{\"confirmed\":true,\"block_height\":700000}";
+
+    // The check of a maker fee transaction and the check of a taker fee transaction
+    private interface FeeTxCheck {
+        void run(MempoolService service,
+                 MempoolRequest request,
+                 TxValidator txValidator,
+                 Consumer<TxValidator> resultHandler);
+    }
+
+    private static Stream<FeeTxCheck> feeTxChecks() {
+        return Stream.of(MempoolService::validateOfferMakerTx, MempoolService::validateOfferTakerTx);
+    }
 
     @Test
     void getAllBtcFeeReceiversIncludesLatestCurrentNetworkAddressListLegacyAddress() {
@@ -104,6 +136,195 @@ class MempoolServiceTest {
         MempoolService service = requestService("not-a-url");
 
         assertFailedRequest(service, service.requestTxStatus("00".repeat(32)), UrlSafetyChecker.InvalidUrlException.class);
+    }
+
+    // The caller of a fee transaction check waits for a result, and the answer of the block explorer is evaluated in
+    // a callback, where nothing handles an exception. The tests below cover what must end with a result. The first
+    // one shows that the setup reaches the evaluation.
+    @ParameterizedTest
+    @MethodSource("feeTxChecks")
+    void aFeeTxCheckEvaluatesAnAnswerOfTheExpectedShape(FeeTxCheck check) throws Exception {
+        MempoolService service = newService(addressList(Config.baseCurrencyNetwork().name()));
+        String json = "{\"txid\":\"" + TX_ID + "\"," +
+                "\"vin\":[{\"prevout\":{\"value\":10000}}]," +
+                "\"vout\":[{\"scriptpubkey_address\":\"noFeeReceiver\",\"value\":5000}," +
+                "{\"scriptpubkey_address\":\"anotherAddress\",\"value\":4000}]," + STATUS + "}";
+
+        TxValidator result = resultOf(check, service, requestWhichAnswers(json), btcFeeTxValidator());
+
+        assertEquals(FeeValidationStatus.NACK_UNKNOWN_FEE_RECEIVER, result.getStatus());
+        assertEquals(0, service.getOutstandingRequests());
+    }
+
+    @ParameterizedTest
+    @MethodSource("feeTxChecks")
+    void aFeeTxCheckEndsWithAResultForAnAnswerOfAnUnexpectedShape(FeeTxCheck check) throws Exception {
+        MempoolService service = newService(addressList(Config.baseCurrencyNetwork().name()));
+        // JSON, but the status is no object
+        String json = "{\"txid\":\"" + TX_ID + "\",\"status\":\"confirmed\"}";
+
+        TxValidator result = resultOf(check, service, requestWhichAnswers(json), btcFeeTxValidator());
+
+        assertEquals(FeeValidationStatus.NACK_JSON_ERROR, result.getStatus());
+        assertEquals(0, service.getOutstandingRequests());
+    }
+
+    @ParameterizedTest
+    @MethodSource("feeTxChecks")
+    void aFeeTxCheckEndsWithAResultIfTheValidationThrows(FeeTxCheck check) throws Exception {
+        MempoolService service = newService(addressList(Config.baseCurrencyNetwork().name()));
+        DaoStateService daoStateService = mock(DaoStateService.class);
+        when(daoStateService.getTx(TX_ID)).thenThrow(new IllegalStateException("test"));
+        TxValidator bsqFeeTxValidator = new TxValidator(daoStateService,
+                TX_ID,
+                Coin.valueOf(1_000_000),
+                false,
+                700_000,
+                mock(FilterPolicyService.class));
+
+        TxValidator result = resultOf(check, service, requestWhichAnswers("{}"), bsqFeeTxValidator);
+
+        assertTrue(result.getStatus().fail());
+        assertEquals(0, service.getOutstandingRequests());
+    }
+
+    // For example a full queue of the executor. Without a result of each attempt the count of the outstanding
+    // requests would grow, and at 5 the service makes no check at all.
+    @ParameterizedTest
+    @MethodSource("feeTxChecks")
+    void aFeeTxCheckEndsWithAResultIfNoRequestCanBeDispatched(FeeTxCheck check) throws Exception {
+        MempoolService service = newService(addressList(Config.baseCurrencyNetwork().name()));
+        MempoolRequest request = mock(MempoolRequest.class);
+        doThrow(new RejectedExecutionException("test")).when(request).getTxStatus(any(), eq(TX_ID));
+        when(request.switchToAnotherProvider()).thenReturn(true, false);
+
+        TxValidator result = resultOf(check, service, request, btcFeeTxValidator());
+
+        // No block explorer was asked, so nothing is known about the tx
+        assertEquals(FeeValidationStatus.NACK_TX_LOOKUP_UNREACHABLE, result.getStatus());
+        verify(request, times(2)).getTxStatus(any(), eq(TX_ID));
+        assertEquals(0, service.getOutstandingRequests());
+    }
+
+    // Only if every block explorer answers that it does not know the tx, the tx does not exist
+    @ParameterizedTest
+    @MethodSource("feeTxChecks")
+    void aFeeTxCheckReportsATxWhichNoBlockExplorerKnowsAsNotFound(FeeTxCheck check) throws Exception {
+        MempoolService service = newService(addressList(Config.baseCurrencyNetwork().name()));
+        MempoolRequest request = requestWhichFails(txUnknown(), txUnknown());
+
+        TxValidator result = resultOf(check, service, request, btcFeeTxValidator());
+
+        assertEquals(FeeValidationStatus.NACK_BTC_TX_NOT_FOUND, result.getStatus());
+        verify(request, times(2)).getTxStatus(any(), eq(TX_ID));
+        assertEquals(0, service.getOutstandingRequests());
+    }
+
+    // A block explorer which does not answer tells nothing about the tx, also if another one does not know it
+    @ParameterizedTest
+    @MethodSource("feeTxChecks")
+    void aFeeTxCheckWithABlockExplorerWhichDidNotAnswerIsInconclusive(FeeTxCheck check) throws Exception {
+        for (MempoolRequest request : List.of(requestWhichFails(timeout(), txUnknown()),
+                requestWhichFails(txUnknown(), timeout()),
+                requestWhichFails(serverError(), txUnknown()))) {
+            MempoolService service = newService(addressList(Config.baseCurrencyNetwork().name()));
+
+            TxValidator result = resultOf(check, service, request, btcFeeTxValidator());
+
+            assertEquals(FeeValidationStatus.NACK_TX_LOOKUP_UNREACHABLE, result.getStatus());
+            verify(request, times(2)).getTxStatus(any(), eq(TX_ID));
+            assertEquals(0, service.getOutstandingRequests());
+        }
+    }
+
+    @Test
+    void theChecksOfOwnOffersLeaveLookupsFreeForOtherChecks() {
+        DaoStateService daoStateService = mock(DaoStateService.class);
+        when(daoStateService.isParseBlockChainComplete()).thenReturn(true);
+        when(daoStateService.getChainHeight()).thenReturn(700_001);
+        MempoolService service = new MempoolService(mock(Socks5ProxyProvider.class),
+                mock(Config.class),
+                mock(Preferences.class),
+                mock(FilterPolicyService.class),
+                mock(DaoFacade.class),
+                daoStateService,
+                mock(BurningManAddressListService.class),
+                mock(BurningManPresentationService.class));
+        OfferPayload offerPayload = mock(OfferPayload.class);
+        when(offerPayload.getBlockHeightAtOfferCreation()).thenReturn(700_000L);
+        // A block explorer which does not answer keeps its lookup on its way
+        MempoolRequest requestWithoutAnswer = mock(MempoolRequest.class);
+
+        int ownOfferLookups = MempoolService.MAX_OUTSTANDING_REQUESTS -
+                MempoolService.REQUESTS_KEPT_FREE_OF_OWN_OFFER_CHECKS;
+        for (int i = 0; i < ownOfferLookups; i++) {
+            assertTrue(service.canCheckOwnOfferFee(offerPayload));
+            service.validateOfferMakerTx(requestWithoutAnswer, btcFeeTxValidator(), result -> {
+            });
+        }
+
+        assertFalse(service.canCheckOwnOfferFee(offerPayload));
+        assertTrue(service.canRequestBeMade());
+    }
+
+    private static TxValidator resultOf(FeeTxCheck check,
+                                        MempoolService service,
+                                        MempoolRequest request,
+                                        TxValidator txValidator) throws Exception {
+        List<TxValidator> results = new CopyOnWriteArrayList<>();
+        CompletableFuture<TxValidator> firstResult = new CompletableFuture<>();
+        check.run(service, request, txValidator, result -> {
+            results.add(result);
+            firstResult.complete(result);
+        });
+        TxValidator result = firstResult.get(5, TimeUnit.SECONDS);
+        assertEquals(List.of(result), results);
+        return result;
+    }
+
+    private static MempoolRequest requestWhichAnswers(String json) {
+        MempoolRequest request = mock(MempoolRequest.class);
+        doAnswer(invocation -> {
+            SettableFuture<String> future = invocation.getArgument(0);
+            future.set(json);
+            return null;
+        }).when(request).getTxStatus(any(), eq(TX_ID));
+        return request;
+    }
+
+    // Each attempt fails with the next failure, one attempt per block explorer
+    private static MempoolRequest requestWhichFails(Throwable... failures) {
+        MempoolRequest request = mock(MempoolRequest.class);
+        AtomicInteger attempt = new AtomicInteger();
+        doAnswer(invocation -> {
+            SettableFuture<String> future = invocation.getArgument(0);
+            future.setException(failures[attempt.getAndIncrement()]);
+            return null;
+        }).when(request).getTxStatus(any(), eq(TX_ID));
+        when(request.switchToAnotherProvider()).thenAnswer(invocation -> attempt.get() < failures.length);
+        return request;
+    }
+
+    // The shape which the http client produces for an answer with HTTP 404
+    private static Throwable txUnknown() {
+        return new IOException("Request failed", new HttpException("Transaction not found", 404));
+    }
+
+    private static Throwable serverError() {
+        return new IOException("Request failed", new HttpException("Request failed", 500));
+    }
+
+    private static Throwable timeout() {
+        return new SocketTimeoutException("Read timed out");
+    }
+
+    private static TxValidator btcFeeTxValidator() {
+        return new TxValidator(mock(DaoStateService.class),
+                TX_ID,
+                Coin.valueOf(1_000_000),
+                true,
+                700_000,
+                mock(FilterPolicyService.class));
     }
 
     private static void assertFailedRequest(MempoolService service,

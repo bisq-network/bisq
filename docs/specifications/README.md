@@ -101,6 +101,7 @@ specification says so explicitly instead of describing the implementation as if 
 | Specification | Covers |
 |---|---|
 | [`offer/take-offer-refusals.md`](offer/take-offer-refusals.md) | What the taker is told when the maker refuses an availability request, and what the client remembers about the maker afterwards. |
+| [`offer/own-offer-fee-check.md`](offer/own-offer-fee-check.md) | When the node of a maker checks the maker fee transaction of its own offers, which results deactivate an offer and which leave it active to be checked again, and how a lookup tells an unknown transaction from no answer. |
 | [`offer/offer-edit-and-removal.md`](offer/offer-edit-and-removal.md) | The completion contracts of offer edit and removal, and the preconditions they impose on wallet restore, wallet emptying and BSQ swap republishing. |
 | [`offer/offer-book-offer-id.md`](offer/offer-book-offer-id.md) | When an offer replaces a listed offer with the same ID in the offer book: only for the same owner. |
 | [`offer/offer-book-admission.md`](offer/offer-book-admission.md) | Which offers of the network a node presents to its user in the desktop application: price bounds, the trade limit of the payment method, bans, the Tor v3 address of the maker and the proof of work of BSQ swap offers, and when the rule is applied. |

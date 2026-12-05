@@ -50,6 +50,9 @@ public class MempoolRequest {
     private static final ListeningExecutorService executorService = Utilities.getListeningExecutorService("MempoolRequest", 3, 5, 10 * 60);
     private final List<String> txBroadcastServices = new ArrayList<>();
     private final MempoolHttpClient mempoolHttpClient;
+    // The provider of the last request. The http client keeps its former base URL if it refuses a provider.
+    @Nullable
+    private String serviceAddress;
 
     public MempoolRequest(Preferences preferences,
                           Socks5ProxyProvider socks5ProxyProvider,
@@ -60,7 +63,7 @@ public class MempoolRequest {
     }
 
     public void getTxStatus(SettableFuture<String> mempoolServiceCallback, String txId) {
-        mempoolHttpClient.setBaseUrl(getRandomServiceAddress(txBroadcastServices));
+        selectRandomService();
         ListenableFuture<String> future = executorService.submit(() -> {
             Thread.currentThread().setName("MempoolRequest @ " + mempoolHttpClient.getBaseUrl());
             log.info("Making http request for information on txId: {}", txId);
@@ -84,12 +87,12 @@ public class MempoolRequest {
 
 
     public CompletableFuture<String> requestTxAsHex(String txId) {
-        mempoolHttpClient.setBaseUrl(getRandomServiceAddress(txBroadcastServices));
+        selectRandomService();
         return mempoolHttpClient.requestTxAsHex(txId);
     }
 
     public CompletableFuture<String> requestTxDetails(String txId) {
-        mempoolHttpClient.setBaseUrl(getRandomServiceAddress(txBroadcastServices));
+        selectRandomService();
         return CompletableFuture.supplyAsync(() -> {
             Thread.currentThread().setName("MempoolRequest @ " + mempoolHttpClient.getBaseUrl());
             log.info("Making http request for information on txId: {}", txId);
@@ -102,8 +105,13 @@ public class MempoolRequest {
     }
 
     public boolean switchToAnotherProvider() {
-        txBroadcastServices.remove(mempoolHttpClient.getBaseUrl());
+        txBroadcastServices.remove(serviceAddress);
         return txBroadcastServices.size() > 0;
+    }
+
+    private void selectRandomService() {
+        serviceAddress = getRandomServiceAddress(txBroadcastServices);
+        mempoolHttpClient.setBaseUrl(serviceAddress);
     }
 
     @Nullable
