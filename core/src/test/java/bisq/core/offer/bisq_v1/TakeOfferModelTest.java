@@ -18,6 +18,7 @@ package bisq.core.offer.bisq_v1;
 
 import bisq.core.account.witness.AccountAgeWitnessService;
 import bisq.core.btc.model.AddressEntry;
+import bisq.core.btc.wallet.BsqWalletService;
 import bisq.core.btc.wallet.BtcWalletService;
 import bisq.core.monetary.Price;
 import bisq.core.offer.Offer;
@@ -31,8 +32,11 @@ import bisq.core.provider.price.PriceFeedService;
 
 import org.bitcoinj.core.Address;
 import org.bitcoinj.core.Coin;
+import org.bitcoinj.core.TransactionOutput;
 
 import java.util.Optional;
+import java.util.function.Predicate;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -68,6 +72,7 @@ class TakeOfferModelTest {
 
     private AccountAgeWitnessService accountAgeWitnessService;
     private BtcWalletService btcWalletService;
+    private BsqWalletService bsqWalletService;
     private OfferUtil offerUtil;
     private PaymentAccount paymentAccount;
     private TakeOfferModel model;
@@ -76,6 +81,7 @@ class TakeOfferModelTest {
     void setUp() {
         accountAgeWitnessService = mock(AccountAgeWitnessService.class);
         btcWalletService = mock(BtcWalletService.class);
+        bsqWalletService = mock(BsqWalletService.class);
         FeeService feeService = mock(FeeService.class);
         offerUtil = mock(OfferUtil.class);
         paymentAccount = mock(PaymentAccount.class);
@@ -86,9 +92,10 @@ class TakeOfferModelTest {
         when(offerUtil.getBalanceShortage(any(), any())).thenReturn(Coin.ZERO);
         when(offerUtil.isBalanceSufficient(any(), any())).thenReturn(true);
         when(btcWalletService.getAddressEntry(OFFER_ID, OFFER_FUNDING)).thenReturn(Optional.empty());
-        when(btcWalletService.getSavingWalletBalance()).thenReturn(Coin.COIN);
+        when(btcWalletService.getSavingWalletBalance(any())).thenReturn(Coin.COIN);
         model = new TakeOfferModel(accountAgeWitnessService,
                 btcWalletService,
+                bsqWalletService,
                 feeService,
                 offerUtil,
                 mock(PriceFeedService.class));
@@ -117,7 +124,7 @@ class TakeOfferModelTest {
 
         assertFalse(model.isBtcWalletFunded());
         assertEquals(Coin.COIN, model.getTotalAvailableBalance());
-        verify(btcWalletService).getSavingWalletBalance();
+        verify(btcWalletService).getSavingWalletBalance(any());
         verifyNoMoreInteractions(btcWalletService);
     }
 
@@ -135,7 +142,7 @@ class TakeOfferModelTest {
                                                               long missing) {
         Offer offer = fiatOffer(OFFER_MIN_AMOUNT, OFFER_AMOUNT);
         setTradeLimit(OFFER_AMOUNT);
-        when(btcWalletService.getSavingWalletBalance()).thenReturn(Coin.valueOf(savingWalletBalance));
+        when(btcWalletService.getSavingWalletBalance(any())).thenReturn(Coin.valueOf(savingWalletBalance));
         stubAddressOfTheOfferWithBalance(Coin.COIN);
         when(offerUtil.isBalanceSufficient(any(), any())).thenCallRealMethod();
         when(offerUtil.getBalanceShortage(any(), any())).thenCallRealMethod();
@@ -144,6 +151,36 @@ class TakeOfferModelTest {
 
         assertEquals(Coin.valueOf(160_760), model.getTotalToPayAsCoin());
         assertEquals(Coin.valueOf(savingWalletBalance), model.getTotalAvailableBalance());
+        assertEquals(isFunded, model.isBtcWalletFunded());
+        assertEquals(Coin.valueOf(missing), model.getMissingCoin());
+    }
+
+    // The fee transaction of a take with the trade fee in BSQ does not spend an output which may carry BSQ, see
+    // docs/specifications/dao/btc-inputs-of-bsq-transactions.md. Such an output does not count for the funds of the
+    // take. The wallet holds two outputs of 100000 satoshi here, and one of them may carry BSQ. The taker pays
+    // 150000 satoshi of security deposit and the mining fees, and with the trade fee in BTC 5000 satoshi of fee.
+    @ParameterizedTest
+    @CsvSource({
+            "true, 200000, true, 0",
+            "false, 100000, false, 53840"
+    })
+    void withTheTradeFeeInBsqAnOutputWhichMayCarryBsqDoesNotCount(boolean payFeeInBtc,
+                                                                 long availableBalance,
+                                                                 boolean isFunded,
+                                                                 long missing) {
+        Offer offer = fiatOffer(OFFER_MIN_AMOUNT, OFFER_AMOUNT);
+        setTradeLimit(OFFER_AMOUNT);
+        TransactionOutput outputWhichMayCarryBsq = output(100_000);
+        TransactionOutput outputWithoutBsq = output(100_000);
+        when(bsqWalletService.mayCarryBsq(outputWhichMayCarryBsq)).thenReturn(true);
+        when(btcWalletService.getSavingWalletBalance(any())).thenAnswer(invocation ->
+                balanceOf(invocation.getArgument(0), outputWhichMayCarryBsq, outputWithoutBsq));
+        when(offerUtil.isBalanceSufficient(any(), any())).thenCallRealMethod();
+        when(offerUtil.getBalanceShortage(any(), any())).thenCallRealMethod();
+
+        model.initModel(offer, paymentAccount, OFFER_AMOUNT, true, payFeeInBtc);
+
+        assertEquals(Coin.valueOf(availableBalance), model.getTotalAvailableBalance());
         assertEquals(isFunded, model.isBtcWalletFunded());
         assertEquals(Coin.valueOf(missing), model.getMissingCoin());
     }
@@ -159,7 +196,30 @@ class TakeOfferModelTest {
         model.initModel(offer, paymentAccount, OFFER_AMOUNT, false, PAY_FEE_IN_BTC);
 
         assertEquals(Coin.valueOf(7), model.getBalance());
-        verify(btcWalletService, never()).getSavingWalletBalance();
+        verify(btcWalletService, never()).getSavingWalletBalance(any());
+    }
+
+    // The address of the offer counts the same outputs as the savings wallet: the two outputs of 100000 satoshi of
+    // the test above, one of which may carry BSQ
+    @ParameterizedTest
+    @CsvSource({
+            "true, 200000",
+            "false, 100000"
+    })
+    void withoutTheSavingsWalletAnOutputWhichMayCarryBsqDoesNotCountForATradeFeeInBsq(boolean payFeeInBtc,
+                                                                                    long balance) {
+        Offer offer = fiatOffer(OFFER_MIN_AMOUNT, OFFER_AMOUNT);
+        setTradeLimit(OFFER_AMOUNT);
+        TransactionOutput outputWhichMayCarryBsq = output(100_000);
+        TransactionOutput outputWithoutBsq = output(100_000);
+        when(bsqWalletService.mayCarryBsq(outputWhichMayCarryBsq)).thenReturn(true);
+        Address address = stubAddressOfTheOfferWithBalance(Coin.ZERO);
+        when(btcWalletService.getBalanceForAddress(eq(address), any())).thenAnswer(invocation ->
+                balanceOf(invocation.getArgument(1), outputWhichMayCarryBsq, outputWithoutBsq));
+
+        model.initModel(offer, paymentAccount, OFFER_AMOUNT, false, payFeeInBtc);
+
+        assertEquals(Coin.valueOf(balance), model.getBalance());
     }
 
     // The mining fee of each of the three transactions of a trade is 1920 satoshi here. The taker of a sell offer
@@ -287,12 +347,26 @@ class TakeOfferModelTest {
         verifyNoInteractions(btcWalletService);
     }
 
-    private void stubAddressOfTheOfferWithBalance(Coin balance) {
+    private Address stubAddressOfTheOfferWithBalance(Coin balance) {
         Address address = mock(Address.class);
         AddressEntry addressEntry = mock(AddressEntry.class);
         when(addressEntry.getAddress()).thenReturn(address);
         when(btcWalletService.getAddressEntry(OFFER_ID, OFFER_FUNDING)).thenReturn(Optional.of(addressEntry));
-        when(btcWalletService.getBalanceForAddress(address)).thenReturn(balance);
+        when(btcWalletService.getBalanceForAddress(eq(address), any())).thenReturn(balance);
+        return address;
+    }
+
+    private static Coin balanceOf(Predicate<TransactionOutput> isExcluded, TransactionOutput... outputs) {
+        return Coin.valueOf(Stream.of(outputs)
+                .filter(isExcluded.negate())
+                .mapToLong(output -> output.getValue().value)
+                .sum());
+    }
+
+    private static TransactionOutput output(long value) {
+        TransactionOutput output = mock(TransactionOutput.class);
+        when(output.getValue()).thenReturn(Coin.valueOf(value));
+        return output;
     }
 
     private void setTradeLimit(long tradeLimit) {

@@ -113,7 +113,10 @@ know the offer yet.
    - when the user pays from the wallet, which an API take always does: the available balance of the BTC
      wallet. The funds of the address which the wallet holds reserved for the offer do not count;
    - when the user of the desktop application pays to the address which the take offer screen shows:
-     the balance of that address.
+     the balance of that address;
+   - with a trade fee in BSQ, in both cases without the outputs which may carry BSQ, as the fee
+     transaction does not spend them, see
+     [`../dao/btc-inputs-of-bsq-transactions.md`](../dao/btc-inputs-of-bsq-transactions.md).
 5. The API answers rule 1 with the status `FAILED_PRECONDITION`. It answers rules 2 to 4 with the status
    `UNAVAILABLE`, as the client can try again later. The node reports the second check of rule 1 as a
    text, to the desktop application and to the API alike: the API answers it with the status `UNKNOWN`
@@ -227,6 +230,10 @@ know the offer yet.
   credit. The API credited the whole trade fee, so that it required less BTC than the desktop application
   for a take with a trade fee in BSQ above the mining fee of the fee transaction. Both now apply the
   limit, which is the more careful of the two requirements.
+- Offer and wallet, rule 4, outputs which may carry BSQ: the API counted them for a take with a trade
+  fee in BSQ. A take which needed them passed the check, the maker was asked and the trade was created.
+  The fee transaction of the trade then failed for lack of BTC which it may spend, the trade stayed
+  with an error, and the node could not take the offer again.
 - An answer to every request: the API did not answer the take of a BSQ swap offer which the node had used
   in a trade before. The client waited until its own timeout.
 - Trade fee of the taker: the fee in BTC is another amount than the fee in BSQ, and the user chose BSQ. The

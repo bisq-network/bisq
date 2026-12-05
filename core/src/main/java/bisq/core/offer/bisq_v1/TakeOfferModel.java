@@ -18,6 +18,7 @@
 package bisq.core.offer.bisq_v1;
 
 import bisq.core.account.witness.AccountAgeWitnessService;
+import bisq.core.btc.wallet.BsqWalletService;
 import bisq.core.btc.wallet.BtcWalletService;
 import bisq.core.locale.CurrencyUtil;
 import bisq.core.monetary.Price;
@@ -33,12 +34,14 @@ import bisq.core.trade.validation.TradeAmountValidation;
 import bisq.common.taskrunner.Model;
 
 import org.bitcoinj.core.Coin;
+import org.bitcoinj.core.TransactionOutput;
 
 import javax.inject.Inject;
 
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
+import java.util.function.Predicate;
 
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
@@ -61,6 +64,7 @@ public class TakeOfferModel implements Model {
     // Immutable
     private final AccountAgeWitnessService accountAgeWitnessService;
     private final BtcWalletService btcWalletService;
+    private final BsqWalletService bsqWalletService;
     private final FeeService feeService;
     private final OfferUtil offerUtil;
     private final PriceFeedService priceFeedService;
@@ -99,11 +103,13 @@ public class TakeOfferModel implements Model {
     @Inject
     public TakeOfferModel(AccountAgeWitnessService accountAgeWitnessService,
                           BtcWalletService btcWalletService,
+                          BsqWalletService bsqWalletService,
                           FeeService feeService,
                           OfferUtil offerUtil,
                           PriceFeedService priceFeedService) {
         this.accountAgeWitnessService = accountAgeWitnessService;
         this.btcWalletService = btcWalletService;
+        this.bsqWalletService = bsqWalletService;
         this.feeService = feeService;
         this.offerUtil = offerUtil;
         this.priceFeedService = priceFeedService;
@@ -215,20 +221,27 @@ public class TakeOfferModel implements Model {
     private void updateBalance() {
         // The model reserves no address for the take, so that a take which is refused leaves nothing behind. The
         // trade protocol reserves the addresses when the trade starts.
+        Predicate<TransactionOutput> isExcluded = getOutputsExcludedFromFunding();
         if (useSavingsWallet) {
             // The fee transaction of the take then spends from the available addresses only. The funds of an
             // address which the wallet holds reserved for the offer are not among them.
-            totalAvailableBalance = btcWalletService.getSavingWalletBalance();
+            totalAvailableBalance = btcWalletService.getSavingWalletBalance(isExcluded);
             if (totalToPayAsCoin != null)
                 balance = minCoin(totalToPayAsCoin, totalAvailableBalance);
 
         } else {
             balance = btcWalletService.getAddressEntry(offer.getId(), OFFER_FUNDING)
-                    .map(addressEntry -> btcWalletService.getBalanceForAddress(addressEntry.getAddress()))
+                    .map(addressEntry -> btcWalletService.getBalanceForAddress(addressEntry.getAddress(), isExcluded))
                     .orElse(ZERO);
         }
         missingCoin = offerUtil.getBalanceShortage(totalToPayAsCoin, balance);
         isBtcWalletFunded = offerUtil.isBalanceSufficient(totalToPayAsCoin, balance);
+    }
+
+    // The fee transaction of a take with the trade fee in BSQ does not spend an output which may carry BSQ, see
+    // docs/specifications/dao/btc-inputs-of-bsq-transactions.md
+    private Predicate<TransactionOutput> getOutputsExcludedFromFunding() {
+        return isCurrencyForTakerFeeBtc ? output -> false : bsqWalletService::mayCarryBsq;
     }
 
     private long getMaxTradeLimit() {

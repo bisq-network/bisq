@@ -323,7 +323,7 @@ class CoreTradesServiceTakeOfferMakerFeeCheckTest {
     private CoreTradesService tradesServiceWithFundedWallets(Preferences preferences,
                                                              BsqWalletService bsqWalletService) {
         when(bsqWalletService.getAvailableBalance()).thenReturn(Coin.COIN);
-        when(btcWalletService.getSavingWalletBalance()).thenReturn(Coin.COIN);
+        when(btcWalletService.getSavingWalletBalance(any())).thenReturn(Coin.COIN);
         OfferUtil fundedOfferUtil = spy(new OfferUtil(null, bsqWalletService, null, preferences, null, null, null, null));
         doReturn(Coin.valueOf(1000)).when(fundedOfferUtil).getTakerFee(eq(false), any());
         doReturn(Coin.valueOf(2000)).when(fundedOfferUtil).getTakerFee(eq(true), any());
@@ -331,8 +331,8 @@ class CoreTradesServiceTakeOfferMakerFeeCheckTest {
         when(witnessService.getMyTradeLimit(any(), any(), any())).thenReturn(AMOUNT);
         FeeService feeService = mock(FeeService.class);
         when(feeService.getTxFeePerVbyte()).thenReturn(Coin.valueOf(10));
-        TakeOfferModel fundedModel = new TakeOfferModel(witnessService, btcWalletService, feeService,
-                fundedOfferUtil, mock(PriceFeedService.class));
+        TakeOfferModel fundedModel = new TakeOfferModel(witnessService, btcWalletService, bsqWalletService,
+                feeService, fundedOfferUtil, mock(PriceFeedService.class));
         return newCoreTradesService(fundedOfferUtil, fundedModel);
     }
 
