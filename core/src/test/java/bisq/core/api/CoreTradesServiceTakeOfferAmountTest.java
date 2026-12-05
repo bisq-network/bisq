@@ -36,6 +36,8 @@ import bisq.core.user.User;
 
 import org.bitcoinj.core.Coin;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -86,8 +88,8 @@ class CoreTradesServiceTakeOfferAmountTest {
                 mock(ClosedTradableFormatter.class),
                 mock(FailedTradesManager.class),
                 MakerFeeTxCheck.answering(FeeValidationStatus.ACK_FEE_OK),
-                takeOfferModel,
-                bsqSwapTakeOfferModel,
+                () -> takeOfferModel,
+                () -> bsqSwapTakeOfferModel,
                 mock(TakeOfferPreconditions.class),
                 tradeManager,
                 mock(TradeUtil.class),
@@ -141,6 +143,91 @@ class CoreTradesServiceTakeOfferAmountTest {
         verify(bsqSwapTakeOfferModel).verifySwapAmounts();
         verify(bsqSwapTakeOfferModel).verifyPayoutIsAboveDust();
         verify(bsqSwapTakeOfferModel).onTakeOffer(any(), any(), any(), anyBoolean());
+    }
+
+    // Each take uses a model of its own, which no other request has set
+    @Test
+    void eachBsqSwapTakeGetsItsOwnModel() {
+        List<BsqSwapTakeOfferModel> models = new ArrayList<>();
+        coreTradesService = new CoreTradesService(new CoreContext(),
+                mock(CoreWalletsService.class),
+                mock(CoreOffersService.class),
+                mock(BtcWalletService.class),
+                mock(OfferUtil.class),
+                mock(BsqSwapTradeManager.class),
+                mock(ClosedTradableManager.class),
+                mock(ClosedTradableFormatter.class),
+                mock(FailedTradesManager.class),
+                MakerFeeTxCheck.answering(FeeValidationStatus.ACK_FEE_OK),
+                () -> takeOfferModel,
+                () -> {
+                    BsqSwapTakeOfferModel model = mock(BsqSwapTakeOfferModel.class);
+                    when(model.getMaxTradeLimit()).thenReturn(AMOUNT);
+                    when(model.getMissingFundsAsCoin()).thenReturn(Coin.ZERO);
+                    models.add(model);
+                    return model;
+                },
+                mock(TakeOfferPreconditions.class),
+                tradeManager,
+                mock(TradeUtil.class),
+                mock(User.class));
+
+        coreTradesService.takeBsqSwapOffer(offer(), AMOUNT, trade -> {
+        }, errorMessage -> {
+        });
+        coreTradesService.takeBsqSwapOffer(offer(), MIN_AMOUNT, trade -> {
+        }, errorMessage -> {
+        });
+
+        assertEquals(2, models.size());
+        verify(models.get(0)).applyAmount(Coin.valueOf(AMOUNT));
+        verify(models.get(0)).onTakeOffer(any(), any(), any(), anyBoolean());
+        verify(models.get(1)).applyAmount(Coin.valueOf(MIN_AMOUNT));
+        verify(models.get(1)).onTakeOffer(any(), any(), any(), anyBoolean());
+    }
+
+    // A Bisq v1 take verifies a model of its own when the request arrives, and another one when the check of the
+    // maker fee transaction has answered. The trade gets the values of the model which it has verified last.
+    @Test
+    void aBisqV1TakeCreatesTheTradeWithTheModelWhichItHasVerifiedLast() {
+        List<Coin> amountsOfModels = new ArrayList<>();
+        OfferUtil offerUtil = mock(OfferUtil.class);
+        when(offerUtil.maybeSetFeePaymentCurrencyPreference("BTC")).thenReturn(true);
+        User user = mock(User.class);
+        when(user.getPaymentAccount(ACCOUNT_ID)).thenReturn(new MoneyBeamAccount());
+        coreTradesService = new CoreTradesService(new CoreContext(),
+                mock(CoreWalletsService.class),
+                mock(CoreOffersService.class),
+                mock(BtcWalletService.class),
+                offerUtil,
+                mock(BsqSwapTradeManager.class),
+                mock(ClosedTradableManager.class),
+                mock(ClosedTradableFormatter.class),
+                mock(FailedTradesManager.class),
+                MakerFeeTxCheck.answering(FeeValidationStatus.ACK_FEE_OK),
+                () -> {
+                    TakeOfferModel model = mock(TakeOfferModel.class);
+                    // Another amount for each model, so that the trade shows which model it got
+                    Coin amount = Coin.valueOf(MIN_AMOUNT + amountsOfModels.size());
+                    when(model.getAmount()).thenReturn(amount);
+                    when(model.isBtcWalletFunded()).thenReturn(true);
+                    amountsOfModels.add(amount);
+                    return model;
+                },
+                () -> bsqSwapTakeOfferModel,
+                mock(TakeOfferPreconditions.class),
+                tradeManager,
+                mock(TradeUtil.class),
+                user);
+        Offer offer = offer();
+
+        coreTradesService.takeOffer(offer, ACCOUNT_ID, "BTC", AMOUNT, () -> true, trade -> {
+        }, errorMessage -> {
+        }, MakerFeeTxCheck::failOnException);
+
+        assertEquals(2, amountsOfModels.size());
+        verify(tradeManager).onTakeOffer(same(amountsOfModels.get(1)), any(), any(), anyBoolean(), anyLong(), any(),
+                same(offer), eq(ACCOUNT_ID), eq(true), anyBoolean(), any(), any());
     }
 
     @ParameterizedTest

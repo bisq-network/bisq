@@ -255,8 +255,6 @@ know the offer yet.
     error on server".
   - The node asked the maker for an offer which the maker had removed or edited in between, so for an
     offer which the maker no longer offered. The client had not seen the terms of an edited offer.
-  - The values of a take come from a model which all requests share, and another request can have set
-    the model in between.
 
   The desktop application checks the filter and rule 1 of the offer and the wallet when the user
   confirms the take.
