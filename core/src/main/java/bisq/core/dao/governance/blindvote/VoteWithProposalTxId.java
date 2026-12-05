@@ -26,6 +26,7 @@ import bisq.common.proto.persistable.PersistablePayload;
 
 import java.util.Optional;
 
+import lombok.ToString;
 import lombok.Value;
 
 import org.jetbrains.annotations.NotNull;
@@ -34,7 +35,9 @@ import javax.annotation.Nullable;
 
 
 @Value
+@ToString(onlyExplicitlyIncluded = true)
 public class VoteWithProposalTxId implements PersistablePayload, Canonical {
+    @ToString.Include
     private final String proposalTxId;
     @Nullable
     private final Vote vote;

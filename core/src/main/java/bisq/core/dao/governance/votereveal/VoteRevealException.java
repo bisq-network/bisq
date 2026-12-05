@@ -56,7 +56,7 @@ public class VoteRevealException extends Exception {
     @Override
     public String toString() {
         return "VoteRevealException{" +
-                "\n     voteRevealTx=" + voteRevealTx +
+                "\n     voteRevealTxId=" + (voteRevealTx == null ? null : voteRevealTx.getTxId()) +
                 ",\n     blindVoteTxId='" + blindVoteTxId + '\'' +
                 ",\n     myVote=" + myVote +
                 "\n} " + super.toString();

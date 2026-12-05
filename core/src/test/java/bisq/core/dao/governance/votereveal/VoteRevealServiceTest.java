@@ -17,10 +17,13 @@
 
 package bisq.core.dao.governance.votereveal;
 
+import bisq.core.btc.exceptions.TxBroadcastException;
 import bisq.core.btc.wallet.BsqWalletService;
 import bisq.core.btc.wallet.BtcWalletService;
+import bisq.core.btc.wallet.TxBroadcaster;
 import bisq.core.btc.wallet.WalletsManager;
 import bisq.core.dao.DaoHardFork;
+import bisq.core.dao.governance.LogCapture;
 import bisq.core.dao.governance.blindvote.BlindVote;
 import bisq.core.dao.governance.blindvote.BlindVoteConsensus;
 import bisq.core.dao.governance.blindvote.BlindVoteListService;
@@ -32,13 +35,21 @@ import bisq.core.dao.state.DaoStateService;
 import bisq.core.dao.state.model.blockchain.Block;
 import bisq.core.dao.state.model.blockchain.TxOutput;
 import bisq.core.dao.state.model.blockchain.TxType;
+import bisq.core.dao.state.model.governance.Ballot;
+import bisq.core.dao.state.model.governance.BallotList;
 import bisq.core.dao.state.model.governance.DaoPhase;
+import bisq.core.dao.state.model.governance.GenericProposal;
+import bisq.core.dao.state.model.governance.Vote;
 
 import bisq.common.crypto.Hash;
+import bisq.common.persistence.PersistenceManager;
 import bisq.common.util.Utilities;
 
+import org.bitcoinj.core.Coin;
 import org.bitcoinj.core.Sha256Hash;
 import org.bitcoinj.core.Transaction;
+import org.bitcoinj.params.MainNetParams;
+import org.bitcoinj.script.ScriptBuilder;
 
 import com.google.common.primitives.Bytes;
 
@@ -51,7 +62,13 @@ import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 
+import org.mockito.ArgumentCaptor;
+
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
@@ -133,12 +150,16 @@ class VoteRevealServiceTest {
         DaoStateService daoStateService = mock(DaoStateService.class);
         when(daoStateService.getUnspentBlindVoteStakeTxOutputs()).thenReturn(Set.of(stakeTxOutput));
         Transaction preparedTx = mock(Transaction.class);
-        Transaction voteRevealTx = mock(Transaction.class);
-        when(voteRevealTx.getTxId()).thenReturn(Sha256Hash.of(new byte[]{0x01}));
+        Transaction voteRevealTx = new Transaction(MainNetParams.get());
+        voteRevealTx.addInput(Sha256Hash.ZERO_HASH, 0, new ScriptBuilder().build());
         BsqWalletService bsqWalletService = mock(BsqWalletService.class);
         BtcWalletService btcWalletService = mock(BtcWalletService.class);
         when(bsqWalletService.getPreparedVoteRevealTx(stakeTxOutput)).thenReturn(preparedTx);
-        when(btcWalletService.completePreparedVoteRevealTx(eq(preparedTx), any(), any())).thenReturn(voteRevealTx);
+        when(btcWalletService.completePreparedVoteRevealTx(eq(preparedTx), any(), any())).thenAnswer(invocation -> {
+            byte[] opReturnData = invocation.getArgument(1);
+            voteRevealTx.addOutput(Coin.ZERO, ScriptBuilder.createOpReturnScript(opReturnData));
+            return voteRevealTx;
+        });
         when(bsqWalletService.signTxAndVerifyNoDustOutputs(voteRevealTx)).thenReturn(voteRevealTx);
         WalletsManager walletsManager = mock(WalletsManager.class);
         VoteRevealService voteRevealService = new VoteRevealService(daoStateService,
@@ -151,13 +172,50 @@ class VoteRevealServiceTest {
         Block block = mock(Block.class);
         when(block.getHeight()).thenReturn(revealHeight);
 
-        voteRevealService.onParseBlockCompleteAfterBatchProcessing(block);
+        voteRevealService.addListeners();
+        List<String> preparation = LogCapture.captureMessages(VoteRevealService.class,
+                () -> voteRevealService.onParseBlockCompleteAfterBatchProcessing(block));
 
         verify(btcWalletService).completePreparedVoteRevealTx(eq(preparedTx), eq(VoteRevealConsensus.getOpReturnData(
                 VoteRevealConsensus.getHashOfBlindVoteList(blindVotesOfCycle, resultEvaluationHeight), secretKey)),
                 any());
-        verify(walletsManager).publishAndCommitBsqTx(eq(voteRevealTx), eq(TxType.VOTE_REVEAL), any());
-        verify(myVoteListService).applyRevealTxId(myVote, voteRevealTx.getTxId().toString());
+        ArgumentCaptor<TxBroadcaster.Callback> callback = ArgumentCaptor.forClass(TxBroadcaster.Callback.class);
+        verify(walletsManager).publishAndCommitBsqTx(eq(voteRevealTx), eq(TxType.VOTE_REVEAL), callback.capture());
+        String txId = voteRevealTx.getTxId().toString();
+        verify(myVoteListService).applyRevealTxId(myVote, txId);
+
+        List<String> failure = LogCapture.captureMessages(VoteRevealService.class,
+                () -> callback.getValue().onFailure(new TxBroadcastException("Broadcast failed")));
+        String keyHex = Utilities.bytesAsHexString(secretKey.getEncoded());
+        assertTrue(Utilities.bytesAsHexString(voteRevealTx.bitcoinSerialize()).contains(keyHex), "fixture carries the vote key");
+        assertAll(
+                () -> assertTrue(preparation.stream().anyMatch(message -> message.contains(txId)), "prepared tx ID"),
+                () -> assertFalse(preparation.stream().anyMatch(message -> message.contains(keyHex)), "preparation key"),
+                () -> assertTrue(failure.stream().anyMatch(message -> message.contains(txId)), "failed tx ID"),
+                () -> assertFalse(failure.stream().anyMatch(message -> message.contains(keyHex)), "failure key"));
+    }
+
+    @Test
+    void missingStakeExceptionOmitsPrivateSavedVoteData() throws Exception {
+        SecretKey key = BlindVoteConsensus.createSecretKey();
+        String proposalTxId = "ab".repeat(32);
+        Ballot ballot = new Ballot(new GenericProposal("proposal", "link", null).cloneProposal(proposalTxId),
+                new Vote(false));
+        @SuppressWarnings("unchecked")
+        PersistenceManager<MyVoteList> persistence = mock(PersistenceManager.class);
+        MyVoteListService votes = new MyVoteListService(mock(DaoStateService.class), persistence);
+        votes.createAndAddMyVote(new BallotList(List.of(ballot)), key, blindVote((byte) 1));
+        MyVote savedVote = votes.getMyVoteList().getList().get(0);
+
+        VoteRevealException exception = new VoteRevealException("Missing stake output", savedVote);
+        String message = exception.toString();
+        ballot.setVote(null);
+
+        assertAll(
+                () -> assertEquals(message, exception.toString(), "local choice"),
+                () -> assertTrue(message.contains(BLIND_VOTE_TX_ID), "blind vote transaction ID"),
+                () -> assertFalse(message.contains(Utilities.bytesAsHexString(key.getEncoded())), "vote key"),
+                () -> assertFalse(message.contains(proposalTxId), "ballot proposal"));
     }
 
     private static VoteRevealService voteRevealService(List<BlindVote> blindVotesOfCycle,

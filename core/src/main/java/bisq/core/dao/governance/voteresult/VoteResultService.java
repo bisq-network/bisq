@@ -378,9 +378,12 @@ public class VoteResultService implements DaoStateListener, DaoSetupService {
                     chainHeight);
         } catch (VoteResultException.MissingBallotException |
                  VoteResultException.DuplicateVoteProposalTxIdException exception) {
+            String details = exception.toString();
+            if (exception instanceof VoteResultException.MissingBallotException missing) {
+                details += ", known revealed votes=" + describeRevealedVotes(missing.getExistingBallots());
+            }
             log.error("Could not create DecryptedBallotsWithMerits from voteRevealTxId {} because of exception: {}",
-                    voteRevealTxId,
-                    exception.toString());
+                    voteRevealTxId, details);
             voteResultExceptions.add(new VoteResultException(currentCycle, exception));
             return null;
         }
@@ -420,10 +423,24 @@ public class VoteResultService implements DaoStateListener, DaoSetupService {
             meritList = new MeritList(new ArrayList<>());
         }
 
-        log.debug("Add entry to decryptedBallotsWithMeritsSet: blindVoteTxId={}, voteRevealTxId={}, blindVoteStake={}, ballotList={}",
-                blindVoteTxId, voteRevealTxId, blindVoteStake, ballotList);
+        if (log.isDebugEnabled()) {
+            log.debug("Add entry to decryptedBallotsWithMeritsSet: blindVoteTxId={}, voteRevealTxId={}, blindVoteStake={}, votes={}",
+                    blindVoteTxId, voteRevealTxId, blindVoteStake, describeRevealedVotes(ballotList.getList()));
+        }
         return new DecryptedBallotsWithMerits(hashOfBlindVoteList, blindVoteTxId, voteRevealTxId, blindVoteStake,
                 ballotList, meritList);
+    }
+
+    private static String describeRevealedVotes(List<Ballot> ballots) {
+        return ballots.stream()
+                .map(ballot -> ballot.getTxId() + "=" + describeRevealedVote(ballot.getVote()))
+                .collect(Collectors.joining(", ", "[", "]"));
+    }
+
+    private static String describeRevealedVote(@Nullable Vote vote) {
+        if (vote == null)
+            return "ignored";
+        return vote.isAccepted() ? "accepted" : "rejected";
     }
 
     private BallotList createBallotList(VoteWithProposalTxIdList voteWithProposalTxIdList, int chainHeight)
@@ -449,23 +466,7 @@ public class VoteResultService implements DaoStateListener, DaoSetupService {
                     String txId = entry.getKey();
                     if (ballotByTxIdMap.containsKey(txId)) {
                         Ballot ballot = ballotByTxIdMap.get(txId);
-                        // We create a new Ballot with the proposal from the ballot list and the vote from our decrypted votes
-                        // We clone the ballot instead applying the vote to the existing ballot from ballotListService
-                        // The items from ballotListService.getBallotList() contains my votes.
-
-                        if (ballot.getVote() != null) {
-                            // If we had set a vote it was an own active vote
-                            if (!entry.getValue().isPresent()) {
-                                log.warn("We found a local vote but don't have that vote in the data from the " +
-                                        "blind vote. ballot={}", ballot);
-                            } else if (!ballot.getVote().equals(entry.getValue().get())) {
-                                log.warn("We found a local vote but the vote from the " +
-                                                "blind vote does not match. ballot={}, vote from blindVote data={}",
-                                        ballot, entry.getValue().get());
-                            }
-                        }
-
-                        // We only return accepted or rejected votes
+                        // The local ballot supplies the proposal. The revealed ballot supplies the vote.
                         return entry.getValue().map(vote -> new Ballot(ballot.getProposal(), vote)).orElse(null);
                     } else {
                         // We got a vote but we don't have the ballot (which includes the proposal)
@@ -503,8 +504,7 @@ public class VoteResultService implements DaoStateListener, DaoSetupService {
             throw new VoteResultException.ConflictingBallotProposalException(first.getTxId());
         }
 
-        // The local vote is diagnostic only while reconstructing another voter's ballot list. Either ballot
-        // therefore produces the same consensus proposal and the decrypted vote replaces the local vote below.
+        // Either ballot supplies the same consensus proposal.
         return first;
     }
 
@@ -1054,7 +1054,7 @@ public class VoteResultService implements DaoStateListener, DaoSetupService {
         @Override
         public String toString() {
             return "VoteWithStake{" +
-                    "\n     vote=" + vote +
+                    "\n     vote=" + describeRevealedVote(vote) +
                     ",\n     stake=" + stake +
                     ",\n     sumOfAllMerits=" + sumOfAllMerits +
                     "\n}";

@@ -27,7 +27,6 @@ import bisq.core.dao.state.model.governance.MeritList;
 import bisq.common.crypto.Encryption;
 import bisq.common.proto.persistable.PersistablePayload;
 import bisq.common.util.JsonExclude;
-import bisq.common.util.Utilities;
 
 import org.bitcoinj.core.Sha256Hash;
 
@@ -145,9 +144,8 @@ public class MyVote implements PersistablePayload {
     @Override
     public String toString() {
         return "MyVote{" +
-                "\n     ballotList=" + ballotList +
-                ",\n     secretKeyEncoded=" + Utilities.bytesAsHexString(secretKeyEncoded) +
-                ",\n     blindVotePayload=" + blindVote +
+                "\n     height=" + height +
+                ",\n     blindVoteTxId='" + getBlindVoteTxId() + '\'' +
                 ",\n     date=" + new Date(date) +
                 ",\n     revealTxId='" + revealTxId + '\'' +
                 "\n}";

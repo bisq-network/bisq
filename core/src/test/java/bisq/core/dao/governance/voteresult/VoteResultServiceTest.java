@@ -18,6 +18,7 @@
 package bisq.core.dao.governance.voteresult;
 
 import bisq.core.dao.DaoHardFork;
+import bisq.core.dao.governance.LogCapture;
 import bisq.core.dao.governance.ballot.BallotListService;
 import bisq.core.dao.governance.blindvote.BlindVote;
 import bisq.core.dao.governance.blindvote.BlindVoteConsensus;
@@ -76,12 +77,17 @@ import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import org.mockito.ArgumentCaptor;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -643,6 +649,73 @@ class VoteResultServiceTest {
                         List.of(malformedBlindVote),
                         mock(Cycle.class),
                         DaoHardFork.getDuplicateVoteProposalTxIdValidationActivationHeight() - 1));
+    }
+
+    @ParameterizedTest
+    @NullSource
+    @ValueSource(booleans = {true, false})
+    void resultLogsAreIndependentOfTheLocalBallot(Boolean accepted) throws Exception {
+        SecretKey key = BlindVoteConsensus.createSecretKey();
+        Proposal proposal = new GenericProposal("name", "link", null).cloneProposal(PROPOSAL_TX_ID);
+        Ballot localBallot = new Ballot(proposal);
+        BallotListService localBallots = mock(BallotListService.class);
+        when(localBallots.getValidBallotsOfCycle()).thenReturn(List.of(localBallot));
+        VoteResultService service = voteResultService(Set.of(voteRevealTxOutput(key)), localBallots);
+        var entry = protobuf.VoteWithProposalTxId.newBuilder().setProposalTxId(PROPOSAL_TX_ID);
+        if (accepted != null) {
+            entry.setVote(protobuf.Vote.newBuilder().setAccepted(accepted));
+        }
+        byte[] plaintext = protobuf.VoteWithProposalTxIdList.newBuilder().addItem(entry).build().toByteArray();
+        List<BlindVote> blindVotes = List.of(blindVote(plaintext, key));
+        var reveal = Set.of(voteRevealData(BLIND_VOTE_TX_ID, VOTE_REVEAL_TX_ID, proposal));
+        Cycle cycle = mock(Cycle.class);
+        Runnable reconstruct = () -> {
+            var result = service.getDecryptedBallotsWithMeritsMatchingBlindVoteList(reveal, blindVotes, cycle,
+                    ACTIVATION_HEIGHT);
+            assertEquals(1, result.size());
+            assertEquals(accepted, result.iterator().next().getVote(PROPOSAL_TX_ID).map(Vote::isAccepted).orElse(null));
+            service.getVoteWithStakeListByProposalMap(result, ACTIVATION_HEIGHT);
+        };
+
+        List<String> withoutLocalVote = LogCapture.captureMessages(VoteResultService.class, reconstruct);
+        localBallot.setVote(new Vote(!Boolean.TRUE.equals(accepted)));
+        assertEquals(withoutLocalVote, LogCapture.captureMessages(VoteResultService.class, reconstruct));
+        if (accepted != null) {
+            String revealedChoice = accepted ? "accepted" : "rejected";
+            assertAll(
+                    () -> assertTrue(withoutLocalVote.stream().anyMatch(message ->
+                            message.contains(VOTE_REVEAL_TX_ID) && message.contains(PROPOSAL_TX_ID + "=" + revealedChoice)),
+                            "published choice in reveal diagnostic"),
+                    () -> assertTrue(withoutLocalVote.stream().anyMatch(message ->
+                            message.contains(PROPOSAL_TX_ID) && message.contains("vote=" + revealedChoice)),
+                            "published choice in stake diagnostic"));
+        }
+    }
+
+    @Test
+    void missingBallotDiagnosticKeepsKnownRevealedChoice() throws Exception {
+        SecretKey key = BlindVoteConsensus.createSecretKey();
+        Proposal proposal = new GenericProposal("name", "link", null).cloneProposal(PROPOSAL_TX_ID);
+        BallotListService localBallots = mock(BallotListService.class);
+        when(localBallots.getValidBallotsOfCycle()).thenReturn(List.of(new Ballot(proposal)));
+        VoteResultService service = voteResultService(Set.of(voteRevealTxOutput(key)), localBallots);
+        var reveal = Set.of(voteRevealData(BLIND_VOTE_TX_ID, VOTE_REVEAL_TX_ID, proposal));
+        Cycle cycle = mock(Cycle.class);
+        List<String> errors = new ArrayList<>();
+        for (boolean accepted : List.of(true, false)) {
+            var votes = protobuf.VoteWithProposalTxIdList.parseFrom(voteWithProposalTxIdListBytes(accepted))
+                    .toBuilder()
+                    .addItem(protobuf.VoteWithProposalTxId.newBuilder().setProposalTxId(IGNORED_PROPOSAL_TX_ID));
+            List<BlindVote> blindVotes = List.of(blindVote(votes.build().toByteArray(), key));
+            List<String> messages = LogCapture.captureMessages(VoteResultService.class, () ->
+                    assertTrue(service.getDecryptedBallotsWithMeritsMatchingBlindVoteList(
+                            reveal, blindVotes, cycle, ACTIVATION_HEIGHT).isEmpty()));
+            errors.add(messages.stream()
+                    .filter(message -> message.contains(VOTE_REVEAL_TX_ID)
+                            && message.contains(PROPOSAL_TX_ID) && message.contains(IGNORED_PROPOSAL_TX_ID))
+                    .findFirst().orElseThrow());
+        }
+        assertNotEquals(errors.get(0), errors.get(1), "known published choice in missing-ballot diagnostic");
     }
 
     @Test

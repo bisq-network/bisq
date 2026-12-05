@@ -6,7 +6,8 @@ This specification defines how a DAO vote result consumes the untrusted vote dat
 blind vote. It covers P2P blind-vote admission, validation after decryption, the failure boundary for a
 malformed voter, majority blind-vote-list reconstruction, which proposals a result records, and
 compatibility with results evaluated before a rule activates. It also defines what the blind-vote
-transaction commits to. Merit-claim validity is specified separately in [`merit.md`](merit.md).
+transaction commits to and which vote data may appear in diagnostics. Merit-claim validity is
+specified separately in [`merit.md`](merit.md).
 
 ## Trust boundary
 
@@ -26,6 +27,23 @@ commitment activation the transaction commits to the encrypted votes but not to 
 ciphertext, so anyone can attach an undecryptable merit list to a valid blind vote. Failure of the
 merit ciphertext must therefore not discard the committed ballots or the on-chain stake. From the
 activation only the voter can commit to an undecryptable merit list, and the same rule applies.
+
+## Blind-vote privacy
+
+Before the reveal phase of its cycle, a voter's choices and vote encryption key must stay private
+even when the voter shares a log for support. Logs at every level, object descriptions written to
+them and exception messages must omit the local ballots, the key and the plaintext vote data.
+This includes plaintext hashes and encoded lengths that can distinguish choices. A vote input error
+may suggest supported choices and must omit the submitted value. A blind vote can be identified by
+its transaction ID, its height and its reveal transaction ID when available.
+
+Local vote and ballot descriptions must be independent of the choice, including whether the voter
+abstained. A proposal transaction ID may identify the ballot. When preparing a reveal or reporting
+a failed publication, DAO governance identifies the reveal transaction by ID. Preparing the
+transaction alone does not publish its key.
+
+Result diagnostics may describe votes decrypted with a published reveal key. Their contents must
+be independent of the node operator's local selections, which the operator may never have published.
 
 ## Blind-vote payload commitment
 
