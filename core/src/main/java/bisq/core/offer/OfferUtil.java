@@ -66,6 +66,7 @@ import javax.inject.Inject;
 import javax.inject.Singleton;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Predicate;
@@ -164,7 +165,7 @@ public class OfferUtil {
             return preferences.isPayFeeInBtc();
         if (!isValidFeePaymentCurrencyCode.test(feeCurrencyCode))
             throw new IllegalStateException(format("%s cannot be used to pay trade fees",
-                    feeCurrencyCode.toUpperCase()));
+                    feeCurrencyCode.toUpperCase(Locale.ROOT)));
 
         boolean payFeeInBtc = feeCurrencyCode.equalsIgnoreCase("BTC");
         if (preferences.isPayFeeInBtc() != payFeeInBtc)
