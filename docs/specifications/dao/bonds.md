@@ -172,9 +172,10 @@ So the DAO UTXO set alone does not tell whether an output is BSQ which can be sp
 
 **Requirement:** code which decides whether an output is spendable BSQ, such as the coin selection of
 the BSQ wallet and the check of the buyer's BSQ inputs in a BSQ swap, must answer no for the lockup
-output and for the unlock output of a confiscated bond, also after the lock time has passed. Otherwise
-the owner's wallet offers the output as BSQ, and the peer of a BSQ swap signs its BTC for an input which
-carries no BSQ.
+output and for the unlock output of a confiscated bond, also after the lock time has passed, and for an
+unlock output which the parser takes as the one of a confiscated bond (see the known gap of the
+consensus rules below). Otherwise the owner's wallet offers the output as BSQ, and the peer of a BSQ
+swap signs its BTC for an input which carries no BSQ.
 
 The output of a confiscated bond is therefore in no balance of the owner's wallet: it is not spendable
 BSQ, and the wallet does not count an output which the DAO state holds as bitcoin either. The owner
@@ -199,6 +200,10 @@ bond is `CONFISCATED`, but the parser does not enforce it on the unlock output: 
 after the lock time carries its BSQ. Until the gap is closed, the requirement above still holds for
 such an unlock output: the wallet does not select it and a BSQ swap peer does not accept it, but the
 consensus rules do not prevent a hand-built transfer of it.
+
+The same lookup takes an unlock output as the one of a confiscated bond if the first input of the
+unlock transaction spends an output of a confiscated lockup transaction, whichever bond the
+transaction unlocks. A spend of that unlock output carries no BSQ.
 
 From the activation height on, the first input of an unlock transaction spends the lockup output which
 it unlocks, so the parser finds the unlocked bond for every unlock transaction from that height on. An

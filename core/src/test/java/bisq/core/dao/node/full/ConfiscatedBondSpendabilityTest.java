@@ -115,6 +115,31 @@ public class ConfiscatedBondSpendabilityTest extends LockupOutputSpendTestBase {
         assertTrue(daoStateService.isTxOutputSpendable(new TxOutputKey("spendTx", 0)));
     }
 
+    // Below the activation height of the unlock input rule, the parser takes the unlock output as the one of a
+    // confiscated bond if the first input spends a confiscated lockup output, whichever bond the tx unlocks. The
+    // unlocked bond itself is not confiscated. The spendability follows the parser.
+    @Test
+    public void anUnlockOutputWhichTheParserTakesAsConfiscatedIsNotSpendable() throws IOException {
+        addLockupTx("confiscatedLockupTx", GENESIS_TX_ID, 0, GENESIS_SUPPLY);
+        assertTrue(canConfiscate("confiscatedLockupTx"));
+        addLockupTx("lockupTx", "confiscatedLockupTx", 1, LOCKUP_AMOUNT);
+        addUnlockTx(List.of(new TxInput("confiscatedLockupTx", 0, null), new TxInput("lockupTx", 0, null)));
+        assertFalse(DaoHardFork.isUnlockInputRuleActivated(getTx("unlockTx").getBlockHeight()));
+        assertTrue(daoStateService.isConfiscatedOutput(UNLOCK_OUTPUT));
+        assertFalse(daoStateService.isUnlockTxOfConfiscatedBond("unlockTx"));
+
+        parseBlocksUntilTheLockTimeHasPassed();
+
+        assertFalse(daoStateService.isTxOutputSpendable(UNLOCK_OUTPUT));
+
+        // The parser skips the output as a confiscated one, so a spend of it carries no BSQ.
+        parseBlock(rawTx("spendTx",
+                List.of(new TxInput("unlockTx", 0, null)),
+                List.of(output(0, LOCKUP_AMOUNT, "spendTx", null))));
+        assertTrue(daoStateService.getTx("spendTx").isEmpty());
+        assertTrue(daoStateService.isUnspent(UNLOCK_OUTPUT));
+    }
+
     @Test
     public void aBondConfiscatedBeforeItsUnlockStaysUnspendable() throws IOException {
         addLockupTx("lockupTx", GENESIS_TX_ID, 0, GENESIS_SUPPLY);
