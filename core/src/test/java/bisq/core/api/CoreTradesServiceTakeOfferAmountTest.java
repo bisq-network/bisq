@@ -40,6 +40,8 @@ import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -136,7 +138,62 @@ class CoreTradesServiceTakeOfferAmountTest {
         });
 
         verify(bsqSwapTakeOfferModel).applyAmount(Coin.valueOf(AMOUNT));
+        verify(bsqSwapTakeOfferModel).verifySwapAmounts();
+        verify(bsqSwapTakeOfferModel).verifyPayoutIsAboveDust();
         verify(bsqSwapTakeOfferModel).onTakeOffer(any(), any(), any(), anyBoolean());
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {Long.MIN_VALUE, -1L, 0L})
+    void nonPositiveIntendedTradeAmountsAreRefusedAsInvalidArguments(long invalidAmount) {
+        Offer offer = offer();
+
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> coreTradesService.verifyIntendedTradeAmountIsInRange(invalidAmount, offer));
+
+        assertEquals("intended trade amount must be positive", exception.getMessage());
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {Long.MIN_VALUE, -1L, 0L})
+    void offersWithNonPositiveAmountBoundsAreRefusedAsInvalidArguments(long invalidBound) {
+        Offer offerWithInvalidMin = offer();
+        when(offerWithInvalidMin.getMinAmount()).thenReturn(Coin.valueOf(invalidBound));
+        assertThrows(IllegalArgumentException.class,
+                () -> coreTradesService.verifyIntendedTradeAmountIsInRange(MIN_AMOUNT, offerWithInvalidMin));
+
+        Offer offerWithInvalidMax = offer();
+        when(offerWithInvalidMax.getAmount()).thenReturn(Coin.valueOf(invalidBound));
+        assertThrows(IllegalArgumentException.class,
+                () -> coreTradesService.verifyIntendedTradeAmountIsInRange(MIN_AMOUNT, offerWithInvalidMax));
+    }
+
+    @Test
+    void anOfferWhoseMinAmountExceedsItsAmountIsRefusedAsInvalidArgument() {
+        Offer invertedRangeOffer = offer();
+        when(invertedRangeOffer.getMinAmount()).thenReturn(Coin.valueOf(AMOUNT + 1));
+
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> coreTradesService.verifyIntendedTradeAmountIsInRange(AMOUNT, invertedRangeOffer));
+
+        assertEquals("offer with id 'offerId' has an invalid amount range", exception.getMessage());
+    }
+
+    @Test
+    void aSubDustBsqSwapAmountIsRefusedBeforeTouchingTheModel() {
+        Offer dustSwapOffer = offer();
+        when(dustSwapOffer.getMinAmount()).thenReturn(Coin.valueOf(545));
+        when(dustSwapOffer.getAmount()).thenReturn(Coin.valueOf(545));
+
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> coreTradesService.takeBsqSwapOffer(dustSwapOffer, 545, trade -> {
+                }, errorMessage -> {
+                }));
+
+        assertEquals("intended trade amount 0.00000545 is below the minimum non-dust amount of 0.00000546",
+                exception.getMessage());
+        verify(bsqSwapTakeOfferModel, never()).initWithData(any());
+        verify(bsqSwapTakeOfferModel, never()).onTakeOffer(any(), any(), any(), anyBoolean());
     }
 
     private static Offer offer() {

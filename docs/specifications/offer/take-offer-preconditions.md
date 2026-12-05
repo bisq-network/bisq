@@ -61,7 +61,9 @@ know the offer yet.
    amount, for example to 4 decimal places. A node does not change the amount after that. The API does
    not adjust an amount: it takes the offer for the amount of the request, or it refuses. An API request
    without an amount means the full amount of the offer.
-2. A node refuses to take a Bisq v1 offer if the trade amount
+2. A node refuses to take a Bisq v1 offer if the minimum amount or the amount of the offer is not positive, or
+   the minimum amount is above the amount of the offer. It refuses the take if the trade amount
+   - is not positive;
    - is below the minimum amount or above the amount of the offer;
    - is above the maximum trade amount of 0.5 BTC. An offer of an early version can have a higher amount;
    - is above the trade limit of the payment account of the taker for the offer;
@@ -82,8 +84,7 @@ know the offer yet.
      smallest transaction of a buyer, one BSQ input without change. The traders check their own payouts in
      the swap again, see [`../trade/bsq-swap-payout-dust.md`](../trade/bsq-swap-payout-dust.md).
 4. The desktop application does not let the user confirm such an amount, or for a BSQ swap it refuses the
-   take with a warning. The API refuses an amount out of the range of rule 2, or out of the range or above
-   the limit of rule 3, as an invalid argument.
+   take with a warning. The API refuses the request as an invalid argument.
 
 ## Offer and wallet
 
@@ -184,8 +185,9 @@ know the offer yet.
   acknowledgement, which the node of the taker only logs. In both cases the taker would see a timeout of
   the trade and no reason.
 - Trade amount, rule 3: no external price feed gives a price for BSQ, so the price of a BSQ swap offer is not
-  checked against a market price. Without these checks a node started a swap for an amount which gives no
-  valid payout, and the swap failed in the trade protocol after the taker had asked the maker.
+  checked against a market price. Without these checks the API started a swap for an amount which gives no
+  valid payout, and the swap failed in the trade protocol after the taker had asked the maker. An amount
+  which is not positive also gave the funds check no amount to check.
 - Readiness of the node: the desktop application checks the conditions when the user takes an offer from
   the offer book, and all but the block height again in the take offer screen. The API checked only a
   state which a node sets once after its start and never resets: that it has received the initial data of

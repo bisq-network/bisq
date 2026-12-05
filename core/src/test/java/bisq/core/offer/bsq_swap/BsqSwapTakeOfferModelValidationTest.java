@@ -214,7 +214,7 @@ class BsqSwapTakeOfferModelValidationTest {
         assertNotNull(model.getBsqAmount().get());
     }
 
-    // The desktop takes through onTakeOffer and gets the refusal as a warning
+    // The desktop takes through onTakeOffer and gets the same refusal as the API, as a warning
     @Test
     void onTakeOfferRefusesASubDustBuyerPayoutWithAWarning() {
         Offer smallSellOffer = swapOffer(OfferDirection.SELL, 1_500L, 20L);

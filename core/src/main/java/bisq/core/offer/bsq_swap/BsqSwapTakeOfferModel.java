@@ -154,7 +154,7 @@ public class BsqSwapTakeOfferModel extends BsqSwapOfferModel {
                             ErrorMessageHandler warningHandler,
                             ErrorMessageHandler errorHandler,
                             boolean isTakerApiUser) {
-        // A take with these amounts fails in the swap, see take-offer-preconditions.md
+        // The desktop and the API refuse the same amounts, see take-offer-preconditions.md
         try {
             verifySwapAmounts();
             verifyPayoutIsAboveDust();

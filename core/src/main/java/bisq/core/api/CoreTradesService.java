@@ -22,6 +22,7 @@ import bisq.core.api.exception.NotAvailableException;
 import bisq.core.api.exception.NotFoundException;
 import bisq.core.btc.model.AddressEntry;
 import bisq.core.btc.wallet.BtcWalletService;
+import bisq.core.btc.wallet.Restrictions;
 import bisq.core.offer.Offer;
 import bisq.core.offer.OfferUtil;
 import bisq.core.offer.OpenOffer;
@@ -58,6 +59,7 @@ import javax.inject.Singleton;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -146,16 +148,19 @@ class CoreTradesService {
         takeOfferPreconditions.verify(offer);
 
         verifyIntendedTradeAmountIsInRange(intendedTradeAmount, offer);
+        verifyIntendedTradeAmountIsAboveDust(intendedTradeAmount);
         verifyIntendedTradeAmountIsWithinBsqSwapLimit(intendedTradeAmount);
 
         bsqSwapTakeOfferModel.initWithData(offer);
         bsqSwapTakeOfferModel.applyAmount(Coin.valueOf(intendedTradeAmount));
+        bsqSwapTakeOfferModel.verifySwapAmounts();
 
         // Block attempt to take swap offer if there are insufficient funds for the trade.
         var missingCoin = bsqSwapTakeOfferModel.getMissingFundsAsCoin();
         if (missingCoin.value > 0)
             throw new NotAvailableException(
                     format("wallet has insufficient funds to take offer with id '%s'", offer.getId()));
+        bsqSwapTakeOfferModel.verifyPayoutIsAboveDust();
 
         log.info("Initiating take {} offer, {}",
                 offer.isBuyOffer() ? "buy" : "sell",
@@ -608,12 +613,26 @@ class CoreTradesService {
 
     // Throws a RuntimeException if the takeoffer's amount parameter is out of range.
     void verifyIntendedTradeAmountIsInRange(long intendedTradeAmount, Offer offer) {
+        if (offer.getMinAmount().value <= 0 || offer.getAmount().value <= 0
+                || offer.getMinAmount().value > offer.getAmount().value)
+            throw new IllegalArgumentException(
+                    format("offer with id '%s' has an invalid amount range", offer.getId()));
+        if (intendedTradeAmount <= 0)
+            throw new IllegalArgumentException("intended trade amount must be positive");
         if (intendedTradeAmount < offer.getMinAmount().value || intendedTradeAmount > offer.getAmount().value)
             throw new IllegalArgumentException(
                     format("intended trade amount %s is outside offer's min - max amount range of %s - %s",
-                            Coin.valueOf(intendedTradeAmount).toPlainString().toLowerCase(),
-                            offer.getMinAmount().toPlainString().toLowerCase(),
-                            offer.getAmount().toPlainString().toLowerCase()));
+                            Coin.valueOf(intendedTradeAmount).toPlainString().toLowerCase(Locale.ROOT),
+                            offer.getMinAmount().toPlainString().toLowerCase(Locale.ROOT),
+                            offer.getAmount().toPlainString().toLowerCase(Locale.ROOT)));
+    }
+
+    private void verifyIntendedTradeAmountIsAboveDust(long intendedTradeAmount) {
+        if (!Restrictions.isAboveDust(Coin.valueOf(intendedTradeAmount)))
+            throw new IllegalArgumentException(
+                    format("intended trade amount %s is below the minimum non-dust amount of %s",
+                            Coin.valueOf(intendedTradeAmount).toPlainString(),
+                            Restrictions.getMinNonDustOutput().toPlainString()));
     }
 
     // The model of the swap reduces an amount above the limit, as the amount input of the desktop needs it. The
