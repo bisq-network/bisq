@@ -28,7 +28,8 @@ maker has answered.
    - the BSQ payout of the seller or the BTC payout of the buyer is below the dust limit. If the taker is
      the buyer, its payout is the one with the BSQ inputs which its wallet selects. If the taker is the
      seller, the payout of the maker depends on the inputs of the maker: the taker estimates it with the
-     smallest transaction of a buyer, one BSQ input without change.
+     smallest transaction of a buyer, one BSQ input without change. The traders check their own payouts in
+     the swap again, see [`../trade/bsq-swap-payout-dust.md`](../trade/bsq-swap-payout-dust.md).
 2. The desktop application does not let the user confirm such an amount or an amount above the trade limit
    of BSQ swaps, or it refuses the take with a warning.
 
