@@ -49,6 +49,7 @@ import bisq.network.p2p.P2PService;
 import bisq.common.ClockWatcher;
 import bisq.common.crypto.KeyRing;
 import bisq.common.handlers.ErrorMessageHandler;
+import bisq.common.handlers.ResultHandler;
 import bisq.common.persistence.PersistenceManager;
 
 import org.bitcoinj.core.Coin;
@@ -77,6 +78,7 @@ class TradeManagerTakeOfferTest {
     private FeeService feeService;
     private TradeManager tradeManager;
     private BtcWalletService btcWalletService;
+    private BsqWalletService bsqWalletService;
     private TxFeeEstimationService txFeeEstimationService;
     private Offer offer;
     private ErrorMessageHandler errorMessageHandler;
@@ -94,10 +96,11 @@ class TradeManagerTakeOfferTest {
         when(provider.getFeeService()).thenReturn(feeService);
 
         btcWalletService = mock(BtcWalletService.class);
-        txFeeEstimationService = new TxFeeEstimationService(feeService, btcWalletService, mock(BsqWalletService.class));
+        bsqWalletService = mock(BsqWalletService.class);
+        txFeeEstimationService = new TxFeeEstimationService(feeService, btcWalletService, bsqWalletService);
 
         tradeManager = spy(new TradeManager(mock(User.class), mock(KeyRing.class), btcWalletService,
-                mock(BsqWalletService.class), mock(OpenOfferManager.class), mock(OfferFilterService.class),
+                bsqWalletService, mock(OpenOfferManager.class), mock(OfferFilterService.class),
                 mock(ClosedTradableManager.class),
                 mock(BsqSwapTradeManager.class), mock(FailedTradesManager.class), mock(P2PService.class),
                 mock(PriceFeedService.class), mock(DelayedPayoutTxReceiverService.class),
@@ -203,6 +206,26 @@ class TradeManagerTakeOfferTest {
         takeOffer(Coin.valueOf(tradeTxFee));
 
         assertRefusal("takeOffer.failed.tradeTxFeeTooLow");
+    }
+
+    // Too many unconfirmed transactions in one of the two wallets block a take
+    @ParameterizedTest
+    @CsvSource({
+            "false, false, false",
+            "true, false, true",
+            "false, true, true"
+    })
+    void unconfirmedTransactionsLimitOfEitherWalletCounts(boolean btcLimitHit,
+                                                          boolean bsqLimitHit,
+                                                          boolean expectedLimitHit) {
+        when(btcWalletService.isUnconfirmedTransactionsLimitHit()).thenReturn(btcLimitHit);
+        when(bsqWalletService.isUnconfirmedTransactionsLimitHit()).thenReturn(bsqLimitHit);
+
+        assertEquals(expectedLimitHit, tradeManager.isUnconfirmedTransactionsLimitHit());
+
+        tradeManager.checkOfferAvailability(offer, false, mock(ResultHandler.class), errorMessageHandler);
+
+        assertRefusal(expectedLimitHit ? "shared.unconfirmedTransactionsLimitReached" : null);
     }
 
     private void assertRefusal(@Nullable String refusalKey) {

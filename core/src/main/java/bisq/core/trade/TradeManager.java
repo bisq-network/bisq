@@ -559,8 +559,7 @@ public class TradeManager implements PersistedDataHost, DecryptedDirectMessageLi
                                        boolean isTakerApiUser,
                                        ResultHandler resultHandler,
                                        ErrorMessageHandler errorMessageHandler) {
-        if (btcWalletService.isUnconfirmedTransactionsLimitHit() ||
-                bsqWalletService.isUnconfirmedTransactionsLimitHit()) {
+        if (isUnconfirmedTransactionsLimitHit()) {
             String errorMessage = Res.get("shared.unconfirmedTransactionsLimitReached");
             errorMessageHandler.handleErrorMessage(errorMessage);
             log.warn(errorMessage);
@@ -568,6 +567,12 @@ public class TradeManager implements PersistedDataHost, DecryptedDirectMessageLi
         }
 
         checkAvailability(offer, getOfferAvailabilityModel(offer, isTakerApiUser), resultHandler, errorMessageHandler);
+    }
+
+    // While the limit is hit the user cannot take an offer
+    public boolean isUnconfirmedTransactionsLimitHit() {
+        return btcWalletService.isUnconfirmedTransactionsLimitHit() ||
+                bsqWalletService.isUnconfirmedTransactionsLimitHit();
     }
 
     // Every take path asks through here, so the maker's answer is recorded once for all of
