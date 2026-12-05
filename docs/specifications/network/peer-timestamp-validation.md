@@ -33,6 +33,8 @@ into an error of the calling code.
 
 ## Current protocol tolerances
 
+- A fresh onion address proof accepts a four-hour clock difference in either direction, including
+  the endpoints. See [peer connections](peer-connections.md#inbound-onion-address-proof).
 - The peer date recorded during Bisq v1 deposit-transaction negotiation may differ from local time
   by at most four hours.
 - The peer date used during account-age witness verification may differ from local time by at most

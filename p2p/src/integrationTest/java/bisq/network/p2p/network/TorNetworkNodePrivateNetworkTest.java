@@ -18,6 +18,7 @@
 package bisq.network.p2p.network;
 
 import bisq.network.p2p.CloseConnectionMessage;
+import bisq.network.p2p.peers.getdata.messages.GetUpdatedDataRequest;
 import bisq.network.p2p.peers.keepalive.messages.Ping;
 import bisq.network.tor.local_network.TorNetwork;
 import bisq.network.tor.process.EmbeddedTorProcess;
@@ -40,6 +41,7 @@ import java.time.Duration;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -52,6 +54,7 @@ import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -136,13 +139,31 @@ class TorNetworkNodePrivateNetworkTest {
         Ping received = assertInstanceOf(Ping.class,
                 receivedByBob.get(MESSAGE_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS));
         assertEquals(42, received.getNonce());
+        assertFalse(connection.hasVerifiedOnionAddressProof());
         assertEquals(bob.getNodeAddress(), connection.getPeersNodeAddressOptional().orElseThrow());
+
+        Connection inbound = bob.getAllConnections().stream().filter(InboundConnection.class::isInstance)
+                .findFirst().orElseThrow();
+        assertFalse(inbound.hasVerifiedOnionAddressProof());
+        assertFalse(inbound.hasPeersNodeAddress());
+
+        CompletableFuture<Connection> claimed = new CompletableFuture<>();
+        bob.addMessageListener((envelope, peer) -> {
+            if (envelope instanceof GetUpdatedDataRequest) {
+                claimed.complete(peer);
+            }
+        });
+        alice.sendMessage(connection, new GetUpdatedDataRequest(alice.getNodeAddress(), 43, Set.of()))
+                .get(MESSAGE_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS);
+        assertEquals(inbound, claimed.get(MESSAGE_TIMEOUT.toMillis(), TimeUnit.MILLISECONDS));
+        assertTrue(inbound.hasVerifiedOnionAddressProof());
+        assertEquals(alice.getNodeAddress(), inbound.getPeersNodeAddressOptional().orElseThrow());
     }
 
     private TorNetworkNode startNode(String name, int servicePort) throws Exception {
         NewTor torMode = NewTor.forTestNetwork(Files.createDirectories(tempDir.resolve(name)).toFile(),
                 torNetwork.getDirectoryAuthorities());
-        TorNetworkNode node = new TorNetworkNode(servicePort, new PingProtoResolver(), false, torMode, null,
+        TorNetworkNode node = new TorNetworkNode(servicePort, new TestProtoResolver(), false, torMode, null,
                 MAX_CONNECTIONS);
         nodes.add(node);
 
@@ -170,12 +191,14 @@ class TorNetworkNodePrivateNetworkTest {
         return node;
     }
 
-    // The nodes exchange a Ping, and at their shutdown the message which closes the connection
-    private static class PingProtoResolver implements NetworkProtoResolver {
+    private static class TestProtoResolver implements NetworkProtoResolver {
         @Override
         public NetworkEnvelope fromProto(protobuf.NetworkEnvelope proto) throws ProtobufferException {
             if (proto.hasPing()) {
                 return Ping.fromProto(proto.getPing(), proto.getMessageVersion());
+            }
+            if (proto.hasGetUpdatedDataRequest()) {
+                return GetUpdatedDataRequest.fromProto(proto.getGetUpdatedDataRequest(), proto.getMessageVersion());
             }
             if (proto.hasCloseConnectionMessage()) {
                 return CloseConnectionMessage.fromProto(proto.getCloseConnectionMessage(), proto.getMessageVersion());
