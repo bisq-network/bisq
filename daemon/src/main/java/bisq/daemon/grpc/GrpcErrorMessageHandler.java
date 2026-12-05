@@ -30,8 +30,7 @@ import io.grpc.stub.StreamObserver;
 import org.slf4j.Logger;
 
 import java.util.Locale;
-
-import lombok.Getter;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static bisq.proto.grpc.TradesGrpc.getTakeOfferMethod;
 import static java.lang.String.format;
@@ -54,8 +53,8 @@ import static java.util.Arrays.stream;
  */
 public class GrpcErrorMessageHandler implements ErrorMessageHandler {
 
-    @Getter
-    private boolean isErrorHandled = false;
+    // Set by the first answer of the call, an error or the trade
+    private final AtomicBoolean callAnswered = new AtomicBoolean();
 
     private final String fullMethodName;
     private final StreamObserver<?> responseObserver;
@@ -72,12 +71,20 @@ public class GrpcErrorMessageHandler implements ErrorMessageHandler {
         this.log = log;
     }
 
+    // Returns true if the caller may answer the call: no answer was given before
+    public boolean markCallAnswered() {
+        return callAnswered.compareAndSet(false, true);
+    }
+
+    public boolean isCallAnswered() {
+        return callAnswered.get();
+    }
+
     @Override
     public void handleErrorMessage(String errorMessage) {
-        // A task runner may call handleErrorMessage(String) more than once.
+        // A task runner may call handleErrorMessage(String) more than once, or after the call was answered.
         // Answer only once if that happens.
-        if (!isErrorHandled) {
-            this.isErrorHandled = true;
+        if (markCallAnswered()) {
             log.error(errorMessage);
 
             try {
@@ -93,15 +100,16 @@ public class GrpcErrorMessageHandler implements ErrorMessageHandler {
                 // The callers of an ErrorMessageHandler continue after the call, and most of them run after the
                 // gRPC method has returned, where the exception would only cut their work short.
             }
+        } else {
+            log.warn("{}: a failure after the answer of the call is not reported to the client: {}",
+                    fullMethodName, errorMessage);
         }
     }
 
     // For an exception of the core api, in the gRPC method or after the method has returned. The call is answered
     // once, with the status and the description which the exception handler gives the exception.
     public void handleException(Throwable cause) {
-        if (!isErrorHandled) {
-            this.isErrorHandled = true;
-
+        if (markCallAnswered()) {
             try {
                 exceptionHandler.handleException(log, cause, responseObserver);
             } catch (StatusRuntimeException answered) {

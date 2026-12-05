@@ -39,6 +39,8 @@ import org.mockito.ArgumentCaptor;
 
 import static bisq.proto.grpc.TradesGrpc.getTakeOfferMethod;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -194,5 +196,44 @@ class GrpcErrorMessageHandlerTest {
 
         verify(responseObserver).onError(any());
         verify(log).warn(anyString(), eq(getTakeOfferMethod().getFullMethodName()), same(failureAfterTheAnswer));
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void aFailureAfterTheCallWasAnsweredWithATradeDoesNotTouchTheObserver() {
+        StreamObserver<TakeOfferReply> responseObserver = mock(StreamObserver.class);
+        Logger log = mock(Logger.class);
+        GrpcErrorMessageHandler errorMessageHandler = new GrpcErrorMessageHandler(
+                getTakeOfferMethod().getFullMethodName(),
+                responseObserver,
+                new GrpcExceptionHandler(),
+                log);
+        IllegalStateException failureAfterTrade = new IllegalStateException("after trade reply");
+
+        assertTrue(errorMessageHandler.markCallAnswered());
+        errorMessageHandler.handleErrorMessage("offer availability check failed: OFFER_TAKEN");
+        errorMessageHandler.handleException(failureAfterTrade);
+
+        verifyNoInteractions(responseObserver);
+        verify(log).warn(anyString(), eq(getTakeOfferMethod().getFullMethodName()),
+                eq("offer availability check failed: OFFER_TAKEN"));
+        verify(log).warn(anyString(), eq(getTakeOfferMethod().getFullMethodName()), same(failureAfterTrade));
+    }
+
+    // A trade which comes after the call was answered with an error gets no second answer
+    @Test
+    @SuppressWarnings("unchecked")
+    void aTradeAfterTheCallWasAnsweredWithAnErrorMayNotAnswerAgain() {
+        StreamObserver<TakeOfferReply> responseObserver = mock(StreamObserver.class);
+        GrpcErrorMessageHandler errorMessageHandler = new GrpcErrorMessageHandler(
+                getTakeOfferMethod().getFullMethodName(),
+                responseObserver,
+                new GrpcExceptionHandler(),
+                mock(Logger.class));
+
+        errorMessageHandler.handleErrorMessage("Timeout reached: Peer has not responded.");
+
+        assertTrue(errorMessageHandler.isCallAnswered());
+        assertFalse(errorMessageHandler.markCallAnswered());
     }
 }

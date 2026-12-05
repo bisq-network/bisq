@@ -22,6 +22,10 @@ import bisq.core.api.exception.FailedPreconditionException;
 import bisq.core.api.exception.NotAvailableException;
 import bisq.core.locale.Res;
 import bisq.core.offer.Offer;
+import bisq.core.trade.bisq_v1.TradeResultHandler;
+import bisq.core.trade.model.TradeModel;
+import bisq.core.trade.model.bisq_v1.Trade;
+import bisq.core.trade.model.bsq_swap.BsqSwapTrade;
 
 import bisq.common.handlers.ErrorMessageHandler;
 import bisq.common.handlers.ExceptionHandler;
@@ -36,11 +40,23 @@ import io.grpc.stub.StreamObserver;
 
 import org.bitcoinj.core.Coin;
 
+import java.util.List;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.stream.Collectors;
+
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+
+import org.slf4j.LoggerFactory;
 
 import org.mockito.ArgumentCaptor;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -50,9 +66,11 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -233,6 +251,46 @@ class GrpcTradesServiceTest {
         assertFalse(call.isClientWaiting.getAsBoolean());
     }
 
+    // The core api can report a trade after it has reported a failure, which the call was answered with. The client
+    // does not get the trade, and the log shows it. For the take of a Bisq v1 offer and of a BSQ swap offer.
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aTradeAfterTheCallWasAnsweredWithAnErrorIsOnlyLogged(boolean isBsqSwapOffer) {
+        @SuppressWarnings("unchecked")
+        StreamObserver<TakeOfferReply> responseObserver = mock(StreamObserver.class);
+        TakeHandlers take = takeHandlers(isBsqSwapOffer, responseObserver);
+
+        List<String> warnings = warningsOfTheTake(() -> {
+            take.errorMessageHandler.handleErrorMessage("Timeout reached: Peer has not responded.");
+            take.tradeResultHandler.accept(trade(isBsqSwapOffer));
+        });
+
+        assertEquals("timeout reached: peer has not responded.",
+                statusOfTheOnlyAnswer(responseObserver).getDescription());
+        assertTrue(warnings.stream().anyMatch(warning -> warning.contains("tradeId")), warnings::toString);
+    }
+
+    // A failure which the core api reports after the trade, which the call was answered with, does not reach the
+    // client. The log shows it.
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aFailureAfterTheCallWasAnsweredWithATradeIsOnlyLogged(boolean isBsqSwapOffer) {
+        @SuppressWarnings("unchecked")
+        StreamObserver<TakeOfferReply> responseObserver = mock(StreamObserver.class);
+        TakeHandlers take = takeHandlers(isBsqSwapOffer, responseObserver);
+
+        List<String> warnings = warningsOfTheTake(() -> {
+            take.tradeResultHandler.accept(trade(isBsqSwapOffer));
+            take.errorMessageHandler.handleErrorMessage("A failure after the trade");
+        });
+
+        verify(responseObserver).onNext(TakeOfferReply.getDefaultInstance());
+        verify(responseObserver).onCompleted();
+        verify(responseObserver, never()).onError(any());
+        assertTrue(warnings.stream().anyMatch(warning -> warning.contains("A failure after the trade")),
+                warnings::toString);
+    }
+
     // What the gRPC method has passed to the core api for a take
     private static final class TakeCall {
         private BooleanSupplier isClientWaiting;
@@ -256,6 +314,67 @@ class GrpcTradesServiceTest {
         call.errorMessageHandler = errorMessageHandler.getValue();
         call.exceptionHandler = exceptionHandler.getValue();
         return call;
+    }
+
+    // The handlers of a take which the gRPC method has passed to the core api, for a Bisq v1 or a BSQ swap offer
+    private static final class TakeHandlers {
+        private Consumer<TradeModel> tradeResultHandler;
+        private ErrorMessageHandler errorMessageHandler;
+    }
+
+    private static TakeHandlers takeHandlers(boolean isBsqSwapOffer,
+                                             StreamObserver<TakeOfferReply> responseObserver) {
+        CoreApi coreApi = coreApiWithOffer();
+        Offer offer = coreApi.getOffer("offerId");
+        when(offer.isBsqSwapOffer()).thenReturn(isBsqSwapOffer);
+        TakeHandlers take = new TakeHandlers();
+        doAnswer(invocation -> {
+            TradeResultHandler<BsqSwapTrade> tradeResultHandler = invocation.getArgument(2);
+            take.tradeResultHandler = trade -> tradeResultHandler.handleResult((BsqSwapTrade) trade);
+            take.errorMessageHandler = invocation.getArgument(3);
+            return null;
+        }).when(coreApi).takeBsqSwapOffer(anyString(), anyLong(), any(), any());
+        doAnswer(invocation -> {
+            Consumer<Trade> tradeResultHandler = invocation.getArgument(5);
+            take.tradeResultHandler = trade -> tradeResultHandler.accept((Trade) trade);
+            take.errorMessageHandler = invocation.getArgument(6);
+            return null;
+        }).when(coreApi).takeOffer(anyString(), anyString(), anyString(), anyLong(), any(), any(), any(), any());
+        GrpcTradesService service = spy(new GrpcTradesService(coreApi, new GrpcExceptionHandler()));
+        // The reply is built from the details of the trade, which a mock of a trade does not have
+        doReturn(TakeOfferReply.getDefaultInstance()).when(service).buildTakeOfferReply(any());
+
+        service.takeOffer(TakeOfferRequest.newBuilder().setOfferId("offerId").build(), responseObserver);
+
+        assertTrue(take.tradeResultHandler != null && take.errorMessageHandler != null);
+        verify(responseObserver, never()).onError(any());
+        return take;
+    }
+
+    private static TradeModel trade(boolean isBsqSwapOffer) {
+        TradeModel trade = isBsqSwapOffer ? mock(BsqSwapTrade.class) : mock(Trade.class);
+        when(trade.getId()).thenReturn("tradeId");
+        return trade;
+    }
+
+    // The warnings which the service logs while the action runs
+    private static List<String> warningsOfTheTake(Runnable action) {
+        Logger logger = (Logger) LoggerFactory.getLogger(GrpcTradesService.class);
+        Level level = logger.getLevel();
+        ListAppender<ILoggingEvent> appender = new ListAppender<>();
+        appender.start();
+        logger.addAppender(appender);
+        logger.setLevel(Level.WARN);
+        try {
+            action.run();
+        } finally {
+            logger.detachAppender(appender);
+            logger.setLevel(level);
+        }
+        return appender.list.stream()
+                .filter(event -> event.getLevel() == Level.WARN)
+                .map(ILoggingEvent::getFormattedMessage)
+                .collect(Collectors.toList());
     }
 
     private static CoreApi coreApiWithOffer() {
