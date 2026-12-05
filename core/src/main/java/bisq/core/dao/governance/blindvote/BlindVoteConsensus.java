@@ -71,7 +71,6 @@ public class BlindVoteConsensus {
         List<Ballot> ballotList = ballotListService.getValidBallotsOfCycle().stream()
                 .sorted(Comparator.comparing(Ballot::getTxId))
                 .collect(Collectors.toList());
-        log.info("Sorted ballotList: " + ballotList);
         return new BallotList(ballotList);
     }
 

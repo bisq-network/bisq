@@ -119,14 +119,12 @@ public final class Ballot implements PersistablePayload, ConsensusCritical, Immu
     public String toString() {
         return "Ballot{" +
                 "\n     proposal=" + proposal +
-                ",\n     vote=" + vote +
                 "\n}";
     }
 
     public String info() {
         return "Ballot{" +
                 "\n     proposalTxId=" + proposal.getTxId() +
-                ",\n     vote=" + vote +
                 "\n}";
     }
 }

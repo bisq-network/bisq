@@ -50,7 +50,6 @@ import bisq.network.p2p.P2PService;
 import bisq.common.UserThread;
 import bisq.common.config.Config;
 import bisq.common.crypto.CryptoException;
-import bisq.common.crypto.Hash;
 import bisq.common.handlers.ExceptionHandler;
 import bisq.common.handlers.ResultHandler;
 import bisq.common.persistence.PersistenceManager;
@@ -278,7 +277,6 @@ public class MyBlindVoteListService implements PersistedDataHost, DaoStateListen
                 .map(ballot -> new VoteWithProposalTxId(ballot.getTxId(), ballot.getVote()))
                 .collect(Collectors.toList());
         final VoteWithProposalTxIdList voteWithProposalTxIdList = new VoteWithProposalTxIdList(list);
-        log.info("voteWithProposalTxIdList used in blind vote. voteWithProposalTxIdList={}", voteWithProposalTxIdList);
         byte[] canonicalPlaintext = voteWithProposalTxIdList.encodeCanonical();
         if (verifyBlindVoteEncryptedVotesSerialization) {
             verifyBlindVoteEncryptedVotesSerializationMatchesLegacy(voteWithProposalTxIdList, canonicalPlaintext);
@@ -299,11 +297,7 @@ public class MyBlindVoteListService implements PersistedDataHost, DaoStateListen
                                                                     byte[] legacyPlaintext) {
         if (!Arrays.equals(canonicalPlaintext, legacyPlaintext)) {
             throw new IllegalStateException("Canonical blind vote " + plaintextName +
-                    " plaintext serialization differs " +
-                    "from legacy protobuf serialization. canonicalLength=" + canonicalPlaintext.length +
-                    ", canonicalSha256=" + Utilities.bytesAsHexString(Hash.getSha256Hash(canonicalPlaintext)) +
-                    ", legacyLength=" + legacyPlaintext.length +
-                    ", legacySha256=" + Utilities.bytesAsHexString(Hash.getSha256Hash(legacyPlaintext)));
+                    " plaintext serialization differs from legacy protobuf serialization.");
         }
     }
 

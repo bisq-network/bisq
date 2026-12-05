@@ -234,7 +234,7 @@ public class VoteRevealService implements DaoStateListener, DaoSetupService {
                     .orElseThrow(() -> new VoteRevealException("stakeTxOutput is not found for myVote.", myVote));
 
             Transaction voteRevealTx = getVoteRevealTx(stakeTxOutput, opReturnData);
-            log.info("voteRevealTx={}", voteRevealTx);
+            log.info("voteRevealTxId={}", voteRevealTx.getTxId());
             publishTx(voteRevealTx);
 
             // We don't want to wait for a successful broadcast to avoid issues if the broadcast succeeds delayed or at

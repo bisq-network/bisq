@@ -23,21 +23,27 @@ import bisq.core.btc.wallet.BtcWalletService;
 import bisq.core.btc.wallet.WalletsManager;
 import bisq.core.dao.DaoHardFork;
 import bisq.core.dao.exceptions.PublishToP2PNetworkException;
+import bisq.core.dao.governance.LogCapture;
 import bisq.core.dao.governance.ballot.BallotListService;
 import bisq.core.dao.governance.blindvote.storage.BlindVotePayload;
 import bisq.core.dao.governance.merit.MeritConsensus;
+import bisq.core.dao.governance.myvote.MyVote;
+import bisq.core.dao.governance.myvote.MyVoteList;
 import bisq.core.dao.governance.myvote.MyVoteListService;
 import bisq.core.dao.governance.param.Param;
 import bisq.core.dao.governance.period.PeriodService;
 import bisq.core.dao.governance.proposal.MyProposalListService;
 import bisq.core.dao.state.DaoStateService;
 import bisq.core.dao.state.model.blockchain.TxType;
+import bisq.core.dao.state.model.governance.Ballot;
 import bisq.core.dao.state.model.governance.CompensationProposal;
 import bisq.core.dao.state.model.governance.DaoPhase;
+import bisq.core.dao.state.model.governance.GenericProposal;
 import bisq.core.dao.state.model.governance.Issuance;
 import bisq.core.dao.state.model.governance.IssuanceType;
 import bisq.core.dao.state.model.governance.Merit;
 import bisq.core.dao.state.model.governance.Proposal;
+import bisq.core.dao.state.model.governance.Vote;
 
 import bisq.network.p2p.P2PService;
 
@@ -71,13 +77,16 @@ import org.mockito.ArgumentCaptor;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -97,8 +106,56 @@ class MyBlindVoteListServiceTest {
     private final WalletsManager walletsManager = mock(WalletsManager.class);
     private final BsqWalletService bsqWalletService = mock(BsqWalletService.class);
     private final BtcWalletService btcWalletService = mock(BtcWalletService.class);
-    private final MyVoteListService myVoteListService = mock(MyVoteListService.class);
+    private final BallotListService ballotListService = mock(BallotListService.class);
+    @SuppressWarnings("unchecked")
+    private final PersistenceManager<MyVoteList> votePersistence = mock(PersistenceManager.class);
+    private final MyVoteListService myVoteListService = spy(new MyVoteListService(daoStateService, votePersistence));
     private final ExceptionHandler exceptionHandler = mock(ExceptionHandler.class);
+
+    @ParameterizedTest
+    @ValueSource(classes = {BlindVoteConsensus.class, MyBlindVoteListService.class, MyVoteListService.class})
+    void publicationLogsOmitPlaintextBallots(Class<?> logSource) throws Exception {
+        MyBlindVoteListService service = service(DaoHardFork.getBlindVotePayloadCommitmentActivationHeight());
+        completeWithBtcInputAfterBsqInputs();
+        String proposalTxId = "ab".repeat(32);
+        Vote vote = new Vote(false);
+        Ballot ballot = new Ballot(new GenericProposal("proposal", "link", null).cloneProposal(proposalTxId), vote);
+        when(ballotListService.getValidBallotsOfCycle()).thenReturn(List.of(ballot));
+
+        List<String> messages = LogCapture.captureMessages(logSource,
+                () -> service.publishBlindVote(STAKE, () -> {}, exceptionHandler));
+
+        verifyNoInteractions(exceptionHandler);
+        MyVote savedVote = myVoteListService.getMyVoteList().getList().get(0);
+        String keyHex = Utilities.bytesAsHexString(savedVote.getSecretKey().getEncoded());
+        String sortedBallots = List.of(ballot).toString();
+        String plaintextVotes = new VoteWithProposalTxIdList(
+                List.of(new VoteWithProposalTxId(proposalTxId, vote))).toString();
+        assertFalse(messages.stream().anyMatch(message -> message.contains(keyHex)), "vote key");
+        assertFalse(messages.stream().anyMatch(message -> message.contains(sortedBallots)), "sorted ballots");
+        assertFalse(messages.stream().anyMatch(message -> message.contains(plaintextVotes)), "plaintext vote list");
+        assertFalse(messages.stream().anyMatch(message -> message.contains("accepted=false")), "vote choice");
+        if (logSource == MyVoteListService.class) {
+            assertTrue(messages.stream().anyMatch(message -> message.contains(savedVote.getBlindVoteTxId())));
+        }
+    }
+
+    @Test
+    void voteSerializationMismatchReportsOnlyWhatFailed() throws Exception {
+        MyBlindVoteListService service = service(DaoHardFork.getBlindVotePayloadCommitmentActivationHeight(), true);
+        Vote vote = mock(Vote.class);
+        when(vote.isAccepted()).thenReturn(true);
+        when(vote.toProtoMessage()).thenReturn(protobuf.Vote.getDefaultInstance());
+        Ballot ballot = new Ballot(new GenericProposal("proposal", "link", null).cloneProposal("ab".repeat(32)), vote);
+        when(ballotListService.getValidBallotsOfCycle()).thenReturn(List.of(ballot));
+
+        IllegalStateException exception = assertThrows(IllegalStateException.class,
+                () -> service.publishBlindVote(STAKE, () -> {}, exceptionHandler));
+
+        assertEquals("Canonical blind vote encrypted votes plaintext serialization differs " +
+                        "from legacy protobuf serialization.",
+                exception.getMessage());
+    }
 
     @Test
     void fromActivationTheMeritListIsSignedForTheFirstInputAndCommittedInTheTx() throws Exception {
@@ -171,6 +228,10 @@ class MyBlindVoteListServiceTest {
     }
 
     private MyBlindVoteListService service(int resultEvaluationHeight) throws Exception {
+        return service(resultEvaluationHeight, false);
+    }
+
+    private MyBlindVoteListService service(int resultEvaluationHeight, boolean verifyVotesSerialization) throws Exception {
         when(daoStateService.getChainHeight()).thenReturn(CHAIN_HEIGHT);
         when(periodService.getChainHeight()).thenReturn(CHAIN_HEIGHT);
         when(periodService.getFirstBlockOfPhase(CHAIN_HEIGHT, DaoPhase.Phase.RESULT))
@@ -199,9 +260,6 @@ class MyBlindVoteListServiceTest {
                 .thenAnswer(invocation -> invocation.getArgument(0));
         when(p2PService.addPersistableNetworkPayload(any(), anyBoolean())).thenReturn(true);
 
-        BallotListService ballotListService = mock(BallotListService.class);
-        when(ballotListService.getValidBallotsOfCycle()).thenReturn(List.of());
-
         @SuppressWarnings("unchecked")
         PersistenceManager<MyBlindVoteList> persistenceManager = mock(PersistenceManager.class);
         return new MyBlindVoteListService(p2PService,
@@ -214,7 +272,7 @@ class MyBlindVoteListServiceTest {
                 ballotListService,
                 myVoteListService,
                 myProposalListService,
-                false,
+                verifyVotesSerialization,
                 false);
     }
 

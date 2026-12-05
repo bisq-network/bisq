@@ -24,13 +24,16 @@ import bisq.core.dao.governance.merit.MeritConsensus;
 import bisq.core.dao.state.DaoStateService;
 import bisq.core.dao.state.model.blockchain.Tx;
 import bisq.core.dao.state.model.blockchain.TxInput;
+import bisq.core.dao.state.model.governance.Ballot;
 import bisq.core.dao.state.model.governance.BallotList;
 import bisq.core.dao.state.model.governance.Cycle;
 import bisq.core.dao.state.model.governance.DaoPhase;
+import bisq.core.dao.state.model.governance.GenericProposal;
 import bisq.core.dao.state.model.governance.Issuance;
 import bisq.core.dao.state.model.governance.IssuanceType;
 import bisq.core.dao.state.model.governance.Merit;
 import bisq.core.dao.state.model.governance.MeritList;
+import bisq.core.dao.state.model.governance.Vote;
 
 import bisq.common.util.Utilities;
 
@@ -49,7 +52,9 @@ import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -58,6 +63,32 @@ import static org.mockito.Mockito.when;
 class MyVoteTest {
     private static final String BLIND_VOTE_TX_ID = txId("blind-vote-tx");
     private static final String SPENT_TX_ID = txId("spent-tx");
+
+    @Test
+    void toStringKeepsVoteReferencesAndOmitsBallotsAndKey() {
+        String proposalTxId = txId("proposal");
+        Vote vote = new Vote(true);
+        Ballot ballot = new Ballot(new GenericProposal("proposal", "link", null).cloneProposal(proposalTxId), vote);
+        byte[] key = "dummy-vote-key-1".getBytes(StandardCharsets.UTF_8);
+        MyVote myVote = new MyVote(543210, new BallotList(List.of(ballot)), key,
+                new BlindVote(new byte[]{1}, BLIND_VOTE_TX_ID, 100_000, new byte[]{2}, 1L));
+
+        String description = myVote.toString();
+        assertAll(
+                () -> assertFalse(description.contains(Utilities.bytesAsHexString(key)), "vote key"),
+                () -> assertFalse(description.contains(proposalTxId), "ballot proposal"),
+                () -> assertTrue(description.contains(BLIND_VOTE_TX_ID), "blind vote transaction ID"),
+                () -> assertTrue(description.contains("543210"), "height"));
+
+        ballot.setVote(new Vote(false));
+        assertEquals(description, myVote.toString(), "private vote choice");
+        ballot.setVote(null);
+        assertEquals(description, myVote.toString(), "abstention");
+
+        String revealTxId = txId("reveal");
+        myVote.setRevealTxId(revealTxId);
+        assertTrue(myVote.toString().contains(revealTxId));
+    }
 
     @Test
     void ownMeritIsSignedWithTheMessageOfTheCycleOfTheBlindVote() {

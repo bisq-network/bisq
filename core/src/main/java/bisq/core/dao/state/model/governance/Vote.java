@@ -28,12 +28,14 @@ import bisq.common.proto.persistable.PersistablePayload;
 
 import com.google.protobuf.Message;
 
+import lombok.ToString;
 import lombok.Value;
 
 import javax.annotation.concurrent.Immutable;
 
 @Immutable
 @Value
+@ToString(onlyExplicitlyIncluded = true)
 public class Vote implements PersistablePayload, NetworkPayload, ConsensusCritical, ImmutableDaoStateModel, Canonical {
     private boolean accepted;
 
