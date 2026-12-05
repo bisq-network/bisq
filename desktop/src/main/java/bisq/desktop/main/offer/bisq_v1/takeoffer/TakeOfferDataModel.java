@@ -27,6 +27,7 @@ import bisq.desktop.util.GUIUtil;
 import bisq.core.account.witness.AccountAgeWitnessService;
 import bisq.core.btc.TxFeeEstimationService;
 import bisq.core.btc.listeners.BalanceListener;
+import bisq.core.btc.listeners.BsqBalanceListener;
 import bisq.core.btc.model.AddressEntry;
 import bisq.core.btc.wallet.BsqWalletService;
 import bisq.core.btc.wallet.BtcWalletService;
@@ -62,6 +63,7 @@ import bisq.common.util.Tuple2;
 
 import org.bitcoinj.core.Coin;
 import org.bitcoinj.core.Transaction;
+import org.bitcoinj.core.TransactionOutput;
 import org.bitcoinj.wallet.Wallet;
 
 import com.google.inject.Inject;
@@ -73,6 +75,7 @@ import javafx.beans.property.SimpleObjectProperty;
 import javafx.collections.ObservableList;
 
 import java.util.Set;
+import java.util.function.Predicate;
 
 import lombok.Getter;
 
@@ -89,7 +92,7 @@ import static com.google.common.base.Preconditions.checkNotNull;
  * Note that the create offer domain has a deeper scope in the application domain (TradeManager).
  * That model is just responsible for the domain specific parts displayed needed in that UI element.
  */
-class TakeOfferDataModel extends OfferDataModel {
+class TakeOfferDataModel extends OfferDataModel implements BsqBalanceListener {
     private final TradeManager tradeManager;
     private final OfferBook offerBook;
     private final BsqWalletService bsqWalletService;
@@ -382,8 +385,9 @@ class TakeOfferDataModel extends OfferDataModel {
             // We sum the taker fee tx and the deposit tx together as it can be assumed that both be in the same block and
             // as they are dependent txs the miner will pick both if the fee in total is good enough.
             // We make sure that the fee is sufficient to meet our intended fee/vbyte for the larger deposit tx with 233 vbytes.
+            boolean isFeeInBtc = isCurrencyForTakerFeeBtc();
             Tuple2<Coin, Integer> estimatedFeeAndTxVsize = txFeeEstimationService.getEstimatedFeeAndTxVsizeForTaker(fundsNeededForTrade,
-                    getTakerFee());
+                    getTakerFee(isFeeInBtc), isFeeInBtc);
             txFeeFromFeeService = estimatedFeeAndTxVsize.first;
             feeTxVsize = estimatedFeeAndTxVsize.second;
         } else {
@@ -472,10 +476,25 @@ class TakeOfferDataModel extends OfferDataModel {
 
     private void addListeners() {
         btcWalletService.addBalanceListener(balanceListener);
+        bsqWalletService.addBsqBalanceListener(this);
     }
 
     private void removeListeners() {
         btcWalletService.removeBalanceListener(balanceListener);
+        bsqWalletService.removeBsqBalanceListener(this);
+    }
+
+    // The BSQ wallet updates its balances when the DAO state has parsed a block, which can make BTC usable for a
+    // trade fee in BSQ
+    @Override
+    public void onUpdateBalances(Coin availableBalance,
+                                 Coin availableNonBsqBalance,
+                                 Coin unverifiedBalance,
+                                 Coin unconfirmedChangeBalance,
+                                 Coin lockedForVotingBalance,
+                                 Coin lockedInBondsBalance,
+                                 Coin unlockingBondsBalance) {
+        updateBalance();
     }
 
 
@@ -696,6 +715,11 @@ class TakeOfferDataModel extends OfferDataModel {
 
     public boolean isCurrencyForTakerFeeBtc() {
         return offerUtil.isCurrencyForTakerFeeBtc(amount.get());
+    }
+
+    @Override
+    protected Predicate<TransactionOutput> getOutputsExcludedFromFunding() {
+        return isCurrencyForTakerFeeBtc() ? output -> false : bsqWalletService::mayCarryBsq;
     }
 
     public void setPreferredCurrencyForTakerFeeBtc(boolean isCurrencyForTakerFeeBtc) {

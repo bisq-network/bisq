@@ -141,7 +141,8 @@ public class ProofOfBurnService implements DaoSetupService, DaoStateListener {
             byte[] hash = getHashFromPreImage(preImageAsString);
             byte[] opReturnData = ProofOfBurnConsensus.getOpReturnData(hash);
             // We add the BTC inputs for the miner fee.
-            Transaction txWithBtcFee = btcWalletService.completePreparedBurnBsqTx(preparedBurnFeeTx, opReturnData);
+            Transaction txWithBtcFee = btcWalletService.completePreparedBurnBsqTx(preparedBurnFeeTx, opReturnData,
+                    bsqWalletService::mayCarryBsq);
             // We sign the BSQ inputs of the final tx.
             Transaction transaction = bsqWalletService.signTxAndVerifyNoDustOutputs(txWithBtcFee);
             log.info("Proof of burn transaction details:\n" +

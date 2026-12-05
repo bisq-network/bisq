@@ -451,7 +451,8 @@ public class MyBlindVoteListService implements PersistedDataHost, DaoStateListen
 
     private Transaction completeBlindVoteTx(Transaction preparedTx, byte[] opReturnData)
             throws InsufficientMoneyException, WalletException, TransactionVerificationException {
-        Transaction txWithBtcFee = btcWalletService.completePreparedBlindVoteTx(preparedTx, opReturnData);
+        Transaction txWithBtcFee = btcWalletService.completePreparedBlindVoteTx(preparedTx, opReturnData,
+                bsqWalletService::mayCarryBsq);
         return bsqWalletService.signTxAndVerifyNoDustOutputs(txWithBtcFee);
     }
 

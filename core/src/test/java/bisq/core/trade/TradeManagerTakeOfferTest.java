@@ -42,7 +42,6 @@ import bisq.core.trade.model.bisq_v1.Trade;
 import bisq.core.trade.protocol.Provider;
 import bisq.core.trade.statistics.ReferralIdService;
 import bisq.core.trade.statistics.TradeStatisticsManager;
-import bisq.core.user.Preferences;
 import bisq.core.user.User;
 
 import bisq.network.p2p.P2PService;
@@ -78,7 +77,6 @@ class TradeManagerTakeOfferTest {
     private FeeService feeService;
     private TradeManager tradeManager;
     private BtcWalletService btcWalletService;
-    private Preferences preferences;
     private TxFeeEstimationService txFeeEstimationService;
     private Offer offer;
     private ErrorMessageHandler errorMessageHandler;
@@ -96,8 +94,7 @@ class TradeManagerTakeOfferTest {
         when(provider.getFeeService()).thenReturn(feeService);
 
         btcWalletService = mock(BtcWalletService.class);
-        preferences = mock(Preferences.class);
-        txFeeEstimationService = new TxFeeEstimationService(feeService, btcWalletService, preferences);
+        txFeeEstimationService = new TxFeeEstimationService(feeService, btcWalletService, mock(BsqWalletService.class));
 
         tradeManager = spy(new TradeManager(mock(User.class), mock(KeyRing.class), btcWalletService,
                 mock(BsqWalletService.class), mock(OpenOfferManager.class), mock(OfferFilterService.class),
@@ -118,7 +115,7 @@ class TradeManagerTakeOfferTest {
     // The taker contacts the maker only up to 2 * 212 vbytes * fee rate, the most that makers up to
     // v1.10.11 accept. The taker averages its fee tx vsize with the 233 vbytes deposit tx, so a fee tx
     // from 617 vbytes on exceeds that.
-    // The preference for the taker fee in BSQ adds 70 vbytes to the estimate; the check itself
+    // Paying the taker fee in BSQ adds 70 vbytes to the estimate; the check itself
     // does not depend on the fee currency. Both ends of the range scale with the fee rate, and at
     // 2 sat/vbyte the smallest fee, 2 * 233 = 466 sat, is still above the absolute minimum of 424 sat.
     @ParameterizedTest
@@ -141,10 +138,9 @@ class TradeManagerTakeOfferTest {
                                                           boolean payFeeInBtc,
                                                           boolean acceptedByMaker) throws Exception {
         feeService.updateFeeInfo(feeRate, 1);
-        when(btcWalletService.getEstimatedFeeTxVsize(any(), any())).thenReturn(feeTxVsize);
-        when(preferences.isPayFeeInBtc()).thenReturn(payFeeInBtc);
+        when(btcWalletService.getEstimatedFeeTxVsize(any(), any(), any())).thenReturn(feeTxVsize);
         Coin tradeTxFee = txFeeEstimationService.getEstimatedFeeAndTxVsizeForTaker(Coin.valueOf(1_000_000),
-                Coin.valueOf(5_000)).first;
+                Coin.valueOf(5_000), payFeeInBtc).first;
 
         takeOffer(tradeTxFee);
 
@@ -162,10 +158,9 @@ class TradeManagerTakeOfferTest {
     })
     void feeRateChangeAfterTheEstimateMovesTheTradeTxFeeOutOfTheRange(long feeRateAtTakeOffer,
                                                                       String refusalKey) throws Exception {
-        when(btcWalletService.getEstimatedFeeTxVsize(any(), any())).thenReturn(175);
-        when(preferences.isPayFeeInBtc()).thenReturn(true);
+        when(btcWalletService.getEstimatedFeeTxVsize(any(), any(), any())).thenReturn(175);
         Coin tradeTxFee = txFeeEstimationService.getEstimatedFeeAndTxVsizeForTaker(Coin.valueOf(1_000_000),
-                Coin.valueOf(5_000)).first;
+                Coin.valueOf(5_000), true).first;
         assertEquals(2_330, tradeTxFee.value);
         feeService.updateFeeInfo(feeRateAtTakeOffer, 1);
 

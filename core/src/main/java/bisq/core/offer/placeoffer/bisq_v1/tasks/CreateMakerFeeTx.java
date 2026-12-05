@@ -115,7 +115,8 @@ public class CreateMakerFeeTx extends Task<PlaceOfferModel> {
                         changeAddress,
                         model.getReservedFundsForOffer(),
                         model.isUseSavingsWallet(),
-                        offer.getTxFee());
+                        offer.getTxFee(),
+                        bsqWalletService::mayCarryBsq);
 
                 Transaction signedTx = model.getBsqWalletService().signTxAndVerifyNoDustOutputs(txWithBsqFee);
                 WalletService.checkAllScriptSignaturesForTx(signedTx);

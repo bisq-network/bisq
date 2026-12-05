@@ -98,6 +98,7 @@ public class ReimbursementProposalFactory extends BaseProposalFactory<Reimbursem
                 reimbursementProposal.getRequestedBsq(),
                 reimbursementProposal.getAddress(),
                 preparedBurnFeeTx,
-                opReturnData);
+                opReturnData,
+                bsqWalletService::mayCarryBsq);
     }
 }

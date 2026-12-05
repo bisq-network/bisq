@@ -64,7 +64,9 @@ consensus rule. The security of every bond therefore rests on the parser's spend
   output does not carry its value. Either would burn the bond.
 - Below the activation height, the wallet must not sign an unlock transaction whose other inputs spend an output
   which its DAO state holds as BSQ, as that BSQ would burn the bond. This check cannot see BSQ which its DAO state
-  does not hold yet. From the activation height on that BSQ is burnt alone, and the wallet signs.
+  does not hold yet. From the activation height on that BSQ is burnt alone, and the wallet signs. The BTC inputs
+  which the wallet adds exclude both kinds of output, see
+  [`btc-inputs-of-bsq-transactions.md`](btc-inputs-of-bsq-transactions.md).
 
 ### Any other spend of a lockup output (from the hard fork 3 activation height)
 

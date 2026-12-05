@@ -138,7 +138,7 @@ class VoteRevealServiceTest {
         BsqWalletService bsqWalletService = mock(BsqWalletService.class);
         BtcWalletService btcWalletService = mock(BtcWalletService.class);
         when(bsqWalletService.getPreparedVoteRevealTx(stakeTxOutput)).thenReturn(preparedTx);
-        when(btcWalletService.completePreparedVoteRevealTx(eq(preparedTx), any())).thenReturn(voteRevealTx);
+        when(btcWalletService.completePreparedVoteRevealTx(eq(preparedTx), any(), any())).thenReturn(voteRevealTx);
         when(bsqWalletService.signTxAndVerifyNoDustOutputs(voteRevealTx)).thenReturn(voteRevealTx);
         WalletsManager walletsManager = mock(WalletsManager.class);
         VoteRevealService voteRevealService = new VoteRevealService(daoStateService,
@@ -153,8 +153,9 @@ class VoteRevealServiceTest {
 
         voteRevealService.onParseBlockCompleteAfterBatchProcessing(block);
 
-        verify(btcWalletService).completePreparedVoteRevealTx(preparedTx, VoteRevealConsensus.getOpReturnData(
-                VoteRevealConsensus.getHashOfBlindVoteList(blindVotesOfCycle, resultEvaluationHeight), secretKey));
+        verify(btcWalletService).completePreparedVoteRevealTx(eq(preparedTx), eq(VoteRevealConsensus.getOpReturnData(
+                VoteRevealConsensus.getHashOfBlindVoteList(blindVotesOfCycle, resultEvaluationHeight), secretKey)),
+                any());
         verify(walletsManager).publishAndCommitBsqTx(eq(voteRevealTx), eq(TxType.VOTE_REVEAL), any());
         verify(myVoteListService).applyRevealTxId(myVote, voteRevealTx.getTxId().toString());
     }

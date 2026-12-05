@@ -194,7 +194,7 @@ public class UnlockTxServiceTest {
         for (long outputValue : outputValues) {
             tx.addOutput(new TransactionOutput(PARAMS, tx, Coin.valueOf(outputValue), new byte[]{}));
         }
-        when(btcWalletService.completePreparedBsqTx(any(), isNull())).thenReturn(tx);
+        when(btcWalletService.completePreparedBsqTx(any(), isNull(), any())).thenReturn(tx);
         return tx;
     }
 

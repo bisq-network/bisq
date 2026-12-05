@@ -23,12 +23,16 @@ import bisq.core.btc.model.AddressEntry;
 import bisq.core.btc.wallet.BtcWalletService;
 import bisq.core.offer.OfferUtil;
 
+import org.bitcoinj.core.Address;
 import org.bitcoinj.core.Coin;
+import org.bitcoinj.core.TransactionOutput;
 
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.property.SimpleObjectProperty;
+
+import java.util.function.Predicate;
 
 import lombok.Getter;
 
@@ -65,20 +69,30 @@ public abstract class OfferDataModel extends ActivatableDataModel {
     }
 
     protected void updateBalance() {
-        Coin tradeWalletBalance = btcWalletService.getBalanceForAddress(addressEntry.getAddress());
+        Predicate<TransactionOutput> isExcluded = getOutputsExcludedFromFunding();
+        Address address = addressEntry.getAddress();
+        // The shown balance and the missing amount count all received funds, so that the funding address does not ask
+        // again for funds which the trade cannot use yet. The funded state counts only the usable funds.
+        Coin receivedBalance = btcWalletService.getBalanceForAddress(address);
+        Coin usableBalance = btcWalletService.getBalanceForAddress(address, isExcluded);
         if (useSavingsWallet) {
-            Coin savingWalletBalance = btcWalletService.getSavingWalletBalance();
-            totalAvailableBalance = savingWalletBalance.add(tradeWalletBalance);
+            receivedBalance = receivedBalance.add(btcWalletService.getSavingWalletBalance());
+            usableBalance = usableBalance.add(btcWalletService.getSavingWalletBalance(isExcluded));
+            totalAvailableBalance = usableBalance;
             if (totalToPayAsCoin.get() != null) {
-                balance.set(minCoin(totalToPayAsCoin.get(), totalAvailableBalance));
+                balance.set(minCoin(totalToPayAsCoin.get(), receivedBalance));
             }
         } else {
-            balance.set(tradeWalletBalance);
+            balance.set(receivedBalance);
         }
         missingCoin.set(offerUtil.getBalanceShortage(totalToPayAsCoin.get(), balance.get()));
-        isBtcWalletFunded.set(offerUtil.isBalanceSufficient(totalToPayAsCoin.get(), balance.get()));
+        isBtcWalletFunded.set(offerUtil.isBalanceSufficient(totalToPayAsCoin.get(), usableBalance));
         if (totalToPayAsCoin.get() != null && isBtcWalletFunded.get() && !showWalletFundedNotification.get()) {
             showWalletFundedNotification.set(true);
         }
     }
+
+    // The outputs which the transaction that pays the trade fee does not spend, see
+    // docs/specifications/dao/btc-inputs-of-bsq-transactions.md
+    protected abstract Predicate<TransactionOutput> getOutputsExcludedFromFunding();
 }

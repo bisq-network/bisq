@@ -69,6 +69,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 import lombok.extern.slf4j.Slf4j;
@@ -210,13 +211,17 @@ public class TradeWalletService {
         }
     }
 
+    // The BTC inputs which are added to the BSQ inputs spend no output for which isExcluded is true. This wallet does
+    // not know which of its outputs the DAO state holds as BSQ, so the caller supplies isExcluded.
+    // See docs/specifications/dao/btc-inputs-of-bsq-transactions.md.
     public Transaction completeBsqTradingFeeTx(Transaction preparedBsqTx,
                                                Address fundingAddress,
                                                Address reservedForTradeAddress,
                                                Address changeAddress,
                                                Coin reservedFundsForOffer,
                                                boolean useSavingsWallet,
-                                               Coin txFee)
+                                               Coin txFee,
+                                               Predicate<TransactionOutput> isExcluded)
             throws TransactionVerificationException, WalletException, InsufficientMoneyException, AddressFormatException {
         try {
             // preparedBsqTx has following structure:
@@ -253,18 +258,15 @@ public class TradeWalletService {
             // the reserved amount we need for the trade we send to our trade reservedForTradeAddress
             preparedBsqTx.addOutput(reservedFundsForOffer, reservedForTradeAddress);
 
-            // we allow spending of unconfirmed tx (double spend risk is low and usability would suffer if we need to
-            // wait for 1 confirmation)
-            // In case of double spend we will detect later in the trade process and use a ban score to penalize bad behaviour (not impl. yet)
-
             SendRequest sendRequest = SendRequest.forTx(preparedBsqTx);
             sendRequest.shuffleOutputs = false;
             sendRequest.aesKey = aesKey;
             if (useSavingsWallet) {
                 sendRequest.coinSelector = new BtcCoinSelector(walletsSetup.getAddressesByContext(AddressEntry.Context.AVAILABLE),
-                        preferences.getIgnoreDustThreshold());
+                        preferences.getIgnoreDustThreshold(), isExcluded);
             } else {
-                sendRequest.coinSelector = new BtcCoinSelector(fundingAddress, preferences.getIgnoreDustThreshold());
+                sendRequest.coinSelector = new BtcCoinSelector(fundingAddress, preferences.getIgnoreDustThreshold(),
+                        isExcluded);
             }
             // We use a fixed fee
             sendRequest.fee = txFee;
@@ -277,11 +279,16 @@ public class TradeWalletService {
             sendRequest.changeAddress = changeAddress;
 
             checkNotNull(wallet, "Wallet must not be null");
-            wallet.completeTx(sendRequest);
+            try {
+                wallet.completeTx(sendRequest);
+            } catch (InsufficientMoneyException exception) {
+                throw WalletService.toInsufficientBtcForBsqTxException(exception);
+            }
             Transaction resultTx = sendRequest.tx;
             removeDust(resultTx);
 
             // Sign all BTC inputs
+            WalletService.checkNoExcludedBtcInput(resultTx, preparedBsqTxInputsSize, isExcluded);
             for (int i = preparedBsqTxInputsSize; i < resultTx.getInputs().size(); i++) {
                 TransactionInput txIn = resultTx.getInputs().get(i);
                 checkArgument(txIn.getConnectedOutput() != null &&

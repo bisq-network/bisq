@@ -160,7 +160,8 @@ class TradeWalletServiceMakerDepositTxTest {
                 feeTxChangeAddress,
                 reservedFunds,
                 false,
-                TRADE_TX_FEE);
+                TRADE_TX_FEE,
+                output -> false);
         WalletService.signTransactionInput(bsqWallet, null, feeTx, feeTx.getInput(0), 0);
         WalletService.checkAllScriptSignaturesForTx(feeTx);
         bsqWallet.commitTx(feeTx);
