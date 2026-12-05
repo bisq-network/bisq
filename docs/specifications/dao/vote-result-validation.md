@@ -3,7 +3,7 @@
 ## Scope
 
 This specification defines how a DAO vote result consumes the untrusted vote data revealed from a
-blind vote. It covers validation that can occur only after decryption, the failure boundary for a
+blind vote. It covers P2P blind-vote admission, validation after decryption, the failure boundary for a
 malformed voter, majority blind-vote-list reconstruction, which proposals a result records, and
 compatibility with results evaluated before a rule activates. It also defines what the blind-vote
 transaction commits to. Merit-claim validity is specified separately in [`merit.md`](merit.md).
@@ -70,6 +70,24 @@ commitment, which takes about 2^80 hash evaluations. They can still differ in th
 field and the extra data. The vote result reads none of these fields: the stake comes from the stake
 output of the blind-vote transaction, which the vote-reveal transaction spends.
 
+## Blind-vote admission
+
+A synchronized node accepts new live blind votes for the current cycle up to and including the
+last block before vote reveal. From the first block of vote reveal through the last block of
+RESULT, the node keeps the current cycle's list closed. Voters can commit to that list as soon
+as reveal begins. The node rejects new entries at storage admission, before persistence, delivery
+to the DAO, or relay. An unknown cycle height also keeps live admission closed.
+
+The next cycle reopens admission for its own votes. A confirmed transaction belonging to a past
+cycle can still be imported in a requested data response. Before initial DAO synchronization,
+requested data responses supply missing history. The node can retain a bounded set of live
+broadcasts in memory during startup. When synchronization finishes it checks them against the
+phase at that height before storing, delivering or relaying them. If reveal has already begun,
+the cutoff applies. Previously stored votes are available for replay in every phase. Publication before transaction confirmation
+is supported during the open interval. A voter submits the stake transaction only after its own
+node accepts the payload for publication. If admission fails, the wallet reports the error before
+committing the transaction or recording a vote for reveal.
+
 ## Majority blind-vote-list commitment
 
 Each vote-reveal transaction commits to the voter's view of the complete blind-vote list. From the
@@ -111,6 +129,18 @@ The second key makes the order total when several P2P payloads name the same tra
 rule, sorting only by transaction ID preserved P2P arrival order for equal IDs, so nodes holding the
 same payload set could commit to different hashes. Vote reveal selects this ordering rule using the
 current cycle's future result-evaluation height; vote result uses that same height directly.
+
+Nodes first check their complete, ordered local list. If it differs, they can reconstruct a
+candidate by keeping one representation of a transaction, or omitting that transaction, while
+retaining every other entry in order. This handles historical stores containing extra versions
+of a single vote without discarding a version already committed by voters. Each candidate must
+match the on-chain majority hash before use. The work for this check is bounded independently of
+the general subset search, which remains available for other differences. If neither search finds
+the committed list, the node records the failure and applies no result. It evaluates the cycle
+only when parsing its first RESULT block. To recover, the node needs the missing payloads and
+must replay that block. A DAO resync can do this when the bundled data and requested history
+supply a list from which the bounded searches can reconstruct the majority commitment.
+A restart alone can replay the block only if the restored DAO snapshot predates it.
 
 ## Same-transaction-ID payload selection
 

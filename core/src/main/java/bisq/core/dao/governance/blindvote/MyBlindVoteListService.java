@@ -51,7 +51,6 @@ import bisq.common.UserThread;
 import bisq.common.config.Config;
 import bisq.common.crypto.CryptoException;
 import bisq.common.crypto.Hash;
-import bisq.common.handlers.ErrorMessageHandler;
 import bisq.common.handlers.ExceptionHandler;
 import bisq.common.handlers.ResultHandler;
 import bisq.common.persistence.PersistenceManager;
@@ -240,12 +239,12 @@ public class MyBlindVoteListService implements PersistedDataHost, DaoStateListen
                     encryptedMeritList,
                     new Date().getTime(),
                     new TreeMap<>());
+            if (!addToP2PNetwork(blindVote)) {
+                exceptionHandler.handleException(new PublishToP2PNetworkException(
+                        "Blind vote publication stopped because P2P storage declined the payload. blindVoteTxId=" + blindVoteTxId));
+                return;
+            }
             addBlindVoteToList(blindVote);
-
-            addToP2PNetwork(blindVote, errorMessage -> {
-                log.error(errorMessage);
-                exceptionHandler.handleException(new PublishToP2PNetworkException(errorMessage));
-            });
 
             // We store our source data for the blind vote in myVoteList
             myVoteListService.createAndAddMyVote(sortedBallotList, secretKey, blindVote);
@@ -457,26 +456,16 @@ public class MyBlindVoteListService implements PersistedDataHost, DaoStateListen
     }
 
     private void maybeRePublishMyBlindVote() {
-        // We do not republish during vote reveal phase as peer would reject blindVote data to protect against
-        // late publishing attacks.
-        // This attack is only relevant during the vote reveal phase as there it could cause damage by disturbing the
-        // data view of the blind votes of the voter for creating the majority hash.
-        // To republish after the vote reveal phase still makes sense to reduce risk that some nodes have not received
-        // it and would need to request the data then in the vote result phase.
-        if (!periodService.isInPhase(daoStateService.getChainHeight(), DaoPhase.Phase.VOTE_REVEAL)) {
-            // We republish at each startup at any block during the cycle. We filter anyway for valid blind votes
-            // of that cycle so it is 1 blind vote getting rebroadcast at each startup to my neighbors.
-            // Republishing only will have effect if the payload creation date is < 5 hours as other nodes would not
-            // accept payloads which are too old or are in future.
-            // Only payloads received from seed nodes would ignore that date check.
+        int height = daoStateService.getChainHeight();
+        if (periodService.isBeforeVoteReveal(height)) {
             int minPeers = Config.baseCurrencyNetwork().isMainnet() ? 4 : 1;
             if ((p2PService.getNumConnectedPeers().get() >= minPeers && p2PService.isBootstrapped()) ||
                     Config.baseCurrencyNetwork().isRegtest()) {
                 myBlindVoteList.stream()
                         .filter(blindVote -> periodService.isTxInPhaseAndCycle(blindVote.getTxId(),
                                 DaoPhase.Phase.BLIND_VOTE,
-                                periodService.getChainHeight()))
-                        .forEach(blindVote -> addToP2PNetwork(blindVote, null));
+                                height))
+                        .forEach(this::addToP2PNetwork);
 
                 // We delay removal of listener as we call that inside listener itself.
                 UserThread.execute(() -> p2PService.getNumConnectedPeers().removeListener(numConnectedPeersListener));
@@ -484,21 +473,17 @@ public class MyBlindVoteListService implements PersistedDataHost, DaoStateListen
         }
     }
 
-    private void addToP2PNetwork(BlindVote blindVote, @Nullable ErrorMessageHandler errorMessageHandler) {
+    private boolean addToP2PNetwork(BlindVote blindVote) {
         BlindVotePayload blindVotePayload = new BlindVotePayload(blindVote);
-        // We use reBroadcast flag here as we only broadcast our own blindVote and want to be sure it gets distributed
-        // well.
-        boolean success = p2PService.addPersistableNetworkPayload(blindVotePayload, true);
+        boolean accepted = p2PService.addPersistableNetworkPayload(blindVotePayload, true);
 
-        if (success) {
-            log.info("We added a blindVotePayload to the P2P network as append only data. blindVoteTxId={}",
+        if (accepted) {
+            log.info("Blind vote payload is in P2P storage. blindVoteTxId={}",
                     blindVote.getTxId());
         } else {
-            String msg = "Adding of blindVotePayload to P2P network failed. blindVoteTxId=" + blindVote.getTxId();
-            log.error(msg);
-            if (errorMessageHandler != null)
-                errorMessageHandler.handleErrorMessage(msg);
+            log.warn("P2P storage declined the blind vote payload. blindVoteTxId={}", blindVote.getTxId());
         }
+        return accepted;
     }
 
     private void addBlindVoteToList(BlindVote blindVote) {

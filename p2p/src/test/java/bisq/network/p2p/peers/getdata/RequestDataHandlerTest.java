@@ -79,7 +79,7 @@ public class RequestDataHandlerTest {
         sendFuture.set(mock(Connection.class));
         when(networkNode.sendMessage(eq(PEER_NODE_ADDRESS), any(NetworkEnvelope.class))).thenReturn(sendFuture);
 
-        RequestDataHandler requestDataHandler = new RequestDataHandler(networkNode, dataStorage, peerManager, listener);
+        RequestDataHandler requestDataHandler = new RequestDataHandler(networkNode, dataStorage, peerManager, listener, new GetDataRequestExclusions());
         requestDataHandler.requestData(PEER_NODE_ADDRESS, true, false);
 
         PersistableNetworkPayload normalPayload = new PersistableNetworkPayloadStub(new byte[]{1});
@@ -96,7 +96,7 @@ public class RequestDataHandlerTest {
         requestDataHandler.onMessage(getDataResponse, connection);
 
         ArgumentCaptor<GetDataResponse> getDataResponseCaptor = ArgumentCaptor.forClass(GetDataResponse.class);
-        verify(dataStorage).processGetDataResponse(getDataResponseCaptor.capture(), eq(PEER_NODE_ADDRESS), eq(false));
+        verify(dataStorage).processGetDataResponse(getDataResponseCaptor.capture(), eq(PEER_NODE_ADDRESS), eq(false), any(GetDataRequestExclusions.class));
         GetDataResponse filteredGetDataResponse = getDataResponseCaptor.getValue();
 
         assertEquals(1, filteredGetDataResponse.getPersistableNetworkPayloadSet().size());
@@ -126,7 +126,7 @@ public class RequestDataHandlerTest {
         sendFuture.set(mock(Connection.class));
         when(networkNode.sendMessage(eq(PEER_NODE_ADDRESS), any(NetworkEnvelope.class))).thenReturn(sendFuture);
 
-        RequestDataHandler requestDataHandler = new RequestDataHandler(networkNode, dataStorage, peerManager, listener);
+        RequestDataHandler requestDataHandler = new RequestDataHandler(networkNode, dataStorage, peerManager, listener, new GetDataRequestExclusions());
         requestDataHandler.requestData(PEER_NODE_ADDRESS, true, isSeedNode);
 
         Connection inboundConnection = mock(InboundConnection.class);
@@ -141,14 +141,14 @@ public class RequestDataHandlerTest {
         verify(dataStorage, never()).processGetDataResponse(
                 any(GetDataResponse.class),
                 any(NodeAddress.class),
-                anyBoolean());
+                anyBoolean(), any(GetDataRequestExclusions.class));
         verify(listener, never()).onComplete(anyBoolean());
         verify(listener, never()).onFault(any(), any());
         verify(networkNode, never()).removeMessageListener(requestDataHandler);
 
         requestDataHandler.onMessage(getDataResponse(requestNonce.get()), outboundConnection);
 
-        verify(dataStorage).processGetDataResponse(any(GetDataResponse.class), eq(PEER_NODE_ADDRESS), eq(isSeedNode));
+        verify(dataStorage).processGetDataResponse(any(GetDataResponse.class), eq(PEER_NODE_ADDRESS), eq(isSeedNode), any(GetDataRequestExclusions.class));
         verify(listener).onComplete(false);
         verify(listener, never()).onFault(any(), any());
         verifyNoInteractions(peerManager);
@@ -172,7 +172,7 @@ public class RequestDataHandlerTest {
         sendFuture.set(mock(Connection.class));
         when(networkNode.sendMessage(eq(PEER_NODE_ADDRESS), any(NetworkEnvelope.class))).thenReturn(sendFuture);
 
-        RequestDataHandler requestDataHandler = new RequestDataHandler(networkNode, dataStorage, peerManager, listener);
+        RequestDataHandler requestDataHandler = new RequestDataHandler(networkNode, dataStorage, peerManager, listener, new GetDataRequestExclusions());
         requestDataHandler.requestData(PEER_NODE_ADDRESS, true, true);
 
         PersistableNetworkPayload normalPayload = new PersistableNetworkPayloadStub(new byte[]{1});
@@ -189,7 +189,7 @@ public class RequestDataHandlerTest {
         requestDataHandler.onMessage(getDataResponse, connection);
 
         ArgumentCaptor<GetDataResponse> getDataResponseCaptor = ArgumentCaptor.forClass(GetDataResponse.class);
-        verify(dataStorage).processGetDataResponse(getDataResponseCaptor.capture(), eq(PEER_NODE_ADDRESS), eq(true));
+        verify(dataStorage).processGetDataResponse(getDataResponseCaptor.capture(), eq(PEER_NODE_ADDRESS), eq(true), any(GetDataRequestExclusions.class));
         GetDataResponse filteredGetDataResponse = getDataResponseCaptor.getValue();
 
         assertEquals(2, filteredGetDataResponse.getPersistableNetworkPayloadSet().size());

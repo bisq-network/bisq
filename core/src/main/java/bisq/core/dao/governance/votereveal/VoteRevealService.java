@@ -59,14 +59,9 @@ import java.util.List;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 
-// TODO Broadcast the winning list at the moment the reveal period is over and have the break
-// interval as time buffer for all nodes to receive that winning list. All nodes which are in sync with the
-// majority data view can broadcast. That way it will become a very unlikely case that a node is missing
-// data.
-
 /**
  * Publishes voteRevealTx with the secret key used for encryption at blind vote and the hash of the list of
- * the blind vote payloads. Republishes also all blindVotes of that cycle to add more resilience.
+ * the blind vote payloads.
  */
 @Slf4j
 public class VoteRevealService implements DaoStateListener, DaoSetupService {

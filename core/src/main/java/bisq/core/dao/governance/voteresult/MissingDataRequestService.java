@@ -19,7 +19,6 @@ package bisq.core.dao.governance.voteresult;
 
 import bisq.core.dao.DaoSetupService;
 import bisq.core.dao.governance.blindvote.BlindVoteListService;
-import bisq.core.dao.governance.blindvote.network.RepublishGovernanceDataHandler;
 import bisq.core.dao.governance.blindvote.storage.BlindVotePayload;
 import bisq.core.dao.governance.proposal.ProposalService;
 import bisq.core.dao.governance.proposal.storage.appendonly.ProposalPayload;
@@ -39,18 +38,15 @@ import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
 public class MissingDataRequestService implements DaoSetupService {
-    private final RepublishGovernanceDataHandler republishGovernanceDataHandler;
     private final BlindVoteListService blindVoteListService;
     private final ProposalService proposalService;
     private final P2PService p2PService;
     private boolean reRepublishAllGovernanceDataDone;
 
     @Inject
-    public MissingDataRequestService(RepublishGovernanceDataHandler republishGovernanceDataHandler,
-                                     BlindVoteListService blindVoteListService,
+    public MissingDataRequestService(BlindVoteListService blindVoteListService,
                                      ProposalService proposalService,
                                      P2PService p2PService) {
-        this.republishGovernanceDataHandler = republishGovernanceDataHandler;
         this.blindVoteListService = blindVoteListService;
         this.proposalService = proposalService;
         this.p2PService = p2PService;
@@ -73,10 +69,6 @@ public class MissingDataRequestService implements DaoSetupService {
     ///////////////////////////////////////////////////////////////////////////////////////////
     // API
     ///////////////////////////////////////////////////////////////////////////////////////////
-
-    public void sendRepublishRequest() {
-        republishGovernanceDataHandler.sendRepublishRequest();
-    }
 
     // Can be triggered with shortcut ctrl+h, cmd+h or alt+h
     public void reRepublishAllGovernanceData() {

@@ -22,6 +22,8 @@ import bisq.core.dao.governance.ballot.BallotListService;
 import bisq.core.dao.governance.blindvote.BlindVote;
 import bisq.core.dao.governance.blindvote.BlindVoteConsensus;
 import bisq.core.dao.governance.blindvote.BlindVoteListService;
+import bisq.core.dao.governance.blindvote.storage.BlindVotePayload;
+import bisq.core.dao.governance.blindvote.storage.BlindVoteStore;
 import bisq.core.dao.governance.param.Param;
 import bisq.core.dao.governance.period.PeriodService;
 import bisq.core.dao.governance.proposal.IssuanceProposal;
@@ -179,7 +181,6 @@ class VoteResultServiceTest {
         verify(rejectingMajority.dao()).addEvaluatedProposalSet(argThat(proposals ->
                 proposals.size() == 1 && !proposals.iterator().next().isAccepted()));
         assertTrue(rejectingMajority.results().getVoteResultExceptions().isEmpty());
-        verifyNoInteractions(rejectingMajority.requests());
     }
 
     @Test
@@ -300,8 +301,7 @@ class VoteResultServiceTest {
         assertTrue(voteResultService.getVoteResultExceptions().isEmpty());
     }
 
-    private record ActivatedCycle(DaoStateService dao, VoteResultService results,
-                                  MissingDataRequestService requests) {
+    private record ActivatedCycle(DaoStateService dao, VoteResultService results) {
     }
 
     // Runs the vote result of the first cycle with the payload commitment, in which the voter of BLIND_VOTE_TX_ID
@@ -333,14 +333,13 @@ class VoteResultServiceTest {
         when(dao.getParamValueAsPercentDouble(any(Param.class), anyInt())).thenReturn(0.5);
         BlindVoteListService votes = mock(BlindVoteListService.class);
         when(votes.getBlindVotesInPhaseAndCycle()).thenReturn(stored);
-        MissingDataRequestService requests = mock(MissingDataRequestService.class);
-        VoteResultService results = voteResultService(dao, periods, votes, requests, proposal);
+        VoteResultService results = voteResultService(dao, periods, votes, proposal);
         Block block = mock(Block.class);
         when(block.getHeight()).thenReturn(height);
 
         results.onParseBlockComplete(block);
 
-        return new ActivatedCycle(dao, results, requests);
+        return new ActivatedCycle(dao, results);
     }
 
     private static void assertProposalAcceptedWithoutRepublishRequest(ActivatedCycle cycle) {
@@ -349,7 +348,84 @@ class VoteResultServiceTest {
         verify(cycle.dao()).addEvaluatedProposalSet(argThat(proposals ->
                 proposals.size() == 1 && proposals.iterator().next().isAccepted()));
         assertTrue(cycle.results().getVoteResultExceptions().isEmpty());
-        verifyNoInteractions(cycle.requests());
+    }
+
+    @Test
+    void restoresExactMajorityFromStoredAlternativesForOneTransaction() {
+        BlindVote first = voteForListHash("a", 1);
+        BlindVote original = voteForListHash("b", 2);
+        BlindVote alternative = voteForListHash("b", 3);
+        BlindVote last = voteForListHash("c", 4);
+        List<BlindVote> stored = List.of(first, alternative, original, last);
+        List<BlindVote> committed = List.of(first, original, last);
+        byte[] hash = VoteRevealConsensus.getHashOfBlindVoteList(committed, BEFORE_PAYLOAD_COMMITMENT_ACTIVATION);
+
+        assertEquals(Optional.of(committed), VoteResultService.matchSingleTransactionVariants(
+                hash, stored, BEFORE_PAYLOAD_COMMITMENT_ACTIVATION, 3));
+        assertTrue(VoteResultService.matchSingleTransactionVariants(
+                hash, stored, BEFORE_PAYLOAD_COMMITMENT_ACTIVATION, 2).isEmpty());
+        List<BlindVote> withoutGroup = List.of(first, last);
+        assertEquals(Optional.of(withoutGroup), VoteResultService.matchSingleTransactionVariants(
+                VoteRevealConsensus.getHashOfBlindVoteList(withoutGroup, BEFORE_PAYLOAD_COMMITMENT_ACTIVATION),
+                stored, BEFORE_PAYLOAD_COMMITMENT_ACTIVATION, 1));
+        assertTrue(VoteResultService.matchSingleTransactionVariants(
+                VoteRevealConsensus.getHashOfBlindVoteList(List.of(last, original, first),
+                        BEFORE_PAYLOAD_COMMITMENT_ACTIVATION),
+                stored, BEFORE_PAYLOAD_COMMITMENT_ACTIVATION, 10).isEmpty());
+    }
+
+    @Test
+    void resultUsesMajorityPayloadFromReloadedStore() throws Exception {
+        SecretKey key = BlindVoteConsensus.createSecretKey();
+        Proposal proposal = new GenericProposal("name", "https://bisq.network", null).cloneProposal(PROPOSAL_TX_ID);
+        BlindVote committed = blindVote(key, true);
+        BlindVote other = new BlindVote(committed.getEncryptedVotes(), committed.getTxId(), committed.getStake(),
+                new byte[]{1}, committed.getDate());
+        BlindVoteStore restored = BlindVoteStore.fromProto(protobuf.BlindVoteStore.newBuilder()
+                .addItems(new BlindVotePayload(other).toProtoBlindVotePayload())
+                .addItems(new BlindVotePayload(committed).toProtoBlindVotePayload())
+                .build());
+
+        DaoStateService dao = mock(DaoStateService.class);
+        PeriodService periods = mock(PeriodService.class);
+        int height = DaoHardFork.getBlindVoteMeritDecryptabilityActivationHeight();
+        configureVoteRevealBlockchainData(dao, periods, key,
+                VoteRevealConsensus.getHashOfBlindVoteList(List.of(committed), height), height);
+        when(periods.getFirstBlockOfPhase(height, DaoPhase.Phase.RESULT)).thenReturn(height);
+        when(dao.getParamValueAsCoin(any(Param.class), anyInt())).thenReturn(Coin.valueOf(100));
+        when(dao.getParamValueAsPercentDouble(any(Param.class), anyInt())).thenReturn(0.5);
+        BlindVoteListService votes = mock(BlindVoteListService.class);
+        when(votes.getBlindVotesInPhaseAndCycle()).thenReturn(restored.getMap().values().stream()
+                .map(payload -> ((BlindVotePayload) payload).getBlindVote()).toList());
+        VoteResultService results = voteResultService(dao, periods, votes, proposal);
+        Block block = mock(Block.class);
+        when(block.getHeight()).thenReturn(height);
+
+        results.onParseBlockComplete(block);
+
+        verify(dao).addDecryptedBallotsWithMeritsSet(argThat(ballots ->
+                ballots.size() == 1 && ballots.iterator().next().getVote(PROPOSAL_TX_ID).orElseThrow().isAccepted()));
+        verify(dao).addEvaluatedProposalSet(argThat(proposals ->
+                proposals.size() == 1 && proposals.iterator().next().isAccepted()));
+        assertTrue(results.getVoteResultExceptions().isEmpty());
+    }
+
+    @Test
+    void recoveryPreservesOtherCommittedSameTransactionEntries() {
+        BlindVote a1 = voteForListHash("a", 1);
+        BlindVote a2 = voteForListHash("a", 2);
+        BlindVote b1 = voteForListHash("b", 3);
+        BlindVote b2 = voteForListHash("b", 4);
+        List<BlindVote> stored = List.of(a1, a2, b1, b2);
+        List<BlindVote> committed = List.of(a1, a2, b2);
+
+        assertEquals(Optional.of(committed), VoteResultService.matchSingleTransactionVariants(
+                VoteRevealConsensus.getHashOfBlindVoteList(committed, BEFORE_PAYLOAD_COMMITMENT_ACTIVATION),
+                stored, BEFORE_PAYLOAD_COMMITMENT_ACTIVATION, 10));
+    }
+
+    private static BlindVote voteForListHash(String txId, int merit) {
+        return new BlindVote(new byte[]{1}, txId, 100_000, new byte[]{(byte) merit}, 1);
     }
 
     @Test
@@ -731,7 +807,6 @@ class VoteResultServiceTest {
         DaoStateService daoStateService = mock(DaoStateService.class);
         PeriodService periodService = mock(PeriodService.class);
         BlindVoteListService blindVoteListService = mock(BlindVoteListService.class);
-        MissingDataRequestService missingDataRequestService = mock(MissingDataRequestService.class);
         when(blindVoteListService.getBlindVotesInPhaseAndCycle())
                 .thenReturn(List.of(forgedBlindVote, honestBlindVote));
         configureVoteRevealBlockchainData(daoStateService,
@@ -744,7 +819,6 @@ class VoteResultServiceTest {
         VoteResultService voteResultService = voteResultService(daoStateService,
                 periodService,
                 blindVoteListService,
-                missingDataRequestService,
                 proposal);
         Block block = mock(Block.class);
         when(block.getHeight()).thenReturn(chainHeight);
@@ -752,11 +826,10 @@ class VoteResultServiceTest {
         voteResultService.onParseBlockComplete(block);
 
         // The forged payload was filtered out, majority hash matched, and the honest payload was decrypted
-        // into a valid DecryptedBallotsWithMerits set. No republish request was needed. We do not verify
-        // downstream steps (addEvaluatedProposalSet, proposal evaluation) because they require more mocking
-        // of param values unrelated to the reported issue.
+        // into a valid DecryptedBallotsWithMerits set. We do not verify downstream steps
+        // (addEvaluatedProposalSet, proposal evaluation) because they require more mocking of param values
+        // unrelated to the reported issue.
         verify(daoStateService).addDecryptedBallotsWithMeritsSet(anySet());
-        verifyNoInteractions(missingDataRequestService);
     }
 
     @Test
@@ -772,7 +845,6 @@ class VoteResultServiceTest {
         DaoStateService daoStateService = mock(DaoStateService.class);
         PeriodService periodService = mock(PeriodService.class);
         BlindVoteListService blindVoteListService = mock(BlindVoteListService.class);
-        MissingDataRequestService missingDataRequestService = mock(MissingDataRequestService.class);
         when(blindVoteListService.getBlindVotesInPhaseAndCycle()).thenReturn(List.of(malformedBlindVote));
         configureVoteRevealBlockchainData(daoStateService,
                 periodService,
@@ -783,7 +855,6 @@ class VoteResultServiceTest {
         VoteResultService voteResultService = voteResultService(daoStateService,
                 periodService,
                 blindVoteListService,
-                missingDataRequestService,
                 proposal);
         Block block = mock(Block.class);
         when(block.getHeight()).thenReturn(chainHeight);
@@ -791,7 +862,6 @@ class VoteResultServiceTest {
         voteResultService.onParseBlockComplete(block);
 
         verify(daoStateService).addDecryptedBallotsWithMeritsSet(anySet());
-        verifyNoInteractions(missingDataRequestService);
     }
 
     @Test
@@ -869,7 +939,7 @@ class VoteResultServiceTest {
     }
 
     @Test
-    void requestsRepublishWhenMajorityBlindVoteListCannotBeReconstructed() throws Exception {
+    void recordsAFailedResultWhenTheMajorityBlindVoteListCannotBeReconstructed() throws Exception {
         SecretKey secretKey = BlindVoteConsensus.createSecretKey();
         Proposal proposal = new GenericProposal("name", "https://bisq.network", null)
                 .cloneProposal(PROPOSAL_TX_ID);
@@ -879,7 +949,6 @@ class VoteResultServiceTest {
         DaoStateService daoStateService = mock(DaoStateService.class);
         PeriodService periodService = mock(PeriodService.class);
         BlindVoteListService blindVoteListService = mock(BlindVoteListService.class);
-        MissingDataRequestService missingDataRequestService = mock(MissingDataRequestService.class);
         when(blindVoteListService.getBlindVotesInPhaseAndCycle()).thenReturn(List.of());
         configureVoteRevealBlockchainData(daoStateService,
                 periodService,
@@ -890,15 +959,16 @@ class VoteResultServiceTest {
         VoteResultService voteResultService = voteResultService(daoStateService,
                 periodService,
                 blindVoteListService,
-                missingDataRequestService,
                 proposal);
         Block block = mock(Block.class);
         when(block.getHeight()).thenReturn(ACTIVATION_HEIGHT);
 
         voteResultService.onParseBlockComplete(block);
 
-        verify(missingDataRequestService).sendRepublishRequest();
-        assertEquals(1, voteResultService.getVoteResultExceptions().size());
+        List<VoteResultException> exceptions = voteResultService.getVoteResultExceptions();
+        assertEquals(1, exceptions.size());
+        assertTrue(exceptions.get(0).getCause().getMessage()
+                .startsWith("We could not find a list which matches the majority"));
         verify(daoStateService, never()).addDecryptedBallotsWithMeritsSet(anySet());
         verify(daoStateService, never()).addEvaluatedProposalSet(anySet());
     }
@@ -1066,7 +1136,6 @@ class VoteResultServiceTest {
         return voteResultService(daoStateService,
                 mock(PeriodService.class),
                 mock(BlindVoteListService.class),
-                mock(MissingDataRequestService.class),
                 proposal);
     }
 
@@ -1079,25 +1148,12 @@ class VoteResultServiceTest {
                 mock(PeriodService.class),
                 ballotListService,
                 mock(BlindVoteListService.class),
-                mock(IssuanceService.class),
-                mock(MissingDataRequestService.class));
+                mock(IssuanceService.class));
     }
 
     private static VoteResultService voteResultService(DaoStateService daoStateService,
                                                        PeriodService periodService,
                                                        BlindVoteListService blindVoteListService,
-                                                       Proposal proposal) {
-        return voteResultService(daoStateService,
-                periodService,
-                blindVoteListService,
-                mock(MissingDataRequestService.class),
-                proposal);
-    }
-
-    private static VoteResultService voteResultService(DaoStateService daoStateService,
-                                                       PeriodService periodService,
-                                                       BlindVoteListService blindVoteListService,
-                                                       MissingDataRequestService missingDataRequestService,
                                                        Proposal proposal) {
 
         BallotListService ballotListService = mock(BallotListService.class);
@@ -1107,8 +1163,7 @@ class VoteResultServiceTest {
                 periodService,
                 ballotListService,
                 blindVoteListService,
-                mock(IssuanceService.class),
-                missingDataRequestService);
+                mock(IssuanceService.class));
     }
 
     private static Set<EvaluatedProposal> evaluatedProposalsOfVoteResult(byte[] voteWithProposalTxIdListBytes,
@@ -1140,8 +1195,7 @@ class VoteResultServiceTest {
                 periodService,
                 ballotListService,
                 blindVoteListService,
-                mock(IssuanceService.class),
-                mock(MissingDataRequestService.class));
+                mock(IssuanceService.class));
         Block block = mock(Block.class);
         when(block.getHeight()).thenReturn(chainHeight);
 

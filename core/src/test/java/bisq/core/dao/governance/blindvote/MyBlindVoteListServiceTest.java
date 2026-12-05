@@ -22,13 +22,16 @@ import bisq.core.btc.wallet.BsqWalletService;
 import bisq.core.btc.wallet.BtcWalletService;
 import bisq.core.btc.wallet.WalletsManager;
 import bisq.core.dao.DaoHardFork;
+import bisq.core.dao.exceptions.PublishToP2PNetworkException;
 import bisq.core.dao.governance.ballot.BallotListService;
+import bisq.core.dao.governance.blindvote.storage.BlindVotePayload;
 import bisq.core.dao.governance.merit.MeritConsensus;
 import bisq.core.dao.governance.myvote.MyVoteListService;
 import bisq.core.dao.governance.param.Param;
 import bisq.core.dao.governance.period.PeriodService;
 import bisq.core.dao.governance.proposal.MyProposalListService;
 import bisq.core.dao.state.DaoStateService;
+import bisq.core.dao.state.model.blockchain.TxType;
 import bisq.core.dao.state.model.governance.CompensationProposal;
 import bisq.core.dao.state.model.governance.DaoPhase;
 import bisq.core.dao.state.model.governance.Issuance;
@@ -39,6 +42,7 @@ import bisq.core.dao.state.model.governance.Proposal;
 import bisq.network.p2p.P2PService;
 
 import bisq.common.handlers.ExceptionHandler;
+import bisq.common.handlers.ResultHandler;
 import bisq.common.persistence.PersistenceManager;
 import bisq.common.util.Utilities;
 
@@ -47,7 +51,6 @@ import org.bitcoinj.core.ECKey;
 import org.bitcoinj.core.NetworkParameters;
 import org.bitcoinj.core.Sha256Hash;
 import org.bitcoinj.core.Transaction;
-import org.bitcoinj.core.TransactionOutPoint;
 import org.bitcoinj.core.TransactionOutput;
 import org.bitcoinj.crypto.DeterministicKey;
 import org.bitcoinj.crypto.HDKeyDerivation;
@@ -61,6 +64,8 @@ import java.util.List;
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import org.mockito.ArgumentCaptor;
 
@@ -70,6 +75,7 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -259,5 +265,43 @@ class MyBlindVoteListServiceTest {
         fundingTx.addOutput(Coin.COIN, new ECKey());
         fundingTx.addOutput(Coin.COIN, new ECKey());
         return fundingTx;
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    @SuppressWarnings("unchecked")
+    void publishesTransactionOnlyAfterPayloadAdmission(boolean admitted) throws Exception {
+        P2PService p2p = mock(P2PService.class);
+        PeriodService periods = mock(PeriodService.class);
+        when(periods.getFirstBlockOfPhase(0, DaoPhase.Phase.RESULT)).thenReturn(1);
+        BsqWalletService bsq = mock(BsqWalletService.class);
+        BtcWalletService btc = mock(BtcWalletService.class);
+        WalletsManager wallets = mock(WalletsManager.class);
+        MyVoteListService votes = mock(MyVoteListService.class);
+        MyBlindVoteListService service = new MyBlindVoteListService(p2p, mock(DaoStateService.class),
+                periods, wallets, mock(PersistenceManager.class), bsq, btc,
+                mock(BallotListService.class), votes, mock(MyProposalListService.class), false, false);
+        Transaction tx = mock(Transaction.class);
+        when(bsq.getPreparedBlindVoteTx(any(), eq(Coin.COIN))).thenReturn(tx);
+        when(btc.completePreparedBlindVoteTx(eq(tx), any())).thenReturn(tx);
+        when(bsq.signTxAndVerifyNoDustOutputs(tx)).thenReturn(tx);
+        when(tx.getTxId()).thenReturn(Sha256Hash.ZERO_HASH);
+        when(p2p.addPersistableNetworkPayload(any(BlindVotePayload.class), eq(true))).thenReturn(admitted);
+        ResultHandler success = mock(ResultHandler.class);
+        ExceptionHandler error = mock(ExceptionHandler.class);
+
+        service.publishBlindVote(Coin.COIN, success, error);
+
+        verify(p2p).addPersistableNetworkPayload(any(BlindVotePayload.class), eq(true));
+        if (admitted) {
+            assertEquals(1, service.getMyBlindVoteList().getList().size());
+            verify(votes).createAndAddMyVote(any(), any(), any());
+            verify(wallets).publishAndCommitBsqTx(eq(tx), eq(TxType.BLIND_VOTE), any());
+            verifyNoInteractions(error);
+        } else {
+            verify(error).handleException(any(PublishToP2PNetworkException.class));
+            verifyNoInteractions(wallets, votes, success);
+            assertEquals(0, service.getMyBlindVoteList().getList().size());
+        }
     }
 }
