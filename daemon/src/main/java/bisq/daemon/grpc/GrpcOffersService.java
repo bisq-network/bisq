@@ -20,6 +20,7 @@ package bisq.daemon.grpc;
 import bisq.core.api.CoreApi;
 import bisq.core.api.model.OfferInfo;
 import bisq.core.offer.Offer;
+import bisq.core.offer.OfferUtil;
 import bisq.core.offer.OpenOffer;
 
 import bisq.proto.grpc.CancelOfferReply;
@@ -67,6 +68,7 @@ import static bisq.proto.grpc.GetOfferCategoryReply.OfferCategory.FIAT;
 import static bisq.proto.grpc.GetOfferCategoryReply.OfferCategory.UNKNOWN;
 import static bisq.proto.grpc.GetOfferCategoryReply.newBuilder;
 import static bisq.proto.grpc.OffersGrpc.*;
+import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.concurrent.TimeUnit.MINUTES;
 import static java.util.concurrent.TimeUnit.SECONDS;
 
@@ -91,7 +93,7 @@ class GrpcOffersService extends OffersImplBase {
     public void getOfferCategory(GetOfferCategoryRequest req,
                                  StreamObserver<GetOfferCategoryReply> responseObserver) {
         try {
-            OfferCategory category = getOfferCategory(req.getId(), req.getIsMyOffer());
+            OfferCategory category = getOfferCategory(getOfferOfCategoryRequest(req));
             var reply = newBuilder()
                     .setOfferCategory(category)
                     .build();
@@ -126,16 +128,21 @@ class GrpcOffersService extends OffersImplBase {
                          StreamObserver<GetOfferReply> responseObserver) {
         try {
             String offerId = req.getId();
+            // An offer with a price relative to the market price has no price while the node has no recent market
+            // price, and the answer needs the price
             OfferInfo offerInfo;
             if (req.getOfferPayloadHash().isEmpty()) {
                 Optional<OpenOffer> myOpenOffer = coreApi.findMyOpenOffer(offerId);
                 Offer offer = myOpenOffer.map(OpenOffer::getOffer)
                         .orElseGet(() -> coreApi.getOffer(offerId));
+                coreApi.verifyOfferHasPrice(offer);
                 offerInfo = myOpenOffer.map(OfferInfo::toMyOfferInfo)
                         .orElseGet(() -> toOfferInfo(offer));
             } else {
                 // The offer to take which the client has chosen, as the take looks it up
-                offerInfo = toOfferInfo(coreApi.getOffer(offerId, req.getOfferPayloadHash()));
+                Offer offer = coreApi.getOffer(offerId, req.getOfferPayloadHash());
+                coreApi.verifyOfferHasPrice(offer);
+                offerInfo = toOfferInfo(offer);
             }
             var reply = GetOfferReply.newBuilder()
                     .setOffer(offerInfo.toProtoMessage())
@@ -357,12 +364,25 @@ class GrpcOffersService extends OffersImplBase {
                 )));
     }
 
-    private OfferCategory getOfferCategory(String offerId, boolean isMyOffer) {
-        if (coreApi.isAltcoinOffer(offerId, isMyOffer))
+    // With a payload hash the request names an offer to take, which it finds as a take finds it. See
+    // docs/specifications/offer/offer-book-offer-id.md.
+    private Offer getOfferOfCategoryRequest(GetOfferCategoryRequest req) {
+        String payloadHash = req.getOfferPayloadHash();
+        if (!payloadHash.isEmpty()) {
+            checkArgument(!req.getIsMyOffer(), "a request for an offer of the user names the offer by its id only");
+            return coreApi.getOffer(req.getId(), payloadHash);
+        }
+        return req.getIsMyOffer()
+                ? coreApi.getMyOffer(req.getId()).getOffer()
+                : coreApi.getOffer(req.getId());
+    }
+
+    private static OfferCategory getOfferCategory(Offer offer) {
+        if (OfferUtil.isAltcoinOffer(offer))
             return ALTCOIN;
-        else if (coreApi.isFiatOffer(offerId, isMyOffer))
+        else if (OfferUtil.isFiatOffer(offer))
             return FIAT;
-        else if (coreApi.isBsqSwapOffer(offerId, isMyOffer))
+        else if (offer.isBsqSwapOffer())
             return BSQ_SWAP;
         else
             return UNKNOWN;

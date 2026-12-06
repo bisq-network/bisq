@@ -36,6 +36,7 @@ import static bisq.proto.grpc.EditOfferRequest.EditType.FIXED_PRICE_ONLY;
 import static bisq.proto.grpc.EditOfferRequest.EditType.MKT_PRICE_MARGIN_ONLY;
 import static bisq.proto.grpc.EditOfferRequest.EditType.TRIGGER_PRICE_ONLY;
 import static bisq.proto.grpc.GetOfferCategoryReply.OfferCategory;
+import static java.lang.String.format;
 import static java.util.Comparator.comparing;
 import static java.util.stream.Collectors.toList;
 import static protobuf.OfferDirection.BUY;
@@ -53,12 +54,15 @@ public class OffersServiceRequest {
         this.grpcStubs = grpcStubs;
     }
 
-    public OfferCategory getAvailableOfferCategory(String offerId) {
-        return getOfferCategory(offerId, false);
+    // The category of the offer to take with the ID and the payload hash. A daemon which does not know the hash
+    // of this request ignores it and answers for an offer with the ID. The answer only chooses the options of a
+    // take, and the take by payload hash takes no other offer. See docs/specifications/offer/offer-book-offer-id.md.
+    public OfferCategory getAvailableOfferCategory(String offerId, String offerPayloadHash) {
+        return getOfferCategory(offerId, offerPayloadHash, false);
     }
 
     public OfferCategory getMyOfferCategory(String offerId) {
-        return getOfferCategory(offerId, true);
+        return getOfferCategory(offerId, "", true);
     }
 
     public OfferInfo createBsqSwapOffer(String direction,
@@ -215,12 +219,18 @@ public class OffersServiceRequest {
         return grpcStubs.offersService.getOffer(request).getOffer();
     }
 
+    // A daemon of a version without payload hashes ignores the hash of the request and answers with an offer with the
+    // ID, which can be another offer. See docs/specifications/offer/offer-book-offer-id.md.
     public OfferInfo getOffer(String offerId, String offerPayloadHash) {
         var request = GetOfferRequest.newBuilder()
                 .setId(offerId)
                 .setOfferPayloadHash(offerPayloadHash)
                 .build();
-        return grpcStubs.offersService.getOffer(request).getOffer();
+        var offer = grpcStubs.offersService.getOffer(request).getOffer();
+        if (!offer.getOfferPayloadHash().equalsIgnoreCase(offerPayloadHash))
+            throw new IllegalStateException(format("the daemon did not answer with the offer with the hash '%s': "
+                    + "it may be older than the CLI and not know offer hashes", offerPayloadHash));
+        return offer;
     }
 
     public List<OfferInfo> getBsqSwapOffers(String direction) {
@@ -303,10 +313,11 @@ public class OffersServiceRequest {
                 .collect(toList());
     }
 
-    private OfferCategory getOfferCategory(String offerId, boolean isMyOffer) {
+    private OfferCategory getOfferCategory(String offerId, String offerPayloadHash, boolean isMyOffer) {
         var request = GetOfferCategoryRequest.newBuilder()
                 .setId(offerId)
                 .setIsMyOffer(isMyOffer)
+                .setOfferPayloadHash(offerPayloadHash)
                 .build();
         return grpcStubs.offersService.getOfferCategory(request).getOfferCategory();
     }

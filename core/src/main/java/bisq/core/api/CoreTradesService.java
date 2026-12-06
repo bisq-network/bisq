@@ -73,6 +73,7 @@ import javax.annotation.Nullable;
 import static bisq.core.btc.model.AddressEntry.Context.TRADE_PAYOUT;
 import static bisq.core.payment.PaymentAccountUtil.isPaymentAccountValidForOffer;
 import static bisq.proto.grpc.GetTradesRequest.Category.CLOSED;
+import static com.google.common.base.Preconditions.checkArgument;
 import static java.lang.String.format;
 
 @Singleton
@@ -146,6 +147,10 @@ class CoreTradesService {
                           long intendedTradeAmount,
                           TradeResultHandler<BsqSwapTrade> tradeResultHandler,
                           ErrorMessageHandler errorMessageHandler) {
+        // The caller has looked the offer up and chosen the protocol by the kind of the offer. A take starts only for
+        // an offer which a lookup returns.
+        checkArgument(offer.isBsqSwapOffer(), "offer with id '%s' is not a bsq swap offer", offer.getId());
+        coreOffersService.verifyOfferCanStillBeTaken(offer);
         coreWalletsService.verifyWalletsAreAvailable();
         coreWalletsService.verifyEncryptedWalletIsUnlocked();
         takeOfferPreconditions.verify(offer);
@@ -186,7 +191,10 @@ class CoreTradesService {
                    Consumer<Trade> resultHandler,
                    ErrorMessageHandler errorMessageHandler,
                    ExceptionHandler exceptionHandler) {
-        // A request which the node refuses anyway asks no block explorer
+        // A request which the node refuses anyway asks no block explorer. The caller has looked the offer up and
+        // chosen the protocol by the kind of the offer. A take starts only for an offer which a lookup returns.
+        checkArgument(!offer.isBsqSwapOffer(), "offer with id '%s' is a bsq swap offer", offer.getId());
+        coreOffersService.verifyOfferCanStillBeTaken(offer);
         PaymentAccount paymentAccount = verifyTakePreconditions(offer, paymentAccountId);
         boolean payFeeInBtc = offerUtil.maybeSetFeePaymentCurrencyPreference(takerFeeCurrencyCode);
         verifyTakeAmountAndFunds(offer, paymentAccount, intendedTradeAmount, payFeeInBtc);

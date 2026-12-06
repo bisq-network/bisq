@@ -138,18 +138,6 @@ public class CoreApi {
     // Offers
     ///////////////////////////////////////////////////////////////////////////////////////////
 
-    public boolean isFiatOffer(String id, boolean isMyOffer) {
-        return coreOffersService.isFiatOffer(id, isMyOffer);
-    }
-
-    public boolean isAltcoinOffer(String id, boolean isMyOffer) {
-        return coreOffersService.isAltcoinOffer(id, isMyOffer);
-    }
-
-    public boolean isBsqSwapOffer(String id, boolean isMyOffer) {
-        return coreOffersService.isBsqSwapOffer(id, isMyOffer);
-    }
-
     public Offer getBsqSwapOffer(String id) {
         return coreOffersService.getBsqSwapOffer(id);
     }
@@ -162,6 +150,11 @@ public class CoreApi {
         return coreOffersService.getOffer(id, payloadHash);
     }
 
+    // A request for an offer whose price the node does not know gets the answer of a take of the offer
+    public void verifyOfferHasPrice(Offer offer) {
+        TakeOfferPreconditions.verifyOfferHasPrice(offer);
+    }
+
     public Offer getBsqSwapOffer(String id, String payloadHash) {
         return coreOffersService.getBsqSwapOffer(id, payloadHash);
     }
@@ -172,6 +165,10 @@ public class CoreApi {
 
     public Optional<OpenOffer> findMyOpenOffer(String id) {
         return coreOffersService.findMyOpenOffer(id);
+    }
+
+    public OpenOffer getMyOffer(String id) {
+        return coreOffersService.getMyOffer(id);
     }
 
     public Offer getMyBsqSwapOffer(String id) {

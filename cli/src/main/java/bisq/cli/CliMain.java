@@ -51,6 +51,7 @@ import static bisq.cli.table.builder.TableType.*;
 import static bisq.proto.grpc.GetOfferCategoryReply.OfferCategory.BSQ_SWAP;
 import static bisq.proto.grpc.GetTradesRequest.Category.CLOSED;
 import static bisq.proto.grpc.GetTradesRequest.Category.OPEN;
+import static io.grpc.Status.Code.UNIMPLEMENTED;
 import static java.lang.String.format;
 import static java.lang.System.err;
 import static java.lang.System.exit;
@@ -70,6 +71,7 @@ import bisq.cli.opts.GetAvgBsqPriceOptionParser;
 import bisq.cli.opts.GetBTCMarketPriceOptionParser;
 import bisq.cli.opts.GetBalanceOptionParser;
 import bisq.cli.opts.GetFundingAddressesOptionParser;
+import bisq.cli.opts.GetOfferOptionParser;
 import bisq.cli.opts.GetOffersOptionParser;
 import bisq.cli.opts.GetPaymentAcctFormOptionParser;
 import bisq.cli.opts.GetTradeOptionParser;
@@ -467,13 +469,15 @@ public class CliMain {
                     return;
                 }
                 case getoffer: {
-                    var opts = new OfferIdOptionParser(args).parse();
+                    var opts = new GetOfferOptionParser(args).parse();
                     if (opts.isForHelp()) {
                         out.println(client.getMethodHelp(method));
                         return;
                     }
                     var offerId = opts.getOfferId();
-                    var offer = client.getOffer(offerId);
+                    var offer = opts.getOfferHash()
+                            .map(offerHash -> client.getOffer(offerId, offerHash))
+                            .orElseGet(() -> client.getOffer(offerId));
                     new TableBuilder(OFFER_TBL, offer).build().print(out);
                     return;
                 }
@@ -520,7 +524,7 @@ public class CliMain {
                     TradeInfo trade;
                     // A BSQ swap offer is taken with other params than a Bisq v1 offer. Find out what kind of offer
                     // the offer with the ID and the hash is before sending the 'takeoffer' request.
-                    if (client.getOffer(offerId, offerHash).getIsBsqSwapOffer()) {
+                    if (client.getAvailableOfferCategory(offerId, offerHash).equals(BSQ_SWAP)) {
                         var opts = new TakeBsqSwapOfferOptionParser(args).parse();
                         var amount = toSatoshis(opts.getAmount());
                         trade = client.takeBsqSwapOffer(offerId, offerHash, amount);
@@ -943,9 +947,18 @@ public class CliMain {
             String message = ex.getMessage().replaceFirst("^[A-Z_]+: ", "");
             if (message.equals("io exception"))
                 throw new RuntimeException(message + ", server may not be running", ex);
+            else if (isMethodUnknownToDaemon(ex))
+                throw new RuntimeException(message + ", the daemon may be older than the CLI", ex);
             else
                 throw new RuntimeException(message, ex);
         }
+    }
+
+    // The gRPC library of the daemon answers so for a method which the daemon does not have. The daemon itself
+    // answers UNIMPLEMENTED, with another text, for an operation which it does not support.
+    private static boolean isMethodUnknownToDaemon(StatusRuntimeException ex) {
+        return ex.getStatus().getCode() == UNIMPLEMENTED
+                && String.valueOf(ex.getStatus().getDescription()).startsWith("Method not found: ");
     }
 
     private static Method getMethodFromCmd(String methodName) {
@@ -1076,7 +1089,8 @@ public class CliMain {
             stream.println();
             stream.format(rowFormat, canceloffer.name(), "--offer-id=<offer-id>", "Cancel offer with id");
             stream.println();
-            stream.format(rowFormat, getoffer.name(), "--offer-id=<offer-id>", "Get current offer with id");
+            stream.format(rowFormat, getoffer.name(), "--offer-id=<offer-id> \\", "Get current offer with id");
+            stream.format(rowFormat, "", "[--offer-hash=<offer-hash>]", "");
             stream.println();
             stream.format(rowFormat, getoffers.name(), "--direction=<buy|sell> \\", "Get current offers");
             stream.format(rowFormat, "", "--currency-code=<currency-code>", "");

@@ -185,7 +185,8 @@ class CoreOffersServiceOfferBookTest {
         NotFoundException exception = assertThrows(NotFoundException.class,
                 () -> coreOffersService.verifyOfferCanStillBeTaken(offer));
 
-        assertEquals("offer with id 'offerId' not found", exception.getMessage());
+        assertEquals("offer with id 'offerId' and payload hash '" + payloadHash(offer) + "' not found",
+                exception.getMessage());
     }
 
     // A lookup does not find an offer which the offer book does not hold, so it gives no other reason for it either
@@ -209,7 +210,8 @@ class CoreOffersServiceOfferBookTest {
         NotFoundException exception = assertThrows(NotFoundException.class,
                 () -> coreOffersService.verifyOfferCanStillBeTaken(offer));
 
-        assertEquals("offer with id 'offerId' not found", exception.getMessage());
+        assertEquals("offer with id 'offerId' and payload hash '" + payloadHash(offer) + "' not found",
+                exception.getMessage());
     }
 
     // For example an offer whose maker was banned in the meantime, or whose amount is above the trade limit after
@@ -222,7 +224,8 @@ class CoreOffersServiceOfferBookTest {
         NotFoundException exception = assertThrows(NotFoundException.class,
                 () -> coreOffersService.verifyOfferCanStillBeTaken(offer));
 
-        assertEquals("offer with id 'offerId' not found", exception.getMessage());
+        assertEquals("offer with id 'offerId' and payload hash '" + payloadHash(offer) + "' not found",
+                exception.getMessage());
     }
 
     // For example a currency which was banned in the meantime

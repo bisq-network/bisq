@@ -20,8 +20,6 @@ package bisq.cli.opts;
 
 import joptsimple.OptionSpec;
 
-import java.util.regex.Pattern;
-
 import static bisq.cli.opts.OptLabel.OPT_OFFER_HASH;
 
 /**
@@ -29,8 +27,6 @@ import static bisq.cli.opts.OptLabel.OPT_OFFER_HASH;
  * so several offers can have it. The hash names the offer whose terms the user has chosen.
  */
 public class TakeOfferSelectionOptionParser extends OfferIdOptionParser implements MethodOpts {
-
-    private static final Pattern OFFER_HASH = Pattern.compile("[0-9a-fA-F]{64}");
 
     final OptionSpec<String> offerHashOpt = parser.accepts(OPT_OFFER_HASH, "payload hash of offer, from its listing")
             .withRequiredArg();
@@ -50,9 +46,7 @@ public class TakeOfferSelectionOptionParser extends OfferIdOptionParser implemen
         if (!options.has(offerHashOpt) || options.valueOf(offerHashOpt).isEmpty())
             throw new IllegalArgumentException("no offer hash specified: take the hash from the listing of the offer");
 
-        if (!OFFER_HASH.matcher(options.valueOf(offerHashOpt)).matches())
-            throw new IllegalArgumentException("invalid offer hash: '" + options.valueOf(offerHashOpt)
-                    + "' is not a hash of 64 hex digits");
+        checkOfferHash(options.valueOf(offerHashOpt));
 
         return this;
     }

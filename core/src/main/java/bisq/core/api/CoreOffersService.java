@@ -54,7 +54,6 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
-import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
@@ -94,9 +93,6 @@ class CoreOffersService {
 
     private final Supplier<Comparator<OpenOffer>> openOfferPriceComparator = () ->
             comparing(openOffer -> openOffer.getOffer().getPrice());
-
-    private final BiFunction<String, Boolean, Offer> toOfferWithId = (id, isMyOffer) ->
-            isMyOffer ? getMyOffer(id).getOffer() : getOffer(id);
 
     private final CoreContext coreContext;
     private final KeyRing keyRing;
@@ -138,21 +134,6 @@ class CoreOffersService {
         this.user = user;
     }
 
-    boolean isFiatOffer(String id, boolean isMyOffer) {
-        var offer = toOfferWithId.apply(id, isMyOffer);
-        return OfferUtil.isFiatOffer(offer);
-    }
-
-    boolean isAltcoinOffer(String id, boolean isMyOffer) {
-        var offer = toOfferWithId.apply(id, isMyOffer);
-        return OfferUtil.isAltcoinOffer(offer);
-    }
-
-    boolean isBsqSwapOffer(String id, boolean isMyOffer) {
-        var offer = toOfferWithId.apply(id, isMyOffer);
-        return offer.isBsqSwapOffer();
-    }
-
     Offer getOffer(String id) {
         return findAvailableOffer(id).orElseThrow(() ->
                 new NotFoundException(format("offer with id '%s' not found", id)));
@@ -186,7 +167,7 @@ class CoreOffersService {
     // take its place.
     void verifyOfferCanStillBeTaken(Offer offer) {
         if (!isPayloadInOfferBook(offer) || !isAvailableOffer(offer))
-            throw new NotFoundException(format("offer with id '%s' not found", offer.getId()));
+            throw offerNotFound(offer.getId(), Utilities.encodeToHex(offer.getOfferPayloadHash()));
     }
 
     // A request which names an offer by its ID and the payload hash of its listing gets that offer only. The maker

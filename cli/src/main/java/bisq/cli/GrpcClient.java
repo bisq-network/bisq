@@ -170,8 +170,8 @@ public final class GrpcClient {
         return walletsServiceRequest.getTransaction(txId);
     }
 
-    public OfferCategory getAvailableOfferCategory(String offerId) {
-        return offersServiceRequest.getAvailableOfferCategory(offerId);
+    public OfferCategory getAvailableOfferCategory(String offerId, String offerPayloadHash) {
+        return offersServiceRequest.getAvailableOfferCategory(offerId, offerPayloadHash);
     }
 
     public OfferCategory getMyOfferCategory(String offerId) {
