@@ -78,10 +78,10 @@ class BundledDaoStateAuditTest {
     private static final String BLIND_VOTE_RESOURCE = "/BlindVoteStore_BTC_MAINNET";
     private static final String BLOCK_RESOURCE_DIR = "/BsqBlocks_BTC_MAINNET/";
     private static final int MAINNET_GENESIS_HEIGHT = 571_747;
-    private static final int PREVIOUS_BOND_AUDIT_HEIGHT = 971_800;
-    private static final int EXPECTED_BLIND_VOTE_COUNT = 971;
-    private static final int EXPECTED_BLIND_VOTE_ENTRIES = 971;
-    private static final int EXPECTED_REVEALED_BLIND_VOTE_COUNT = 959;
+    private static final int PREVIOUS_BOND_AUDIT_HEIGHT = 976_481;
+    private static final int EXPECTED_BLIND_VOTE_COUNT = 981;
+    private static final int EXPECTED_BLIND_VOTE_ENTRIES = 973;
+    private static final int EXPECTED_REVEALED_BLIND_VOTE_COUNT = 968;
     // Unlock transactions which burnt BSQ of other inputs or further lockup outputs, which the unlock input rule
     // permits from its activation height on. Before changing the count, verify the new transaction as described in
     // docs/release-checklist.md, "Activation with the seed nodes first".
