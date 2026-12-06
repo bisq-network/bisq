@@ -215,6 +215,14 @@ public class OffersServiceRequest {
         return grpcStubs.offersService.getOffer(request).getOffer();
     }
 
+    public OfferInfo getOffer(String offerId, String offerPayloadHash) {
+        var request = GetOfferRequest.newBuilder()
+                .setId(offerId)
+                .setOfferPayloadHash(offerPayloadHash)
+                .build();
+        return grpcStubs.offersService.getOffer(request).getOffer();
+    }
+
     public List<OfferInfo> getBsqSwapOffers(String direction) {
         var request = GetBsqSwapOffersRequest.newBuilder()
                 .setDirection(direction)

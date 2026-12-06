@@ -158,6 +158,14 @@ public class CoreApi {
         return coreOffersService.getOffer(id);
     }
 
+    public Offer getOffer(String id, String payloadHash) {
+        return coreOffersService.getOffer(id, payloadHash);
+    }
+
+    public Offer getBsqSwapOffer(String id, String payloadHash) {
+        return coreOffersService.getBsqSwapOffer(id, payloadHash);
+    }
+
     public Optional<Offer> findAvailableOffer(String id) {
         return coreOffersService.findAvailableOffer(id);
     }
@@ -310,18 +318,19 @@ public class CoreApi {
     // Trades
     ///////////////////////////////////////////////////////////////////////////////////////////
 
-    public void takeBsqSwapOffer(String offerId,
+    // Both take methods take the offer which the caller has looked up with getOffer(id, payloadHash) and has used for
+    // the defaults of the request, so that a take cannot get another offer with the same ID
+    public void takeBsqSwapOffer(Offer bsqSwapOffer,
                                  long intendedTradeAmount,
                                  TradeResultHandler<BsqSwapTrade> tradeResultHandler,
                                  ErrorMessageHandler errorMessageHandler) {
-        Offer bsqSwapOffer = coreOffersService.getBsqSwapOffer(offerId);
         coreTradesService.takeBsqSwapOffer(bsqSwapOffer,
                 intendedTradeAmount,
                 tradeResultHandler,
                 errorMessageHandler);
     }
 
-    public void takeOffer(String offerId,
+    public void takeOffer(Offer offer,
                           String paymentAccountId,
                           String takerFeeCurrencyCode,
                           long intendedTradeAmount,
@@ -329,7 +338,6 @@ public class CoreApi {
                           Consumer<Trade> resultHandler,
                           ErrorMessageHandler errorMessageHandler,
                           ExceptionHandler exceptionHandler) {
-        Offer offer = coreOffersService.getOffer(offerId);
         coreTradesService.takeOffer(offer,
                 paymentAccountId,
                 takerFeeCurrencyCode,

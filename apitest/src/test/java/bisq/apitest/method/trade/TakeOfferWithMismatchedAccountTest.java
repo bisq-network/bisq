@@ -68,7 +68,7 @@ public class TakeOfferWithMismatchedAccountTest extends DockerMethodTest {
             }, "alice sees offer " + offer.getId());
 
             Throwable exception = assertThrows(StatusRuntimeException.class,
-                    () -> aliceClient.takeOffer(offer.getId(), alicesDeF2F.getId(), BTC, 1_000_000L));
+                    () -> aliceClient.takeOffer(offer.getId(), offer.getOfferPayloadHash(), alicesDeF2F.getId(), BTC, 1_000_000L));
             String expected = format("INVALID_ARGUMENT: payment account with id '%s' does not match offer with id '%s'",
                     alicesDeF2F.getId(), offer.getId());
             assertEquals(expected, exception.getMessage());

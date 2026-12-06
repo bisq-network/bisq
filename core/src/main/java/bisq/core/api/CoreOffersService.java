@@ -18,6 +18,7 @@
 package bisq.core.api;
 
 import bisq.core.api.exception.CannotTakeOfferException;
+import bisq.core.api.exception.FailedPreconditionException;
 import bisq.core.api.exception.NotFoundException;
 import bisq.core.monetary.Altcoin;
 import bisq.core.monetary.Price;
@@ -37,6 +38,7 @@ import bisq.core.provider.price.PriceFeedService;
 import bisq.core.user.User;
 
 import bisq.common.crypto.KeyRing;
+import bisq.common.util.Utilities;
 
 import org.bitcoinj.core.Coin;
 import org.bitcoinj.core.Transaction;
@@ -55,6 +57,7 @@ import java.util.Optional;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import lombok.extern.slf4j.Slf4j;
@@ -83,6 +86,8 @@ import static java.util.Objects.requireNonNull;
 @Singleton
 @Slf4j
 class CoreOffersService {
+
+    private static final Pattern OFFER_PAYLOAD_HASH = Pattern.compile("[0-9a-fA-F]{64}");
 
     private final Supplier<Comparator<Offer>> priceComparator = () ->
             comparing(Offer::getPrice);
@@ -156,10 +161,23 @@ class CoreOffersService {
     // The API presents and takes only offers which pass the admission rule of the offer book of the desktop. See
     // docs/specifications/offer/offer-book-admission.md.
     Optional<Offer> findAvailableOffer(String id) throws IllegalStateException {
-        return offerBookService.getOffers().stream()
+        return findOnlyOfferWithId(id).filter(this::isAvailableOffer);
+    }
+
+    // For a request which names an offer by its ID only. The maker chooses the ID, so several offers can have it. Of
+    // the offers with the ID, those count which the API presents and those of the user, which a request for an offer
+    // to take refuses as the user's own. If more than one counts, the ID does not name one offer. See
+    // docs/specifications/offer/offer-book-offer-id.md.
+    private Optional<Offer> findOnlyOfferWithId(String id) {
+        List<Offer> offers = offerBookService.getOffers().stream()
                 .filter(o -> o.getId().equals(id))
-                .filter(this::isAvailableOffer)
-                .findAny();
+                .filter(o -> o.isMyOffer(keyRing) || offerFilterService.isAdmittableToOfferBook(o))
+                .limit(2)
+                .collect(Collectors.toList());
+        if (offers.size() > 1)
+            throw new FailedPreconditionException(format("several offers have the id '%s': name the offer by its id " +
+                    "and its payload hash, as in its listing", id));
+        return offers.stream().findAny();
     }
 
     // For an offer which findAvailableOffer has returned before: refuses it with the answer of a lookup if a lookup
@@ -169,6 +187,37 @@ class CoreOffersService {
     void verifyOfferCanStillBeTaken(Offer offer) {
         if (!isPayloadInOfferBook(offer) || !isAvailableOffer(offer))
             throw new NotFoundException(format("offer with id '%s' not found", offer.getId()));
+    }
+
+    // A request which names an offer by its ID and the payload hash of its listing gets that offer only. The maker
+    // chooses the ID, so several offers can have it. See docs/specifications/offer/offer-book-offer-id.md.
+    Offer getOffer(String id, String payloadHash) {
+        return findAvailableOffer(id, payloadHash).orElseThrow(() -> offerNotFound(id, payloadHash));
+    }
+
+    Offer getBsqSwapOffer(String id, String payloadHash) {
+        return findAvailableOffer(id, payloadHash)
+                .filter(this::checkIsBsqOffer)
+                .orElseThrow(() -> offerNotFound(id, payloadHash));
+    }
+
+    private Optional<Offer> findAvailableOffer(String id, String payloadHash) {
+        byte[] hash = toOfferPayloadHash(payloadHash);
+        return offerBookService.getOffers().stream()
+                .filter(o -> o.getId().equals(id))
+                .filter(o -> Arrays.equals(o.getOfferPayloadHash(), hash))
+                .filter(this::isAvailableOffer)
+                .findAny();
+    }
+
+    private static byte[] toOfferPayloadHash(String payloadHash) {
+        if (!OFFER_PAYLOAD_HASH.matcher(payloadHash).matches())
+            throw new IllegalArgumentException("the offer payload hash has to be 64 hex digits, as in the listing of the offer");
+        return Utilities.decodeFromHex(payloadHash.toLowerCase(Locale.ROOT));
+    }
+
+    private static NotFoundException offerNotFound(String id, String payloadHash) {
+        return new NotFoundException(format("offer with id '%s' and payload hash '%s' not found", id, payloadHash));
     }
 
     private boolean isPayloadInOfferBook(Offer offer) {
@@ -219,13 +268,11 @@ class CoreOffersService {
     }
 
     Optional<Offer> findAvailableBsqSwapOffer(String id) {
-        return offerBookService.getOffers().stream()
-                .filter(o -> o.getId().equals(id))
+        return findOnlyOfferWithId(id)
                 .filter(this::checkIsNotMyOffer)
                 .filter(offerFilterService::isAdmittableToOfferBook)
                 .filter(this::checkIsBsqOffer)
-                .filter(this::checkCanTakeOffer)
-                .findAny();
+                .filter(this::checkCanTakeOffer);
     }
 
     private boolean checkIsBsqOffer(Offer offer) {

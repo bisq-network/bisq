@@ -33,8 +33,9 @@ rule of this document names the reason. A refused take starts nothing: the walle
 it, no trade is created and the maker is not asked. One refusal comes after the maker was asked: the
 second check of rule 1 of the offer and the wallet, which the node makes when the maker has answered.
 
-The API looks the offer up before it checks anything else. It answers a request for an offer which the
-node does not present with "not found", also while the node is not ready and for that reason does not
+The API looks the offer up before it checks anything else, by the ID and the payload hash of the
+request, see [`offer-book-offer-id.md`](offer-book-offer-id.md). It answers a request for an offer which
+the node does not present with "not found", also while the node is not ready and for that reason does not
 know the offer yet.
 
 ## Readiness of the node

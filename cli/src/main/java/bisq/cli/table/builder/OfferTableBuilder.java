@@ -53,6 +53,7 @@ class OfferTableBuilder extends AbstractTableBuilder {
 
     // Columns common to both fiat and cryptocurrency offers.
     private final Column<String> colOfferId = new StringColumn(COL_HEADER_UUID, LEFT);
+    private final Column<String> colOfferHash = new StringColumn(COL_HEADER_OFFER_HASH, LEFT);
     private final Column<String> colDirection = new StringColumn(COL_HEADER_DIRECTION, LEFT);
     private final Column<Long> colAmount = new SatoshiColumn("Temp Amount", NONE);
     private final Column<Long> colMinAmount = new SatoshiColumn("Temp Min Amount", NONE);
@@ -98,6 +99,7 @@ class OfferTableBuilder extends AbstractTableBuilder {
 
             colPaymentMethod.addRow(o.getPaymentMethodShortName());
             colCreateDate.addRow(o.getDate());
+            colOfferHash.addRow(o.getOfferPayloadHash());
             colOfferId.addRow(o.getId());
         });
 
@@ -128,6 +130,7 @@ class OfferTableBuilder extends AbstractTableBuilder {
                     volumeRange.asStringColumn(EXCLUDE_DUPLICATES),
                     colPaymentMethod,
                     colCreateDate.asStringColumn(),
+                    colOfferHash,
                     colOfferId);
         }
     }
@@ -160,6 +163,7 @@ class OfferTableBuilder extends AbstractTableBuilder {
 
             colPaymentMethod.addRow(o.getPaymentMethodShortName());
             colCreateDate.addRow(o.getDate());
+            colOfferHash.addRow(o.getOfferPayloadHash());
             colOfferId.addRow(o.getId());
         });
 
@@ -201,6 +205,7 @@ class OfferTableBuilder extends AbstractTableBuilder {
                     volumeRange.asStringColumn(EXCLUDE_DUPLICATES),
                     colPaymentMethod,
                     colCreateDate.asStringColumn(),
+                    colOfferHash,
                     colOfferId);
         }
     }

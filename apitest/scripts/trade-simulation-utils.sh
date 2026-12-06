@@ -210,15 +210,10 @@ createoffer() {
     echo "$NEW_OFFER_ID"
 }
 
-getfirstofferid() {
-    PORT="$1"
-    CMD="$CLI_BASE --port=$PORT getoffers --direction=$DIRECTION --currency-code=$CURRENCY_CODE"
-    CMD_OUTPUT=$($CMD)
-    commandalert $? "Could not get current $DIRECTION / $CURRENCY_CODE offers."
-    FIRST_OFFER_DETAIL=$(echo -e "$CMD_OUTPUT" | sed -n '2p')
-    FIRST_OFFER_ID=$(echo -e "$FIRST_OFFER_DETAIL" | awk '{print $NF}')
-    commandalert $? "Could parse the offer-id from the first listed offer."
-    echo "$FIRST_OFFER_ID"
+readfirstoffer() {
+    # Sets OFFER_HASH and OFFER_ID from the first row of the getoffers output in $1, the last two columns.
+    # Both come from the row which was shown, so the take is made for the offer of that row.
+    read -r OFFER_HASH OFFER_ID < <(echo -e "$1" | awk 'NR == 2 && NF >= 2 {print $(NF-1), $NF}')
 }
 
 gettrade() {
@@ -471,12 +466,12 @@ executetrade() {
     echo "$OFFERS"
     printbreak
 
-    OFFER_ID=$(getfirstofferid "$BOB_PORT")
+    readfirstoffer "$OFFERS"
     exitoncommandalert $?
     printdate "First offer found: $OFFER_ID"
 
     # Take Alice's offer.
-    CMD="$CLI_BASE --port=$BOB_PORT takeoffer --offer-id=$OFFER_ID --payment-account-id=$BOB_ACCT_ID --fee-currency=BSQ"
+    CMD="$CLI_BASE --port=$BOB_PORT takeoffer --offer-id=$OFFER_ID --offer-hash=$OFFER_HASH --payment-account-id=$BOB_ACCT_ID --fee-currency=BSQ"
     printdate "BOB CLI: $CMD"
     TRADE=$($CMD)
     commandalert $? "Could not take offer."

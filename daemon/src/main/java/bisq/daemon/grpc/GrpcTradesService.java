@@ -18,6 +18,7 @@
 package bisq.daemon.grpc;
 
 import bisq.core.api.CoreApi;
+import bisq.core.api.exception.FailedPreconditionException;
 import bisq.core.api.model.CanceledTradeInfo;
 import bisq.core.api.model.TradeInfo;
 import bisq.core.offer.Offer;
@@ -90,29 +91,42 @@ class GrpcTradesService extends TradesImplBase {
         this.exceptionHandler = exceptionHandler;
     }
 
+    // A take which names the offer by its ID only could get an offer with that ID other than the one which the
+    // client has chosen. See docs/specifications/offer/offer-book-offer-id.md.
     @Override
     public void takeOffer(TakeOfferRequest req,
                           StreamObserver<TakeOfferReply> responseObserver) {
+        exceptionHandler.handleExceptionAsWarning(log,
+                getTakeOfferMethod().getFullMethodName(),
+                new FailedPreconditionException("a take has to name the payload hash of the offer: " +
+                        "upgrade the client to one which takes offers with TakeOfferByHash"),
+                responseObserver);
+    }
+
+    @Override
+    public void takeOfferByHash(TakeOfferRequest req,
+                                StreamObserver<TakeOfferReply> responseObserver) {
         GrpcErrorMessageHandler errorMessageHandler =
-                new GrpcErrorMessageHandler(getTakeOfferMethod().getFullMethodName(),
+                new GrpcErrorMessageHandler(getTakeOfferByHashMethod().getFullMethodName(),
                         responseObserver,
                         exceptionHandler,
                         log);
         try {
-            // Make sure the offer exists before trying to take it.
-            Offer offer = coreApi.getOffer(req.getOfferId());
+            // The offer of the request's ID and payload hash. The take uses this offer for the protocol, the default
+            // amount and the trade.
+            Offer offer = coreApi.getOffer(req.getOfferId(), req.getOfferPayloadHash());
             var intendedTradeAmount = req.getAmount() == 0
                     ? offer.getAmount().value
                     : req.getAmount();
 
             // The error handler answers the call once and logs what is reported after the answer
             if (offer.isBsqSwapOffer()) {
-                coreApi.takeBsqSwapOffer(offer.getId(),
+                coreApi.takeBsqSwapOffer(offer,
                         intendedTradeAmount,
                         bsqSwapTrade -> answerWithTrade(bsqSwapTrade, errorMessageHandler, responseObserver),
                         errorMessageHandler);
             } else {
-                coreApi.takeOffer(offer.getId(),
+                coreApi.takeOffer(offer,
                         req.getPaymentAccountId(),
                         req.getTakerFeeCurrencyCode(),
                         intendedTradeAmount,
@@ -276,7 +290,7 @@ class GrpcTradesService extends TradesImplBase {
                         new HashMap<>() {{
                             put(getGetTradeMethod().getFullMethodName(), new GrpcCallRateMeter(1, SECONDS));
                             put(getGetTradesMethod().getFullMethodName(), new GrpcCallRateMeter(1, SECONDS));
-                            put(getTakeOfferMethod().getFullMethodName(), new GrpcCallRateMeter(1, MINUTES));
+                            put(getTakeOfferByHashMethod().getFullMethodName(), new GrpcCallRateMeter(1, MINUTES));
                             put(getConfirmPaymentStartedMethod().getFullMethodName(), new GrpcCallRateMeter(1, MINUTES));
                             put(getConfirmPaymentReceivedMethod().getFullMethodName(), new GrpcCallRateMeter(1, MINUTES));
                             put(getCloseTradeMethod().getFullMethodName(), new GrpcCallRateMeter(1, MINUTES));
@@ -296,7 +310,7 @@ class GrpcTradesService extends TradesImplBase {
             responseObserver.onCompleted();
         } else {
             log.warn("{}: trade {} after the answer of the call is not reported to the client",
-                    getTakeOfferMethod().getFullMethodName(), tradeModel.getId());
+                    getTakeOfferByHashMethod().getFullMethodName(), tradeModel.getId());
         }
     }
 

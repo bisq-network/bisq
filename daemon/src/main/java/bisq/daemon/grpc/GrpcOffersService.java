@@ -106,7 +106,11 @@ class GrpcOffersService extends OffersImplBase {
     public void getBsqSwapOffer(GetOfferRequest req,
                                 StreamObserver<GetBsqSwapOfferReply> responseObserver) {
         try {
-            Offer offer = coreApi.getBsqSwapOffer(req.getId());
+            // With the payload hash of the request the answer is the offer which the client has chosen, else an offer
+            // with the requested ID
+            Offer offer = req.getOfferPayloadHash().isEmpty()
+                    ? coreApi.getBsqSwapOffer(req.getId())
+                    : coreApi.getBsqSwapOffer(req.getId(), req.getOfferPayloadHash());
             var reply = GetBsqSwapOfferReply.newBuilder()
                     .setBsqSwapOffer(toOfferInfo(offer).toProtoMessage())
                     .build();
@@ -122,11 +126,17 @@ class GrpcOffersService extends OffersImplBase {
                          StreamObserver<GetOfferReply> responseObserver) {
         try {
             String offerId = req.getId();
-            Optional<OpenOffer> myOpenOffer = coreApi.findMyOpenOffer(offerId);
-            Offer offer = myOpenOffer.map(OpenOffer::getOffer)
-                    .orElseGet(() -> coreApi.getOffer(offerId));
-            OfferInfo offerInfo = myOpenOffer.map(OfferInfo::toMyOfferInfo)
-                    .orElseGet(() -> toOfferInfo(offer));
+            OfferInfo offerInfo;
+            if (req.getOfferPayloadHash().isEmpty()) {
+                Optional<OpenOffer> myOpenOffer = coreApi.findMyOpenOffer(offerId);
+                Offer offer = myOpenOffer.map(OpenOffer::getOffer)
+                        .orElseGet(() -> coreApi.getOffer(offerId));
+                offerInfo = myOpenOffer.map(OfferInfo::toMyOfferInfo)
+                        .orElseGet(() -> toOfferInfo(offer));
+            } else {
+                // The offer to take which the client has chosen, as the take looks it up
+                offerInfo = toOfferInfo(coreApi.getOffer(offerId, req.getOfferPayloadHash()));
+            }
             var reply = GetOfferReply.newBuilder()
                     .setOffer(offerInfo.toProtoMessage())
                     .build();

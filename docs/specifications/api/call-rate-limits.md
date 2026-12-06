@@ -24,6 +24,10 @@ a call above the limit. Who can reach the API is covered by [`daemon-api-access.
    services of the API which it names: only the limits of the file apply to the methods of such a service.
    The daemon reads the file when it starts. The `stop` method has no limit, and the file cannot give it
    one.
+6. Takes are made with the method `TakeOfferByHash`, which replaces `TakeOffer`, see
+   [`../offer/offer-book-offer-id.md`](../offer/offer-book-offer-id.md). If the file limits `TakeOffer`
+   and not `TakeOfferByHash`, the limit of `TakeOffer` applies to `TakeOfferByHash` as well. The two
+   methods count their calls separately.
 
 ## Reasons
 
@@ -32,6 +36,8 @@ a call above the limit. Who can reach the API is covered by [`daemon-api-access.
 - Rule 3, the text: a client shows it to its user, and the locale of the machine of the daemon is not
   that of the user. The wording of the text is no rule. A client tells the case by the status.
 - Rule 4: a caller without the password cannot use up the limit of a method.
+- Rule 6: a file which limits takes was written for `TakeOffer`. By rule 5 it replaces the default
+  limits of the service, so without rule 6 takes would have no limit after the upgrade.
 
 ## Open decisions
 

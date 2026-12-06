@@ -34,6 +34,13 @@ offers, and execute trades.
 The Bisq API is based on the gRPC framework, and any supported gRPC language binding can be used to call Bisq API
 endpoints.
 
+To take an offer, a client names it by its ID and its payload hash, both from the listing of the offer:
+`--offer-id` and `--offer-hash` of the CLI, the column "Offer Hash" of its offer tables, or the fields
+`offer_id` and `offer_payload_hash` of a request of the gRPC method `Trades.TakeOfferByHash`. The
+daemon refuses the older method `Trades.TakeOffer`, which names the offer by its ID only, with
+`FAILED_PRECONDITION`. A daemon of an older version answers `Trades.TakeOfferByHash` with `UNIMPLEMENTED`,
+so a client and the daemon have to be upgraded together.
+
 You'll find in-depth documentation and examples under following link: https://bisq-network.github.io/slate/#introduction
 
 Bisq gRPC API reference documentation example source code is hosted on GitHub

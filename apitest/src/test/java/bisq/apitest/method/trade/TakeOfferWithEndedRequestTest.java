@@ -68,13 +68,14 @@ public class TakeOfferWithEndedRequestTest extends DockerTradeTest {
         bobStubs.versionService.getVersion(GetVersionRequest.newBuilder().build());
         TakeOfferRequest request = TakeOfferRequest.newBuilder()
                 .setOfferId(offer.getId())
+                .setOfferPayloadHash(offer.getOfferPayloadHash())
                 .setPaymentAccountId(bobsF2F.getId())
                 .setTakerFeeCurrencyCode(BTC)
                 .setAmount(offer.getAmount())
                 .build();
 
         StatusRuntimeException ended = assertThrows(StatusRuntimeException.class,
-                () -> bobStubs.tradesService.withDeadlineAfter(REQUEST_DEADLINE_MS, MILLISECONDS).takeOffer(request));
+                () -> bobStubs.tradesService.withDeadlineAfter(REQUEST_DEADLINE_MS, MILLISECONDS).takeOfferByHash(request));
         assertEquals(Status.Code.DEADLINE_EXCEEDED, ended.getStatus().getCode(), ended.getMessage());
 
         sleep(TAKE_START_MS);
@@ -83,7 +84,7 @@ public class TakeOfferWithEndedRequestTest extends DockerTradeTest {
         assertEquals(Status.Code.NOT_FOUND, noTrade.getStatus().getCode(), noTrade.getMessage());
 
         // The offer was not used in a trade: a request whose client waits takes it
-        TradeInfo trade = bobClient.takeOffer(offer.getId(), bobsF2F.getId(), BTC, offer.getAmount());
+        TradeInfo trade = bobClient.takeOffer(offer.getId(), offer.getOfferPayloadHash(), bobsF2F.getId(), BTC, offer.getAmount());
         assertEquals(offer.getId(), trade.getTradeId());
     }
 

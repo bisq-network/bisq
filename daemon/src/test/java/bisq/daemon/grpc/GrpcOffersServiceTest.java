@@ -42,6 +42,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
@@ -49,6 +50,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class GrpcOffersServiceTest {
+    private static final String OFFER_PAYLOAD_HASH = "ab".repeat(32);
+
     // The core api has one lookup for the Bisq v1 offers and one for the BSQ swap offers, and the second one
     // refuses an offer which is no BSQ swap offer. getbsqswapoffer used the first one, so it returned a Bisq v1
     // offer with the requested ID as a BSQ swap offer.
@@ -123,5 +126,85 @@ class GrpcOffersServiceTest {
         Status status = ((StatusRuntimeException) error.getValue()).getStatus();
         assertEquals(Status.Code.NOT_FOUND, status.getCode());
         assertEquals("offer with id 'offerId' not found", status.getDescription());
+    }
+
+    // With the payload hash of a listing, getoffer answers with the offer which a take of the listing gets, also if
+    // the user has an offer with the same ID
+    @Test
+    void theLookupOfAnOfferWithAPayloadHashAnswersTheOfferOfThatPayload() {
+        CoreApi coreApi = mock(CoreApi.class);
+        Offer offer = mock(Offer.class);
+        when(coreApi.getOffer("offerId", OFFER_PAYLOAD_HASH)).thenReturn(offer);
+        bisq.proto.grpc.OfferInfo answer = bisq.proto.grpc.OfferInfo.newBuilder()
+                .setId("offerId")
+                .setOfferPayloadHash(OFFER_PAYLOAD_HASH)
+                .build();
+        OfferInfo offerInfo = mock(OfferInfo.class);
+        when(offerInfo.toProtoMessage()).thenReturn(answer);
+        @SuppressWarnings("unchecked")
+        StreamObserver<GetOfferReply> responseObserver = mock(StreamObserver.class);
+        GrpcOffersService service = new GrpcOffersService(coreApi, new GrpcExceptionHandler());
+
+        try (MockedStatic<OfferInfo> offerInfos = mockStatic(OfferInfo.class)) {
+            offerInfos.when(() -> OfferInfo.toOfferInfo(offer)).thenReturn(offerInfo);
+
+            service.getOffer(GetOfferRequest.newBuilder().setId("offerId").setOfferPayloadHash(OFFER_PAYLOAD_HASH).build(),
+                    responseObserver);
+        }
+
+        verify(responseObserver).onNext(GetOfferReply.newBuilder().setOffer(answer).build());
+        verify(responseObserver).onCompleted();
+        verify(coreApi, never()).findMyOpenOffer(any());
+        verify(coreApi, never()).getOffer(anyString());
+    }
+
+    @Test
+    void theLookupOfAnOfferWithThePayloadHashOfNoOfferIsNotFound() {
+        CoreApi coreApi = mock(CoreApi.class);
+        when(coreApi.getOffer("offerId", OFFER_PAYLOAD_HASH)).thenThrow(new NotFoundException(
+                "offer with id 'offerId' and payload hash '" + OFFER_PAYLOAD_HASH + "' not found"));
+        @SuppressWarnings("unchecked")
+        StreamObserver<GetOfferReply> responseObserver = mock(StreamObserver.class);
+        GrpcOffersService service = new GrpcOffersService(coreApi, new GrpcExceptionHandler());
+
+        assertThrows(StatusRuntimeException.class, () -> service.getOffer(
+                GetOfferRequest.newBuilder().setId("offerId").setOfferPayloadHash(OFFER_PAYLOAD_HASH).build(),
+                responseObserver));
+
+        ArgumentCaptor<Throwable> error = ArgumentCaptor.forClass(Throwable.class);
+        verify(responseObserver).onError(error.capture());
+        verify(responseObserver, never()).onNext(any());
+        Status status = ((StatusRuntimeException) error.getValue()).getStatus();
+        assertEquals(Status.Code.NOT_FOUND, status.getCode());
+        verify(coreApi, never()).getOffer(anyString());
+    }
+
+    @Test
+    void theLookupOfABsqSwapOfferWithAPayloadHashAnswersTheOfferOfThatPayload() {
+        CoreApi coreApi = mock(CoreApi.class);
+        Offer offer = mock(Offer.class);
+        when(coreApi.getBsqSwapOffer("offerId", OFFER_PAYLOAD_HASH)).thenReturn(offer);
+        bisq.proto.grpc.OfferInfo answer = bisq.proto.grpc.OfferInfo.newBuilder()
+                .setId("offerId")
+                .setOfferPayloadHash(OFFER_PAYLOAD_HASH)
+                .setIsBsqSwapOffer(true)
+                .build();
+        OfferInfo offerInfo = mock(OfferInfo.class);
+        when(offerInfo.toProtoMessage()).thenReturn(answer);
+        @SuppressWarnings("unchecked")
+        StreamObserver<GetBsqSwapOfferReply> responseObserver = mock(StreamObserver.class);
+        GrpcOffersService service = new GrpcOffersService(coreApi, new GrpcExceptionHandler());
+
+        try (MockedStatic<OfferInfo> offerInfos = mockStatic(OfferInfo.class)) {
+            offerInfos.when(() -> OfferInfo.toOfferInfo(offer)).thenReturn(offerInfo);
+
+            service.getBsqSwapOffer(
+                    GetOfferRequest.newBuilder().setId("offerId").setOfferPayloadHash(OFFER_PAYLOAD_HASH).build(),
+                    responseObserver);
+        }
+
+        verify(responseObserver).onNext(GetBsqSwapOfferReply.newBuilder().setBsqSwapOffer(answer).build());
+        verify(responseObserver).onCompleted();
+        verify(coreApi, never()).getBsqSwapOffer(anyString());
     }
 }

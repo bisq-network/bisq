@@ -187,7 +187,7 @@ final class V1TradeFlow {
             awaitMakerReadyToRespond(maker, offer);
             awaitTakerReadyToTake(taker);
             try {
-                return taker.takeOffer(offer.getId(), takerPaymentAccountId, "BTC", btcAmountSats);
+                return taker.takeOffer(offer.getId(), offer.getOfferPayloadHash(), takerPaymentAccountId, "BTC", btcAmountSats);
             } catch (RuntimeException ex) {
                 if (!isMakerNotYetSynced(ex) && !isTakerNotYetReady(ex)) throw ex;
                 last = ex;

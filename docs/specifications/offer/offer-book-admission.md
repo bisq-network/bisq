@@ -36,14 +36,15 @@ user can take a presented offer, for example with one of their payment accounts,
      cannot take it: it is shown dimmed and a click explains the reason.
 5. The API applies rule 1 at every request, to every offer which it lists or looks up for the requests
    named in the scope. `getoffers` lists the offers of the user among the others, so the rule hides such
-   an offer there as well. An offer which does not pass is not listed, and a request for it by its ID is
-   answered as if the offer did not exist: "offer with id ... not found". This includes `takeoffer`, which
-   applies the rule once more to the offer of its request before the take starts, see rule 8 of the maker
-   fee transaction in [`take-offer-preconditions.md`](take-offer-preconditions.md). If several offers have
-   the requested ID, the ones which do not pass are left out before the API selects one. The requests for
-   the user's own offers, such as `getmyoffers`, are not affected. `getbsqswapoffer` returns a BSQ swap
-   offer only: for the ID of a Bisq v1 offer which passes it answers with an error which says that the
-   offer is no BSQ offer.
+   an offer there as well. An offer which does not pass is not listed, and a request for it is answered
+   as if the offer did not exist, with "not found". This includes `takeoffer`, which applies the rule once
+   more to the offer of its request before the take starts, see rule 8 of the maker fee transaction in
+   [`take-offer-preconditions.md`](take-offer-preconditions.md). A request which names the offer by its ID
+   and its payload hash gets that offer only if it passes, see
+   [`offer-book-offer-id.md`](offer-book-offer-id.md). Which offers with the ID count for a request which
+   names the offer by its ID only is defined there as well. The requests for the user's own offers, such
+   as `getmyoffers`, are not affected. `getbsqswapoffer` returns a BSQ swap offer only: for the ID of a
+   Bisq v1 offer which passes it answers with an error which says that the offer is no BSQ offer.
 
    For the ID of an offer of the user the answers differ, whether the offer passes or not:
    - `getoffer` returns an open offer of the user, also a deactivated one, as the user manages their
@@ -97,10 +98,8 @@ which offers it presents.
   factor of the range in the preferences and gets a hint when the range hides every offer. The API has
   neither: a moved reference price would hide the BSQ offers of one side from an API client without a
   reason, and the client could not turn the range off. A program which takes BSQ offers through the API
-  has to check the price of the offer which it takes. See the open decision
+  has to check the price of the offer in its listing. The take names the offer of the listing by its
+  payload hash, see [`offer-book-offer-id.md`](offer-book-offer-id.md). See the open decision
   `api-bsq-offer-price-range`.
 - Between two updates of the market prices the list of the desktop application can hold an offer whose
   price has left the bounds.
-- The ID of an offer is chosen by its maker, so two admitted offers can have the same ID, see
-  [`offer-book-offer-id.md`](offer-book-offer-id.md). The API identifies an offer by its ID only. Which
-  of two admitted offers with the same ID it returns or takes is not defined.

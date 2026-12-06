@@ -24,6 +24,7 @@ import bisq.core.offer.OpenOffer;
 import bisq.core.util.coin.CoinUtil;
 
 import bisq.common.Payload;
+import bisq.common.util.Utilities;
 
 import java.util.Optional;
 
@@ -46,6 +47,7 @@ public class OfferInfo implements Payload {
     // create and take offers.
 
     private final String id;
+    private final String offerPayloadHash;
     private final String direction;
     private final String price;
     private final boolean useMarketBasedPrice;
@@ -81,6 +83,7 @@ public class OfferInfo implements Payload {
 
     public OfferInfo(OfferInfoBuilder builder) {
         this.id = builder.getId();
+        this.offerPayloadHash = builder.getOfferPayloadHash();
         this.direction = builder.getDirection();
         this.price = builder.getPrice();
         this.useMarketBasedPrice = builder.isUseMarketBasedPrice();
@@ -167,6 +170,7 @@ public class OfferInfo implements Payload {
         var roundedMinVolume = formatVolume(requireNonNull(offer.getMinVolume()));
         return new OfferInfoBuilder()
                 .withId(offer.getId())
+                .withOfferPayloadHash(Utilities.encodeToHex(offer.getOfferPayloadHash()))
                 .withDirection(offer.getDirection().name())
                 .withPrice(preciseOfferPrice)
                 .withUseMarketBasedPrice(offer.isUseMarketBasedPrice())
@@ -215,6 +219,7 @@ public class OfferInfo implements Payload {
     public bisq.proto.grpc.OfferInfo toProtoMessage() {
         return bisq.proto.grpc.OfferInfo.newBuilder()
                 .setId(id)
+                .setOfferPayloadHash(offerPayloadHash)
                 .setDirection(direction)
                 .setPrice(price)
                 .setUseMarketBasedPrice(useMarketBasedPrice)
@@ -252,6 +257,7 @@ public class OfferInfo implements Payload {
     public static OfferInfo fromProto(bisq.proto.grpc.OfferInfo proto) {
         return new OfferInfoBuilder()
                 .withId(proto.getId())
+                .withOfferPayloadHash(proto.getOfferPayloadHash())
                 .withDirection(proto.getDirection())
                 .withPrice(proto.getPrice())
                 .withUseMarketBasedPrice(proto.getUseMarketBasedPrice())

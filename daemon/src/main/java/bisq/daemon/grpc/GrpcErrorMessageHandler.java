@@ -32,7 +32,7 @@ import org.slf4j.Logger;
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-import static bisq.proto.grpc.TradesGrpc.getTakeOfferMethod;
+import static bisq.proto.grpc.TradesGrpc.getTakeOfferByHashMethod;
 import static java.lang.String.format;
 import static java.util.Arrays.stream;
 
@@ -175,6 +175,6 @@ public class GrpcErrorMessageHandler implements ErrorMessageHandler {
     }
 
     private boolean takeOfferWasCalled() {
-        return fullMethodName.equals(getTakeOfferMethod().getFullMethodName());
+        return fullMethodName.equals(getTakeOfferByHashMethod().getFullMethodName());
     }
 }
