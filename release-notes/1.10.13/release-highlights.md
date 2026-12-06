@@ -5,13 +5,13 @@
 
 ## DAO
 
-- Two scheduled consensus rules with proposed mainnet activation heights:
-  - **Unlock input rule** (proposed block `980 500`): an unlock transaction unlocks only the lockup output spent by its
+- Two scheduled consensus rules with the mainnet activation height `980 500` (expected about December 17, 2026):
+  - **Unlock input rule** (block `980 500`): an unlock transaction unlocks only the lockup output spent by its
     first input and burns any BSQ of its other inputs. Seed nodes must update before activation.
-  - **Blind-vote payload commitment** (proposed RESULT block `990 000`): merit claims bind to the first input of the
-    blind-vote transaction, the blind-vote OP_RETURN commits to the encrypted votes and merit list, and vote reveals
-    commit to ciphertext hashes. Voters should update before the blind-vote phase of that cycle (`992 017`), and seed
-    nodes before the vote-reveal phase (`992 477`).
+  - **Blind-vote payload commitment** (from the DAO cycle with RESULT block `983 577`): merit claims bind to the first
+    input of the blind-vote transaction, the blind-vote OP_RETURN commits to the encrypted votes and merit list, and
+    vote reveals commit to ciphertext hashes. Voters should update before the blind-vote phase of that cycle
+    (`982 657`), and seed nodes before the vote-reveal phase (`983 117`).
 - Blind-vote admission closes once the vote-reveal phase begins, and committed blind votes are recovered from stored
   alternatives if needed.
 - BSQ transactions no longer select outputs that may carry BSQ as BTC inputs, and BSQ wallet BTC sends require parsed
@@ -21,7 +21,7 @@
 
 - Tor library updated to v1.0.3 (Tor 0.4.9.17).
 - Outbound Tor connections now sign their first sender-address claim with the node's onion service key. Unsigned or
-  stale inbound claims remain accepted at low trust until **March 1, 2027 at 00:00 UTC**, after which they close the
+  stale inbound claims remain accepted at low trust until **January 7, 2027 at 00:00 UTC**, after which they close the
   connection.
 - Inbound connections can no longer displace outbound connections, overwrite dialed peer records, or forge capability
   observations.
@@ -57,6 +57,7 @@
 ## Short Text for the Update Message
 
 Bisq 1.10.13 updates Tor to 0.4.9.17, signs outbound Tor onion address claims, and hardens P2P connections, BSQ swaps,
-take-offer checks, and the gRPC API. It adds proposed DAO consensus rules for unlock inputs (block 980 500) and
-blind-vote payload commitments (RESULT block 990 000); voters and seed node operators should update before activation.
+take-offer checks, and the gRPC API. It adds DAO consensus rules for unlock inputs and blind-vote payload
+commitments, active from block 980 500 (about December 17, 2026); voters and seed node operators should update before
+that block.
 Headless users on new data directories must pass --acceptTerms=true once.
