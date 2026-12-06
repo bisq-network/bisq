@@ -69,7 +69,11 @@ class TakeOfferPreconditions {
             throw new FailedPreconditionException(
                     format("offer with id '%s' was already used in a trade", offer.getId()));
 
-        // An offer with a price relative to the market price has no price without a recent market price
+        verifyOfferHasPrice(offer);
+    }
+
+    // An offer with a price relative to the market price has no price without a recent market price
+    static void verifyOfferHasPrice(Offer offer) {
         if (offer.getPrice() == null)
             throw new NotAvailableException(
                     format("no market price is available for offer with id '%s'", offer.getId()));
