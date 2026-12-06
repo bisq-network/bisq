@@ -11,16 +11,17 @@ explicit terms acceptance in headless applications.
 
 ## DAO and Consensus
 
-- **Unlock input rule** (proposed mainnet activation height `980 500`, testnet `3 000 000`, regtest `1`): an unlock
-  transaction unlocks only the lockup output spent by its first input and burns the BSQ of its other inputs. The wallet
-  signs an unlock transaction only if it unlocks the lockup output. Seed nodes and DAO data providers must update before
+- **Unlock input rule** (mainnet activation height `980 500`, testnet `3 000 000`, regtest `1`): an unlock transaction
+  unlocks only the lockup output spent by its first input and burns the BSQ of its other inputs. The wallet signs an
+  unlock transaction only if it unlocks the lockup output. Seed nodes and DAO data providers must update before
   activation, and `disableDaoBelowVersion` should be set for the release (`docs/release-checklist.md`).
-- **Blind-vote payload commitment** (proposed mainnet RESULT height `990 000`, testnet `3 000 000`, regtest `1`): merit
-  claims sign the outpoint of the first input of the blind-vote transaction, the blind-vote OP_RETURN (version `0x02`)
-  commits to the encrypted votes and encrypted merit list, and vote reveals commit to blind-vote transaction IDs and
-  ciphertext hashes. Blind-vote monitoring hashes list entries by transaction ID and ciphertext hash, and "no outcome"
-  is shown only for a cycle with a counted vote reveal. Voters should update before the blind-vote phase of the first
-  activated cycle (`992 017`), and seed nodes before its vote-reveal phase (`992 477`).
+- **Blind-vote payload commitment** (mainnet height `980 500`, from the cycle with RESULT block `983 577`, testnet
+  `3 000 000`, regtest `1`): merit claims sign the outpoint of the first input of the blind-vote transaction, the
+  blind-vote OP_RETURN (version `0x02`) commits to the encrypted votes and encrypted merit list, and vote reveals commit
+  to blind-vote transaction IDs and ciphertext hashes. Blind-vote monitoring hashes list entries by transaction ID and
+  ciphertext hash, and "no outcome" is shown only for a cycle with a counted vote reveal. Voters should update before
+  the blind-vote phase of the first activated cycle (`982 657`), and seed nodes before its vote-reveal phase
+  (`983 117`).
 - Blind-vote admission closes once the vote-reveal phase begins. Nodes recover committed blind votes from stored
   alternatives, report a missed vote result for replay, recheck startup broadcasts after sync, advance past declined
   blind votes, and stop a vote when payload admission fails.

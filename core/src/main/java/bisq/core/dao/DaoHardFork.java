@@ -37,15 +37,18 @@ public final class DaoHardFork {
     private static final int PROPOSAL_DATA_FIELD_VALIDATION_ACTIVATION_HEIGHT_REGTEST = 1;
 
     // Must not be below the hard fork 3 heights, as the rule relies on the invalidity of a lockup spend which is no
-    // unlock tx. The mainnet value is a proposal, see the release checklist.
+    // unlock tx. The mainnet height is expected about 2026-12-17. Every seed node and DAO data provider must run the
+    // rule before it, see the release checklist.
     private static final int UNLOCK_INPUT_RULE_ACTIVATION_HEIGHT_MAINNET = 980_500;
     private static final int UNLOCK_INPUT_RULE_ACTIVATION_HEIGHT_TESTNET = 3_000_000;
     private static final int UNLOCK_INPUT_RULE_ACTIVATION_HEIGHT_REGTEST = 1;
 
     // Selected by the result evaluation height of a cycle, so a cycle is evaluated with the rule if its RESULT phase
     // starts at or after this height. Must not be below the hard fork 3 and merit decryptability heights, and must lie
-    // after the last cycle evaluated before the release. The mainnet value is a proposal, see the release checklist.
-    private static final int BLIND_VOTE_PAYLOAD_COMMITMENT_ACTIVATION_HEIGHT_MAINNET = 990_000;
+    // after the last cycle evaluated before the release. With the current phase durations, any mainnet height from
+    // 978_898 to 983_577 makes the cycle starting at 978_907 (blind vote 982_657, RESULT 983_577) the first one with
+    // the rule. See the release checklist.
+    private static final int BLIND_VOTE_PAYLOAD_COMMITMENT_ACTIVATION_HEIGHT_MAINNET = 980_500;
     private static final int BLIND_VOTE_PAYLOAD_COMMITMENT_ACTIVATION_HEIGHT_TESTNET = 3_000_000;
     private static final int BLIND_VOTE_PAYLOAD_COMMITMENT_ACTIVATION_HEIGHT_REGTEST = 1;
 

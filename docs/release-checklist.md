@@ -609,13 +609,14 @@ File: `core/src/main/java/bisq/core/dao/DaoHardFork.java`
 | Duplicate vote proposal-ID validation | `DUPLICATE_VOTE_PROPOSAL_TX_ID_ACTIVATION_HEIGHT_` | `963_350` | `3_000_000` | `1` | Cycle's RESULT block |
 | Blind-vote merit fallback and equal-ID ordering | `BLIND_VOTE_MERIT_DECRYPTABILITY_ACTIVATION_HEIGHT_` | `963_350` | `3_000_000` | `1` | Cycle's RESULT block |
 | Proposal data-field validation | `PROPOSAL_DATA_FIELD_VALIDATION_ACTIVATION_HEIGHT_` | `963_350` | `3_000_000` | `1` | First RESULT block of the proposal's cycle |
-| Unlock input rule | `UNLOCK_INPUT_RULE_ACTIVATION_HEIGHT_` | `980_500` (proposed) | `3_000_000` | `1` | Block of the transaction which spends the lockup output |
-| Blind-vote payload commitment | `BLIND_VOTE_PAYLOAD_COMMITMENT_ACTIVATION_HEIGHT_` | `990_000` (proposed) | `3_000_000` | `1` | RESULT block of the blind vote's cycle |
+| Unlock input rule | `UNLOCK_INPUT_RULE_ACTIVATION_HEIGHT_` | `980_500` | `3_000_000` | `1` | Block of the transaction which spends the lockup output |
+| Blind-vote payload commitment | `BLIND_VOTE_PAYLOAD_COMMITMENT_ACTIVATION_HEIGHT_` | `980_500` | `3_000_000` | `1` | RESULT block of the blind vote's cycle |
 
 The rows at `963_350` are finalized consensus constants for the coordinated rollout. Verify every row
 during release preparation, but do not change one as part of an ordinary release. The mainnet
-heights of the last two rows are proposals. Set and confirm each for the release which ships its
-rule. For the unlock input rule, see
+heights of the last two rows are set for the release `1.10.13` to `980_500`, expected about
+2026-12-17. They hold only if the release ships in time; check each again before publication and
+move it otherwise. For the unlock input rule, see
 [Activation with the seed nodes first](#activation-with-the-seed-nodes-first).
 
 Three consensus rules activate together with hard fork 3:
@@ -643,11 +644,14 @@ The blind-vote payload commitment is not finalized. From its activation a merit 
 outpoint of the first input of the blind vote transaction, the blind-vote OP_RETURN (version `0x02`)
 commits to the encrypted votes and the encrypted merit list, and the vote reveal commits to the
 blind-vote transaction IDs and the hashes of their ciphertexts instead of the payload bytes.
-`990_000` is a proposal. Before the release:
+The mainnet height is `980_500`. Before the release:
 
-- Decide the mainnet height. It must lie after the RESULT block of every cycle evaluated before the
-  release. With the current phase durations, `990_000` makes the cycle starting at `988_267` the
-  first one with the rule; its blind-vote phase starts at `992_017`.
+- Check the mainnet height. It must lie after the RESULT block of every cycle evaluated before the
+  release. With the current phase durations, any height from `978_898` to `983_577` makes the cycle
+  starting at `978_907` the first one with the rule; its blind-vote phase starts at `982_657`,
+  expected about 2026-12-31. Voters need time to update before that block. If the release is not
+  out by about 2026-12-23, move the height to the next cycle before publication, to a height from
+  `983_578` to `988_257`. After publication a move needs another release which every node installs.
 - Ship the release before the blind-vote phase of the first cycle with the rule, and ask voters in
   the release notes to update before it. In that cycle neither the votes of older clients nor their
   reveals count, so they cannot fail the 80 % majority; their reveals still unlock the stake.
@@ -655,21 +659,21 @@ blind-vote transaction IDs and the hashes of their ciphertexts instead of the pa
   release, for example so that older clients do not create blind votes which do not count, it also
   blocks their vote reveals, so it must not take effect between the start of a blind-vote phase and
   the end of the vote-reveal phase of the same cycle. With the current phase durations, set it
-  between `988_248` and `992_016`. One filter change in this window also serves every other item of
+  between `978_888` and `982_656`. One filter change in this window also serves every other item of
   the release which does not require the filter earlier. The unlock input rule requires it with the
   release, see step 4 of
   [Activation with the seed nodes first](#activation-with-the-seed-nodes-first). If both rules ship
   in one release, that earlier change serves the payload commitment as well.
 - Update all seed nodes before the vote-reveal phase of the first cycle with the rule, block
-  `992_477` with the current phase durations. The filter does not stop a seed node of an earlier
+  `983_117` with the current phase durations. The filter does not stop a seed node of an earlier
   release. From that block the blind-vote state monitor of every node of the release which receives
   its hashes shows a conflict with it. If the nodes of the release apply a vote result for that
-  cycle, its other DAO state hash from the RESULT block `992_937` blocks the trades of those which
+  cycle, its other DAO state hash from the RESULT block `983_577` blocks the trades of those which
   compare hashes with it, and a DAO resync does not help while they do. A node without the full mode
   DAO monitor can store its hashes in the DAO state snapshot and then stays in conflict with the
   updated seed nodes until a DAO resync.
 - Tell users in the release notes who start the release only after the RESULT block of the first
-  cycle with the rule, `992_937` with the current phase durations, to resync from resources when
+  cycle with the rule, `983_577` with the current phase durations, to resync from resources when
   the warning that the DAO state needs a resync appears. An earlier release which ran past that
   block may have persisted the result of the earlier rules in its DAO state snapshot.
 

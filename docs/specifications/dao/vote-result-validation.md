@@ -216,7 +216,7 @@ other rules in this specification. Their initial schedules are:
 |---|---:|---:|---:|
 | Duplicate proposal transaction ID validation | `963 350` | `3 000 000` | `1` |
 | Blind-vote merit decryptability and equal-ID ordering | `963 350` | `3 000 000` | `1` |
-| Blind-vote payload commitment: merit message, OP_RETURN version `0x02`, list entries of transaction ID and ciphertext hash | `990 000` (proposed) | `3 000 000` | `1` |
+| Blind-vote payload commitment: merit message, OP_RETURN version `0x02`, list entries of transaction ID and ciphertext hash | `980 500` | `3 000 000` | `1` |
 
 The constants remain independent even though the initial schedules are equal. A release must verify
 and approve each rule explicitly; equality with hard fork 3 is not an instruction to couple their
@@ -236,13 +236,13 @@ validation or failure boundaries.
 
 ### Rollout of the payload commitment
 
-The mainnet height `990 000` is a proposal that the developers must confirm. With the current phase
-durations, the cycle starting at `983 587` has its RESULT phase at `988 257` and keeps the earlier
-rules. The cycle starting at `988 267` is the first one evaluated with the new rules: its blind-vote
-phase covers heights `992 017` to `992 467` and its RESULT phase starts at `992 937`. A change of the
-phase durations moves these heights. The activation height must lie after the RESULT height of
-every cycle evaluated before the release; otherwise a node that replays the history evaluates a
-past cycle with other rules.
+The mainnet height is `980 500`. With the current phase durations, the cycle starting at `974 227`
+has its RESULT phase at `978 897` and keeps the earlier rules. The cycle starting at `978 907` is
+the first one evaluated with the new rules: its blind-vote phase covers heights `982 657` to
+`983 107` and its RESULT phase starts at `983 577`. Every height from `978 898` to `983 577` has the
+same effect. A change of the phase durations moves these heights. The activation height must lie
+after the RESULT height of every cycle evaluated before the release; otherwise a node that replays
+the history evaluates a past cycle with other rules.
 
 A client without the rule creates blind votes with the OP_RETURN version `0x01`. In an activated
 cycle neither these votes nor their reveals count, as specified above, so such clients cannot keep
@@ -291,7 +291,7 @@ publishing vote reveals: a voter who created a blind vote before the filter took
 the stake only after an update, with a late reveal. If the filter is set for the release, it must
 therefore not take effect between the start of the blind-vote phase and the end of the vote-reveal
 phase of a cycle. With the current phase durations, the span before the first activated cycle runs
-from `988 248`, after the vote-reveal phase of the cycle starting at `983 587`, to `992 016`.
+from `978 888`, after the vote-reveal phase of the cycle starting at `974 227`, to `982 656`.
 
 The rule leaves these limits:
 

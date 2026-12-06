@@ -8,10 +8,12 @@
 >   `bisq-network/bisq-security`. Readers of the public repository cannot open them. Decide whether the notes name
 >   them, and link the commits to `https://github.com/bisq-network/bisq/commit/<hash>` once the branch is public.
 >   The hashes change if the branch is rebased.
-> - `dao-activation-heights-confirm`: confirm the proposed mainnet activation heights in
->   `core/src/main/java/bisq/core/dao/DaoHardFork.java` before the release: `UNLOCK_INPUT_RULE_ACTIVATION_HEIGHT_MAINNET`
->   (`980 500`) and `BLIND_VOTE_PAYLOAD_COMMITMENT_ACTIVATION_HEIGHT_MAINNET` (`990 000`). Update all seed nodes and
->   DAO data providers before activation, and set `disableDaoBelowVersion` as described in `docs/release-checklist.md`.
+> - `dao-activation-heights-confirm`: `UNLOCK_INPUT_RULE_ACTIVATION_HEIGHT_MAINNET` and
+>   `BLIND_VOTE_PAYLOAD_COMMITMENT_ACTIVATION_HEIGHT_MAINNET` in `core/src/main/java/bisq/core/dao/DaoHardFork.java`
+>   are set to block `980 500`, expected about 2026-12-17. They hold only if all seed nodes and DAO data providers run
+>   `1.10.13` before that block and the release is out well before the blind-vote phase at `982 657` (about
+>   2026-12-31). Otherwise move them before publication. Set `disableDaoBelowVersion` as described in
+>   `docs/release-checklist.md`.
 > - `onion-proof-cutoff-confirm`: confirm that the deployment schedule gives traders time to upgrade before the
 >   inbound onion address proof cutoff (**March 1, 2027 at 00:00 UTC**) and coordinate `disableTradeBelowVersion` in
 >   the signed filter.
@@ -36,17 +38,17 @@ pinned at `bf20e2a088` (`v1.0.3`, Tor `0.4.9.17`).
   `TRADE_PROTOCOL_VERSION` (`4`) remain unchanged.
 - `proto/src/main/proto/pb.proto` adds `OnionAddressProof` as field 64 (`onion_address_proof`) of `NetworkEnvelope`.
   Older decoders skip this field.
-- **Unlock input rule** (proposed mainnet height `980 500`): an unlock transaction unlocks only the lockup output
-  spent by its first input and burns any BSQ of its other inputs. Seed nodes and other DAO data providers (explorer
-  nodes and Bisq 1 nodes of the Bisq 2 bridge) must update before that height, and `disableDaoBelowVersion` should be
-  set for the release (`docs/release-checklist.md`). Any node on an earlier release that parses such a transaction at
-  or above activation will diverge from updated seed nodes and require an update and DAO resync.
-- **Blind-vote payload commitment** (proposed mainnet RESULT height `990 000`): merit claims bind to the first input
-  of the blind-vote transaction, the blind-vote OP_RETURN (version `0x02`) commits to the encrypted votes and
-  encrypted merit list, and vote reveals commit to blind-vote transaction IDs and ciphertext hashes. Voters should
-  update before the blind-vote phase of the first activated cycle (`992 017`), and seed nodes before its vote-reveal
-  phase (`992 477`). Users starting `1.10.13` after RESULT block `992 937` must resync DAO state from resources if
-  prompted.
+- **Unlock input rule** (mainnet height `980 500`, expected about 2026-12-17): an unlock transaction unlocks only the
+  lockup output spent by its first input and burns any BSQ of its other inputs. Seed nodes and other DAO data providers
+  (explorer nodes and Bisq 1 nodes of the Bisq 2 bridge) must update before that height, and `disableDaoBelowVersion`
+  should be set for the release (`docs/release-checklist.md`). Any node on an earlier release that parses such a
+  transaction at or above activation will diverge from updated seed nodes and require an update and DAO resync.
+- **Blind-vote payload commitment** (mainnet height `980 500`, from the cycle with RESULT block `983 577`): merit claims
+  bind to the first input of the blind-vote transaction, the blind-vote OP_RETURN (version `0x02`) commits to the
+  encrypted votes and encrypted merit list, and vote reveals commit to blind-vote transaction IDs and ciphertext hashes.
+  Voters should update before the blind-vote phase of the first activated cycle (`982 657`), and seed nodes before its
+  vote-reveal phase (`983 117`). Users starting `1.10.13` after RESULT block `983 577` must resync DAO state from
+  resources if prompted.
 - **Inbound onion address proof**: outbound Tor connections sign their first sender-address claim with the node's
   existing onion service key. Unsigned or stale inbound claims remain accepted at low trust until **March 1, 2027 at
   00:00 UTC**. From that cutoff on, they close the inbound Tor connection.
@@ -67,8 +69,8 @@ See `notable-changes.md` for the changes grouped by topic, with their commits.
 
 ### DAO and Consensus
 
-- Scheduled the unlock input rule (proposed height `980 500`) and blind-vote payload commitment (proposed RESULT
-  height `990 000`) in `DaoHardFork.java`.
+- Scheduled the unlock input rule (height `980 500`) and blind-vote payload commitment (height `980 500`, first
+  applied to the cycle with RESULT block `983 577`) in `DaoHardFork.java`.
 - Wallets sign an unlock transaction only if it unlocks the lockup output.
 - Blind-vote admission closes when the vote-reveal phase begins; nodes recover committed blind votes from stored
   alternatives, report missed vote results for replay, recheck startup broadcasts after sync, advance past declined
