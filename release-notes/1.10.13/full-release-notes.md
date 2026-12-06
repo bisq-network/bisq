@@ -2,9 +2,9 @@
 
 > **Draft. The maintainer completes these points before the release and then removes this block:**
 >
-> - These notes cover `release-candidate-v1.10.13` from `v1.10.12` (`f594669f4c`) through `42e5542b1d`.
+> - These notes cover `release-candidate-v1.10.13` from `v1.10.12` (`11813dd3f9`) through `3250851fc8`.
 > - Confirm the version number `1.10.13` (set by `b61b6ad394`), and set the release date and the "Generated on" date.
-> - `rc-pr-numbers-private-repo`: pull requests #346 to #375 are pull requests of the private repository
+> - `rc-pr-numbers-private-repo`: pull requests #265 and #346 to #396 are pull requests of the private repository
 >   `bisq-network/bisq-security`. Readers of the public repository cannot open them. Decide whether the notes name
 >   them, and link the commits to `https://github.com/bisq-network/bisq/commit/<hash>` once the branch is public.
 >   The hashes change if the branch is rebased.
@@ -20,24 +20,26 @@
 > - `security-fix-disclosure-level`: the notes describe the effect of the security fixes, not how to exploit them.
 >   Decide whether that level of detail may be published at the release, or only after most nodes updated.
 
-These release notes cover the changes after `v1.10.12` (`f594669f4c`) through `42e5542b1d` of
+These release notes cover the changes after `v1.10.12` (`11813dd3f9`) through `3250851fc8` of
 `release-candidate-v1.10.13`. The branch merges `release/v1.10.12` into `master` (`196191a146`), followed by the
-`master` pull requests (#8216 to #8271) and the release-candidate pull requests (#346 to #375). The `tor` submodule is
-pinned at `bf20e2a088` (`v1.0.3`, Tor `0.4.9.17`).
+`master` pull requests (#8216 to #8271) and the release-candidate pull requests (#265 and #346 to #396). The `tor`
+submodule is pinned at `bf20e2a088` (`v1.0.3`, Tor `0.4.9.17`).
 
-- Total commits after `v1.10.12`: 381 (302 non-merge commits, 79 merge commits), of which 30 non-merge commits (#8147,
+- Total commits after `v1.10.12`: 421 (333 non-merge commits, 88 merge commits), of which 30 non-merge commits (#8147,
   #8151, #8167, #8199, #8200, #8202, #8204, #8209, #8210, #8211, #8212, #8213) shipped already in `1.10.12` under
   other hashes and are left out below.
-- New non-merge commits after `196191a146`: 272 (64 merge commits).
-- Files changed: 502 (31,866 insertions, 3,357 deletions).
+- New non-merge commits after `196191a146`: 303 (73 pull-request merge commits, 74 merge commits total).
+- Files changed: 556 (35,391 insertions, 3,639 deletions).
 - Generated on: TODO (draft of 2026-12-06)
 
 ## Compatibility and Operator Notes
 
 - The application and packaging version is `1.10.13`. `P2P_NETWORK_VERSION` (`1`), `LOCAL_DB_VERSION` (`1`) and
   `TRADE_PROTOCOL_VERSION` (`4`) remain unchanged.
-- `proto/src/main/proto/pb.proto` adds `OnionAddressProof` as field 64 (`onion_address_proof`) of `NetworkEnvelope`.
-  Older decoders skip this field.
+- `proto/src/main/proto/pb.proto` adds `OnionAddressProof` as field 64 (`onion_address_proof`) of `NetworkEnvelope`;
+  older decoders skip this field. `proto/src/main/proto/grpc.proto` and `proto-grpc/src/main/proto/grpc_services.proto`
+  add `offer_payload_hash` to `OfferInfo`, `GetOfferRequest`, `GetBsqSwapOfferRequest`, and `GetOfferCategoryRequest`,
+  and add `TakeOfferByHash` (`TakeOfferByHashRequest`).
 - **Unlock input rule** (mainnet height `980 500`, expected about 2026-12-17): an unlock transaction unlocks only the
   lockup output spent by its first input and burns any BSQ of its other inputs. Seed nodes and other DAO data providers
   (explorer nodes and Bisq 1 nodes of the Bisq 2 bridge) must update before that height, and `disableDaoBelowVersion`
@@ -59,6 +61,13 @@ pinned at `bf20e2a088` (`v1.0.3`, Tor `0.4.9.17`).
   address of the API port (unless the host lacks that address) so another local process cannot claim it. Startup fails
   if `-Djava.net.preferIPv4Stack=true` or an ephemeral API port (`0`) prevents verifying the second loopback address.
   The CLI connects to `127.0.0.1` by default.
+- **API offer takes (`TakeOfferByHash` and `--offer-hash`)**: `OfferInfo` now carries `offer_payload_hash` (shown as
+  `Offer Hash` in CLI offer tables). Taking an offer through the API uses `TakeOfferByHash` (`takeoffer --offer-id ...
+  --offer-hash ...`) with both the offer ID and `offer_payload_hash`. The legacy ID-only `TakeOffer` RPC is refused with
+  `FAILED_PRECONDITION`, so API and CLI clients must be upgraded together with the daemon. `getoffer`, `getbsqswapoffer`,
+  and `GetOfferCategory` accept an optional `offer_payload_hash` (`getoffer --offer-hash`) and refuse ambiguous ID-only
+  lookups with `FAILED_PRECONDITION`. Default and `ratemeters.json` rate limits for `TakeOffer` carry over to
+  `TakeOfferByHash` unless `TakeOfferByHash` is configured explicitly.
 - **BSQ swaps**: BSQ swap funding now requires P2WPKH inputs.
 - **Data directory permissions**: on Linux and macOS, every Bisq-owned subdirectory under the data directory is set to
   owner-only permissions, and denied access is reported to the user.
@@ -74,7 +83,11 @@ See `notable-changes.md` for the changes grouped by topic, with their commits.
 - Wallets sign an unlock transaction only if it unlocks the lockup output.
 - Blind-vote admission closes when the vote-reveal phase begins; nodes recover committed blind votes from stored
   alternatives, report missed vote results for replay, recheck startup broadcasts after sync, advance past declined
-  blind votes, and stop a vote on payload admission failure.
+  blind votes, stop a vote on payload admission failure, and keep unrevealed local vote choices and encryption keys out
+  of DAO logs.
+- Unlock outputs of confiscated bonds are not reported as spendable BSQ after their lock time expires, so the BSQ wallet
+  does not select them and BSQ swap sellers refuse them; the BSQ wallet unlocking balance and DAO supply totals count a
+  confiscated bond only as confiscated.
 - BSQ transactions keep outputs that may carry BSQ out of BTC inputs and recheck BTC inputs before signing. BSQ wallet
   BTC sends require parsed blocks and known issuance outcomes, bind BSQ funding to wallet history, estimate fees with
   eligible BTC inputs, and count only usable BTC for BSQ trade fees.
@@ -118,11 +131,17 @@ See `notable-changes.md` for the changes grouped by topic, with their commits.
 
 - Headless applications require `--acceptTerms=true` once for new data directories or updated terms.
 - Loopback API listeners bind both `127.0.0.1` and `::1`; the CLI connects to `127.0.0.1` by default.
+- `OfferInfo` carries `offer_payload_hash` (`Offer Hash` in CLI offer tables), offer takes use `TakeOfferByHash`
+  (`--offer-hash` in CLI `takeoffer`) and refuse legacy ID-only `TakeOffer` requests, and `getoffer`, `getbsqswapoffer`,
+  and `GetOfferCategory` support `offer_payload_hash` (`getoffer --offer-hash`) while refusing ambiguous ID-only lookups;
+  `getoffer` returns `UNAVAILABLE` when a market-price-based offer lacks a market price, and core take methods check
+  offer kind and take eligibility directly.
 - `getoffers`, `getbsqswapoffer`, and `takeoffer` enforce offer-book admission, node readiness, maker fees, spendable
   funds, usable BTC for BSQ fees, BSQ fee credits, BSQ swap amounts, requested amounts, and per-request fee currency;
   each take uses its own model and answers only once.
-- Calls above the API rate limit are stopped without running the service method. Client error messages use
-  `Locale.ROOT`. The CLI sends the BTC amount written by the user and refuses non-positive amounts.
+- Calls above the API rate limit are stopped without running the service method, and `TakeOffer` rate limits carry over
+  to `TakeOfferByHash`. Client error messages use `Locale.ROOT`. The CLI sends the BTC amount written by the user and
+  refuses non-positive amounts.
 
 ### Desktop Application and Translations
 
@@ -137,19 +156,25 @@ See `notable-changes.md` for the changes grouped by topic, with their commits.
 
 ### Operators, Build Tooling and CI
 
+- Bundled mainnet DAO and P2P resources are refreshed through block `978 961` (`DaoStateStore_BTC_MAINNET`,
+  `BsqBlocks_BTC_MAINNET`, `BlindVoteStore_BTC_MAINNET`, `ProposalStore_BTC_MAINNET`, `SignedWitnessStore_BTC_MAINNET`,
+  and `BurningManAccountingStore_v3_BTC_MAINNET` through `978 991`), together with `daoStateHash.checkpoints` through
+  `978 000`, `bm-addresses-v0009.json`, and updated DAO resource audit baselines; `copy_dbs.sh` skips extended
+  attributes (`cp -aX`).
 - Seed-node installer trusts only the pinned Amazon Corretto key for its apt source.
 - Gradle dependency verification parses the keyring with Bouncy Castle, scopes regex keys to their groups, scopes the
   Google API client key to its cloud and http-client POMs, and fails the signature report on keys without a key block.
 - `gradle.properties` increases Maven Central retry attempts and backoff for HTTP 429 rate limits.
 - Release scripts edit only version values, and the release-builder image fails early on unusable apt snapshots.
-- CI builds and smoke-tests desktop installers on each platform, hardens GitHub Actions workflow verification, runs
-  the workflow policy test, and updates `setup-java` and `codeql-action`.
+- CI builds and smoke-tests desktop installers on each platform, preserves per-phase e2e HTML reports and failure
+  summaries, hardens GitHub Actions workflow verification, runs the workflow policy test, and updates `setup-java` and
+  `codeql-action`.
 - Regtest Gradle tasks and IDEA run configurations were updated.
 
 ## Known Issues
 
-- Bundled DAO data stores, Bitcoinj checkpoints, DAO state hash checkpoints, and the Burning Man address list have not
-  yet been refreshed for `1.10.13` on this release candidate branch.
+- Bitcoinj SPV wallet checkpoints (`core/src/main/resources/wallet/checkpoints.txt`) have not yet been refreshed for
+  `1.10.13` on this release candidate branch.
 - The Bitcoin connections drop the SOCKS credentials of `--torStreamIsolation`, so they share one isolation group.
 - Trade statistics can be published by any peer; invented statistics can fill the 100,000 records of the writable
   store.
@@ -159,16 +184,16 @@ See `notable-changes.md` for the changes grouped by topic, with their commits.
 ## Tests and Documentation
 
 New and updated specifications in `docs/specifications/` cover API call rate limits, CLI BTC amounts, daemon API access,
-alert admission, data directory access and backups, graceful shutdown, popup links, terms acceptance, bond lockup
-spends, BTC inputs of BSQ transactions, lite-node block requests, merit and vote-result validation, dispute opener
-identity, P2P data request completion, mailbox entry removal, peer connections, transport failure handling, offer-book
-admission, own-offer fee checks, security deposit bounds, take-offer preconditions, BSQ swap payout dust and seller
-signing, and BSQ trade fee transactions. This release note summarizes source changes; it does not claim that release
-builds or tests were run for this note.
+alert admission, data directory access and backups, graceful shutdown, popup links, terms acceptance, bonds and bond
+lockup spends, BTC inputs of BSQ transactions, lite-node block requests, merit and vote-result validation, dispute
+opener identity, P2P data request completion, mailbox entry removal, peer connections, transport failure handling,
+offer-book admission, offer-book offer IDs and payload-hash takes, own-offer fee checks, security deposit bounds,
+take-offer preconditions, BSQ swap payout dust and seller signing, and BSQ trade fee transactions. This release note
+summarizes source changes; it does not claim that release builds or tests were run for this note.
 
 ## Commit Summary
 
-The 272 new non-merge commits of `release-candidate-v1.10.13` after `196191a146` (`Merge pull request #8223 from
+The 303 new non-merge commits of `release-candidate-v1.10.13` after `196191a146` (`Merge pull request #8223 from
 HenrikJannsen/merge-release-v1.10.12-into-master`), in the order of their pull requests.
 
 | Pull request | Commit | Summary |
@@ -445,6 +470,37 @@ HenrikJannsen/merge-release-v1.10.12-into-master`), in the order of their pull r
 | #359 | `43bfa7da7e` | fix(api): use Locale.ROOT in texts for clients |
 | #359 | `2ee11851dd` | refactor(api): give each take its own model |
 | #359 | `dba7fe2da3` | fix(api): count only usable BTC for a BSQ fee |
+| #386 | `afe5be6850` | docs: add 1.10.13 release notes |
+| #385 | `0a5ed10619` | Keep unrevealed vote data out of logs |
+| #387 | `b804805999` | fix(api): take an offer by its payload hash |
+| #387 | `20bc2cd8df` | fix(api): refuse an ambiguous offer id |
+| #388 | `a514e07b23` | test(apitest): keep e2e phase reports and summary |
+| #388 | `9cdcfe8fca` | test(apitest): confirm fee tx in CancelOfferTest |
+| #389 | `348802589e` | docs(agents): add boundary validation skill |
+| #392 | `9735f73fe1` | refactor(cli): share the check of an offer hash |
+| #392 | `25d774bbe3` | fix(cli): add --offer-hash to getoffer |
+| #392 | `f02006a6d5` | fix(api): check the given offer in the core take |
+| #392 | `03b41f1504` | docs(api): correct the texts of the offer hash |
+| #392 | `7ed4a58312` | refactor(api): share the check of the offer price |
+| #392 | `fe3c9bf0f3` | fix(api): answer getoffer without a market price |
+| #392 | `a6fea12c23` | refactor(api): classify an offer after one lookup |
+| #392 | `ab4158cfd4` | fix(api): find the offer category by payload hash |
+| #393 | `c3a441855d` | feat(dao): activate scheduled DAO rules at 980500 |
+| #393 | `1eb8664890` | feat(p2p): move onion address proof cutoff earlier |
+| #396 | `4b546fb309` | Add bm-addresses-v0009.json Update daoStateHash.checkpoints |
+| #396 | `f24de2c935` | Skips extended attributes in the copy task |
+| #396 | `f42f3c39c4` | Update resources |
+| #396 | `1f844f77c8` | Refresh the bundled DAO audit evidence |
+| #265 | `d91e7c5c16` | fix(dao): do not report the output of a confiscated bond as spendable BSQ |
+| #265 | `e61321d346` | fix(dao): count a confiscated bond only as confiscated in the bond totals |
+| #265 | `7fce710b16` | docs(dao): state that the output of a confiscated bond is in no balance |
+| #265 | `1e8d1d219a` | docs(dao): name the confiscation gap of a later lockup input as open item |
+| #265 | `9377a7e126` | docs(dao): scope confiscation gap to old unlocks |
+| #265 | `134d37cd54` | test(dao): cover the parser's confiscation lookup |
+| #265 | `7765ff01e7` | test(dao): cover a mature post-fork confiscation |
+| #265 | `6e9c534725` | test(trade): pin the BSQ swap spendability guard |
+| #265 | `523d0cd4e1` | docs(dao): record the locked total as a known gap |
+| #265 | `f84216fb7c` | docs(dao): narrow the BTC balance claim in 4.1 |
 
 ## Contributors
 
