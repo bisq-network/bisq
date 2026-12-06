@@ -1,13 +1,15 @@
 # Bisq 1.10.13 Notable Changes
 
 > **Draft. The maintainer completes it before the release** (see the list at the top of `full-release-notes.md`):
-> it covers `release-candidate-v1.10.13` through `42e5542b1d`. The commits are named by their hashes on that branch;
+> it covers `release-candidate-v1.10.13` through `3250851fc8`. The commits are named by their hashes on that branch;
 > link them to `https://github.com/bisq-network/bisq/commit/<hash>`.
 
-Bisq 1.10.13 schedules two DAO consensus rules (unlock input rule and blind-vote payload commitment), signs outbound
-Tor onion address claims and hardens inbound P2P connections, updates Tor to 0.4.9.17, prevents BSQ outputs from
-being spent as BTC inputs, hardens BSQ swap signing and take-offer validation across desktop and API, and requires
-explicit terms acceptance in headless applications.
+Bisq 1.10.13 schedules two DAO consensus rules (unlock input rule and blind-vote payload commitment), refreshes the
+bundled mainnet DAO and P2P data stores through block `978 961`, signs outbound Tor onion address claims and hardens
+inbound P2P connections, updates Tor to 0.4.9.17, prevents BSQ outputs from being spent as BTC inputs and confiscated
+bond outputs from being treated as spendable BSQ, binds API offer takes to the offer payload hash, hardens BSQ swap
+signing and take-offer validation across desktop and API, and requires explicit terms acceptance in headless
+applications.
 
 ## DAO and Consensus
 
@@ -24,7 +26,12 @@ explicit terms acceptance in headless applications.
   (`983 117`).
 - Blind-vote admission closes once the vote-reveal phase begins. Nodes recover committed blind votes from stored
   alternatives, report a missed vote result for replay, recheck startup broadcasts after sync, advance past declined
-  blind votes, and stop a vote when payload admission fails.
+  blind votes, stop a vote when payload admission fails, and keep unrevealed local vote choices and encryption keys out
+  of DAO logs.
+- **Confiscated bond outputs**: unlock outputs of confiscated bonds are not reported as spendable BSQ after their lock
+  time expires (resolving the unlock transaction from the confiscated lockup output as well as the parser's first-input
+  check), so the BSQ wallet does not select them and BSQ swap sellers refuse them. The BSQ wallet unlocking balance and
+  DAO supply totals count a confiscated bond only as confiscated.
 - BSQ transactions keep outputs that may carry BSQ out of their BTC inputs and recheck BTC inputs before signing.
   BSQ wallet BTC sends require parsed blocks and known issuance outcomes, bind BSQ funding to wallet history, estimate
   fees with eligible BTC inputs, and count only usable BTC for BSQ trade fees.
@@ -33,9 +40,9 @@ explicit terms acceptance in headless applications.
 - Non-seed nodes omit seed-node-only payloads from `GetDataResponse` without truncating the remaining items.
 
 Related commits: `cfd858dd48`, `53d84fd58c`, `e566333e82`, `1905163b13`, `8f1603cae6`, `655661c634`, `0a0fad3404`,
-`5ee93ca78a`, `76a3bc044e`, `63c350815a`, `d3aa03d869`, `1a3d50cccc`, `1efca20e0d`, `b3237a2f8e`, `b3134446be`,
-`9af41a7898`, `9f9e597401`, `851bde5e4a`, `65a588be1c`, `0d711bda2b`, `807429fbe3`, `adb24b688c`, `c9233b875e`,
-`167bf42fa6`.
+`5ee93ca78a`, `c3a441855d`, `76a3bc044e`, `63c350815a`, `d3aa03d869`, `1a3d50cccc`, `1efca20e0d`, `b3237a2f8e`,
+`0a5ed10619`, `d91e7c5c16`, `e61321d346`, `b3134446be`, `9af41a7898`, `9f9e597401`, `851bde5e4a`, `65a588be1c`,
+`0d711bda2b`, `807429fbe3`, `adb24b688c`, `c9233b875e`, `167bf42fa6`.
 
 ## Network, Tor and P2P Security
 
@@ -57,10 +64,10 @@ Related commits: `cfd858dd48`, `53d84fd58c`, `e566333e82`, `1905163b13`, `8f1603
 - **Proof-of-work and Tor v3 validation**: unreadable proofs of work return false, and Tor v3 address validation
   requires the dot separator.
 
-Related commits: `382e362512`, `0c364312f3`, `91a105f5ab`, `b830d1c1dd`, `2ac5a97048`, `28d6413c82`, `4ccc95902c`,
-`2ada12e489`, `574a4210a3`, `c9fad91af5`, `903fcbd8e4`, `ef8c92a30b`, `5eb1e91dd8`, `dbb261df76`, `5b75b9867c`,
-`9becc386e4`, `78d717e9e8`, `1b52bd314a`, `8d4d426549`, `7a71f6ec06`, `02a64e45e2`, `2f85563df7`, `049c8fed50`,
-`984e663c0f`.
+Related commits: `382e362512`, `0c364312f3`, `91a105f5ab`, `b830d1c1dd`, `2ac5a97048`, `28d6413c82`, `1eb8664890`,
+`4ccc95902c`, `2ada12e489`, `574a4210a3`, `c9fad91af5`, `903fcbd8e4`, `ef8c92a30b`, `5eb1e91dd8`, `dbb261df76`,
+`5b75b9867c`, `9becc386e4`, `78d717e9e8`, `1b52bd314a`, `8d4d426549`, `7a71f6ec06`, `02a64e45e2`, `2f85563df7`,
+`049c8fed50`, `984e663c0f`.
 
 ## Trade Protocol, BSQ Swaps and Disputes
 
@@ -97,16 +104,24 @@ Related commits: `e0bc0fc4d5`, `44f1d4e122`, `9439735a2d`, `2e47feae9a`, `d77e06
 - **Loopback binding**: when `--apiHost` is `127.0.0.1` or `::1`, the daemon listens on both loopback addresses of the
   API port (unless the host lacks the other address) so another local process cannot claim it. The CLI connects to
   `127.0.0.1` by default.
+- **Payload-hash offer takes and lookups**: `OfferInfo` carries `offer_payload_hash` (shown as `Offer Hash` in CLI offer
+  tables), and offer takes use `TakeOfferByHash` (`takeoffer --offer-id ... --offer-hash ...`) to bind the take to the
+  exact offer terms inspected by the client; legacy ID-only `TakeOffer` calls fail with `FAILED_PRECONDITION`.
+  `getoffer`, `getbsqswapoffer`, and `GetOfferCategory` accept an optional `offer_payload_hash` (`getoffer --offer-hash`),
+  refuse ambiguous offer IDs when called without a hash, and `getoffer` answers `UNAVAILABLE` when a market-price-based
+  offer currently has no market price. Core take methods verify offer kind and take eligibility directly.
 - **Offer and take validation**: `getoffers` and `takeoffer` enforce offer-book admission; `getbsqswapoffer` uses the
   swap lookup; `takeoffer` requires node readiness, checks maker fees, spendable funds, usable BTC for BSQ fees, BSQ
   fee credits matching desktop, BSQ swap amounts, requested amounts, and per-request fee currency; each take uses its
   own model and answers only once.
-- **Rate limits and CLI**: calls above the API rate limit are stopped without running the service method. Error messages
-  to clients use `Locale.ROOT`. The CLI sends the BTC amount written by the user and refuses non-positive amounts.
+- **Rate limits and CLI**: calls above the API rate limit are stopped without running the service method, and default or
+  configured `TakeOffer` rate limits carry over to `TakeOfferByHash`. Error messages to clients use `Locale.ROOT`. The
+  CLI sends the BTC amount written by the user and refuses non-positive amounts.
 
 Related commits: `2e2267c40d`, `a7fc0d0196`, `b652e76aba`, `24f677517f`, `f770e307af`, `63ab09b4c1`, `ba3d8a8b19`,
 `397222c91e`, `39106ef8b4`, `5be2ab4b6e`, `7408ed6775`, `48e9e19b94`, `c8ac09183b`, `b3bf87ece1`, `37c8f2d0c6`,
-`b4db06e652`, `d6c29b95e6`, `c2b0959a26`, `102e7fca3a`, `43bfa7da7e`, `dba7fe2da3`.
+`b4db06e652`, `d6c29b95e6`, `c2b0959a26`, `102e7fca3a`, `43bfa7da7e`, `dba7fe2da3`, `b804805999`, `20bc2cd8df`,
+`25d774bbe3`, `f02006a6d5`, `fe3c9bf0f3`, `a6fea12c23`, `ab4158cfd4`.
 
 ## Desktop Application and Translations
 
@@ -126,6 +141,11 @@ Related commits: `8f56152d99`, `057733840d`, `183f566b41`, `ed482c5755`, `dc8297
 
 ## Operators, Build Tooling and CI
 
+- Bundled mainnet DAO and P2P resources are refreshed through block `978 961` (`DaoStateStore_BTC_MAINNET`,
+  `BsqBlocks_BTC_MAINNET`, `BlindVoteStore_BTC_MAINNET`, `ProposalStore_BTC_MAINNET`, `SignedWitnessStore_BTC_MAINNET`,
+  and `BurningManAccountingStore_v3_BTC_MAINNET` through `978 991`), together with `daoStateHash.checkpoints` through
+  `978 000`, `bm-addresses-v0009.json`, and updated DAO resource audit baselines; `copy_dbs.sh` skips extended
+  attributes (`cp -aX`).
 - Seed-node installer trusts only the pinned Amazon Corretto key for its apt source.
 - Gradle dependency verification parses the keyring with Bouncy Castle, restricts regex-scoped keys to the groups they
   sign, scopes the Google API client key to its cloud and http-client POMs, and fails the signature report on keys
@@ -133,9 +153,11 @@ Related commits: `8f56152d99`, `057733840d`, `183f566b41`, `ed482c5755`, `dc8297
 - `gradle.properties` increases Maven Central retry attempts and backoff to handle HTTP 429 rate limits.
 - Release scripts (`replace_version_number.sh`, `insert_snapshot_version.sh`) edit only version values, and the
   release-builder image fails early on unusable apt snapshots.
-- CI builds desktop installers on each platform with smoke tests, hardens GitHub Actions workflow verification, runs
-  the workflow policy test in CI, and updates `setup-java` and `codeql-action` via Dependabot.
+- CI builds desktop installers on each platform with smoke tests, preserves per-phase e2e HTML reports and failure
+  summaries, hardens GitHub Actions workflow verification, runs the workflow policy test in CI, and updates
+  `setup-java` and `codeql-action` via Dependabot.
 - Regtest Gradle tasks (`bitcoind`, `seednode`, `desktop`) and IDEA run configurations were updated.
 
-Related commits: `a968021222`, `ffef408510`, `6d7e492f19`, `5e2db8a030`, `dd6d7ac1c8`, `b61b6ad394`, `241016115e`,
-`ef83fa207b`, `95156a3f4e`, `0d3634523d`, `ec406b13f1`, `54ee2e022f`, `c5fd7713c1`.
+Related commits: `4b546fb309`, `f24de2c935`, `f42f3c39c4`, `1f844f77c8`, `a968021222`, `ffef408510`, `6d7e492f19`,
+`5e2db8a030`, `dd6d7ac1c8`, `b61b6ad394`, `241016115e`, `ef83fa207b`, `95156a3f4e`, `a514e07b23`, `0d3634523d`,
+`ec406b13f1`, `54ee2e022f`, `c5fd7713c1`.
