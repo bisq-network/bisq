@@ -47,10 +47,11 @@ user can take a presented offer, for example with one of their payment accounts,
    Bisq v1 offer which passes it answers with an error which says that the offer is no BSQ offer.
 
    For the ID of an offer of the user the answers differ, whether the offer passes or not:
-   - `getoffer` returns an open offer of the user, also a deactivated one, as the user manages their
-     offers with this request;
-   - the other requests for an offer to take, such as `takeoffer` and `getbsqswapoffer`, answer that the
-     user cannot take their own offer, if the node holds the offer among the offers of the network.
+   - `getoffer` without a payload hash returns an open offer of the user, also a deactivated one, as the
+     user manages their offers with this request;
+   - the other requests for an offer to take, such as `takeoffer`, `getbsqswapoffer` and `getoffer` with
+     a payload hash, answer that the user cannot take their own offer, if the node holds the offer among
+     the offers of the network.
 
 ## Trust model
 

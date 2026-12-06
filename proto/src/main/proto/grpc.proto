@@ -42,7 +42,7 @@ message GetMethodHelpReply {
 
 
 message GetOfferCategoryRequest {
-    string id = 1;          // The offer's unique identifier.
+    string id = 1;          // The offer's ID. The maker chooses it, so several offers can have it.
     bool is_my_offer = 2;   // Whether the offer was created by the user or not.
 }
 
@@ -63,7 +63,8 @@ message GetBsqSwapOfferReply {
 message GetOfferRequest {
     string id = 1;  // The offer's ID.
     // The payload hash of the offer, from its OfferInfo. Optional. If set, the daemon returns only the offer with
-    // this ID and this payload.
+    // this ID and this payload, as an offer to take: it refuses an offer of the user. A daemon of an earlier
+    // version ignores the field, so the client checks the payload hash of the answer.
     string offer_payload_hash = 2;
 }
 
