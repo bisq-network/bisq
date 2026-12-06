@@ -8,19 +8,36 @@ SYNOPSIS
 --------
 getoffer
 		--offer-id=<offer-id>
+		[--offer-hash=<offer-hash>]
 
 DESCRIPTION
 -----------
-List an existing offer's details.  The offer must not be one of your own.
-The offer must be available to take with one of your matching payment accounts.
+List an existing offer's details.
+
+Without the offer-hash parameter the offer is one of your open offers with the ID, also a deactivated one,
+or else the offer with the ID which is available to take with one of your matching payment accounts.
+The maker chooses the ID of an offer, so several offers can have the same ID.  If more than one of them
+can be meant, the request is refused:  name the offer by its ID and its Offer Hash.
+
+With the offer-hash parameter the offer is the one with the ID and the hash, looked up as takeoffer looks
+it up:  it must be available to take with one of your matching payment accounts, and it must not be one
+of your own.
 
 OPTIONS
 -------
 --offer-id
 		The ID of the buy or sell offer to view.
 
+--offer-hash
+		The payload hash of the offer to view, 64 hex digits:  the Offer Hash of the offer's row in the
+		output of getoffers.
+
 EXAMPLES
 --------
 To view an offer with ID 83e8b2e2-51b6-4f39-a748-3ebd29c22aea:
 $ ./bisq-cli --password=xyz --port=9998 getoffer --offer-id=83e8b2e2-51b6-4f39-a748-3ebd29c22aea
+
+To view the offer with that ID and the Offer Hash f6fd556e64dc6c5f0180d674c0949061785f715aaf02f4ad70a954588a173de5:
+$ ./bisq-cli --password=xyz --port=9998 getoffer --offer-id=83e8b2e2-51b6-4f39-a748-3ebd29c22aea \
+    --offer-hash=f6fd556e64dc6c5f0180d674c0949061785f715aaf02f4ad70a954588a173de5
 

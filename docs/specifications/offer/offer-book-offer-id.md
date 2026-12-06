@@ -45,6 +45,10 @@ application lists such offers, and how a client of the API names the offer which
    client chooses the amount within the amount range of the offer. A take without an amount is made for
    the amount of the offer. For an offer with a price relative to the market price the hash fixes the
    margin, and the trade uses the market price at the time of the take, as in the desktop application.
+7. A client accepts the answer to a `getoffer` with a payload hash only if the answer carries that payload
+   hash, whatever the case of its hex digits. A daemon of an earlier version does not know the payload
+   hash of the request and answers with an offer with the ID, which can be another offer. The CLI makes
+   this check, also for the lookup with which `takeoffer` chooses the protocol of the take.
 
 ## Rationale
 
@@ -69,3 +73,6 @@ application lists such offers, and how a client of the API names the offer which
   which the API does not present is not part of the offer book, and it does not stand in the way of the
   one which the API presents. An offer of the user counts whether the API presents it or not, as a
   request for an offer to take tells the user that the offer is their own.
+- API rule 7: a daemon of an earlier version ignores the payload hash of a `getoffer` for the reason
+  which made the take a method of its own, see rule 4. A lookup starts nothing, so `getoffer` keeps its
+  method, and the client checks the answer.

@@ -426,6 +426,44 @@ public class OptionParsersTest {
         }
     }
 
+    // getoffer names the offer by its ID, and by its payload hash if given
+    @Test
+    public void testGetOfferWithAndWithoutOfferHash() {
+        String[] withoutHash = new String[]{
+                PASSWORD_OPT,
+                getoffer.name(),
+                "--" + OPT_OFFER_ID + "=" + "ABC-OFFER-ID"
+        };
+        var parser = new GetOfferOptionParser(withoutHash).parse();
+        assertEquals("ABC-OFFER-ID", parser.getOfferId());
+        assertTrue(parser.getOfferHash().isEmpty());
+
+        String upperCaseOfferHash = OFFER_HASH.toUpperCase(Locale.ROOT);
+        String[] withHash = new String[]{
+                PASSWORD_OPT,
+                getoffer.name(),
+                "--" + OPT_OFFER_ID + "=" + "ABC-OFFER-ID",
+                "--" + OPT_OFFER_HASH + "=" + upperCaseOfferHash
+        };
+        assertEquals(upperCaseOfferHash, new GetOfferOptionParser(withHash).parse().getOfferHash().orElseThrow());
+    }
+
+    @Test
+    public void testGetOfferWithInvalidOfferHash() {
+        for (String offerHash : new String[]{"", OFFER_HASH.substring(1), OFFER_HASH + "0",
+                "g" + OFFER_HASH.substring(1)}) {
+            String[] args = new String[]{
+                    PASSWORD_OPT,
+                    getoffer.name(),
+                    "--" + OPT_OFFER_ID + "=" + "ABC-OFFER-ID",
+                    "--" + OPT_OFFER_HASH + "=" + offerHash
+            };
+            Throwable exception = assertThrows(RuntimeException.class, () -> new GetOfferOptionParser(args).parse());
+            assertEquals("invalid offer hash: '" + offerHash + "' is not a hash of 64 hex digits",
+                    exception.getMessage());
+        }
+    }
+
     @Test
     public void testTakeOfferSelection() {
         String upperCaseOfferHash = OFFER_HASH.toUpperCase(Locale.ROOT);

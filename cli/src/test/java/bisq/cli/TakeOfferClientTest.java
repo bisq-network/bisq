@@ -39,6 +39,7 @@ import java.io.PrintStream;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -46,9 +47,10 @@ import org.junit.jupiter.api.Test;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-// A take names the offer by its ID and the payload hash of its listing, see
+// A take, and getoffer with a hash, name the offer by its ID and the payload hash of its listing, see
 // docs/specifications/offer/offer-book-offer-id.md
 class TakeOfferClientTest {
     private static final String OFFER_HASH = "0123456789abcdef".repeat(4);
@@ -84,11 +86,24 @@ class TakeOfferClientTest {
                     @Override
                     public void getOffer(GetOfferRequest request, StreamObserver<GetOfferReply> responseObserver) {
                         offerLookups.add(request);
+                        // The daemon answers with the hash in lower case. A daemon of a version without payload
+                        // hashes does not know the hash of the request and answers with an offer with the ID.
+                        String hash = request.getId().startsWith("old")
+                                ? ""
+                                : request.getOfferPayloadHash().toLowerCase(Locale.ROOT);
                         responseObserver.onNext(GetOfferReply.newBuilder()
                                 .setOffer(OfferInfo.newBuilder()
                                         .setId(request.getId())
-                                        .setOfferPayloadHash(request.getOfferPayloadHash())
-                                        .setIsBsqSwapOffer(request.getId().startsWith("swap")))
+                                        .setOfferPayloadHash(hash)
+                                        .setIsBsqSwapOffer(request.getId().startsWith("swap"))
+                                        .setDirection("BUY")
+                                        .setPrice("10000")
+                                        .setMinAmount(100_000)
+                                        .setAmount(200_000)
+                                        .setMinVolume("10")
+                                        .setVolume("20")
+                                        .setBaseCurrencyCode("BTC")
+                                        .setCounterCurrencyCode("EUR"))
                                 .build());
                         responseObserver.onCompleted();
                     }
@@ -131,6 +146,48 @@ class TakeOfferClientTest {
         assertEquals(List.of(GetOfferRequest.newBuilder().setId("offerId").setOfferPayloadHash(OFFER_HASH).build()),
                 offerLookups);
         assertEquals(OFFER_HASH, offer.getOfferPayloadHash());
+    }
+
+    @Test
+    void aLookupWithAnUpperCaseHashAcceptsTheAnswerWithTheLowerCaseHash() {
+        OfferInfo offer = client.getOffer("offerId", OFFER_HASH.toUpperCase(Locale.ROOT));
+
+        assertEquals(OFFER_HASH, offer.getOfferPayloadHash());
+    }
+
+    @Test
+    void aLookupRefusesAnAnswerWithoutThePayloadHashOfTheRequest() {
+        IllegalStateException refusal = assertThrows(IllegalStateException.class,
+                () -> client.getOffer("oldDaemonOfferId", OFFER_HASH));
+
+        assertTrue(refusal.getMessage().contains(OFFER_HASH), refusal.getMessage());
+    }
+
+    // The daemon refuses a lookup by an ID which several offers have, and names the payload hash as the remedy
+    @Test
+    void theGetofferCommandLooksTheOfferUpByItsIdAndThePayloadHash() {
+        String output = runCli("getoffer", "--offer-id=offerId", "--offer-hash=" + OFFER_HASH);
+
+        assertEquals(List.of(GetOfferRequest.newBuilder().setId("offerId").setOfferPayloadHash(OFFER_HASH).build()),
+                offerLookups);
+        assertTrue(output.contains(OFFER_HASH), output);
+    }
+
+    @Test
+    void theGetofferCommandWithoutAPayloadHashLooksTheOfferUpByItsIdOnly() {
+        String output = runCli("getoffer", "--offer-id=offerId");
+
+        assertEquals(List.of(GetOfferRequest.newBuilder().setId("offerId").build()), offerLookups);
+        assertTrue(output.contains("offerId"), output);
+    }
+
+    @Test
+    void theTakeofferCommandTakesNothingIfTheDaemonIgnoresThePayloadHash() {
+        assertThrows(IllegalStateException.class, () -> runCli("takeoffer", "--offer-id=oldDaemonOfferId",
+                "--offer-hash=" + OFFER_HASH, "--payment-account-id=accountId"));
+
+        assertTrue(takesByPayloadHash.isEmpty());
+        assertTrue(takesById.isEmpty());
     }
 
     @Test
