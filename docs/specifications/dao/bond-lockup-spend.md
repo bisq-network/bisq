@@ -92,11 +92,11 @@ consensus rule. The security of every bond therefore rests on the parser's spend
 - Historical behaviour is preserved so that reparsing old blocks reproduces the persisted DAO state: below the
   activation height a non-unlock spend of a lockup output is parsed as an ordinary BSQ transfer, a zero valued
   lockup spend is not recorded, and the burnt BSQ of an invalid transaction omits prematurely spent unlock inputs.
-- No non-unlock lockup spend exists in mainnet history up to the DAO state snapshot at chain height 976481. The
-  bundled block history contains 196 lockups: 104 remain unspent and all 92 spent lockups were spent by formal unlock
-  transactions. The interval after the previous audit, heights 971801 through 976481, contains one new `REPUTATION`
-  lockup and three unlock transactions, each of which spends a `REPUTATION` lockup. Heights 963121 through 963349 immediately before mainnet activation contain one lockup, two unlock
-  transactions and no other lockup spend.
+- No non-unlock lockup spend exists in mainnet history up to the DAO state snapshot at chain height 978961. The
+  bundled block history contains 197 lockups: 105 remain unspent and all 92 spent lockups were spent by canonical
+  unlock transactions. The interval after the previous audit, heights 976482 through 978961, contains one new
+  `REPUTATION` lockup and no unlock transactions. Heights 963121 through 963349 immediately before mainnet
+  activation contain one lockup, two unlock transactions and no other lockup spend.
 
 ## Block data integrity
 
