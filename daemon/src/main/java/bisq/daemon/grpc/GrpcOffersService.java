@@ -68,6 +68,7 @@ import static bisq.proto.grpc.GetOfferCategoryReply.OfferCategory.FIAT;
 import static bisq.proto.grpc.GetOfferCategoryReply.OfferCategory.UNKNOWN;
 import static bisq.proto.grpc.GetOfferCategoryReply.newBuilder;
 import static bisq.proto.grpc.OffersGrpc.*;
+import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.concurrent.TimeUnit.MINUTES;
 import static java.util.concurrent.TimeUnit.SECONDS;
 
@@ -363,7 +364,14 @@ class GrpcOffersService extends OffersImplBase {
                 )));
     }
 
+    // With a payload hash the request names an offer to take, which it finds as a take finds it. See
+    // docs/specifications/offer/offer-book-offer-id.md.
     private Offer getOfferOfCategoryRequest(GetOfferCategoryRequest req) {
+        String payloadHash = req.getOfferPayloadHash();
+        if (!payloadHash.isEmpty()) {
+            checkArgument(!req.getIsMyOffer(), "a request for an offer of the user names the offer by its id only");
+            return coreApi.getOffer(req.getId(), payloadHash);
+        }
         return req.getIsMyOffer()
                 ? coreApi.getMyOffer(req.getId()).getOffer()
                 : coreApi.getOffer(req.getId());

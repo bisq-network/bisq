@@ -35,17 +35,20 @@ application lists such offers, and how a client of the API names the offer which
 4. The daemon refuses the take method of earlier clients, which names the offer by its ID only, with the
    status `FAILED_PRECONDITION`, before it looks up an offer. The text of the answer tells the client to
    upgrade. A request of the take by payload hash without a payload hash is refused by rule 3.
-5. `getoffer` and `getbsqswapoffer` with a payload hash answer with the offer with the ID and the payload
-   hash, found as a take finds it. For an offer of the user they answer that the user cannot take their
-   own offer, if the node holds the offer among the offers of the network. Without a payload hash they
-   find the offer by its ID only, as `getoffercategory` does for an offer to take. Such a request is
-   refused with the status `FAILED_PRECONDITION` if more than one offer with the ID counts. An offer
-   counts if the API presents it, see [`offer-book-admission.md`](offer-book-admission.md), or if it is an
-   offer of the user. A `getoffer` without a payload hash for the ID of an open offer of the user answers
-   with that offer, as rule 5 of [`offer-book-admission.md`](offer-book-admission.md) says. While the node
-   has no recent market price for an offer with a price relative to the market price, `getoffer` answers a
-   request for it with the status `UNAVAILABLE` and the text with which a take is refused, see rule 3 of
-   the offer and wallet rules in [`take-offer-preconditions.md`](take-offer-preconditions.md).
+5. `getoffer`, `getbsqswapoffer` and, for an offer to take, `getoffercategory` with a payload hash answer
+   for the offer with the ID and the payload hash, found as a take finds it. For an offer of the user
+   they answer that the user cannot take their own offer, if the node holds the offer among the offers of
+   the network. Without a payload hash they find the offer by its ID only. Such a request is refused with
+   the status `FAILED_PRECONDITION` if more than one offer with the ID counts. An offer counts if the API
+   presents it, see [`offer-book-admission.md`](offer-book-admission.md), or if it is an offer of the
+   user. A `getoffer` without a payload hash for the ID of an open offer of the user answers with that
+   offer, as rule 5 of [`offer-book-admission.md`](offer-book-admission.md) says. A `getoffercategory`
+   for an offer of the user finds the open offer of the user with the ID, and it is refused as an invalid
+   argument if it has a payload hash. While the node has no recent market price for an offer with a price
+   relative to the market price, `getoffer` answers a request for it with the status `UNAVAILABLE` and
+   the text with which a take is refused, see rule 3 of the offer and wallet rules in
+   [`take-offer-preconditions.md`](take-offer-preconditions.md). The answer of `getoffercategory` does
+   not need the price.
 6. The payload hash fixes the terms of the offer, not those of the trade which the client chooses. The
    client chooses the amount within the amount range of the offer. A take without an amount is made for
    the amount of the offer. For an offer with a price relative to the market price the hash fixes the
@@ -54,8 +57,10 @@ application lists such offers, and how a client of the API names the offer which
 7. A client accepts the answer to a `getoffer` or a `getbsqswapoffer` with a payload hash only if the
    answer carries that payload hash, whatever the case of its hex digits. A daemon of an earlier version
    does not know the payload hash of the request and answers with an offer with the ID, which can be
-   another offer. The CLI makes this check, also for the lookup with which `takeoffer` chooses the
-   protocol of the take.
+   another offer. The CLI makes this check for `getoffer`. The answer of `getoffercategory` carries no
+   payload hash. `takeoffer` of the CLI uses it only to choose the options of the take: a daemon with the
+   take by payload hash takes no other offer, see rule 2, and one without it answers the take as a method
+   which it does not know, see the rationale of rule 4.
 
 ## Rationale
 
@@ -81,8 +86,14 @@ application lists such offers, and how a client of the API names the offer which
   one which the API presents. An offer of the user counts whether the API presents it or not, as a
   request for an offer to take tells the user that the offer is their own.
 - API rule 5, no market price: the answer of `getoffer` shows the price of the offer, which the node
-  does not know then. `takeoffer` of the CLI looks the offer up before the take, so the lookup gives the
-  answer of the take, and the client can try again later.
+  does not know then. It gets the status and the text of a take, so the client can try again later.
+- API rule 5, `getoffercategory`: `takeoffer` of the CLI parses other options for a BSQ swap offer than
+  for a Bisq v1 offer, so it asks for the category of the offer before the take. With the payload hash
+  the answer is for the offer which it takes. The answer needs no price, so without a market price the
+  take gives its own answer. The lookup has its own limit of calls, so a client can check an offer with
+  `getoffer` and take it right after. A payload hash names an offer to take: a request which asks for an
+  offer of the user and has a payload hash is refused rather than answered without the hash.
 - API rule 7: a daemon of an earlier version ignores the payload hash of a lookup for the reason which
   made the take a method of its own, see rule 4. A lookup starts nothing, so the lookups keep their
-  methods, and the client checks the answer.
+  methods. The client checks the answer of a lookup of the offer. The category needs no check, as it only
+  chooses the options of a take by payload hash.

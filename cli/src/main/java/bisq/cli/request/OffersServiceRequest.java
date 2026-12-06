@@ -54,12 +54,15 @@ public class OffersServiceRequest {
         this.grpcStubs = grpcStubs;
     }
 
-    public OfferCategory getAvailableOfferCategory(String offerId) {
-        return getOfferCategory(offerId, false);
+    // The category of the offer to take with the ID and the payload hash. A daemon which does not know the hash
+    // of this request ignores it and answers for an offer with the ID. The answer only chooses the options of a
+    // take, and the take by payload hash takes no other offer. See docs/specifications/offer/offer-book-offer-id.md.
+    public OfferCategory getAvailableOfferCategory(String offerId, String offerPayloadHash) {
+        return getOfferCategory(offerId, offerPayloadHash, false);
     }
 
     public OfferCategory getMyOfferCategory(String offerId) {
-        return getOfferCategory(offerId, true);
+        return getOfferCategory(offerId, "", true);
     }
 
     public OfferInfo createBsqSwapOffer(String direction,
@@ -310,10 +313,11 @@ public class OffersServiceRequest {
                 .collect(toList());
     }
 
-    private OfferCategory getOfferCategory(String offerId, boolean isMyOffer) {
+    private OfferCategory getOfferCategory(String offerId, String offerPayloadHash, boolean isMyOffer) {
         var request = GetOfferCategoryRequest.newBuilder()
                 .setId(offerId)
                 .setIsMyOffer(isMyOffer)
+                .setOfferPayloadHash(offerPayloadHash)
                 .build();
         return grpcStubs.offersService.getOfferCategory(request).getOfferCategory();
     }

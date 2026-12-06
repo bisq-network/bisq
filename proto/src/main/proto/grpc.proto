@@ -44,6 +44,10 @@ message GetMethodHelpReply {
 message GetOfferCategoryRequest {
     string id = 1;          // The offer's ID. The maker chooses it, so several offers can have it.
     bool is_my_offer = 2;   // Whether the offer was created by the user or not.
+    // The payload hash of an offer to take, from its OfferInfo. Optional. If set, the answer is the category of
+    // the offer with this ID and this payload, found as a take finds it. The daemon refuses it in a request with
+    // is_my_offer. A daemon of an earlier version ignores the field and answers for an offer with the ID.
+    string offer_payload_hash = 3;
 }
 
 message GetOfferCategoryReply {

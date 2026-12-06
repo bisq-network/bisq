@@ -19,6 +19,7 @@ package bisq.daemon.grpc;
 
 import bisq.core.api.CoreApi;
 import bisq.core.api.exception.CannotTakeOfferException;
+import bisq.core.api.exception.FailedPreconditionException;
 import bisq.core.api.exception.NotFoundException;
 import bisq.core.api.model.OfferInfo;
 import bisq.core.offer.Offer;
@@ -186,8 +187,7 @@ class GrpcOffersServiceTest {
         verify(coreApi, never()).getOffer(anyString());
     }
 
-    // A take of such an offer is refused with the status UNAVAILABLE, so the client can try again. The take command of
-    // the CLI looks the offer up before the take.
+    // A take of such an offer is refused with the status UNAVAILABLE, so the client can try again later
     @Test
     void theLookupOfAnOfferWithoutAMarketPriceWithAPayloadHashGetsTheAnswerOfATake() {
         CoreApi coreApi = coreApiOfANodeWithoutAMarketPrice();
@@ -295,6 +295,55 @@ class GrpcOffersServiceTest {
         assertEquals(BSQ_SWAP, categoryOf(service,
                 GetOfferCategoryRequest.newBuilder().setId("offerId").setIsMyOffer(true).build()));
         verify(coreApi, never()).getOffer(any());
+    }
+
+    // takeoffer of the CLI asks for the category of the offer to take with its payload hash. The answer is for the
+    // offer of the payload, and it needs no price, which an offer with a price relative to the market price has not
+    // while the node has no recent market price.
+    @Test
+    void theCategoryOfAnOfferToTakeWithAPayloadHashIsThatOfTheOfferOfThePayload() {
+        CoreApi coreApi = coreApiOfANodeWithoutAMarketPrice();
+        when(coreApi.getOffer("offerId"))
+                .thenThrow(new FailedPreconditionException("several offers have the id 'offerId'"));
+        Offer fiatOfferWithoutAPrice = offer("BTC", "EUR", false);
+        Offer bsqSwapOffer = offer("BSQ", "BTC", true);
+        String fiatOfferHash = "11".repeat(32);
+        String bsqSwapOfferHash = "22".repeat(32);
+        when(coreApi.getOffer("offerId", fiatOfferHash)).thenReturn(fiatOfferWithoutAPrice);
+        when(coreApi.getOffer("offerId", bsqSwapOfferHash)).thenReturn(bsqSwapOffer);
+        GrpcOffersService service = new GrpcOffersService(coreApi, new GrpcExceptionHandler());
+
+        assertEquals(FIAT, categoryOf(service, categoryRequest("offerId").toBuilder()
+                .setOfferPayloadHash(fiatOfferHash)
+                .build()));
+        assertEquals(BSQ_SWAP, categoryOf(service, categoryRequest("offerId").toBuilder()
+                .setOfferPayloadHash(bsqSwapOfferHash)
+                .build()));
+        verify(coreApi, never()).getOffer(anyString());
+    }
+
+    // A payload hash names an offer to take, and an offer of the user is looked up by its ID
+    @Test
+    void aRequestForTheCategoryOfAnOfferOfTheUserWithAPayloadHashIsRefused() {
+        CoreApi coreApi = mock(CoreApi.class);
+        @SuppressWarnings("unchecked")
+        StreamObserver<GetOfferCategoryReply> responseObserver = mock(StreamObserver.class);
+        GrpcOffersService service = new GrpcOffersService(coreApi, new GrpcExceptionHandler());
+
+        assertThrows(StatusRuntimeException.class, () -> service.getOfferCategory(categoryRequest("offerId").toBuilder()
+                        .setIsMyOffer(true)
+                        .setOfferPayloadHash(OFFER_PAYLOAD_HASH)
+                        .build(),
+                responseObserver));
+
+        ArgumentCaptor<Throwable> error = ArgumentCaptor.forClass(Throwable.class);
+        verify(responseObserver).onError(error.capture());
+        verify(responseObserver, never()).onNext(any());
+        Status status = ((StatusRuntimeException) error.getValue()).getStatus();
+        assertEquals(Status.Code.INVALID_ARGUMENT, status.getCode());
+        assertEquals("a request for an offer of the user names the offer by its id only", status.getDescription());
+        verify(coreApi, never()).getMyOffer(any());
+        verify(coreApi, never()).getOffer(any(), any());
     }
 
     private static Offer offer(String baseCurrencyCode, String counterCurrencyCode, boolean isBsqSwapOffer) {
