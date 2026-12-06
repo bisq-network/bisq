@@ -18,6 +18,7 @@
 package bisq.core.api;
 
 import bisq.core.api.exception.NotAvailableException;
+import bisq.core.api.exception.NotFoundException;
 import bisq.core.btc.wallet.BtcWalletService;
 import bisq.core.offer.Offer;
 import bisq.core.offer.OfferUtil;
@@ -63,6 +64,8 @@ class CoreTradesServiceTakeOfferRefusalTest {
     private static final long AMOUNT = 1_000_000;
 
     private CoreTradesService coreTradesService;
+    private CoreWalletsService coreWalletsService;
+    private CoreOffersService coreOffersService;
     private BtcWalletService btcWalletService;
     private MempoolService mempoolService;
     private OfferUtil offerUtil;
@@ -88,9 +91,11 @@ class CoreTradesServiceTakeOfferRefusalTest {
         when(offer.getId()).thenReturn("offerId");
         when(offer.getMinAmount()).thenReturn(Coin.valueOf(AMOUNT));
         when(offer.getAmount()).thenReturn(Coin.valueOf(AMOUNT));
+        coreWalletsService = mock(CoreWalletsService.class);
+        coreOffersService = mock(CoreOffersService.class);
         coreTradesService = new CoreTradesService(new CoreContext(),
-                mock(CoreWalletsService.class),
-                mock(CoreOffersService.class),
+                coreWalletsService,
+                coreOffersService,
                 btcWalletService,
                 offerUtil,
                 mock(BsqSwapTradeManager.class),
@@ -124,6 +129,7 @@ class CoreTradesServiceTakeOfferRefusalTest {
 
     @Test
     void aBsqSwapTakeWhichFailsAPreconditionStartsNothing() {
+        when(offer.isBsqSwapOffer()).thenReturn(true);
         NotAvailableException refusal = new NotAvailableException("reason");
         doThrow(refusal).when(takeOfferPreconditions).verify(offer);
 
@@ -134,6 +140,66 @@ class CoreTradesServiceTakeOfferRefusalTest {
 
         assertSame(refusal, exception);
         verifyNoInteractions(bsqSwapTakeOfferModel, mempoolService, tradeManager);
+    }
+
+    // The core take gets the offer from its caller, and it takes only an offer which a lookup returns, see
+    // docs/specifications/offer/offer-book-offer-id.md
+    @Test
+    void aTakeOfAnOfferWhichALookupDoesNotReturnStartsNothing() {
+        NotFoundException refusal = new NotFoundException("offer with id 'offerId' not found");
+        doThrow(refusal).when(coreOffersService).verifyOfferCanStillBeTaken(offer);
+
+        NotFoundException exception = assertThrows(NotFoundException.class,
+                () -> coreTradesService.takeOffer(offer, "accountId", "BTC", AMOUNT, () -> true, trade -> {
+                }, errorMessage -> {
+                }, MakerFeeTxCheck::failOnException));
+
+        assertSame(refusal, exception);
+        verifyNoInteractions(coreWalletsService, takeOfferPreconditions, user, offerUtil, takeOfferModel, mempoolService,
+                tradeManager);
+    }
+
+    @Test
+    void aBsqSwapTakeOfAnOfferWhichALookupDoesNotReturnStartsNothing() {
+        when(offer.isBsqSwapOffer()).thenReturn(true);
+        NotFoundException refusal = new NotFoundException("offer with id 'offerId' not found");
+        doThrow(refusal).when(coreOffersService).verifyOfferCanStillBeTaken(offer);
+
+        NotFoundException exception = assertThrows(NotFoundException.class,
+                () -> coreTradesService.takeBsqSwapOffer(offer, AMOUNT, trade -> {
+                }, errorMessage -> {
+                }));
+
+        assertSame(refusal, exception);
+        verifyNoInteractions(coreWalletsService, takeOfferPreconditions, bsqSwapTakeOfferModel, mempoolService,
+                tradeManager);
+    }
+
+    // The caller chooses the protocol of the take by the kind of the offer
+    @Test
+    void aTakeOfABsqSwapOfferStartsNothing() {
+        when(offer.isBsqSwapOffer()).thenReturn(true);
+
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> coreTradesService.takeOffer(offer, "accountId", "BTC", AMOUNT, () -> true, trade -> {
+                }, errorMessage -> {
+                }, MakerFeeTxCheck::failOnException));
+
+        assertEquals("offer with id 'offerId' is a bsq swap offer", exception.getMessage());
+        verifyNoInteractions(coreOffersService, coreWalletsService, takeOfferPreconditions, user, offerUtil,
+                takeOfferModel, mempoolService, tradeManager);
+    }
+
+    @Test
+    void aBsqSwapTakeOfAnOfferWhichIsNoBsqSwapOfferStartsNothing() {
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> coreTradesService.takeBsqSwapOffer(offer, AMOUNT, trade -> {
+                }, errorMessage -> {
+                }));
+
+        assertEquals("offer with id 'offerId' is not a bsq swap offer", exception.getMessage());
+        verifyNoInteractions(coreOffersService, coreWalletsService, takeOfferPreconditions, bsqSwapTakeOfferModel,
+                mempoolService, tradeManager);
     }
 
     @Test
@@ -202,6 +268,7 @@ class CoreTradesServiceTakeOfferRefusalTest {
     // answered in that case.
     @Test
     void aBsqSwapTakeWhichTheModelRefusesIsAnswered() {
+        when(offer.isBsqSwapOffer()).thenReturn(true);
         when(bsqSwapTakeOfferModel.getMaxTradeLimit()).thenReturn(AMOUNT);
         when(bsqSwapTakeOfferModel.getMissingFundsAsCoin()).thenReturn(Coin.ZERO);
         ErrorMessageHandler errorMessageHandler = mock(ErrorMessageHandler.class);

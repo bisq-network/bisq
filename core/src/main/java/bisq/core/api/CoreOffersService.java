@@ -186,7 +186,7 @@ class CoreOffersService {
     // take its place.
     void verifyOfferCanStillBeTaken(Offer offer) {
         if (!isPayloadInOfferBook(offer) || !isAvailableOffer(offer))
-            throw new NotFoundException(format("offer with id '%s' not found", offer.getId()));
+            throw offerNotFound(offer.getId(), Utilities.encodeToHex(offer.getOfferPayloadHash()));
     }
 
     // A request which names an offer by its ID and the payload hash of its listing gets that offer only. The maker

@@ -115,7 +115,7 @@ class CoreTradesServiceTakeOfferAmountTest {
     @Test
     void aBsqSwapAmountAboveTheSwapLimitIsRefused() {
         when(bsqSwapTakeOfferModel.getMaxTradeLimit()).thenReturn(AMOUNT - 1);
-        Offer offer = offer();
+        Offer offer = bsqSwapOffer();
 
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
                 () -> coreTradesService.takeBsqSwapOffer(offer, AMOUNT, trade -> {
@@ -133,7 +133,7 @@ class CoreTradesServiceTakeOfferAmountTest {
     void aBsqSwapAmountAtTheSwapLimitIsTaken() {
         when(bsqSwapTakeOfferModel.getMaxTradeLimit()).thenReturn(AMOUNT);
         when(bsqSwapTakeOfferModel.getMissingFundsAsCoin()).thenReturn(Coin.ZERO);
-        Offer offer = offer();
+        Offer offer = bsqSwapOffer();
 
         coreTradesService.takeBsqSwapOffer(offer, AMOUNT, trade -> {
         }, errorMessage -> {
@@ -172,10 +172,10 @@ class CoreTradesServiceTakeOfferAmountTest {
                 mock(TradeUtil.class),
                 mock(User.class));
 
-        coreTradesService.takeBsqSwapOffer(offer(), AMOUNT, trade -> {
+        coreTradesService.takeBsqSwapOffer(bsqSwapOffer(), AMOUNT, trade -> {
         }, errorMessage -> {
         });
-        coreTradesService.takeBsqSwapOffer(offer(), MIN_AMOUNT, trade -> {
+        coreTradesService.takeBsqSwapOffer(bsqSwapOffer(), MIN_AMOUNT, trade -> {
         }, errorMessage -> {
         });
 
@@ -268,7 +268,7 @@ class CoreTradesServiceTakeOfferAmountTest {
 
     @Test
     void aSubDustBsqSwapAmountIsRefusedBeforeTouchingTheModel() {
-        Offer dustSwapOffer = offer();
+        Offer dustSwapOffer = bsqSwapOffer();
         when(dustSwapOffer.getMinAmount()).thenReturn(Coin.valueOf(545));
         when(dustSwapOffer.getAmount()).thenReturn(Coin.valueOf(545));
 
@@ -292,6 +292,12 @@ class CoreTradesServiceTakeOfferAmountTest {
         when(offer.getAmount()).thenReturn(Coin.valueOf(AMOUNT));
         when(offer.getPrice()).thenReturn(Price.valueOf("EUR", 500_000_000));
         when(offer.getOfferPayload()).thenReturn(Optional.of(mock(OfferPayload.class)));
+        return offer;
+    }
+
+    private static Offer bsqSwapOffer() {
+        Offer offer = offer();
+        when(offer.isBsqSwapOffer()).thenReturn(true);
         return offer;
     }
 }

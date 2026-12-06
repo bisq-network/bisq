@@ -235,6 +235,7 @@ class CoreTradesServiceTakeOfferMakerFeeCheckTest {
     // A BSQ swap offer has no maker fee transaction
     @Test
     void aBsqSwapTakeMakesNoCheck() {
+        when(offer.isBsqSwapOffer()).thenReturn(true);
         when(bsqSwapTakeOfferModel.getMaxTradeLimit()).thenReturn(AMOUNT);
         when(bsqSwapTakeOfferModel.getMissingFundsAsCoin()).thenReturn(Coin.ZERO);
 
