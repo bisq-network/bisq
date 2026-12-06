@@ -162,6 +162,63 @@ same bonded-asset hash, and it does not by itself permanently revoke the bonded 
 proposal UI. See [bonded-roles.md](bonded-roles.md) §7 and
 [bonded-reputation.md](bonded-reputation.md) §1.1 for currently unmet cases.
 
+### 4.1 A confiscated bond is not spendable BSQ
+
+Confiscation does not move the Bitcoin output; the owner's key still controls it. The parser enforces
+the confiscation when the output is spent: the spending transaction gets no BSQ value from that input,
+and the output stays in the DAO UTXO set as unspent.
+
+So the DAO UTXO set alone does not tell whether an output is BSQ which can be spent.
+
+**Requirement:** code which decides whether an output is spendable BSQ, such as the coin selection of
+the BSQ wallet and the check of the buyer's BSQ inputs in a BSQ swap, must answer no for the lockup
+output and for the unlock output of a confiscated bond, also after the lock time has passed, and for an
+unlock output which the parser takes as the one of a confiscated bond (see the known gap of the
+consensus rules below). Otherwise the owner's wallet offers the output as BSQ, and the peer of a BSQ
+swap signs its BTC for an input which carries no BSQ.
+
+The output of a confiscated bond is therefore in no balance of the owner's wallet: it is not spendable
+BSQ, and the wallet does not take it for bitcoin either, as the DAO state holds it as unspent BSQ (see
+[btc-inputs-of-bsq-transactions.md](btc-inputs-of-bsq-transactions.md)). The owner cannot move the
+bitcoin value of the output with the wallet. This holds for a confiscated lockup output as well, and it
+puts no funds of other users at risk.
+
+The unlock transaction of a confiscated bond is found from the confiscated lockup output: it is the
+transaction which spent that output, as in the confiscation itself. This does not depend on the
+position of the lockup output among the inputs of the unlock transaction.
+
+The totals of bonded BSQ which the DAO shows (locked up, unlocking, unlocked and confiscated) count a
+confiscated bond only as confiscated, with its unlock transaction found in the same way.
+
+**Known gap:** the locked up total is the BSQ of all lockup outputs which are not confiscated, minus
+the unlocking and the unlocked BSQ. It therefore still counts a bond which a non-canonical spend ended
+(§2.1) as locked up. Open item `supply-locked-counts-burnt-bonds`.
+
+**Known gap (consensus):** below the activation height of the unlock input rule, an unlock transaction
+can spend the lockup output with any input (§2). When the parser decides whether an unlock output
+belongs to a confiscated bond, it looks only at the first input of the unlock transaction. If another
+input spends the lockup output, a confiscation of the bond while it is unlocking is recorded and the
+bond is `CONFISCATED`, but the parser does not enforce it on the unlock output: a spend of that output
+after the lock time carries its BSQ. Until the gap is closed, the requirement above still holds for
+such an unlock output: the wallet does not select it and a BSQ swap peer does not accept it, but the
+consensus rules do not prevent a hand-built transfer of it.
+
+The same lookup takes an unlock output as the one of a confiscated bond if the first input of the
+unlock transaction spends an output of a confiscated lockup transaction, whichever bond the
+transaction unlocks. A spend of that unlock output carries no BSQ.
+
+From the activation height on, the first input of an unlock transaction spends the lockup output which
+it unlocks, so the parser finds the unlocked bond for every unlock transaction from that height on. An
+earlier unlock transaction can still be unlocking after that height. In the bundled mainnet history up
+to height 976481, every unlock transaction spends its lockup output with its first input, and no bond
+is confiscated.
+
+**Open item `dao-confiscation-evasion-later-input`:** once the chain has passed the activation height,
+check whether an unlock transaction above height 976481 and below the activation height spends its
+lockup output with another input than the first. Only such a transaction needs a parser rule, from a
+new activation height, which takes the bond of its unlock output from the spend of the lockup output,
+as the confiscation does. That is a consensus change and needs its own activation decision.
+
 ## 5. Freshness and fail-closed rebuilds
 
 The DAO state can be rolled back and rebuilt (reorg, resync, snapshot restore). Bond collections are
