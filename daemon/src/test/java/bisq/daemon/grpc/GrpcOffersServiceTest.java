@@ -25,6 +25,9 @@ import bisq.core.offer.Offer;
 import bisq.core.offer.OpenOffer;
 
 import bisq.proto.grpc.GetBsqSwapOfferReply;
+import bisq.proto.grpc.GetOfferCategoryReply;
+import bisq.proto.grpc.GetOfferCategoryReply.OfferCategory;
+import bisq.proto.grpc.GetOfferCategoryRequest;
 import bisq.proto.grpc.GetOfferReply;
 import bisq.proto.grpc.GetOfferRequest;
 
@@ -39,6 +42,9 @@ import org.mockito.MockedStatic;
 
 import org.junit.jupiter.api.Test;
 
+import static bisq.proto.grpc.GetOfferCategoryReply.OfferCategory.ALTCOIN;
+import static bisq.proto.grpc.GetOfferCategoryReply.OfferCategory.BSQ_SWAP;
+import static bisq.proto.grpc.GetOfferCategoryReply.OfferCategory.FIAT;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
@@ -257,5 +263,59 @@ class GrpcOffersServiceTest {
         verify(responseObserver).onNext(GetBsqSwapOfferReply.newBuilder().setBsqSwapOffer(answer).build());
         verify(responseObserver).onCompleted();
         verify(coreApi, never()).getBsqSwapOffer(anyString());
+    }
+
+    // getoffercategory classifies the offer which the lookup for a take finds, or an open offer of the user
+    @Test
+    void theCategoryOfAnOfferToTakeIsThatOfTheOfferOfTheLookupForATake() {
+        CoreApi coreApi = mock(CoreApi.class);
+        Offer fiatOffer = offer("BTC", "EUR", false);
+        Offer altcoinOffer = offer("XMR", "BTC", false);
+        Offer bsqSwapOffer = offer("BSQ", "BTC", true);
+        when(coreApi.getOffer("fiatOfferId")).thenReturn(fiatOffer);
+        when(coreApi.getOffer("altcoinOfferId")).thenReturn(altcoinOffer);
+        when(coreApi.getOffer("bsqSwapOfferId")).thenReturn(bsqSwapOffer);
+        GrpcOffersService service = new GrpcOffersService(coreApi, new GrpcExceptionHandler());
+
+        assertEquals(FIAT, categoryOf(service, categoryRequest("fiatOfferId")));
+        assertEquals(ALTCOIN, categoryOf(service, categoryRequest("altcoinOfferId")));
+        assertEquals(BSQ_SWAP, categoryOf(service, categoryRequest("bsqSwapOfferId")));
+        verify(coreApi, never()).getMyOffer(any());
+    }
+
+    @Test
+    void theCategoryOfAnOfferOfTheUserIsThatOfItsOpenOffer() {
+        CoreApi coreApi = mock(CoreApi.class);
+        OpenOffer myOpenOffer = mock(OpenOffer.class);
+        Offer bsqSwapOffer = offer("BSQ", "BTC", true);
+        when(myOpenOffer.getOffer()).thenReturn(bsqSwapOffer);
+        when(coreApi.getMyOffer("offerId")).thenReturn(myOpenOffer);
+        GrpcOffersService service = new GrpcOffersService(coreApi, new GrpcExceptionHandler());
+
+        assertEquals(BSQ_SWAP, categoryOf(service,
+                GetOfferCategoryRequest.newBuilder().setId("offerId").setIsMyOffer(true).build()));
+        verify(coreApi, never()).getOffer(any());
+    }
+
+    private static Offer offer(String baseCurrencyCode, String counterCurrencyCode, boolean isBsqSwapOffer) {
+        Offer offer = mock(Offer.class);
+        when(offer.getBaseCurrencyCode()).thenReturn(baseCurrencyCode);
+        when(offer.getCounterCurrencyCode()).thenReturn(counterCurrencyCode);
+        when(offer.isBsqSwapOffer()).thenReturn(isBsqSwapOffer);
+        return offer;
+    }
+
+    private static GetOfferCategoryRequest categoryRequest(String offerId) {
+        return GetOfferCategoryRequest.newBuilder().setId(offerId).build();
+    }
+
+    private static OfferCategory categoryOf(GrpcOffersService service, GetOfferCategoryRequest request) {
+        @SuppressWarnings("unchecked")
+        StreamObserver<GetOfferCategoryReply> responseObserver = mock(StreamObserver.class);
+        service.getOfferCategory(request, responseObserver);
+        ArgumentCaptor<GetOfferCategoryReply> reply = ArgumentCaptor.forClass(GetOfferCategoryReply.class);
+        verify(responseObserver).onNext(reply.capture());
+        verify(responseObserver).onCompleted();
+        return reply.getValue().getOfferCategory();
     }
 }

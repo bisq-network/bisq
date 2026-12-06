@@ -20,6 +20,7 @@ package bisq.daemon.grpc;
 import bisq.core.api.CoreApi;
 import bisq.core.api.model.OfferInfo;
 import bisq.core.offer.Offer;
+import bisq.core.offer.OfferUtil;
 import bisq.core.offer.OpenOffer;
 
 import bisq.proto.grpc.CancelOfferReply;
@@ -91,7 +92,7 @@ class GrpcOffersService extends OffersImplBase {
     public void getOfferCategory(GetOfferCategoryRequest req,
                                  StreamObserver<GetOfferCategoryReply> responseObserver) {
         try {
-            OfferCategory category = getOfferCategory(req.getId(), req.getIsMyOffer());
+            OfferCategory category = getOfferCategory(getOfferOfCategoryRequest(req));
             var reply = newBuilder()
                     .setOfferCategory(category)
                     .build();
@@ -362,12 +363,18 @@ class GrpcOffersService extends OffersImplBase {
                 )));
     }
 
-    private OfferCategory getOfferCategory(String offerId, boolean isMyOffer) {
-        if (coreApi.isAltcoinOffer(offerId, isMyOffer))
+    private Offer getOfferOfCategoryRequest(GetOfferCategoryRequest req) {
+        return req.getIsMyOffer()
+                ? coreApi.getMyOffer(req.getId()).getOffer()
+                : coreApi.getOffer(req.getId());
+    }
+
+    private static OfferCategory getOfferCategory(Offer offer) {
+        if (OfferUtil.isAltcoinOffer(offer))
             return ALTCOIN;
-        else if (coreApi.isFiatOffer(offerId, isMyOffer))
+        else if (OfferUtil.isFiatOffer(offer))
             return FIAT;
-        else if (coreApi.isBsqSwapOffer(offerId, isMyOffer))
+        else if (offer.isBsqSwapOffer())
             return BSQ_SWAP;
         else
             return UNKNOWN;
