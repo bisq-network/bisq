@@ -162,6 +162,11 @@ public class CoreApi {
         return coreOffersService.getOffer(id, payloadHash);
     }
 
+    // A request for an offer whose price the node does not know gets the answer of a take of the offer
+    public void verifyOfferHasPrice(Offer offer) {
+        TakeOfferPreconditions.verifyOfferHasPrice(offer);
+    }
+
     public Offer getBsqSwapOffer(String id, String payloadHash) {
         return coreOffersService.getBsqSwapOffer(id, payloadHash);
     }

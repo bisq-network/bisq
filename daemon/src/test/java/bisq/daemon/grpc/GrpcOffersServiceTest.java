@@ -43,6 +43,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
@@ -177,6 +178,56 @@ class GrpcOffersServiceTest {
         Status status = ((StatusRuntimeException) error.getValue()).getStatus();
         assertEquals(Status.Code.NOT_FOUND, status.getCode());
         verify(coreApi, never()).getOffer(anyString());
+    }
+
+    // A take of such an offer is refused with the status UNAVAILABLE, so the client can try again. The take command of
+    // the CLI looks the offer up before the take.
+    @Test
+    void theLookupOfAnOfferWithoutAMarketPriceWithAPayloadHashGetsTheAnswerOfATake() {
+        CoreApi coreApi = coreApiOfANodeWithoutAMarketPrice();
+        Offer offer = offerWithoutAPrice();
+        when(coreApi.getOffer("offerId", OFFER_PAYLOAD_HASH)).thenReturn(offer);
+
+        assertTheAnswerIsThatTheMarketPriceIsMissing(coreApi,
+                GetOfferRequest.newBuilder().setId("offerId").setOfferPayloadHash(OFFER_PAYLOAD_HASH).build());
+    }
+
+    @Test
+    void theLookupOfAnOfferWithoutAMarketPriceByItsIdGetsTheAnswerOfATake() {
+        CoreApi coreApi = coreApiOfANodeWithoutAMarketPrice();
+        Offer offer = offerWithoutAPrice();
+        when(coreApi.findMyOpenOffer("offerId")).thenReturn(Optional.empty());
+        when(coreApi.getOffer("offerId")).thenReturn(offer);
+
+        assertTheAnswerIsThatTheMarketPriceIsMissing(coreApi, GetOfferRequest.newBuilder().setId("offerId").build());
+    }
+
+    private static CoreApi coreApiOfANodeWithoutAMarketPrice() {
+        CoreApi coreApi = mock(CoreApi.class);
+        doCallRealMethod().when(coreApi).verifyOfferHasPrice(any());
+        return coreApi;
+    }
+
+    private static Offer offerWithoutAPrice() {
+        Offer offer = mock(Offer.class);
+        when(offer.getId()).thenReturn("offerId");
+        when(offer.getPrice()).thenReturn(null);
+        return offer;
+    }
+
+    private static void assertTheAnswerIsThatTheMarketPriceIsMissing(CoreApi coreApi, GetOfferRequest request) {
+        @SuppressWarnings("unchecked")
+        StreamObserver<GetOfferReply> responseObserver = mock(StreamObserver.class);
+        GrpcOffersService service = new GrpcOffersService(coreApi, new GrpcExceptionHandler());
+
+        assertThrows(StatusRuntimeException.class, () -> service.getOffer(request, responseObserver));
+
+        ArgumentCaptor<Throwable> error = ArgumentCaptor.forClass(Throwable.class);
+        verify(responseObserver).onError(error.capture());
+        verify(responseObserver, never()).onNext(any());
+        Status status = ((StatusRuntimeException) error.getValue()).getStatus();
+        assertEquals(Status.Code.UNAVAILABLE, status.getCode());
+        assertEquals("no market price is available for offer with id 'offerId'", status.getDescription());
     }
 
     @Test

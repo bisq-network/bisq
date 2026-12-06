@@ -42,7 +42,10 @@ application lists such offers, and how a client of the API names the offer which
    refused with the status `FAILED_PRECONDITION` if more than one offer with the ID counts. An offer
    counts if the API presents it, see [`offer-book-admission.md`](offer-book-admission.md), or if it is an
    offer of the user. A `getoffer` without a payload hash for the ID of an open offer of the user answers
-   with that offer, as rule 5 of [`offer-book-admission.md`](offer-book-admission.md) says.
+   with that offer, as rule 5 of [`offer-book-admission.md`](offer-book-admission.md) says. While the node
+   has no recent market price for an offer with a price relative to the market price, `getoffer` answers a
+   request for it with the status `UNAVAILABLE` and the text with which a take is refused, see rule 3 of
+   the offer and wallet rules in [`take-offer-preconditions.md`](take-offer-preconditions.md).
 6. The payload hash fixes the terms of the offer, not those of the trade which the client chooses. The
    client chooses the amount within the amount range of the offer. A take without an amount is made for
    the amount of the offer. For an offer with a price relative to the market price the hash fixes the
@@ -77,6 +80,9 @@ application lists such offers, and how a client of the API names the offer which
   which the API does not present is not part of the offer book, and it does not stand in the way of the
   one which the API presents. An offer of the user counts whether the API presents it or not, as a
   request for an offer to take tells the user that the offer is their own.
+- API rule 5, no market price: the answer of `getoffer` shows the price of the offer, which the node
+  does not know then. `takeoffer` of the CLI looks the offer up before the take, so the lookup gives the
+  answer of the take, and the client can try again later.
 - API rule 7: a daemon of an earlier version ignores the payload hash of a lookup for the reason which
   made the take a method of its own, see rule 4. A lookup starts nothing, so the lookups keep their
   methods, and the client checks the answer.

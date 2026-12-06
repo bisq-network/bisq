@@ -126,16 +126,21 @@ class GrpcOffersService extends OffersImplBase {
                          StreamObserver<GetOfferReply> responseObserver) {
         try {
             String offerId = req.getId();
+            // An offer with a price relative to the market price has no price while the node has no recent market
+            // price, and the answer needs the price
             OfferInfo offerInfo;
             if (req.getOfferPayloadHash().isEmpty()) {
                 Optional<OpenOffer> myOpenOffer = coreApi.findMyOpenOffer(offerId);
                 Offer offer = myOpenOffer.map(OpenOffer::getOffer)
                         .orElseGet(() -> coreApi.getOffer(offerId));
+                coreApi.verifyOfferHasPrice(offer);
                 offerInfo = myOpenOffer.map(OfferInfo::toMyOfferInfo)
                         .orElseGet(() -> toOfferInfo(offer));
             } else {
                 // The offer to take which the client has chosen, as the take looks it up
-                offerInfo = toOfferInfo(coreApi.getOffer(offerId, req.getOfferPayloadHash()));
+                Offer offer = coreApi.getOffer(offerId, req.getOfferPayloadHash());
+                coreApi.verifyOfferHasPrice(offer);
+                offerInfo = toOfferInfo(offer);
             }
             var reply = GetOfferReply.newBuilder()
                     .setOffer(offerInfo.toProtoMessage())
