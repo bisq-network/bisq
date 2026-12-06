@@ -37,7 +37,7 @@ import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
 final class OnionAddressAuthentication {
-    static final Instant ACTIVATION = Instant.parse("2027-03-01T00:00:00Z");
+    static final Instant ACTIVATION = Instant.parse("2027-01-07T00:00:00Z");
     static final long TOLERANCE_MS = Duration.ofHours(4).toMillis();
     static final int NONCE_BYTES = 16;
 

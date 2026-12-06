@@ -43,7 +43,7 @@ Related commits: `cfd858dd48`, `53d84fd58c`, `e566333e82`, `1905163b13`, `8f1603
 - **Onion address proof**: outbound Tor connections sign their first sender-address claim with the node's existing
   64-byte expanded Ed25519 onion service key (carried in `NetworkEnvelope` field 64, `onion_address_proof`). Receivers
   retain the last 65,536 nonces and check a 4-hour clock window. Unsigned or stale inbound claims remain accepted at
-  low trust until **March 1, 2027 at 00:00 UTC**, after which they close the connection.
+  low trust until **January 7, 2027 at 00:00 UTC**, after which they close the connection.
 - **Inbound connection isolation**: inbound connections cannot displace outbound connections during housekeeping,
   cannot modify persisted or reported peer failure records, and cannot supply capability observations. Signed inbound
   addresses can be advertised as discovery hints (sampled fairly up to the connection limit). Undecodable direct

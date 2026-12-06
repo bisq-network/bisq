@@ -54,7 +54,7 @@ application envelope.
 
 ## Activation and legacy peers
 
-Before **March 1, 2027 at 00:00 UTC**, an unsigned first address claim or a correctly signed claim
+Before **January 7, 2027 at 00:00 UTC**, an unsigned first address claim or a correctly signed claim
 outside the four-hour window can carry ordinary messages at low trust. From activation, either
 claim closes an inbound Tor connection. A connection admitted with such a claim before activation
 closes at the next incoming message. Anonymous bootstrap can run before the first claim. Localhost

@@ -44,7 +44,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 class OnionAddressAuthenticationTest {
-    private static final Instant NOW = Instant.parse("2027-03-01T00:00:00Z");
+    private static final Instant NOW = Instant.parse("2027-01-07T00:00:00Z");
     private final OnionServiceKey senderKey = OnionServiceKeyStorage.generate(new SecureRandom());
     private final OnionServiceKey receiverKey = OnionServiceKeyStorage.generate(new SecureRandom());
     private final NodeAddress sender = new NodeAddress(senderKey.getOnionAddress(), 9999);
@@ -98,7 +98,7 @@ class OnionAddressAuthenticationTest {
 
     @Test
     void activationUsesTheReceiversUtcClock() {
-        Instant activation = Instant.parse("2027-03-01T00:00:00Z");
+        Instant activation = Instant.parse("2027-01-07T00:00:00Z");
         assertFalse(node(receiver, activation.minusMillis(1)).isRequired());
         assertTrue(node(receiver, activation).isRequired());
     }

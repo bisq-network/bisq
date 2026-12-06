@@ -21,7 +21,7 @@
 
 - Tor library updated to v1.0.3 (Tor 0.4.9.17).
 - Outbound Tor connections now sign their first sender-address claim with the node's onion service key. Unsigned or
-  stale inbound claims remain accepted at low trust until **March 1, 2027 at 00:00 UTC**, after which they close the
+  stale inbound claims remain accepted at low trust until **January 7, 2027 at 00:00 UTC**, after which they close the
   connection.
 - Inbound connections can no longer displace outbound connections, overwrite dialed peer records, or forge capability
   observations.

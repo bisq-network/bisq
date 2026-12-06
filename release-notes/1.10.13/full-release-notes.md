@@ -15,7 +15,7 @@
 >   2026-12-31). Otherwise move them before publication. Set `disableDaoBelowVersion` as described in
 >   `docs/release-checklist.md`.
 > - `onion-proof-cutoff-confirm`: confirm that the deployment schedule gives traders time to upgrade before the
->   inbound onion address proof cutoff (**March 1, 2027 at 00:00 UTC**) and coordinate `disableTradeBelowVersion` in
+>   inbound onion address proof cutoff (**January 7, 2027 at 00:00 UTC**) and coordinate `disableTradeBelowVersion` in
 >   the signed filter.
 > - `security-fix-disclosure-level`: the notes describe the effect of the security fixes, not how to exploit them.
 >   Decide whether that level of detail may be published at the release, or only after most nodes updated.
@@ -50,7 +50,7 @@ pinned at `bf20e2a088` (`v1.0.3`, Tor `0.4.9.17`).
   vote-reveal phase (`983 117`). Users starting `1.10.13` after RESULT block `983 577` must resync DAO state from
   resources if prompted.
 - **Inbound onion address proof**: outbound Tor connections sign their first sender-address claim with the node's
-  existing onion service key. Unsigned or stale inbound claims remain accepted at low trust until **March 1, 2027 at
+  existing onion service key. Unsigned or stale inbound claims remain accepted at low trust until **January 7, 2027 at
   00:00 UTC**. From that cutoff on, they close the inbound Tor connection.
 - **Headless `--acceptTerms`**: the daemon and bridge no longer accept the terms and conditions automatically on a
   new data directory (or after a terms update). Start once with `--acceptTerms=true` to accept and store them;
@@ -153,7 +153,7 @@ See `notable-changes.md` for the changes grouped by topic, with their commits.
 - The Bitcoin connections drop the SOCKS credentials of `--torStreamIsolation`, so they share one isolation group.
 - Trade statistics can be published by any peer; invented statistics can fill the 100,000 records of the writable
   store.
-- Inbound onion address proof enforcement begins on March 1, 2027 at 00:00 UTC; until then, unsigned legacy claims
+- Inbound onion address proof enforcement begins on January 7, 2027 at 00:00 UTC; until then, unsigned legacy claims
   remain accepted at low trust.
 
 ## Tests and Documentation
