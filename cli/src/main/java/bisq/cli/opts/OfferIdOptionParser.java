@@ -20,6 +20,8 @@ package bisq.cli.opts;
 
 import joptsimple.OptionSpec;
 
+import java.util.regex.Pattern;
+
 import static bisq.cli.opts.OptLabel.OPT_OFFER_ID;
 
 /**
@@ -27,6 +29,8 @@ import static bisq.cli.opts.OptLabel.OPT_OFFER_ID;
  * duplicated boilerplate.
  */
 public class OfferIdOptionParser extends AbstractMethodOptionParser implements MethodOpts {
+
+    private static final Pattern OFFER_HASH = Pattern.compile("[0-9a-fA-F]{64}");
 
     final OptionSpec<String> offerIdOpt = parser.accepts(OPT_OFFER_ID, "id of offer")
             .withRequiredArg();
@@ -52,6 +56,13 @@ public class OfferIdOptionParser extends AbstractMethodOptionParser implements M
             throw new IllegalArgumentException("no offer id specified");
 
         return this;
+    }
+
+    // The payload hash of an offer, as the listing of the offer shows it
+    static void checkOfferHash(String offerHash) {
+        if (!OFFER_HASH.matcher(offerHash).matches())
+            throw new IllegalArgumentException("invalid offer hash: '" + offerHash
+                    + "' is not a hash of 64 hex digits");
     }
 
     public String getOfferId() {
