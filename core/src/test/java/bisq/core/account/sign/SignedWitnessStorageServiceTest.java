@@ -115,6 +115,24 @@ class SignedWitnessStorageServiceTest {
         assertTrue(stores.put(recent.getHashAsByteArray(), recent, source));
     }
 
+    // Without dev privilege keys the legacy keys are the accepted arbitrator keys, and the date limit still applies
+    @ParameterizedTest
+    @EnumSource(PayloadSource.class)
+    void appliesTheDateLimitToALegacyKeyInTheAcceptedList(PayloadSource source) {
+        when(arbitrators.isPublicKeyInList(Utilities.encodeToHex(legacySigner.getPubKey()))).thenReturn(true);
+        AppendOnlyDataStoreService stores = new AppendOnlyDataStoreService();
+        stores.addService(service);
+        stores.readFromResourcesSync("_TEST");
+
+        long cutoff = ArbitratorWitnessVerifier.MAINNET_ARBITRATOR_WITNESS_DATE_LIMIT;
+        SignedWitness late = arbitratorWitness(legacySigner, cutoff);
+        SignedWitness historical = arbitratorWitness(legacySigner, cutoff - 1);
+
+        assertFalse(stores.put(late.getHashAsByteArray(), late, source));
+        assertTrue(service.getMap().isEmpty());
+        assertTrue(stores.put(historical.getHashAsByteArray(), historical, source));
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     @SuppressWarnings("unchecked")
