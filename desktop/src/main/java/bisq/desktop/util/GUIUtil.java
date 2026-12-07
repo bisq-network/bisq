@@ -428,9 +428,10 @@ public class GUIUtil {
                                                 Collection<PaymentAccount> importedAccounts) {
         String importedMsg = Res.get("guiUtil.accountImport.imported", path, msg);
         if (containsBsqAltcoinAccount(importedAccounts)) {
-            // An imported BSQ altcoin account carries a receiving address of the BSQ wallet it was
-            // exported from. If the user runs a different wallet now, received BSQ would be lost.
-            new Popup().warning(importedMsg + "\n\n" + Res.get("guiUtil.accountImport.bsqWarning")).show();
+            // An imported BSQ altcoin account keeps its original receiving address, which the user's
+            // current wallet may not control. The warning goes first so that popup truncation of a
+            // long account list cannot hide it.
+            new Popup().warning(Res.get("guiUtil.accountImport.bsqWarning") + "\n\n" + importedMsg).show();
         } else {
             new Popup().feedback(importedMsg).show();
         }
