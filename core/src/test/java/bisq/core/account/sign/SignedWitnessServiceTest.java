@@ -114,6 +114,7 @@ public class SignedWitnessServiceTest {
         when(arbitratorManager.isPublicKeyInList(any())).thenReturn(true);
         keyRing = mock(KeyRing.class);
         p2pService = mock(P2PService.class);
+        when(p2pService.addPersistableNetworkPayload(any(), anyBoolean())).thenReturn(true);
         filterPolicyService = mock(FilterPolicyService.class);
         signedWitnessService = new SignedWitnessService(keyRing, p2pService, arbitratorManager, null,
                 appendOnlyDataStoreService, filterPolicyService, false, clock);
@@ -952,6 +953,28 @@ public class SignedWitnessServiceTest {
         assertTrue(publish(signedWitness));
         assertTrue(signedWitnessService.getSignedWitnessMapValues().contains(signedWitness));
         verify(p2pService, times(1)).addPersistableNetworkPayload(any(PersistableNetworkPayload.class), anyBoolean());
+    }
+
+    @Test
+    public void publishDoesNotIndexAWitnessRejectedByTheStore() {
+        setupTrade();
+        SignedWitness witness = peersSignedWitness(NOW - 1000);
+        when(p2pService.addPersistableNetworkPayload(witness, true)).thenReturn(false);
+
+        assertFalse(publish(witness));
+        assertFalse(signedWitnessService.getSignedWitnessMapValues().contains(witness));
+    }
+
+    @Test
+    public void localSignersReportAStoreRejection() throws CryptoException {
+        when(p2pService.addPersistableNetworkPayload(any(), anyBoolean())).thenReturn(false);
+        when(keyRing.getSignatureKeyPair()).thenReturn(peer1KeyPair);
+
+        assertFalse(signedWitnessService.signAndPublishAccountAgeWitness(aew1, arbitrator1Key,
+                witnessOwner1PubKey, date1).isEmpty());
+        assertTrue(signedWitnessService.signAndPublishAccountAgeWitness(
+                SignedWitnessService.MINIMUM_TRADE_AMOUNT_FOR_SIGNING, aew2, peer2KeyPair.getPublic()).isEmpty());
+        assertTrue(signedWitnessService.getSignedWitnessMapValues().isEmpty());
     }
 
     @Test

@@ -105,8 +105,10 @@ must not fail payout processing; the witness is optional reputation data.
 
 ### Locally created witnesses
 
-Witnesses created and signed by the local node (a trader signing at payout, an arbitrator signing)
-carry the local current time and need no additional admission check.
+A locally published witness enters the reputation index only if the store accepts it. Signing and
+publication methods that return a result report a store rejection as a failure. A locally signed
+trade witness carries the local time.
+Locally signed arbitrator witnesses obey the same signer, signature and date rules as received ones.
 
 ## Known limitations
 

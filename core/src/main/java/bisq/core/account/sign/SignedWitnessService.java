@@ -304,8 +304,7 @@ public class SignedWitnessService {
         }
 
         log.info("Publish own signedWitness {}", signedWitness);
-        publishSignedWitness(signedWitness);
-        return true;
+        return publishSignedWitness(signedWitness);
     }
 
     // We compare the bounds directly instead of calculating a difference, so that a peer controlled extreme
@@ -368,7 +367,9 @@ public class SignedWitnessService {
                 peersPubKey,
                 time,
                 tradeAmount.value);
-        publishSignedWitness(signedWitness);
+        if (!publishSignedWitness(signedWitness)) {
+            return "Arbitrator witness was rejected by the store";
+        }
         log.info("Arbitrator signed witness {}", signedWitness);
         return "";
     }
@@ -401,7 +402,9 @@ public class SignedWitnessService {
                 peersPubKey.getEncoded(),
                 new Date().getTime(),
                 tradeAmount.value);
-        publishSignedWitness(signedWitness);
+        if (!publishSignedWitness(signedWitness)) {
+            return Optional.empty();
+        }
         log.info("Trader signed witness {}", signedWitness);
         return Optional.of(signedWitness);
     }
@@ -695,13 +698,16 @@ public class SignedWitnessService {
                 signedWitness.getWitnessOwnerPubKey().length > 0;
     }
 
-    private void publishSignedWitness(SignedWitness signedWitness) {
-        if (!signedWitnessMap.containsKey(signedWitness.getHashAsByteArray())) {
-            log.info("broadcast signed witness {}", signedWitness);
-            // We set reBroadcast to true to achieve better resilience.
-            p2PService.addPersistableNetworkPayload(signedWitness, true);
-            addToMap(signedWitness);
+    private boolean publishSignedWitness(SignedWitness signedWitness) {
+        if (signedWitnessMap.containsKey(signedWitness.getHashAsByteArray())) {
+            return true;
         }
+        log.info("broadcast signed witness {}", signedWitness);
+        if (!p2PService.addPersistableNetworkPayload(signedWitness, true)) {
+            return false;
+        }
+        addToMap(signedWitness);
+        return true;
     }
 
     @VisibleForTesting
