@@ -51,10 +51,10 @@ class BundledSignedWitnessStoreTest {
             } else if (witness.getVerificationMethod() == ARBITRATOR) {
                 arbitratorWitnesses++;
                 ECKey key = ECKey.fromPublicOnly(witness.getSignerPubKey());
-                if (!SignedWitnessService.isCanonicalMessageSignature(witness.getSignature(), key)) {
+                if (!ArbitratorWitnessVerifier.isCanonicalMessageSignature(witness.getSignature(), key)) {
                     violations.add("arbitrator signature not canonical: " + witness);
                 }
-                if (witness.getDate() >= SignedWitnessService.MAINNET_ARBITRATOR_WITNESS_DATE_LIMIT) {
+                if (witness.getDate() >= ArbitratorWitnessVerifier.MAINNET_ARBITRATOR_WITNESS_DATE_LIMIT) {
                     violations.add("arbitrator witness after the date limit: " + witness);
                 }
             } else {

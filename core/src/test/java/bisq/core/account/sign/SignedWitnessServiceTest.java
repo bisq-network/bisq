@@ -299,7 +299,7 @@ public class SignedWitnessServiceTest {
     // checks both witnesses in both orders
     @Test
     public void aWitnessOfAMainnetArbitratorCountsOnlyIfDatedBeforeArbitrationEnded() {
-        long limit = SignedWitnessService.MAINNET_ARBITRATOR_WITNESS_DATE_LIMIT;
+        long limit = ArbitratorWitnessVerifier.MAINNET_ARBITRATOR_WITNESS_DATE_LIMIT;
         SignedWitness before = new SignedWitness(ARBITRATOR, account1DataHash, signature1, signer1PubKey,
                 witnessOwner1PubKey, limit - 1, tradeAmount1);
         SignedWitness after = new SignedWitness(ARBITRATOR, account1DataHash, signature1, signer1PubKey,
@@ -639,7 +639,7 @@ public class SignedWitnessServiceTest {
                 signature1,
                 signer1PubKey,
                 witnessOwner1PubKey,
-                SignedWitnessService.MAINNET_ARBITRATOR_WITNESS_DATE_LIMIT - 1,
+                ArbitratorWitnessVerifier.MAINNET_ARBITRATOR_WITNESS_DATE_LIMIT - 1,
                 tradeAmount1);
         defaultService.addToMap(signedWitness);
         mainnetDataService.addToMap(signedWitness);
