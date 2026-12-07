@@ -114,6 +114,7 @@ public class SignedWitnessServiceTest {
         when(arbitratorManager.isPublicKeyInList(any())).thenReturn(true);
         keyRing = mock(KeyRing.class);
         p2pService = mock(P2PService.class);
+        when(p2pService.addPersistableNetworkPayload(any(), anyBoolean())).thenReturn(true);
         filterPolicyService = mock(FilterPolicyService.class);
         signedWitnessService = new SignedWitnessService(keyRing, p2pService, arbitratorManager, null,
                 appendOnlyDataStoreService, filterPolicyService, false, clock);
@@ -299,7 +300,7 @@ public class SignedWitnessServiceTest {
     // checks both witnesses in both orders
     @Test
     public void aWitnessOfAMainnetArbitratorCountsOnlyIfDatedBeforeArbitrationEnded() {
-        long limit = SignedWitnessService.MAINNET_ARBITRATOR_WITNESS_DATE_LIMIT;
+        long limit = ArbitratorWitnessVerifier.MAINNET_ARBITRATOR_WITNESS_DATE_LIMIT;
         SignedWitness before = new SignedWitness(ARBITRATOR, account1DataHash, signature1, signer1PubKey,
                 witnessOwner1PubKey, limit - 1, tradeAmount1);
         SignedWitness after = new SignedWitness(ARBITRATOR, account1DataHash, signature1, signer1PubKey,
@@ -639,7 +640,7 @@ public class SignedWitnessServiceTest {
                 signature1,
                 signer1PubKey,
                 witnessOwner1PubKey,
-                SignedWitnessService.MAINNET_ARBITRATOR_WITNESS_DATE_LIMIT - 1,
+                ArbitratorWitnessVerifier.MAINNET_ARBITRATOR_WITNESS_DATE_LIMIT - 1,
                 tradeAmount1);
         defaultService.addToMap(signedWitness);
         mainnetDataService.addToMap(signedWitness);
@@ -952,6 +953,28 @@ public class SignedWitnessServiceTest {
         assertTrue(publish(signedWitness));
         assertTrue(signedWitnessService.getSignedWitnessMapValues().contains(signedWitness));
         verify(p2pService, times(1)).addPersistableNetworkPayload(any(PersistableNetworkPayload.class), anyBoolean());
+    }
+
+    @Test
+    public void publishDoesNotIndexAWitnessRejectedByTheStore() {
+        setupTrade();
+        SignedWitness witness = peersSignedWitness(NOW - 1000);
+        when(p2pService.addPersistableNetworkPayload(witness, true)).thenReturn(false);
+
+        assertFalse(publish(witness));
+        assertFalse(signedWitnessService.getSignedWitnessMapValues().contains(witness));
+    }
+
+    @Test
+    public void localSignersReportAStoreRejection() throws CryptoException {
+        when(p2pService.addPersistableNetworkPayload(any(), anyBoolean())).thenReturn(false);
+        when(keyRing.getSignatureKeyPair()).thenReturn(peer1KeyPair);
+
+        assertFalse(signedWitnessService.signAndPublishAccountAgeWitness(aew1, arbitrator1Key,
+                witnessOwner1PubKey, date1).isEmpty());
+        assertTrue(signedWitnessService.signAndPublishAccountAgeWitness(
+                SignedWitnessService.MINIMUM_TRADE_AMOUNT_FOR_SIGNING, aew2, peer2KeyPair.getPublic()).isEmpty());
+        assertTrue(signedWitnessService.getSignedWitnessMapValues().isEmpty());
     }
 
     @Test
