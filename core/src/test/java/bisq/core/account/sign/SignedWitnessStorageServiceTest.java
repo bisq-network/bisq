@@ -17,21 +17,35 @@
 
 package bisq.core.account.sign;
 
-import bisq.network.p2p.storage.P2PDataStorage;
+import bisq.core.support.dispute.arbitration.arbitrator.ArbitratorManager;
+
+import bisq.network.p2p.storage.persistence.AppendOnlyDataStoreService;
+import bisq.network.p2p.storage.persistence.AppendOnlyDataStoreService.PayloadSource;
 
 import bisq.common.crypto.Sig;
 import bisq.common.persistence.PersistenceManager;
+import bisq.common.util.Utilities;
+
+import org.bitcoinj.core.ECKey;
+import org.bitcoinj.core.Utils;
+
+import com.google.protobuf.ByteString;
 
 import java.security.KeyPair;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
-import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
+import static bisq.core.account.sign.SignedWitness.VerificationMethod.ARBITRATOR;
 import static bisq.core.account.sign.SignedWitness.VerificationMethod.TRADE;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -40,41 +54,112 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
-/**
- * A witness with an empty field was stored before the store checked its fields. Such a stored witness is removed when
- * the store is read, so that the node does not serve it to peers in the initial data.
- */
 class SignedWitnessStorageServiceTest {
-    @Test
+    @TempDir
+    Path storageDir;
+
     @SuppressWarnings("unchecked")
-    void readingTheStoreRemovesAStoredMalformedWitness(@TempDir Path storageDir) throws Exception {
-        KeyPair keyPair = Sig.generateKeyPair();
-        byte[] key = Sig.getPublicKeyBytes(keyPair.getPublic());
-        byte[] accountHash = org.bitcoinj.core.Utils.sha256hash160(new byte[]{1});
-        SignedWitness valid = new SignedWitness(TRADE, accountHash, Sig.sign(keyPair.getPrivate(), accountHash), key,
+    private final PersistenceManager<SignedWitnessStore> persistenceManager = mock(PersistenceManager.class);
+    @SuppressWarnings("deprecation")
+    private final ArbitratorManager arbitrators = mock(ArbitratorManager.class);
+    private final byte[] accountHash = Utils.sha256hash160(new byte[]{1});
+    private final KeyPair owner = Sig.generateKeyPair();
+    private final ECKey legacySigner = new ECKey();
+    private SignedWitnessStorageService service;
+
+    @BeforeEach
+    void setUp() {
+        when(arbitrators.isLegacyArbitratorPublicKey(Utilities.encodeToHex(legacySigner.getPubKey()))).thenReturn(true);
+        service = new SignedWitnessStorageService(storageDir.toFile(), persistenceManager, arbitrators);
+    }
+
+    @ParameterizedTest
+    @EnumSource(PayloadSource.class)
+    void verifiesArbitratorWitnessesBeforeInsertion(PayloadSource source) {
+        AppendOnlyDataStoreService stores = new AppendOnlyDataStoreService();
+        stores.addService(service);
+        stores.readFromResourcesSync("_TEST");
+
+        long cutoff = ArbitratorWitnessVerifier.MAINNET_ARBITRATOR_WITNESS_DATE_LIMIT;
+        SignedWitness historical = arbitratorWitness(legacySigner, cutoff - 1);
+        protobuf.SignedWitness proto = historical.toProtoSignedWitness();
+        SignedWitness malformedKey = SignedWitness.fromProto(proto.toBuilder()
+                .setSignerPubKey(ByteString.copyFrom(new byte[33])).build());
+        SignedWitness mismatchedSignature = SignedWitness.fromProto(proto.toBuilder()
+                .setAccountAgeWitnessHash(ByteString.copyFrom(new byte[20])).build());
+        byte[] shortHash = new byte[19];
+        SignedWitness signedShortHash = new SignedWitness(ARBITRATOR, shortHash,
+                legacySigner.signMessage(Utilities.encodeToHex(shortHash)).getBytes(StandardCharsets.UTF_8),
+                legacySigner.getPubKey(), historical.getWitnessOwnerPubKey(), cutoff - 1, 1000);
+        SignedWitness malformedSignature = SignedWitness.fromProto(proto.toBuilder().clearSignature().build());
+        SignedWitness late = SignedWitness.fromProto(proto.toBuilder().setDate(cutoff).build());
+        ECKey otherSigner = new ECKey();
+        SignedWitness recent = arbitratorWitness(otherSigner, cutoff);
+
+        assertFalse(stores.put(malformedKey.getHashAsByteArray(), malformedKey, source));
+        assertFalse(stores.put(signedShortHash.getHashAsByteArray(), signedShortHash, source));
+        assertFalse(stores.put(mismatchedSignature.getHashAsByteArray(), mismatchedSignature, source));
+        assertFalse(stores.put(malformedSignature.getHashAsByteArray(), malformedSignature, source));
+        assertFalse(stores.put(late.getHashAsByteArray(), late, source));
+        assertFalse(stores.put(recent.getHashAsByteArray(), recent, source));
+        assertTrue(service.getMap().isEmpty());
+        verify(persistenceManager, never()).requestPersistence();
+
+        // A historic mainnet record survives a dev configuration. Only the configured dev key can sign a recent one.
+        when(arbitrators.isPublicKeyInList(Utilities.encodeToHex(otherSigner.getPubKey()))).thenReturn(true);
+        assertTrue(stores.put(historical.getHashAsByteArray(), historical, source));
+        assertTrue(stores.put(recent.getHashAsByteArray(), recent, source));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    @SuppressWarnings("unchecked")
+    void readingTheStoreRemovesMalformedWitnesses(boolean synchronous) throws Exception {
+        byte[] key = Sig.getPublicKeyBytes(owner.getPublic());
+        SignedWitness valid = new SignedWitness(TRADE, accountHash, Sig.sign(owner.getPrivate(), accountHash), key,
                 key, 1, 1000);
-        SignedWitness emptyOwner = new SignedWitness(TRADE, accountHash, Sig.sign(keyPair.getPrivate(), accountHash),
+        SignedWitness emptyOwner = new SignedWitness(TRADE, accountHash, Sig.sign(owner.getPrivate(), accountHash),
                 key, new byte[0], 1, 1000);
-        SignedWitnessStore persisted = new SignedWitnessStore();
-        persisted.getMap().put(new P2PDataStorage.ByteArray(valid.getHash()), valid);
-        persisted.getMap().put(new P2PDataStorage.ByteArray(emptyOwner.getHash()), emptyOwner);
-        PersistenceManager<SignedWitnessStore> persistenceManager = mock(PersistenceManager.class);
-        doAnswer(invocation -> {
-            ((Consumer<SignedWitnessStore>) invocation.getArgument(1)).accept(persisted);
-            return null;
-        }).when(persistenceManager).readPersisted(anyString(), any(), any());
-        SignedWitnessStorageService service = new SignedWitnessStorageService(storageDir.toFile(), persistenceManager);
-        AtomicBoolean isComplete = new AtomicBoolean();
+        SignedWitness historical = arbitratorWitness(legacySigner, 1);
+        SignedWitness invalid = SignedWitness.fromProto(historical.toProtoSignedWitness().toBuilder()
+                .setSignerPubKey(ByteString.copyFrom(new byte[33])).build());
+        SignedWitnessStore persisted = SignedWitnessStore.fromProto(protobuf.SignedWitnessStore.newBuilder()
+                .addItems(valid.toProtoSignedWitness())
+                .addItems(emptyOwner.toProtoSignedWitness())
+                .addItems(historical.toProtoSignedWitness())
+                .addItems(invalid.toProtoSignedWitness()).build());
 
-        // A post fix without a resource file, so that the store is the persisted one
-        service.readFromResources("_TEST", () -> isComplete.set(true));
+        if (synchronous) {
+            when(persistenceManager.getPersisted(service.getFileName())).thenReturn(persisted);
+            service.readFromResourcesSync("_TEST");
+        } else {
+            doAnswer(invocation -> {
+                ((Consumer<SignedWitnessStore>) invocation.getArgument(1)).accept(persisted);
+                return null;
+            }).when(persistenceManager).readPersisted(anyString(), any(), any());
+            AtomicBoolean completed = new AtomicBoolean();
+            service.readFromResources("_TEST", () -> {
+                assertFalse(service.getMap().containsKey(invalid.getHashAsByteArray()));
+                completed.set(true);
+            });
+            assertTrue(completed.get());
+        }
 
-        assertTrue(isComplete.get());
-        assertEquals(1, service.getMap().size());
-        assertTrue(service.getMap().containsKey(new P2PDataStorage.ByteArray(valid.getHash())));
-        assertFalse(service.getMap().containsKey(new P2PDataStorage.ByteArray(emptyOwner.getHash())));
+        assertEquals(2, service.getMap().size());
+        assertTrue(service.getMap().containsKey(valid.getHashAsByteArray()));
+        assertTrue(service.getMap().containsKey(historical.getHashAsByteArray()));
+        assertFalse(service.getMap().containsKey(emptyOwner.getHashAsByteArray()));
+        assertFalse(service.getMap().containsKey(invalid.getHashAsByteArray()));
         verify(persistenceManager).requestPersistence();
+    }
+
+    private SignedWitness arbitratorWitness(ECKey key, long date) {
+        byte[] signature = key.signMessage(Utilities.encodeToHex(accountHash)).getBytes(StandardCharsets.UTF_8);
+        return new SignedWitness(ARBITRATOR, accountHash, signature, key.getPubKey(),
+                Sig.getPublicKeyBytes(owner.getPublic()), date, 1000);
     }
 }

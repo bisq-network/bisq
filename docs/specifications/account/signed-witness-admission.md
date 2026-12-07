@@ -26,6 +26,18 @@ these fields, and a witness with an unknown method cannot be serialized again. A
 fails this check, because it was stored before the check, is removed when the store is read, so that
 the node does not serve it to peers in the initial data.
 
+An arbitrator witness must also have a compressed signer key recognized for arbitrator signing and
+a canonical Bitcoin message signature that verifies for its 20-byte account-age witness hash. A
+witness signed by a legacy mainnet key must be dated before 2021-02-01 00:00 UTC. The store
+preserves valid historical mainnet witnesses even on a node using developer privilege keys. Such a
+node can also store witnesses signed by its configured developer key. Eligibility for reputation
+still uses the [active trust policy](signed-witness-reputation.md).
+
+These checks apply before a broadcast, seed response or local publication enters the store. When a
+node loads its database or a bundled snapshot, it removes failing entries before making the store
+available and requests persistence of the cleaned store. Historical witnesses keep their original
+dates. Receipt-time freshness applies to live broadcasts only.
+
 ## Signature encoding
 
 The storage identity of a `SignedWitness` covers the account age witness hash, the signature bytes

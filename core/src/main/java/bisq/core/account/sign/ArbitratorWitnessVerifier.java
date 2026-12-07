@@ -17,6 +17,8 @@
 
 package bisq.core.account.sign;
 
+import bisq.core.support.dispute.arbitration.arbitrator.ArbitratorManager;
+
 import bisq.common.util.Utilities;
 
 import org.bitcoinj.core.ECKey;
@@ -41,6 +43,30 @@ final class ArbitratorWitnessVerifier {
     private ArbitratorWitnessVerifier() {
     }
 
+    static boolean verifyForStorage(SignedWitness witness,
+                                    @SuppressWarnings("deprecation") ArbitratorManager arbitrators) {
+        // A compressed secp256k1 key, a HASH160 and a 65-byte Bitcoin signature in padded Base64.
+        if (witness.getSignerPubKey().length != 33 || witness.getAccountAgeWitnessHash().length != 20 ||
+                witness.getSignature().length != 88) {
+            return false;
+        }
+
+        String signer = Utilities.encodeToHex(witness.getSignerPubKey());
+        // Keep historical mainnet data across changes of the local dev privilege key setting.
+        boolean signerAllowed = arbitrators.isLegacyArbitratorPublicKey(signer)
+                ? witness.getDate() < MAINNET_ARBITRATOR_WITNESS_DATE_LIMIT
+                : arbitrators.isPublicKeyInList(signer);
+        if (!signerAllowed) {
+            return false;
+        }
+
+        try {
+            return verifySignature(witness, ECKey.fromPublicOnly(witness.getSignerPubKey()));
+        } catch (SignatureException | RuntimeException e) {
+            return false;
+        }
+    }
+
     static boolean verifySignature(SignedWitness witness, ECKey key) throws SignatureException {
         if (!isCanonicalMessageSignature(witness.getSignature(), key)) {
             return false;
@@ -52,7 +78,7 @@ final class ArbitratorWitnessVerifier {
 
     // bitcoinj signs a message as 65 bytes in padded Base64: a header with the recovery id and the compressed flag of
     // the key, then r and a low s
-    static boolean isCanonicalMessageSignature(byte[] signatureBase64, ECKey key) {
+    private static boolean isCanonicalMessageSignature(byte[] signatureBase64, ECKey key) {
         byte[] signature;
         try {
             signature = Base64.getDecoder().decode(signatureBase64);

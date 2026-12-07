@@ -17,9 +17,9 @@
 
 package bisq.core.account.sign;
 
-import bisq.common.crypto.Sig;
+import bisq.core.support.dispute.arbitration.arbitrator.ArbitratorManager;
 
-import org.bitcoinj.core.ECKey;
+import bisq.common.crypto.Sig;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -34,6 +34,7 @@ import static bisq.core.account.sign.SignedWitness.VerificationMethod.ARBITRATOR
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
 
 /**
  * The witnesses which the application bundles pass the rules for a stored witness and for its signature, so that a
@@ -44,15 +45,16 @@ class BundledSignedWitnessStoreTest {
     void everyBundledWitnessPassesTheRules() throws IOException {
         List<SignedWitness> witnesses = readBundledWitnesses();
         List<String> violations = new ArrayList<>();
+        @SuppressWarnings("deprecation")
+        ArbitratorManager mainnetArbitrators = new ArbitratorManager(mock(), mock(), mock(), mock(), false);
         int arbitratorWitnesses = 0;
         for (SignedWitness witness : witnesses) {
             if (!witness.verifyHashSize()) {
                 violations.add("malformed: " + witness);
             } else if (witness.getVerificationMethod() == ARBITRATOR) {
                 arbitratorWitnesses++;
-                ECKey key = ECKey.fromPublicOnly(witness.getSignerPubKey());
-                if (!ArbitratorWitnessVerifier.isCanonicalMessageSignature(witness.getSignature(), key)) {
-                    violations.add("arbitrator signature not canonical: " + witness);
+                if (!ArbitratorWitnessVerifier.verifyForStorage(witness, mainnetArbitrators)) {
+                    violations.add("arbitrator witness failed mainnet verification: " + witness);
                 }
                 if (witness.getDate() >= ArbitratorWitnessVerifier.MAINNET_ARBITRATOR_WITNESS_DATE_LIMIT) {
                     violations.add("arbitrator witness after the date limit: " + witness);
