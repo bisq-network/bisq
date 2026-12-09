@@ -12,10 +12,12 @@ user can take a presented offer, for example with one of their payment accounts,
 
 1. A node presents an offer of the network only if all of the following hold:
    - The price is within the bounds. For an offer with a price relative to the market price, the
-     distance to the market price is at most 26.25%. For an offer with a fixed price, the price differs
-     by at most 26.25% from the market price. The fixed price is checked only if the price feed has a
-     recent price for the currency.
-   - The amount is not above the trade limit of the payment method of the offer. The trade limit
+     distance to the market price is at most 26.25%. For an offer with a fixed price, the price is
+     positive and its volume for both the amount and the minimum amount is representable; if the price
+     feed has a recent price for the currency, the price also differs by at most 26.25% from the
+     market price.
+   - The amount and the minimum amount are positive, the minimum amount is not above the amount, and
+     the amount is not above the trade limit of the payment method of the offer. The trade limit
      follows the maximum trade limit which the DAO sets, which is capped at 0.5 BTC, see
      [`../../trade-limits.md`](../../trade-limits.md).
    - The ID of the offer is not banned by the filter.
@@ -69,9 +71,12 @@ which offers it presents.
   maker can publish.
 - One rule: the list of offers is the only place where a user or a program learns about offers. An offer
   which is dropped when the list is built, but presented when it arrives, is presented by chance.
-- Trade limit: the node of an honest maker does not place an offer above the trade limit of its payment
-  method. The offer book of the desktop application hid such an offer by a filter of its own, and the API
-  by a check of its own. The chart and the spread view showed it.
+- Trade limit and amount bounds: the node of an honest maker does not place an offer above the trade
+  limit of its payment method, with a non-positive amount or fixed price, with a minimum amount above
+  the amount, or with a volume that overflows. The offer book of the desktop application hid offers
+  above the trade limit by a filter of its own, and the API by a check of its own. The chart and the
+  spread view showed them. Non-positive values, inverted ranges, and overflowing volumes cannot be
+  priced or taken and would otherwise break offer-book display and API listings.
 - Rule 5: the rule was part of the desktop application only. The API listed and took offers which the
   desktop application never shows, for example an offer to buy BTC far below the market price. A program
   which trades through the API has no user who looks at the price. "Not found" is the answer because the
@@ -88,9 +93,9 @@ which offers it presents.
 
 ## Known gaps
 
-- A fixed price is not checked for a currency without a recent price from the price feed. This holds for
-  BSQ as long as the price providers deliver no BSQ price: a BSQ offer with a fixed price is admitted at
-  any price.
+- A fixed price is not checked against a market price for a currency without a recent price from the
+  price feed. This holds for BSQ as long as the price providers deliver no BSQ price: a BSQ offer with a
+  fixed price is admitted at any positive price whose volume is representable.
 - The BSQ offer book and the chart of the desktop application hide BSQ offers by another rule, the price
   range of [`bsq-offer-price-range.md`](bsq-offer-price-range.md). The API does not apply that rule, so it
   lists and takes a BSQ offer which the desktop application hides. The price range is a display filter

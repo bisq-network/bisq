@@ -125,7 +125,17 @@ public class OfferFilterService {
         if (!filterPolicyService.isPriceInBounds(offer)) {
             return false;
         }
+        Coin amount = offer.getAmount();
+        Coin minAmount = offer.getMinAmount();
+        if (amount == null || !amount.isPositive() ||
+                minAmount == null || !minAmount.isPositive() ||
+                minAmount.isGreaterThan(amount)) {
+            return false;
+        }
         if (OfferUtil.doesOfferAmountExceedTradeLimit(offer)) {
+            return false;
+        }
+        if (!offer.isUseMarketBasedPrice() && (offer.getVolume() == null || offer.getMinVolume() == null)) {
             return false;
         }
         if (filterPolicyService.isOfferIdBanned(offer.getId()) ||

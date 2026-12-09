@@ -22,14 +22,18 @@ import bisq.core.filter.DenyList;
 import bisq.core.filter.Filter;
 import bisq.core.filter.FilterManager;
 import bisq.core.filter.FilterPolicyService;
+import bisq.core.monetary.Volume;
+import bisq.core.offer.bisq_v1.OfferPayload;
 import bisq.core.offer.bsq_swap.BsqSwapOfferPayload;
 import bisq.core.payment.payload.PaymentMethod;
+import bisq.core.provider.price.PriceFeedService;
 import bisq.core.user.Preferences;
 
 import bisq.network.p2p.NodeAddress;
 
 import bisq.common.crypto.ProofOfWork;
 import bisq.common.crypto.ProofOfWorkService;
+import bisq.common.crypto.PubKeyRing;
 
 import org.bitcoinj.core.Coin;
 
@@ -173,6 +177,136 @@ public class OfferFilterServiceOfferBookAdmissionTest {
         assertFalse(service.isAdmittableToOfferBook(offer));
     }
 
+    @Test
+    public void anOfferWithNonPositiveAmountIsNotAdmitted() {
+        Offer zeroAmountOffer = offer(V3_ADDRESS, false);
+        when(zeroAmountOffer.getAmount()).thenReturn(Coin.ZERO);
+        when(zeroAmountOffer.getMinAmount()).thenReturn(Coin.ZERO);
+        assertFalse(service.isAdmittableToOfferBook(zeroAmountOffer));
+
+        Offer negativeAmountOffer = offer(V3_ADDRESS, false);
+        when(negativeAmountOffer.getAmount()).thenReturn(Coin.valueOf(-1));
+        when(negativeAmountOffer.getMinAmount()).thenReturn(Coin.valueOf(-1));
+        assertFalse(service.isAdmittableToOfferBook(negativeAmountOffer));
+    }
+
+    @Test
+    public void anOfferWithNonPositiveMinAmountIsNotAdmitted() {
+        Offer zeroMinAmountOffer = offer(V3_ADDRESS, false);
+        when(zeroMinAmountOffer.getMinAmount()).thenReturn(Coin.ZERO);
+        assertFalse(service.isAdmittableToOfferBook(zeroMinAmountOffer));
+
+        Offer negativeMinAmountOffer = offer(V3_ADDRESS, false);
+        when(negativeMinAmountOffer.getMinAmount()).thenReturn(Coin.valueOf(-1));
+        assertFalse(service.isAdmittableToOfferBook(negativeMinAmountOffer));
+    }
+
+    @Test
+    public void anOfferWithMinAmountAboveAmountIsNotAdmitted() {
+        Offer offer = offer(V3_ADDRESS, false);
+        when(offer.getAmount()).thenReturn(Coin.valueOf(1_000_000));
+        when(offer.getMinAmount()).thenReturn(Coin.valueOf(Long.MAX_VALUE));
+
+        assertFalse(service.isAdmittableToOfferBook(offer));
+    }
+
+    @Test
+    public void aBsqSwapOfferWithInvalidPriceOrAmountsIsNotAdmitted() {
+        PriceFeedService priceFeedService = mock(PriceFeedService.class);
+        when(filterPolicyService.isPriceInBounds(any()))
+                .thenAnswer(invocation -> OfferValidation.isPriceInBounds(
+                        priceFeedService, invocation.getArgument(0), 1.05));
+        when(filterPolicyService.isProofOfWorkValid(any())).thenReturn(true);
+
+        assertFalse(service.isAdmittableToOfferBook(bsqSwapOffer(0L, 1_000_000L, 1_000_000L)));
+        assertFalse(service.isAdmittableToOfferBook(bsqSwapOffer(-1L, 1_000_000L, 1_000_000L)));
+        assertFalse(service.isAdmittableToOfferBook(bsqSwapOffer(100_000L, 0L, 0L)));
+        assertFalse(service.isAdmittableToOfferBook(bsqSwapOffer(100_000L, 1_000_000L, 0L)));
+        assertFalse(service.isAdmittableToOfferBook(bsqSwapOffer(100_000L, 1_000_000L, Long.MAX_VALUE)));
+        assertFalse(service.isAdmittableToOfferBook(bsqSwapOffer(1L, Long.MAX_VALUE, Long.MAX_VALUE)));
+        assertTrue(service.isAdmittableToOfferBook(bsqSwapOffer(100_000L, 1_000_000L, 1_000_000L)));
+    }
+
+    @Test
+    public void aFiatOfferWithInvalidAmountsOrOverflowingVolumeIsNotAdmitted() {
+        assertFalse(service.isAdmittableToOfferBook(fiatOffer(100_000_00L, 0L, 0L)));
+        assertFalse(service.isAdmittableToOfferBook(fiatOffer(100_000_00L, 1_000_000L, 0L)));
+        assertFalse(service.isAdmittableToOfferBook(fiatOffer(100_000_00L, 1_000_000L, Long.MAX_VALUE)));
+        assertFalse(service.isAdmittableToOfferBook(fiatOffer(Long.MAX_VALUE, 200_000_000L, 200_000_000L)));
+        assertTrue(service.isAdmittableToOfferBook(fiatOffer(100_000_00L, 1_000_000L, 1_000_000L)));
+    }
+
+    @Test
+    public void aMarketBasedOfferWithoutVolumeIsStillAdmitted() {
+        Offer offer = offer(V3_ADDRESS, false);
+        when(offer.isUseMarketBasedPrice()).thenReturn(true);
+        when(offer.getVolume()).thenReturn(null);
+        when(offer.getMinVolume()).thenReturn(null);
+
+        assertTrue(service.isAdmittableToOfferBook(offer));
+    }
+
+    private Offer bsqSwapOffer(long price, long amount, long minAmount) {
+        BsqSwapOfferPayload payload = new BsqSwapOfferPayload(
+                OFFER_ID,
+                0L,
+                V3_ADDRESS,
+                mock(PubKeyRing.class),
+                OfferDirection.SELL,
+                price,
+                amount,
+                minAmount,
+                mock(ProofOfWork.class),
+                "1.10.13",
+                4);
+        return new Offer(payload);
+    }
+
+    private Offer fiatOffer(long price, long amount, long minAmount) {
+        OfferPayload payload = new OfferPayload(
+                OFFER_ID,
+                0L,
+                V3_ADDRESS,
+                mock(PubKeyRing.class),
+                OfferDirection.BUY,
+                price,
+                0.0,
+                false,
+                amount,
+                minAmount,
+                "BTC",
+                "USD",
+                null,
+                null,
+                PaymentMethod.SEPA_ID,
+                "",
+                null,
+                null,
+                null,
+                null,
+                null,
+                "1.10.13",
+                0L,
+                0L,
+                0L,
+                false,
+                0L,
+                0L,
+                0L,
+                0L,
+                false,
+                false,
+                0L,
+                0L,
+                false,
+                null,
+                null,
+                4);
+        Offer offer = new Offer(payload);
+        when(filterPolicyService.isPriceInBounds(offer)).thenReturn(true);
+        return offer;
+    }
+
     private Offer offer(NodeAddress makerNodeAddress, boolean isBsqSwapOffer) {
         Offer offer = mock(Offer.class);
         when(offer.getId()).thenReturn(OFFER_ID);
@@ -190,5 +324,8 @@ public class OfferFilterServiceOfferBookAdmissionTest {
         when(paymentMethod.getMaxTradeLimitAsCoin(any())).thenReturn(TRADE_LIMIT);
         when(offer.getPaymentMethod()).thenReturn(paymentMethod);
         when(offer.getAmount()).thenReturn(TRADE_LIMIT);
+        when(offer.getMinAmount()).thenReturn(TRADE_LIMIT);
+        when(offer.getVolume()).thenReturn(mock(Volume.class));
+        when(offer.getMinVolume()).thenReturn(mock(Volume.class));
     }
 }
