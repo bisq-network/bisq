@@ -29,6 +29,7 @@ import bisq.proto.grpc.TradesGrpc;
 import bisq.proto.grpc.WalletsGrpc;
 
 import io.grpc.CallCredentials;
+import io.grpc.ManagedChannel;
 import io.grpc.ManagedChannelBuilder;
 
 import static java.util.concurrent.TimeUnit.SECONDS;
@@ -46,17 +47,13 @@ public final class GrpcStubs {
     public final TradesGrpc.TradesBlockingStub tradesService;
     public final WalletsGrpc.WalletsBlockingStub walletsService;
 
+    private final ManagedChannel channel;
+
     public GrpcStubs(String apiHost, int apiPort, String apiPassword) {
         CallCredentials credentials = new PasswordCallCredentials(apiPassword);
 
-        var channel = ManagedChannelBuilder.forAddress(apiHost, apiPort).usePlaintext().build();
-        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
-            try {
-                channel.shutdown().awaitTermination(1, SECONDS);
-            } catch (InterruptedException ex) {
-                throw new IllegalStateException(ex);
-            }
-        }));
+        this.channel = ManagedChannelBuilder.forAddress(apiHost, apiPort).usePlaintext().build();
+        Runtime.getRuntime().addShutdownHook(new Thread(this::shutdown));
 
         this.daoService = DaoGrpc.newBlockingStub(channel).withCallCredentials(credentials);
         this.disputeAgentsService = DisputeAgentsGrpc.newBlockingStub(channel).withCallCredentials(credentials);
@@ -68,5 +65,27 @@ public final class GrpcStubs {
         this.shutdownService = ShutdownServerGrpc.newBlockingStub(channel).withCallCredentials(credentials);
         this.tradesService = TradesGrpc.newBlockingStub(channel).withCallCredentials(credentials);
         this.walletsService = WalletsGrpc.newBlockingStub(channel).withCallCredentials(credentials);
+    }
+
+    /**
+     * Shuts the channel down and waits up to one second for pending calls.
+     * Repeated calls are safe.
+     */
+    public void shutdown() {
+        channel.shutdown();
+        try {
+            if (!channel.awaitTermination(1, SECONDS)) {
+                channel.shutdownNow();
+                channel.awaitTermination(1, SECONDS);
+            }
+        } catch (InterruptedException ex) {
+            channel.shutdownNow();
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    /** Returns true after {@link #shutdown()} has started. */
+    public boolean isShutdown() {
+        return channel.isShutdown();
     }
 }

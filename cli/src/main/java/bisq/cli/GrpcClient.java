@@ -53,7 +53,7 @@ import bisq.cli.request.WalletsServiceRequest;
 
 @SuppressWarnings("ResultOfMethodCallIgnored")
 @Slf4j
-public final class GrpcClient {
+public final class GrpcClient implements AutoCloseable {
 
     private final GrpcStubs grpcStubs;
     private final OffersServiceRequest offersServiceRequest;
@@ -69,6 +69,15 @@ public final class GrpcClient {
         this.tradesServiceRequest = new TradesServiceRequest(grpcStubs);
         this.walletsServiceRequest = new WalletsServiceRequest(grpcStubs);
         this.paymentAccountsServiceRequest = new PaymentAccountsServiceRequest(grpcStubs);
+    }
+
+    @Override
+    public void close() {
+        grpcStubs.shutdown();
+    }
+
+    boolean isShutdown() {
+        return grpcStubs.isShutdown();
     }
 
     public String getVersion() {
