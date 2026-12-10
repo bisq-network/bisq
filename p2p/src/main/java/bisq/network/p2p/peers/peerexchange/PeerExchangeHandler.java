@@ -18,8 +18,8 @@
 package bisq.network.p2p.peers.peerexchange;
 
 import bisq.network.p2p.NodeAddress;
-import bisq.network.p2p.network.CloseConnectionReason;
 import bisq.network.p2p.network.Connection;
+import bisq.network.p2p.network.ConnectionClosedException;
 import bisq.network.p2p.network.MessageListener;
 import bisq.network.p2p.network.NetworkNode;
 import bisq.network.p2p.peers.PeerManager;
@@ -35,10 +35,10 @@ import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.MoreExecutors;
 import com.google.common.util.concurrent.SettableFuture;
 
-import java.util.HashSet;
 import java.util.Random;
 import java.util.concurrent.TimeUnit;
 
+import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 
 import org.jetbrains.annotations.NotNull;
@@ -73,6 +73,8 @@ class PeerExchangeHandler implements MessageListener {
     private final Listener listener;
     private final int nonce = new Random().nextInt();
     private Timer timeoutTimer;
+    @Nullable
+    @Getter
     private Connection connection;
     private boolean stopped;
     private Timer delayTimer;
@@ -107,12 +109,12 @@ class PeerExchangeHandler implements MessageListener {
             if (networkNode.getNodeAddress() != null) {
                 GetPeersRequest getPeersRequest = new GetPeersRequest(networkNode.getNodeAddress(),
                         nonce,
-                        new HashSet<>(peerManager.getLivePeers(nodeAddress)));
+                        peerManager.getPeersForExchange(nodeAddress));
                 if (timeoutTimer == null) {
                     timeoutTimer = UserThread.runAfter(() -> {  // setup before sending to avoid race conditions
                                 if (!stopped) {
                                     String errorMessage = "A timeout occurred at sending getPeersRequest. nodeAddress=" + nodeAddress;
-                                    handleFault(errorMessage, CloseConnectionReason.SEND_MSG_TIMEOUT, nodeAddress);
+                                    handleFault(errorMessage, connection);
                                 } else {
                                     log.trace("We have stopped that handler already. We ignore that timeoutTimer.run call.");
                                 }
@@ -125,12 +127,10 @@ class PeerExchangeHandler implements MessageListener {
                     @Override
                     public void onSuccess(Connection connection) {
                         if (!stopped) {
-                            //TODO
-                            /*if (!connection.getPeersNodeAddressOptional().isPresent()) {
-                                connection.setPeersNodeAddress(nodeAddress);
-                                log.warn("sendGetPeersRequest: !connection.getPeersNodeAddressOptional().isPresent()");
-                            }*/
-
+                            if (connection.isStopped()) {
+                                handleFault("Peer exchange connection closed before send completion", connection);
+                                return;
+                            }
                             PeerExchangeHandler.this.connection = connection;
                             connection.addMessageListener(PeerExchangeHandler.this);
                         } else {
@@ -143,7 +143,10 @@ class PeerExchangeHandler implements MessageListener {
                         if (!stopped) {
                             String errorMessage = "Sending getPeersRequest to " + nodeAddress +
                                     " failed. That is expected if the peer is offline. Exception=" + throwable.getMessage();
-                            handleFault(errorMessage, CloseConnectionReason.SEND_MSG_FAILURE, nodeAddress);
+                            Connection failedConnection = throwable instanceof ConnectionClosedException ?
+                                    ((ConnectionClosedException) throwable).getConnection() :
+                                    connection;
+                            handleFault(errorMessage, failedConnection);
                         } else {
                             log.trace("We have stopped that handler already. We ignore that sendGetPeersRequest.onFailure call.");
                         }
@@ -189,16 +192,9 @@ class PeerExchangeHandler implements MessageListener {
     // Private
     ///////////////////////////////////////////////////////////////////////////////////////////
 
-    @SuppressWarnings("UnusedParameters")
-    private void handleFault(String errorMessage, CloseConnectionReason closeConnectionReason, NodeAddress nodeAddress) {
+    private void handleFault(String errorMessage, @Nullable Connection failedConnection) {
         cleanup();
-       /* if (connection == null)
-            peerManager.shutDownConnection(nodeAddress, closeConnectionReason);
-        else
-            peerManager.shutDownConnection(connection, closeConnectionReason);*/
-
-        peerManager.handleConnectionFault(nodeAddress, connection);
-        listener.onFault(errorMessage, connection);
+        listener.onFault(errorMessage, failedConnection);
     }
 
     private void cleanup() {

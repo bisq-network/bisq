@@ -31,14 +31,12 @@ import bisq.core.trade.protocol.bsq_swap.tasks.seller.SendBsqSwapFinalizeTxReque
 import bisq.core.trade.protocol.bsq_swap.tasks.seller_as_taker.ProcessBsqSwapTxInputsMessage;
 import bisq.core.trade.protocol.bsq_swap.tasks.seller_as_taker.SellerAsTakerCreatesAndSignsTx;
 import bisq.core.trade.protocol.bsq_swap.tasks.seller_as_taker.SellerAsTakerProcessBsqSwapFinalizedTxMessage;
-import bisq.core.trade.protocol.bsq_swap.tasks.seller_as_taker.SellerAsTakerSetupTxListener;
 import bisq.core.trade.protocol.bsq_swap.tasks.seller_as_taker.SendSellersBsqSwapRequest;
 
 import bisq.network.p2p.NodeAddress;
 
 import lombok.extern.slf4j.Slf4j;
 
-import static bisq.core.trade.model.bsq_swap.BsqSwapTrade.State.COMPLETED;
 import static bisq.core.trade.model.bsq_swap.BsqSwapTrade.State.PREPARATION;
 import static bisq.core.trade.protocol.bisq_v1.TakerProtocol.TakerEvent.TAKE_OFFER;
 import static com.google.common.base.Preconditions.checkNotNull;
@@ -69,14 +67,18 @@ public class BsqSwapSellerAsTakerProtocol extends BsqSwapSellerProtocol implemen
     // Incoming message handling
     ///////////////////////////////////////////////////////////////////////////////////////////
 
+    // The maker can publish the tx which we sign until we spend our inputs otherwise, so we sign only once, also if
+    // the maker sends other inputs, and not after our take has failed, for example by its timeout.
+    // See docs/specifications/trade/bsq-swap-seller-signing.md.
     private void handle(BsqSwapTxInputsMessage message, NodeAddress sender) {
-        expect(preCondition(PREPARATION == trade.getTradeState())
+        given(preCondition(PREPARATION == trade.getTradeState() &&
+                trade.getBsqSwapProtocolModel().getTx() == null &&
+                !trade.hasFailed())
                 .with(message)
                 .from(sender))
                 .setup(tasks(
                         ProcessBsqSwapTxInputsMessage.class,
                         SellerAsTakerCreatesAndSignsTx.class,
-                        SellerAsTakerSetupTxListener.class,
                         SendBsqSwapFinalizeTxRequest.class)
                         .using(new TradeTaskRunner(trade,
                                 () -> {
@@ -89,7 +91,7 @@ public class BsqSwapSellerAsTakerProtocol extends BsqSwapSellerProtocol implemen
 
     // We treat BsqSwapFinalizedTxMessage as optional message, so we stop the timeout at handleBsqSwapTxInputsMessage
     private void handle(BsqSwapFinalizedTxMessage message, NodeAddress sender) {
-        expect(preCondition(PREPARATION == trade.getTradeState() || COMPLETED == trade.getTradeState())
+        given(preCondition(canProcessFinalizedTxMessage())
                 .with(message)
                 .from(sender))
                 .setup(tasks(

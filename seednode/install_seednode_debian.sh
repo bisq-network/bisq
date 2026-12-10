@@ -73,13 +73,16 @@ CORRETTO_APT_KEY=$(mktemp)
 CORRETTO_APT_GNUPGHOME=$(mktemp -d)
 trap 'rm -rf "${CORRETTO_APT_KEY}" "${CORRETTO_APT_GNUPGHOME}"' EXIT
 curl -fsSL "${CORRETTO_APT_KEY_URL}" -o "${CORRETTO_APT_KEY}"
-CORRETTO_APT_ACTUAL_FINGERPRINT=$(GNUPGHOME="${CORRETTO_APT_GNUPGHOME}" gpg --batch --show-keys --with-fingerprint --with-colons "${CORRETTO_APT_KEY}" | awk -F: '/^fpr:/ {print $10; exit}')
-if [ "${CORRETTO_APT_ACTUAL_FINGERPRINT}" != "${CORRETTO_APT_KEY_FINGERPRINT}" ]; then
-	echo "Corretto signing key fingerprint mismatch: expected ${CORRETTO_APT_KEY_FINGERPRINT}, got ${CORRETTO_APT_ACTUAL_FINGERPRINT}" >&2
+# apt accepts a signature of every key in the keyring of signed-by. So the downloaded file must hold the pinned key and
+# no other primary key, and the keyring gets an export of the pinned key alone.
+CORRETTO_APT_PRIMARY_FINGERPRINTS=$(GNUPGHOME="${CORRETTO_APT_GNUPGHOME}" gpg --batch --show-keys --with-fingerprint --with-colons "${CORRETTO_APT_KEY}" | awk -F: '/^pub:/ {primary=1; next} /^fpr:/ && primary {print $10; primary=0}')
+if [ "${CORRETTO_APT_PRIMARY_FINGERPRINTS}" != "${CORRETTO_APT_KEY_FINGERPRINT}" ]; then
+	echo "Corretto key file must hold only the key ${CORRETTO_APT_KEY_FINGERPRINT}, got: ${CORRETTO_APT_PRIMARY_FINGERPRINTS}" >&2
 	exit 1
 fi
-sudo -H -i -u "${ROOT_USER}" gpg --batch --dearmor --yes -o "${CORRETTO_APT_KEYRING}" "${CORRETTO_APT_KEY}"
-sudo -H -i -u "${ROOT_USER}" chmod 644 "${CORRETTO_APT_KEYRING}"
+GNUPGHOME="${CORRETTO_APT_GNUPGHOME}" gpg --batch --import "${CORRETTO_APT_KEY}"
+GNUPGHOME="${CORRETTO_APT_GNUPGHOME}" gpg --batch --export --export-options export-minimal "${CORRETTO_APT_KEY_FINGERPRINT}" > "${CORRETTO_APT_GNUPGHOME}/corretto.gpg"
+sudo -H -i -u "${ROOT_USER}" install -m 644 "${CORRETTO_APT_GNUPGHOME}/corretto.gpg" "${CORRETTO_APT_KEYRING}"
 sudo -H -i -u "${ROOT_USER}" sh -c "echo 'deb [signed-by=${CORRETTO_APT_KEYRING}] https://apt.corretto.aws stable main' > ${CORRETTO_APT_SOURCE}"
 sudo -H -i -u "${ROOT_USER}" DEBIAN_FRONTEND=noninteractive apt-get update -q
 

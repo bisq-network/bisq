@@ -26,6 +26,18 @@ these fields, and a witness with an unknown method cannot be serialized again. A
 fails this check, because it was stored before the check, is removed when the store is read, so that
 the node does not serve it to peers in the initial data.
 
+An arbitrator witness must also have a compressed signer key recognized for arbitrator signing and
+a canonical Bitcoin message signature that verifies for its 20-byte account-age witness hash. A
+witness signed by a legacy mainnet key must be dated before 2021-02-01 00:00 UTC. The store
+preserves valid historical mainnet witnesses even on a node using developer privilege keys. Such a
+node can also store witnesses signed by its configured developer key. Eligibility for reputation
+still uses the [active trust policy](signed-witness-reputation.md).
+
+These checks apply before a broadcast, seed response or local publication enters the store. When a
+node loads its database or a bundled snapshot, it removes failing entries before making the store
+available and requests persistence of the cleaned store. Historical witnesses keep their original
+dates. Receipt-time freshness applies to live broadcasts only.
+
 ## Signature encoding
 
 The storage identity of a `SignedWitness` covers the account age witness hash, the signature bytes
@@ -105,8 +117,10 @@ must not fail payout processing; the witness is optional reputation data.
 
 ### Locally created witnesses
 
-Witnesses created and signed by the local node (a trader signing at payout, an arbitrator signing)
-carry the local current time and need no additional admission check.
+A locally published witness enters the reputation index only if the store accepts it. Signing and
+publication methods that return a result report a store rejection as a failure. A locally signed
+trade witness carries the local time.
+Locally signed arbitrator witnesses obey the same signer, signature and date rules as received ones.
 
 ## Known limitations
 

@@ -23,6 +23,7 @@ import bisq.core.offer.OfferUtil;
 import bisq.core.offer.bisq_v1.TakeOfferModel;
 import bisq.core.offer.bsq_swap.BsqSwapTakeOfferModel;
 import bisq.core.payment.payload.PaymentAccountPayload;
+import bisq.core.provider.mempool.MempoolService;
 import bisq.core.trade.ClosedTradableFormatter;
 import bisq.core.trade.ClosedTradableManager;
 import bisq.core.trade.TradeManager;
@@ -60,14 +61,17 @@ class CoreTradesServiceConfirmPermittedTest {
         tradeManager = mock(TradeManager.class);
         coreTradesService = new CoreTradesService(new CoreContext(),
                 mock(CoreWalletsService.class),
+                mock(CoreOffersService.class),
                 mock(BtcWalletService.class),
                 mock(OfferUtil.class),
                 mock(BsqSwapTradeManager.class),
                 mock(ClosedTradableManager.class),
                 mock(ClosedTradableFormatter.class),
                 mock(FailedTradesManager.class),
-                mock(TakeOfferModel.class),
-                mock(BsqSwapTakeOfferModel.class),
+                mock(MempoolService.class),
+                () -> mock(TakeOfferModel.class),
+                () -> mock(BsqSwapTakeOfferModel.class),
+                mock(TakeOfferPreconditions.class),
                 tradeManager,
                 mock(TradeUtil.class),
                 mock(User.class));

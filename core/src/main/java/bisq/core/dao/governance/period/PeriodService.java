@@ -95,6 +95,12 @@ public class PeriodService {
                 .isPresent();
     }
 
+    public boolean isBeforeVoteReveal(int height) {
+        return getCycle(height)
+                .filter(cycle -> height < cycle.getFirstBlockOfPhase(DaoPhase.Phase.VOTE_REVEAL))
+                .isPresent();
+    }
+
     public boolean isTxInPhase(String txId, DaoPhase.Phase phase) {
         return getOptionalTx(txId)
                 .filter(tx -> isInPhase(tx.getBlockHeight(), phase))

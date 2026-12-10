@@ -43,6 +43,7 @@ import bisq.core.trade.statistics.TradeStatisticsManager;
 import bisq.common.app.Version;
 import bisq.common.config.Config;
 import bisq.common.handlers.ErrorMessageHandler;
+import bisq.common.handlers.ExceptionHandler;
 import bisq.common.handlers.ResultHandler;
 import bisq.common.util.Tuple2;
 
@@ -58,6 +59,7 @@ import com.google.common.util.concurrent.FutureCallback;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 import lombok.Getter;
@@ -136,18 +138,6 @@ public class CoreApi {
     // Offers
     ///////////////////////////////////////////////////////////////////////////////////////////
 
-    public boolean isFiatOffer(String id, boolean isMyOffer) {
-        return coreOffersService.isFiatOffer(id, isMyOffer);
-    }
-
-    public boolean isAltcoinOffer(String id, boolean isMyOffer) {
-        return coreOffersService.isAltcoinOffer(id, isMyOffer);
-    }
-
-    public boolean isBsqSwapOffer(String id, boolean isMyOffer) {
-        return coreOffersService.isBsqSwapOffer(id, isMyOffer);
-    }
-
     public Offer getBsqSwapOffer(String id) {
         return coreOffersService.getBsqSwapOffer(id);
     }
@@ -156,12 +146,29 @@ public class CoreApi {
         return coreOffersService.getOffer(id);
     }
 
+    public Offer getOffer(String id, String payloadHash) {
+        return coreOffersService.getOffer(id, payloadHash);
+    }
+
+    // A request for an offer whose price the node does not know gets the answer of a take of the offer
+    public void verifyOfferHasPrice(Offer offer) {
+        TakeOfferPreconditions.verifyOfferHasPrice(offer);
+    }
+
+    public Offer getBsqSwapOffer(String id, String payloadHash) {
+        return coreOffersService.getBsqSwapOffer(id, payloadHash);
+    }
+
     public Optional<Offer> findAvailableOffer(String id) {
         return coreOffersService.findAvailableOffer(id);
     }
 
     public Optional<OpenOffer> findMyOpenOffer(String id) {
         return coreOffersService.findMyOpenOffer(id);
+    }
+
+    public OpenOffer getMyOffer(String id) {
+        return coreOffersService.getMyOffer(id);
     }
 
     public Offer getMyBsqSwapOffer(String id) {
@@ -308,30 +315,34 @@ public class CoreApi {
     // Trades
     ///////////////////////////////////////////////////////////////////////////////////////////
 
-    public void takeBsqSwapOffer(String offerId,
+    // Both take methods take the offer which the caller has looked up with getOffer(id, payloadHash) and has used for
+    // the defaults of the request, so that a take cannot get another offer with the same ID
+    public void takeBsqSwapOffer(Offer bsqSwapOffer,
                                  long intendedTradeAmount,
                                  TradeResultHandler<BsqSwapTrade> tradeResultHandler,
                                  ErrorMessageHandler errorMessageHandler) {
-        Offer bsqSwapOffer = coreOffersService.getBsqSwapOffer(offerId);
         coreTradesService.takeBsqSwapOffer(bsqSwapOffer,
                 intendedTradeAmount,
                 tradeResultHandler,
                 errorMessageHandler);
     }
 
-    public void takeOffer(String offerId,
+    public void takeOffer(Offer offer,
                           String paymentAccountId,
                           String takerFeeCurrencyCode,
                           long intendedTradeAmount,
+                          BooleanSupplier isClientWaiting,
                           Consumer<Trade> resultHandler,
-                          ErrorMessageHandler errorMessageHandler) {
-        Offer offer = coreOffersService.getOffer(offerId);
+                          ErrorMessageHandler errorMessageHandler,
+                          ExceptionHandler exceptionHandler) {
         coreTradesService.takeOffer(offer,
                 paymentAccountId,
                 takerFeeCurrencyCode,
                 intendedTradeAmount,
+                isClientWaiting,
                 resultHandler,
-                errorMessageHandler);
+                errorMessageHandler,
+                exceptionHandler);
     }
 
     public void confirmPaymentStarted(String tradeId, @Nullable String txId, @Nullable String txKey) {

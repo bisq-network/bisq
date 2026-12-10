@@ -507,11 +507,15 @@ To see all available offers you can take, with a specific direction (BUY|SELL) a
 $ ./bisq-cli --password=xyz --port=9998 getoffers --direction=<BUY|SELL> --currency-code=<currency-code>
 ```
 
-To look at a specific, available offer you could take:
+To look at a specific, available offer you could take, name it by its ID and the Offer Hash of its row in the
+`getoffers` output:
 
 ```
-$ ./bisq-cli --password=xyz --port=9998 getoffer --offer-id=<offer-id>
+$ ./bisq-cli --password=xyz --port=9998 getoffer --offer-id=<offer-id> --offer-hash=<offer-hash>
 ```
+
+Without `--offer-hash` the offer is looked up by its ID only, and the request is refused if several offers have
+that ID.
 
 ### Removing An Offer
 
@@ -666,13 +670,16 @@ $ ./bisq-cli --password=xyz --port=9998  getoffers --direction=SELL --currency-c
 ```
 
 Then takes one of the available offers with an EUR payment account ( id `fe20cdbd-22be-4b8a-a4b6-d2608ff09d6e`)
-with the `takeoffer` command:
+with the `takeoffer` command. The command names the offer by its ID and its Offer Hash, both from the row of the
+offer in the output of `getoffers`. The maker chooses the ID, so several offers can have the same ID. The hash names
+the offer with the terms which the user has seen:
 
 ```
 $ ./bisq-cli --password=xyz --port=9998 takeoffer \
     --offer-id=83e8b2e2-51b6-4f39-a748-3ebd29c22aea \
+    --offer-hash=f6fd556e64dc6c5f0180d674c0949061785f715aaf02f4ad70a954588a173de5 \
     --payment-account-id=fe20cdbd-22be-4b8a-a4b6-d2608ff09d6e \
-    --amount=0.125
+    --amount=0.125 \
     --fee-currency=btc
 ```
 
@@ -751,10 +758,12 @@ $ ./bisq-cli --password=xyz --port=9999 withdrawfunds --trade-id=<trade-id> --ad
 ### Completing a BSQ Swap Trade
 
 The `takeoffer` command will immediately perform the BSQ swap, assuming both sides' wallets have sufficient BTC and
-BSQ to cover the trade amount, and maker or taker fee. It takes one argument:  `--offer-id=<offer-id>`:
+BSQ to cover the trade amount, and maker or taker fee. It takes two arguments, both from the row of the offer in the
+output of `getoffers`:  `--offer-id=<offer-id>` and `--offer-hash=<offer-hash>`:
 
 ```
-$ ./bisq-cli --password=xyz --port=9998 takeoffer --offer-id=Xge8b2e2-51b6-3TOOB-z748-3ebd29c2kj99
+$ ./bisq-cli --password=xyz --port=9998 takeoffer --offer-id=Xge8b2e2-51b6-3TOOB-z748-3ebd29c2kj99 \
+    --offer-hash=9a0c2d8e1b7f4a6c3e5d0b9f8a7c6e5d4c3b2a1f0e9d8c7b6a5f4e3d2c1b0a9f
 ```
 
 ## Shutting Down Test Harness

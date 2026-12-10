@@ -49,8 +49,9 @@ public class OfferValidation {
         }
     }
 
-    // Returns null if the offer's price is in bounds, or the check is skipped because no recent
-    // market price is available. Returns a human-readable reason if the price is out of bounds.
+    // Returns null if the offer's price is in bounds, or the market-price deviation check is skipped
+    // because no recent market price is available. Fixed-price offers still require a positive price.
+    // Returns a human-readable reason if the price is invalid or out of bounds.
     // Skip semantics intentionally mirror PriceUtil.hasMarketPrice (recent external price required).
     private static String findPriceBoundsViolation(PriceFeedService priceFeedService,
                                                    Offer offer,
@@ -60,8 +61,8 @@ public class OfferValidation {
         }
 
         Price offerPrice = offer.getPrice();
-        if (offerPrice == null) {
-            return null;
+        if (offerPrice == null || !offerPrice.isPositive()) {
+            return "Offer price must be positive";
         }
         String currencyCode = offer.getCurrencyCode();
         MarketPrice marketPrice = priceFeedService.getMarketPrice(currencyCode);

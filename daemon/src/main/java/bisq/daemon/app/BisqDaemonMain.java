@@ -59,6 +59,12 @@ public class BisqDaemonMain extends BisqHeadlessAppMain implements BisqSetup.Bis
                     Config.API_PASSWORD));
             return;
         }
+        try {
+            GrpcServer.listenAddresses(config);
+        } catch (IllegalArgumentException e) {
+            handleConfigError(e.getMessage());
+            return;
+        }
         super.doExecute();
     }
 

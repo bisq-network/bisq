@@ -32,7 +32,13 @@ import bisq.core.dao.state.model.blockchain.Block;
 import bisq.core.dao.state.model.blockchain.Tx;
 import bisq.core.dao.state.model.blockchain.TxOutput;
 import bisq.core.dao.state.model.blockchain.TxOutputKey;
+import bisq.core.dao.state.model.blockchain.TxOutputType;
 import bisq.core.dao.state.model.blockchain.TxType;
+import bisq.core.dao.state.model.governance.Cycle;
+import bisq.core.dao.state.model.governance.DaoPhase;
+import bisq.core.dao.state.model.governance.DecryptedBallotsWithMerits;
+import bisq.core.dao.state.model.governance.EvaluatedProposal;
+import bisq.core.dao.state.model.governance.Vote;
 import bisq.core.dao.state.unconfirmed.UnconfirmedBsqChangeOutputListService;
 import bisq.core.provider.fee.FeeService;
 import bisq.core.user.Preferences;
@@ -49,6 +55,7 @@ import org.bitcoinj.core.InsufficientMoneyException;
 import org.bitcoinj.core.NetworkParameters;
 import org.bitcoinj.core.Sha256Hash;
 import org.bitcoinj.core.Transaction;
+import org.bitcoinj.core.TransactionConfidence;
 import org.bitcoinj.core.TransactionInput;
 import org.bitcoinj.core.TransactionOutPoint;
 import org.bitcoinj.core.TransactionOutput;
@@ -56,6 +63,7 @@ import org.bitcoinj.script.Script;
 import org.bitcoinj.script.ScriptException;
 import org.bitcoinj.wallet.CoinSelection;
 import org.bitcoinj.wallet.SendRequest;
+import org.bitcoinj.wallet.Wallet;
 
 import javax.inject.Inject;
 
@@ -112,6 +120,8 @@ public class BsqWalletService extends WalletService implements DaoStateListener 
     @Getter
     private Coin verifiedBalance = Coin.ZERO;
     @Getter
+    private Coin availableBalanceForBsqSwap = Coin.ZERO;
+    @Getter
     private Coin unconfirmedChangeBalance = Coin.ZERO;
     @Getter
     private Coin lockedForVotingBalance = Coin.ZERO;
@@ -149,6 +159,7 @@ public class BsqWalletService extends WalletService implements DaoStateListener 
         this.bsqFormatter = bsqFormatter;
 
         nonBsqCoinSelector.setPreferences(preferences);
+        nonBsqCoinSelector.setCanDaoStateClassify(this::canDaoStateClassify);
 
         walletsSetup.addSetupCompletedHandler(() -> {
             wallet = walletsSetup.getBsqWallet();
@@ -293,19 +304,21 @@ public class BsqWalletService extends WalletService implements DaoStateListener 
         unlockingBondsBalance = Coin.valueOf(daoStateService.getUnspentUnlockingTxOutputsStream()
                 .filter(txOutput -> confirmedTxIdSet.contains(txOutput.getTxId()))
                 .filter(txOutput -> !daoStateService.isConfiscatedUnlockTxOutput(txOutput.getTxId()))
+                .filter(txOutput -> !daoStateService.isUnlockTxOfConfiscatedBond(txOutput.getTxId()))
                 .mapToLong(TxOutput::getValue)
                 .sum());
 
-        availableBalance = bsqCoinSelector.select(NetworkParameters.MAX_MONEY,
-                wallet.calculateAllSpendCandidates()).valueGathered;
+        List<TransactionOutput> candidates = wallet.calculateAllSpendCandidates();
+        availableBalance = bsqCoinSelector.select(NetworkParameters.MAX_MONEY, candidates).valueGathered;
+        availableBalanceForBsqSwap = bsqCoinSelector.selectForBsqSwap(NetworkParameters.MAX_MONEY,
+                candidates).valueGathered;
 
         if (availableBalance.isNegative())
             availableBalance = Coin.ZERO;
 
         unconfirmedChangeBalance = unconfirmedBsqChangeOutputListService.getBalance();
 
-        availableNonBsqBalance = nonBsqCoinSelector.select(NetworkParameters.MAX_MONEY,
-                wallet.calculateAllSpendCandidates()).valueGathered;
+        availableNonBsqBalance = nonBsqCoinSelector.select(NetworkParameters.MAX_MONEY, candidates).valueGathered;
 
         verifiedBalance = availableBalance.subtract(unconfirmedChangeBalance);
 
@@ -338,6 +351,110 @@ public class BsqWalletService extends WalletService implements DaoStateListener 
     public List<TransactionOutput> getSpendableNonBsqTransactionOutputs() {
         return new ArrayList<>(nonBsqCoinSelector.select(NetworkParameters.MAX_MONEY,
                 wallet.calculateAllSpendCandidates()).gathered);
+    }
+
+
+    ///////////////////////////////////////////////////////////////////////////////////////////
+    // BTC inputs of BSQ txs
+    ///////////////////////////////////////////////////////////////////////////////////////////
+
+    // The BTC wallet excludes these outputs from the BTC inputs of a tx with BSQ inputs. The DAO parser counts an input
+    // as BSQ input if the DAO state holds the spent output as unspent BSQ, whoever has sent that output to the wallet.
+    // The DAO state knows only the outputs of confirmed txs in blocks which it has parsed, so an output may carry BSQ
+    // unless the DAO state shows that it holds no BSQ and cannot get any.
+    // See docs/specifications/dao/btc-inputs-of-bsq-transactions.md.
+    public boolean mayCarryBsq(TransactionOutput output) {
+        if (!canDaoStateClassify(output)) {
+            return true;
+        }
+        TxOutputKey key = new TxOutputKey(output.getParentTransaction().getTxId().toString(), output.getIndex());
+        if (daoStateService.isUnspent(key)) {
+            return true;
+        }
+        // The DAO state holds no tx from before the genesis block
+        return daoStateService.getTx(key.getTxId())
+                .flatMap(tx -> tx.getTxOutputs().stream()
+                        .filter(txOutput -> txOutput.getIndex() == key.getIndex()).findFirst())
+                .map(this::mayStillCarryBsq)
+                .orElse(false);
+    }
+
+    // The DAO state can tell whether an output carries BSQ once it has parsed the block of the output's tx. An output of
+    // a tx before the genesis block carries no BSQ. After a failed DAO checkpoint the DAO state cannot tell.
+    // The BTC send of this wallet requires it as well, see NonBsqCoinSelector.
+    public boolean canDaoStateClassify(TransactionOutput output) {
+        Transaction parentTransaction = output.getParentTransaction();
+        if (parentTransaction == null || daoStateMonitoringService.isCheckpointFailed()) {
+            return false;
+        }
+        // getAppearedAtChainHeight must only be called for a confirmed tx
+        TransactionConfidence confidence = parentTransaction.getConfidence();
+        if (confidence.getConfidenceType() != BUILDING) {
+            return false;
+        }
+        int blockHeight = confidence.getAppearedAtChainHeight();
+        // BSQ starts with the genesis tx
+        return blockHeight < daoStateService.getGenesisBlockHeight() || isInParsedBlock(parentTransaction, blockHeight);
+    }
+
+    // We compare the block hash, as at a reorg the DAO state can hold another block at that height for a while
+    private boolean isInParsedBlock(Transaction transaction, int blockHeight) {
+        Map<Sha256Hash, Integer> appearsInHashes = transaction.getAppearsInHashes();
+        // bitcoinj retains side-chain appearances. A shared descendant identifies the active branch.
+        if (appearsInHashes == null || (appearsInHashes.size() > 1 && !hasParsedBtcWalletTip(blockHeight))) {
+            return false;
+        }
+        return daoStateService.getBlockAtHeight(blockHeight)
+                .map(block -> appearsInHashes.keySet().stream()
+                        .anyMatch(hash -> hash.toString().equals(block.getHash())))
+                .orElse(false);
+    }
+
+    private boolean mayStillCarryBsq(TxOutput output) {
+        // A BSQ spend on a disconnected branch can outlive the spend in the BTC wallet.
+        if (daoStateService.getSpentInfo(output).isPresent()) {
+            return true;
+        }
+        if (output.getTxOutputType() != TxOutputType.ISSUANCE_CANDIDATE_OUTPUT) {
+            return false;
+        }
+        String requestTxId = output.getTxId();
+        return daoStateService.isIssuanceTx(requestTxId) || daoStateService.getCycle(output.getBlockHeight())
+                .filter(cycle -> hasParsedBtcWalletTip(cycle.getHeightOfLastBlock() + 1))
+                .filter(cycle -> hasKnownIssuanceRejection(cycle, requestTxId)).isEmpty();
+    }
+
+    private boolean hasKnownIssuanceRejection(Cycle cycle, String requestTxId) {
+        Optional<EvaluatedProposal> result = daoStateService.getEvaluatedProposalList().stream()
+                .filter(proposal -> requestTxId.equals(proposal.getProposalTxId()))
+                .findFirst();
+        if (result.isPresent()) {
+            return !result.get().isAccepted();
+        }
+        // A proposal can have no recorded result when nobody voted for it or when vote data was missing.
+        // Without a result, all on-chain reveals must be accounted for and none may support issuance.
+        Set<String> remainingReveals = daoStateService.getVoteRevealOpReturnTxOutputs().stream()
+                .filter(output -> cycle.isInPhase(output.getBlockHeight(), DaoPhase.Phase.VOTE_REVEAL))
+                .map(TxOutput::getTxId)
+                .collect(Collectors.toSet());
+        for (DecryptedBallotsWithMerits ballots : daoStateService.getDecryptedBallotsWithMeritsList()) {
+            if (remainingReveals.remove(ballots.getVoteRevealTxId()) &&
+                    ballots.getVote(requestTxId).filter(Vote::isAccepted).isPresent()) {
+                return false;
+            }
+        }
+        return remainingReveals.isEmpty();
+    }
+
+    private boolean hasParsedBtcWalletTip(int minimumHeight) {
+        Wallet btcWallet = walletsSetup.getBtcWallet();
+        if (btcWallet == null) {
+            return false;
+        }
+        int height = btcWallet.getLastBlockSeenHeight();
+        Sha256Hash hash = btcWallet.getLastBlockSeenHash();
+        return height >= minimumHeight && hash != null && daoStateService.getBlockAtHeight(height)
+                .filter(block -> hash.toString().equals(block.getHash())).isPresent();
     }
 
 
@@ -502,11 +619,16 @@ public class BsqWalletService extends WalletService implements DaoStateListener 
     ///////////////////////////////////////////////////////////////////////////////////////////
 
     public void commitTx(Transaction tx, TxType txType) {
-        assertCheckpointNotFailed();
-        wallet.commitTx(tx);
-        //printTx("BSQ commit Tx", tx);
+        checkArgument(maybeCommitTx(tx, txType), "commitTx called on the same transaction twice");
+    }
 
+    boolean maybeCommitTx(Transaction tx, TxType txType) {
+        assertCheckpointNotFailed();
+        if (!wallet.maybeCommitTx(tx)) {
+            return false;
+        }
         unconfirmedBsqChangeOutputListService.onCommitTx(tx, txType, wallet);
+        return true;
     }
 
 
@@ -599,12 +721,10 @@ public class BsqWalletService extends WalletService implements DaoStateListener 
     // Burn fee txs
     ///////////////////////////////////////////////////////////////////////////////////////////
 
+    // The trade fee tx always has a BSQ change output, so that the burned fee pays for a part of the mining fee and the
+    // reserved funds are in output 1. See docs/specifications/trade/bsq-trade-fee-tx.md
     public Transaction getPreparedTradeFeeTx(Coin fee) throws InsufficientBsqException {
-        daoKillSwitch.assertDaoIsNotDisabled();
-
-        Transaction tx = new Transaction(params);
-        addInputsAndChangeOutputForTx(tx, fee, bsqCoinSelector);
-        return tx;
+        return getPreparedTxWithMandatoryBsqChangeOutput(fee);
     }
 
     // We create a tx with Bsq inputs for the fee and optional BSQ change output.
@@ -731,17 +851,12 @@ public class BsqWalletService extends WalletService implements DaoStateListener 
     public Tuple2<List<RawTransactionInput>, Coin> getBuyersBsqInputsForBsqSwapTx(Coin required)
             throws InsufficientBsqException {
         daoKillSwitch.assertDaoIsNotDisabled();
-        // As unconfirmed BSQ inputs cannot be verified by the peer we can only use confirmed BSQ.
-        boolean prev = bsqCoinSelector.isAllowSpendMyOwnUnconfirmedTxOutputs();
-        bsqCoinSelector.setAllowSpendMyOwnUnconfirmedTxOutputs(false);
-        CoinSelection coinSelection = bsqCoinSelector.select(required, wallet.calculateAllSpendCandidates());
+        CoinSelection coinSelection = bsqCoinSelector.selectForBsqSwap(required, wallet.calculateAllSpendCandidates());
         Coin change;
         try {
             change = bsqCoinSelector.getChange(required, coinSelection);
         } catch (InsufficientMoneyException e) {
             throw new InsufficientBsqException(e.missing);
-        } finally {
-            bsqCoinSelector.setAllowSpendMyOwnUnconfirmedTxOutputs(prev);
         }
 
         Transaction dummyTx = new Transaction(params);
@@ -755,6 +870,7 @@ public class BsqWalletService extends WalletService implements DaoStateListener 
     public void signBsqSwapTransaction(Transaction transaction, List<TransactionInput> myInputs)
             throws TransactionVerificationException {
         assertCheckpointNotFailed();
+        WalletUtils.checkBsqSwapInputs(myInputs);
         for (TransactionInput input : myInputs) {
             TransactionOutput connectedOutput = input.getConnectedOutput();
             checkNotNull(connectedOutput, "connectedOutput must not be null");

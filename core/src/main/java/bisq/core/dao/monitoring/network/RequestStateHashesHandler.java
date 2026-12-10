@@ -125,8 +125,7 @@ abstract class RequestStateHashesHandler<Req extends GetStateHashesRequest, Res 
 
             log.debug("We send to peer {} a {}.", nodeAddress, getStateHashesRequest);
             networkNode.addMessageListener(this);
-            // A peer can claim any address on an inbound connection, so we only send over a connection we dialed
-            SettableFuture<Connection> future = networkNode.sendMessage(nodeAddress, getStateHashesRequest, false);
+            SettableFuture<Connection> future = networkNode.sendMessage(nodeAddress, getStateHashesRequest);
             Futures.addCallback(future, new FutureCallback<>() {
                 @Override
                 public void onSuccess(Connection connection) {

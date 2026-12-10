@@ -18,7 +18,7 @@
 package bisq.core.trade.protocol.bsq_swap.tasks.seller_as_maker;
 
 import bisq.core.trade.model.bsq_swap.BsqSwapTrade;
-import bisq.core.trade.protocol.bsq_swap.tasks.seller.SellerSetupTxListener;
+import bisq.core.trade.protocol.bsq_swap.tasks.BsqSwapTask;
 
 import bisq.common.taskrunner.TaskRunner;
 
@@ -26,10 +26,14 @@ import lombok.extern.slf4j.Slf4j;
 
 import static com.google.common.base.Preconditions.checkNotNull;
 
+/**
+ * Closes our offer and writes the open offers to disk before we send our signature of the swap tx. The taker can
+ * publish the tx until we spend our inputs otherwise, so no other taker may get a signature for the offer.
+ * See docs/specifications/trade/bsq-swap-seller-signing.md.
+ */
 @Slf4j
-public class SellerAsMakerSetupTxListener extends SellerSetupTxListener {
-
-    public SellerAsMakerSetupTxListener(TaskRunner<BsqSwapTrade> taskHandler, BsqSwapTrade bsqSwapTrade) {
+public class SellerAsMakerClosesOpenOffer extends BsqSwapTask {
+    public SellerAsMakerClosesOpenOffer(TaskRunner<BsqSwapTrade> taskHandler, BsqSwapTrade bsqSwapTrade) {
         super(taskHandler, bsqSwapTrade);
     }
 
@@ -38,14 +42,14 @@ public class SellerAsMakerSetupTxListener extends SellerSetupTxListener {
         try {
             runInterceptHook();
 
-            super.run();
+            protocolModel.getOpenOfferManager().closeReservedBsqSwapOffer(checkNotNull(trade.getOffer()), () -> {
+                // The protocol timeout can expire while the open offers are being written.
+                if (!trade.hasFailed()) {
+                    complete();
+                }
+            }, this::failed);
         } catch (Throwable t) {
             failed(t);
         }
-    }
-
-    @Override
-    protected void onTradeCompleted() {
-        protocolModel.getOpenOfferManager().closeOpenOffer(checkNotNull(trade.getOffer()));
     }
 }

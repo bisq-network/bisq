@@ -97,9 +97,19 @@ class BsqCoinSelectorsCheckpointTest {
         assertTrue(selector.select(output.getValue(), List.of(output)).gathered.isEmpty());
     }
 
+    @Test
+    void nonBsqSelectorSelectsNothingUntilTheBsqWalletSetsTheDaoCheck() {
+        NonBsqCoinSelector selector = new NonBsqCoinSelector(daoStateService, monitor);
+        selector.setPreferences(mock(Preferences.class));
+        TransactionOutput output = confirmedOutput();
+
+        assertTrue(selector.select(output.getValue(), List.of(output)).gathered.isEmpty());
+    }
+
     private NonBsqCoinSelector nonBsqCoinSelector() {
         NonBsqCoinSelector selector = new NonBsqCoinSelector(daoStateService, monitor);
         selector.setPreferences(mock(Preferences.class));
+        selector.setCanDaoStateClassify(output -> true);
         return selector;
     }
 

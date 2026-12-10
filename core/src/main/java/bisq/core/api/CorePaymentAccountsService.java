@@ -156,7 +156,7 @@ class CorePaymentAccountsService {
                 throw new IllegalArgumentException(
                         format("%s is not a valid %s address",
                                 address,
-                                cryptoCurrencyCode.toLowerCase()));
+                                cryptoCurrencyCode.toLowerCase(Locale.ROOT)));
         }
     }
 
@@ -164,7 +164,7 @@ class CorePaymentAccountsService {
         if (!apiSupportsCryptoCurrency(cryptoCurrencyCode))
             throw new IllegalArgumentException(
                     format("api does not currently support %s accounts",
-                            cryptoCurrencyCode.toLowerCase()));
+                            cryptoCurrencyCode.toLowerCase(Locale.ROOT)));
 
     }
 
@@ -175,12 +175,12 @@ class CorePaymentAccountsService {
                 isDaoTradingActivated())
                 .orElseThrow(() -> new IllegalStateException(
                         format("crypto currency with code '%s' not found",
-                                cryptoCurrencyCode.toLowerCase())));
+                                cryptoCurrencyCode.toLowerCase(Locale.ROOT))));
     }
 
     private void verifyPaymentAccountHasRequiredFields(PaymentAccount paymentAccount) {
         if (!paymentAccount.hasMultipleCurrencies() && paymentAccount.getSingleTradeCurrency() == null)
             throw new IllegalArgumentException(format("no trade currency defined for %s payment account",
-                    paymentAccount.getPaymentMethod().getDisplayString().toLowerCase()));
+                    paymentAccount.getPaymentMethod().getDisplayString().toLowerCase(Locale.ROOT)));
     }
 }

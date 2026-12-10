@@ -29,7 +29,7 @@ import lombok.EqualsAndHashCode;
 import lombok.Getter;
 
 
-// This message is sent only to full DAO nodes
+// Earlier releases send this message to full DAO nodes. It is kept so that full nodes still parse and handle it.
 @EqualsAndHashCode(callSuper = true)
 @Getter
 public final class RepublishGovernanceDataRequest extends NetworkEnvelope implements DirectMessage, CapabilityRequiringPayload {

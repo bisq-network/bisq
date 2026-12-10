@@ -8,21 +8,28 @@ SYNOPSIS
 --------
 takeoffer  (Bisq v1 Protocol)
 		--offer-id=<offer-id>
+		--offer-hash=<offer-hash>
 		--payment-account-id=<payment-acct-id>
 		[--fee-currency=<btc|bsq>]
 		[--amount=<offer.min-btc-amount >= amount <= offer.btc-amount>]
 
 takeoffer  (BSQ Swap)
 		--offer-id=<offer-id>
+		--offer-hash=<offer-hash>
 		[--amount=<offer.min-btc-amount >= amount <= offer.btc-amount>]
 
 DESCRIPTION
 -----------
 Take an existing offer. There are currently two types offers and trade protocols.
 
+The offer is named by its ID and its Offer Hash, both from the row of the offer in the output of
+getoffers.  The maker chooses the ID of an offer, so several offers can have the same ID.  The hash
+names the offer with the terms which you have seen.  If that offer was taken, removed or edited in the
+meantime, the request is refused:  get the offers again and choose an offer from the new output.
+
     BSQ swap offers
 
-        The takeoffer command only requires an offer-id parameter, and sufficient BSQ and/or BTC
+        The takeoffer command only requires the offer-id and offer-hash parameters, and sufficient BSQ and/or BTC
         to cover the trade amount and the taker fee.
         The amount parameter is optional.
         The payment-account-id parameter is invalid;  BSQ Swap transactions use the default BsqSwapAccount.
@@ -31,13 +38,22 @@ Take an existing offer. There are currently two types offers and trade protocols
 
     Version 1 protocol fiat and BSQ offers
 
-        The offer-id and payment-account parameters are required.  The amount parameter is optional.
+        The offer-id, offer-hash and payment-account parameters are required.  The amount parameter is optional.
         The fee-currency parameter can be optionally used to pay the taker fee in BSQ.
+        On mainnet the daemon checks the maker fee transaction of the offer with a block explorer before it
+        takes the offer.  The check takes some seconds, or minutes if block explorers do not respond.  The
+        request is refused if the check fails.  If the client ends the request during the check, the daemon
+        does not take the offer.  After the check the take goes on without the client:  use gettrades to see
+        whether a trade was created.
 
 OPTIONS
 -------
 --offer-id
 		The ID of the buy or sell offer to take.
+
+--offer-hash
+		The payload hash of the offer to take, 64 hex digits:  the Offer Hash of the offer's row in the
+		output of getoffers.
 
 --payment-account-id
 		The ID of the fiat payment account used to send or receive funds during the Bisq v1 protocol trade.
@@ -47,6 +63,8 @@ OPTIONS
 
 --fee-currency
 		The wallet currency used to pay a Bisq v1 protocol trade's taker fee (BSQ|BTC).  Default is BTC.
+		The request is refused if BSQ is chosen and the BSQ wallet cannot pay the fee.  The fee is not paid
+		in BTC instead.
 		This parameter is not valid for taking BSQ Swaps, due to swaps' different transaction structure,
 		where BSQ is always used to BSQ swap trade fees.
 
@@ -54,18 +72,25 @@ OPTIONS
 		The trade's intended btc amount.  The amount must be within the offer's min-amount and (max) amount range.
 		If the taken offer's min-amount = amount, this request parameter must be equal the offer's amount (or omitted).
 		If this optional request parameter is omitted, the offers (max) amount is set on the new trade.
+		A given amount must be above 0 and must not have more than 8 decimal places.
+		The trade is made for exactly this amount.  A request for a Bisq v1 protocol offer is refused if the amount
+		is above your trade limit for the payment account, or if it would leave a remainder of the offer below the
+		dust limit (546 satoshis).  A request for a BSQ swap offer is refused if the amount is above the trade limit
+		of BSQ swaps.
 
 EXAMPLES
 --------
 To take a BSQ swap offer with ID y3a8b2e2-51b6-4f39-b6c1-3ebd52c22aea,
     setting the trade amount = the offer's amount (the amount parameter is omitted):
-$ ./bisq-cli --password=xyz --port=9998 takeoffer --offer-id=y3a8b2e2-51b6-4f39-b6c1-3ebd52c22aea
+$ ./bisq-cli --password=xyz --port=9998 takeoffer --offer-id=y3a8b2e2-51b6-4f39-b6c1-3ebd52c22aea \
+    --offer-hash=9a0c2d8e1b7f4a6c3e5d0b9f8a7c6e5d4c3b2a1f0e9d8c7b6a5f4e3d2c1b0a9f
 
 To take an offer with ID 83e8b2e2-51b6-4f39-a748-3ebd29c22aea
 	using a payment account with ID fe20cdbd-22be-4b8a-a4b6-d2608ff09d6e,
 	paying the Bisq trading fee in BSQ,
 	and setting the trade amount = the offer's min-amount (0.025 BTC):
 $ ./bisq-cli --password=xyz --port=9998 takeoffer --offer-id=83e8b2e2-51b6-4f39-a748-3ebd29c22aea \
+    --offer-hash=f6fd556e64dc6c5f0180d674c0949061785f715aaf02f4ad70a954588a173de5 \
     --payment-account-id=fe20cdbd-22be-4b8a-a4b6-d2608ff09d6e \
     --fee-currency=bsq \
     --amount=0.025

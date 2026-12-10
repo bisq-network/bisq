@@ -22,13 +22,15 @@ import bisq.core.dao.state.DaoStateService;
 import bisq.core.dao.state.model.blockchain.TxOutputKey;
 import bisq.core.dao.state.unconfirmed.UnconfirmedBsqChangeOutputListService;
 
+import org.bitcoinj.core.Coin;
 import org.bitcoinj.core.Transaction;
 import org.bitcoinj.core.TransactionOutput;
+import org.bitcoinj.wallet.CoinSelection;
 
 import javax.inject.Inject;
 
-import lombok.Getter;
-import lombok.Setter;
+import java.util.List;
+
 import lombok.extern.slf4j.Slf4j;
 
 /**
@@ -40,9 +42,6 @@ public class BsqCoinSelector extends BisqDefaultCoinSelector {
     private final DaoStateService daoStateService;
     private final DaoStateMonitoringService daoStateMonitoringService;
     private final UnconfirmedBsqChangeOutputListService unconfirmedBsqChangeOutputListService;
-    @Setter
-    @Getter
-    private boolean allowSpendMyOwnUnconfirmedTxOutputs = true;
 
     @Inject
     public BsqCoinSelector(DaoStateService daoStateService,
@@ -55,8 +54,18 @@ public class BsqCoinSelector extends BisqDefaultCoinSelector {
         this.unconfirmedBsqChangeOutputListService = unconfirmedBsqChangeOutputListService;
     }
 
+    CoinSelection selectForBsqSwap(Coin target, List<TransactionOutput> candidates) {
+        // A swap peer can verify only BSQ outputs already recorded in its DAO state.
+        return select(target, candidates, output -> WalletUtils.isNativeP2WPKH(output) &&
+                isTxOutputSpendable(output, false));
+    }
+
     @Override
     protected boolean isTxOutputSpendable(TransactionOutput output) {
+        return isTxOutputSpendable(output, true);
+    }
+
+    private boolean isTxOutputSpendable(TransactionOutput output, boolean allowUnconfirmedChange) {
         if (daoStateMonitoringService.isCheckpointFailed())
             return false;
 
@@ -70,15 +79,9 @@ public class BsqCoinSelector extends BisqDefaultCoinSelector {
         if (daoStateService.isTxOutputSpendable(txOutputKey))
             return true;
 
-        // It might be that it is an unconfirmed change output which we allow to be used for spending without requiring a confirmation.
-        // We check if we have the output in the dao state, if so we have a confirmed but unspendable output (e.g. confiscated).
-        if (daoStateService.getTxOutput(txOutputKey).isPresent())
-            return false;
-
-        // If we have set the isUnconfirmedSpendable flag to true (default) we check for unconfirmed own change outputs.
-        // Only if it's not existing yet in the dao state (unconfirmed) we use our unconfirmedBsqChangeOutputList to
-        // check if it is an own change output.
-        return allowSpendMyOwnUnconfirmedTxOutputs && unconfirmedBsqChangeOutputListService.hasTransactionOutput(output);
+        // A known but unspendable output, such as a confiscated output, cannot be unconfirmed change.
+        return allowUnconfirmedChange && daoStateService.getTxOutput(txOutputKey).isEmpty() &&
+                unconfirmedBsqChangeOutputListService.hasTransactionOutput(output);
     }
 
     // For BSQ we do not check for dust attack utxos as they are 5.46 BSQ and a considerable value.

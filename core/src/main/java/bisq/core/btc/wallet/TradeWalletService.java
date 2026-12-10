@@ -69,6 +69,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 import lombok.extern.slf4j.Slf4j;
@@ -210,61 +211,49 @@ public class TradeWalletService {
         }
     }
 
+    // The BTC inputs which are added to the BSQ inputs spend no output for which isExcluded is true. This wallet does
+    // not know which of its outputs the DAO state holds as BSQ, so the caller supplies isExcluded.
+    // See docs/specifications/dao/btc-inputs-of-bsq-transactions.md.
     public Transaction completeBsqTradingFeeTx(Transaction preparedBsqTx,
                                                Address fundingAddress,
                                                Address reservedForTradeAddress,
                                                Address changeAddress,
                                                Coin reservedFundsForOffer,
                                                boolean useSavingsWallet,
-                                               Coin txFee)
+                                               Coin txFee,
+                                               Predicate<TransactionOutput> isExcluded)
             throws TransactionVerificationException, WalletException, InsufficientMoneyException, AddressFormatException {
         try {
             // preparedBsqTx has following structure:
             // inputs [1-n] BSQ inputs
-            // outputs [0-1] BSQ change output
+            // outputs [1] BSQ change output
             // mining fee: burned BSQ fee
 
             // We add BTC mining fee. Result tx looks like:
             // inputs [1-n] BSQ inputs
             // inputs [1-n] BTC inputs
-            // outputs [0-1] BSQ change output
+            // outputs [1] BSQ change output
             // outputs [1] BTC reservedForTrade output
             // outputs [0-1] BTC change output
             // mining fee: BTC mining fee + burned BSQ fee
 
-            // In case all BSQ were burnt as fees we have no receiver output and it might be that there are no change outputs
-            // We need to guarantee that min. 1 valid output is added (OP_RETURN does not count). So we use a higher input
-            // for BTC to force an additional change output.
-
             final int preparedBsqTxInputsSize = preparedBsqTx.getInputs().size();
-            final boolean hasBsqOutputs = !preparedBsqTx.getOutputs().isEmpty();
+            // The deposit tx spends the reserved funds from output 1
+            checkArgument(preparedBsqTx.getOutputs().size() == 1,
+                    "The prepared BSQ fee tx must have one output, the BSQ change output");
 
-            // If there are no BSQ change outputs an output larger than the burnt BSQ amount has to be added as the first
-            // output to make sure the reserved funds are in output 1, deposit tx input creation depends on the reserve
-            // being output 1. The amount has to be larger than the BSQ input to make sure the inputs get burnt.
-            // The BTC changeAddress is used, so it might get used for both output 0 and output 2.
-            if (!hasBsqOutputs) {
-                var bsqInputValue = preparedBsqTx.getInputs().stream()
-                        .map(TransactionInput::getValue)
-                        .reduce(Coin.valueOf(0), Coin::add);
-
-                preparedBsqTx.addOutput(bsqInputValue.add(Coin.valueOf(1)), changeAddress);
-            }
             // the reserved amount we need for the trade we send to our trade reservedForTradeAddress
             preparedBsqTx.addOutput(reservedFundsForOffer, reservedForTradeAddress);
-
-            // we allow spending of unconfirmed tx (double spend risk is low and usability would suffer if we need to
-            // wait for 1 confirmation)
-            // In case of double spend we will detect later in the trade process and use a ban score to penalize bad behaviour (not impl. yet)
 
             SendRequest sendRequest = SendRequest.forTx(preparedBsqTx);
             sendRequest.shuffleOutputs = false;
             sendRequest.aesKey = aesKey;
             if (useSavingsWallet) {
                 sendRequest.coinSelector = new BtcCoinSelector(walletsSetup.getAddressesByContext(AddressEntry.Context.AVAILABLE),
-                        preferences.getIgnoreDustThreshold());
+                        preferences.getIgnoreDustThreshold(), isExcluded);
             } else {
-                sendRequest.coinSelector = new BtcCoinSelector(fundingAddress, preferences.getIgnoreDustThreshold());
+                sendRequest.coinSelector = new BtcCoinSelector(fundingAddress, preferences.getIgnoreDustThreshold(),
+                        isExcluded);
             }
             // We use a fixed fee
             sendRequest.fee = txFee;
@@ -277,11 +266,16 @@ public class TradeWalletService {
             sendRequest.changeAddress = changeAddress;
 
             checkNotNull(wallet, "Wallet must not be null");
-            wallet.completeTx(sendRequest);
+            try {
+                wallet.completeTx(sendRequest);
+            } catch (InsufficientMoneyException exception) {
+                throw WalletService.toInsufficientBtcForBsqTxException(exception);
+            }
             Transaction resultTx = sendRequest.tx;
             removeDust(resultTx);
 
             // Sign all BTC inputs
+            WalletService.checkNoExcludedBtcInput(resultTx, preparedBsqTxInputsSize, isExcluded);
             for (int i = preparedBsqTxInputsSize; i < resultTx.getInputs().size(); i++) {
                 TransactionInput txIn = resultTx.getInputs().get(i);
                 checkArgument(txIn.getConnectedOutput() != null &&
@@ -1225,6 +1219,8 @@ public class TradeWalletService {
 
     public void signBsqSwapTransaction(Transaction transaction, List<TransactionInput> myInputs)
             throws SigningException {
+        // The seller constructs the whole transaction, so both parties' spent outputs are connected here.
+        WalletUtils.checkBsqSwapInputs(transaction.getInputs());
         for (TransactionInput input : myInputs) {
             signInput(transaction, input, input.getIndex());
         }

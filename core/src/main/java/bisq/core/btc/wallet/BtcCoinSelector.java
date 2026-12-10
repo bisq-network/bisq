@@ -23,6 +23,7 @@ import org.bitcoinj.core.TransactionOutput;
 import com.google.common.collect.Sets;
 
 import java.util.Set;
+import java.util.function.Predicate;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -34,35 +35,50 @@ import lombok.extern.slf4j.Slf4j;
 public class BtcCoinSelector extends BisqDefaultCoinSelector {
     private final Set<Address> addresses;
     private final long ignoreDustThreshold;
+    private final Predicate<TransactionOutput> isExcluded;
 
 
     ///////////////////////////////////////////////////////////////////////////////////////////
     // Constructor
     ///////////////////////////////////////////////////////////////////////////////////////////
 
-    private BtcCoinSelector(Set<Address> addresses, long ignoreDustThreshold, boolean permitForeignPendingTx) {
+    private BtcCoinSelector(Set<Address> addresses,
+                            long ignoreDustThreshold,
+                            boolean permitForeignPendingTx,
+                            Predicate<TransactionOutput> isExcluded) {
         super(permitForeignPendingTx);
         this.addresses = addresses;
         this.ignoreDustThreshold = ignoreDustThreshold;
+        this.isExcluded = isExcluded;
     }
 
     BtcCoinSelector(Set<Address> addresses, long ignoreDustThreshold) {
-        this(addresses, ignoreDustThreshold, true);
+        this(addresses, ignoreDustThreshold, true, output -> false);
+    }
+
+    // Selects no output for which isExcluded is true
+    BtcCoinSelector(Set<Address> addresses, long ignoreDustThreshold, Predicate<TransactionOutput> isExcluded) {
+        this(addresses, ignoreDustThreshold, true, isExcluded);
     }
 
     BtcCoinSelector(Address address, long ignoreDustThreshold, @SuppressWarnings("SameParameterValue") boolean permitForeignPendingTx) {
-        this(Sets.newHashSet(address), ignoreDustThreshold, permitForeignPendingTx);
+        this(Sets.newHashSet(address), ignoreDustThreshold, permitForeignPendingTx, output -> false);
     }
 
     BtcCoinSelector(Address address, long ignoreDustThreshold) {
-        this(Sets.newHashSet(address), ignoreDustThreshold, true);
+        this(Sets.newHashSet(address), ignoreDustThreshold, true, output -> false);
+    }
+
+    // Selects no output for which isExcluded is true
+    BtcCoinSelector(Address address, long ignoreDustThreshold, Predicate<TransactionOutput> isExcluded) {
+        this(Sets.newHashSet(address), ignoreDustThreshold, true, isExcluded);
     }
 
     @Override
     protected boolean isTxOutputSpendable(TransactionOutput output) {
         if (WalletService.isOutputScriptConvertibleToAddress(output)) {
             Address address = WalletService.getAddressFromOutput(output);
-            return addresses.contains(address);
+            return addresses.contains(address) && !isExcluded.test(output);
         } else {
             log.warn("transactionOutput.getScriptPubKey() is not P2PKH nor P2SH nor P2WH");
             return false;

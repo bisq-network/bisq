@@ -24,10 +24,15 @@ public class BisqException extends RuntimeException {
     }
 
     public BisqException(String format, Object... args) {
-        super(String.format(format, args));
+        super(toMessage(format, args));
     }
 
     public BisqException(Throwable cause, String format, Object... args) {
-        super(String.format(format, args), cause);
+        super(toMessage(format, args), cause);
+    }
+
+    // A text without arguments is the message itself. It can contain text of others, such as the ID of an offer.
+    private static String toMessage(String format, Object... args) {
+        return args.length == 0 ? format : String.format(format, args);
     }
 }

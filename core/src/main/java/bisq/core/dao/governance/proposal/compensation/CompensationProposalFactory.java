@@ -106,6 +106,7 @@ public class CompensationProposalFactory extends BaseProposalFactory<Compensatio
                 compensationProposal.getRequestedBsq(),
                 compensationProposal.getAddress(),
                 preparedBurnFeeTx,
-                opReturnData);
+                opReturnData,
+                bsqWalletService::mayCarryBsq);
     }
 }

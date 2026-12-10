@@ -20,6 +20,7 @@ package bisq.core.trade.protocol.bsq_swap.tasks.seller;
 import bisq.core.btc.model.RawTransactionInput;
 import bisq.core.btc.wallet.BtcWalletService;
 import bisq.core.btc.wallet.Restrictions;
+import bisq.core.btc.wallet.WalletUtils;
 import bisq.core.dao.DaoFacade;
 import bisq.core.dao.state.model.blockchain.TxOutputKey;
 import bisq.core.trade.bsq_swap.BsqSwapCalculation;
@@ -33,9 +34,10 @@ import bisq.common.taskrunner.TaskRunner;
 import org.bitcoinj.core.Address;
 import org.bitcoinj.core.Coin;
 import org.bitcoinj.core.NetworkParameters;
+import org.bitcoinj.core.TransactionOutput;
 
+import java.util.ArrayList;
 import java.util.List;
-import java.util.stream.Collectors;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -67,10 +69,13 @@ public abstract class ProcessTxInputsMessage extends BsqSwapTask {
 
             List<RawTransactionInput> inputs = message.getBsqInputs();
             checkArgument(!inputs.isEmpty(), "Buyers BSQ inputs must not be empty");
-            inputs.forEach(input -> input.validate(btcWalletService));
-            List<TxOutputKey> inputKeys = inputs.stream()
-                    .map(input -> new TxOutputKey(input.getParentTxId(btcWalletService), (int) input.index))
-                    .collect(Collectors.toList());
+            List<TxOutputKey> inputKeys = new ArrayList<>(inputs.size());
+            for (RawTransactionInput input : inputs) {
+                TransactionOutput spentOutput = input.getValidatedOutput(btcWalletService);
+                checkArgument(WalletUtils.isNativeP2WPKH(spentOutput),
+                        "Buyer BSQ inputs must spend native P2WPKH outputs");
+                inputKeys.add(new TxOutputKey(spentOutput.getParentTransactionHash().toString(), spentOutput.getIndex()));
+            }
             // An output listed twice would count twice in the sums below, and our tx would spend the same outpoint
             // twice, which the network rejects. See docs/specifications/trade/bsq-swap-buyer-signatures.md.
             checkArgument(inputKeys.stream().distinct().count() == inputKeys.size(),

@@ -21,8 +21,10 @@ import bisq.core.btc.wallet.BtcWalletService;
 
 import org.bitcoinj.core.Coin;
 import org.bitcoinj.core.InsufficientMoneyException;
+import org.bitcoinj.core.TransactionOutput;
 
 import java.util.List;
+import java.util.function.Predicate;
 
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
@@ -34,6 +36,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 public class TxFeeEstimationServiceTest {
+    private static final Predicate<TransactionOutput> NO_EXCLUSIONS = output -> false;
 
     @Test
     public void testGetEstimatedTxVsize_withDefaultTxVsize() throws InsufficientMoneyException {
@@ -50,8 +53,9 @@ public class TxFeeEstimationServiceTest {
         realTxVsize = 175;
 
         txFee = txFeePerVbyte.multiply(initialEstimatedTxVsize);
-        when(btcWalletService.getEstimatedFeeTxVsize(outputValues, txFee)).thenReturn(realTxVsize);
-        result = TxFeeEstimationService.getEstimatedTxVsize(outputValues, initialEstimatedTxVsize, txFeePerVbyte, btcWalletService);
+        when(btcWalletService.getEstimatedFeeTxVsize(outputValues, txFee, NO_EXCLUSIONS)).thenReturn(realTxVsize);
+        result = TxFeeEstimationService.getEstimatedTxVsize(outputValues, initialEstimatedTxVsize, txFeePerVbyte,
+                btcWalletService, NO_EXCLUSIONS);
         assertEquals(175, result);
     }
 
@@ -72,10 +76,11 @@ public class TxFeeEstimationServiceTest {
         realTxVsize = 1750;
 
         txFee = txFeePerVbyte.multiply(initialEstimatedTxVsize);
-        when(btcWalletService.getEstimatedFeeTxVsize(outputValues, txFee)).thenReturn(realTxVsize);
+        when(btcWalletService.getEstimatedFeeTxVsize(outputValues, txFee, NO_EXCLUSIONS)).thenReturn(realTxVsize);
 
         // repeated calls to getEstimatedFeeTxVsize do not work (returns 0 at second call in loop which cause test to fail)
-        result = TxFeeEstimationService.getEstimatedTxVsize(outputValues, initialEstimatedTxVsize, txFeePerVbyte, btcWalletService);
+        result = TxFeeEstimationService.getEstimatedTxVsize(outputValues, initialEstimatedTxVsize, txFeePerVbyte,
+                btcWalletService, NO_EXCLUSIONS);
         assertEquals(1750, result);
     }
 
@@ -96,8 +101,9 @@ public class TxFeeEstimationServiceTest {
         realTxVsize = 175;
 
         txFee = txFeePerVbyte.multiply(initialEstimatedTxVsize);
-        when(btcWalletService.getEstimatedFeeTxVsize(outputValues, txFee)).thenReturn(realTxVsize);
-        result = TxFeeEstimationService.getEstimatedTxVsize(outputValues, initialEstimatedTxVsize, txFeePerVbyte, btcWalletService);
+        when(btcWalletService.getEstimatedFeeTxVsize(outputValues, txFee, NO_EXCLUSIONS)).thenReturn(realTxVsize);
+        result = TxFeeEstimationService.getEstimatedTxVsize(outputValues, initialEstimatedTxVsize, txFeePerVbyte,
+                btcWalletService, NO_EXCLUSIONS);
         assertEquals(175, result);
     }
 

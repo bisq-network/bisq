@@ -19,7 +19,6 @@ package bisq.core.trade.protocol.bsq_swap.tasks.buyer;
 
 import bisq.core.btc.exceptions.TxBroadcastException;
 import bisq.core.btc.wallet.TxBroadcaster;
-import bisq.core.dao.state.model.blockchain.TxType;
 import bisq.core.trade.model.bsq_swap.BsqSwapTrade;
 import bisq.core.trade.protocol.bsq_swap.tasks.BsqSwapTask;
 
@@ -44,31 +43,12 @@ public class BuyerPublishesTx extends BsqSwapTask {
             runInterceptHook();
 
             Transaction transaction = Objects.requireNonNull(protocolModel.getTransaction());
-            Transaction walletTx = protocolModel.getTradeWalletService().getWalletTx(transaction.getTxId());
-            if (walletTx != null) {
-                log.warn("We have received already the tx in our wallet. This is not expected.");
-
-                if (trade.getState() == BsqSwapTrade.State.PREPARATION) {
-                    trade.applyTransaction(walletTx);
-                    trade.setState(BsqSwapTrade.State.COMPLETED);
-                    protocolModel.getTradeManager().onBsqSwapTradeCompleted(trade);
-                    protocolModel.getTradeManager().requestPersistence();
-                }
-
-                complete();
-                return;
-            }
-
             byte[] publishedTransaction = transaction.bitcoinSerialize();
-            protocolModel.getWalletsManager().publishAndCommitBsqTx(transaction,
-                    TxType.TRANSFER_BSQ,
+            boolean submitted = protocolModel.getWalletsManager().maybePublishBsqSwapTx(transaction,
                     new TxBroadcaster.Callback() {
                         @Override
                         public void onSuccess(Transaction transaction) {
-                            trade.applyTransaction(transaction);
-                            trade.setState(BsqSwapTrade.State.COMPLETED);
-                            protocolModel.getTradeManager().onBsqSwapTradeCompleted(trade);
-                            protocolModel.getTradeManager().requestPersistence();
+                            recordCompletion(transaction);
                         }
 
                         @Override
@@ -80,11 +60,21 @@ public class BuyerPublishesTx extends BsqSwapTask {
                             }
                         }
                     });
-            // Advance only after recording the exact handoff; even an immediate success callback must not advance first.
-            protocolModel.recordTransactionPublication(publishedTransaction);
+            if (submitted) {
+                protocolModel.recordTransactionPublication(publishedTransaction);
+            } else if (trade.getState() == BsqSwapTrade.State.PREPARATION) {
+                recordCompletion(transaction);
+            }
             complete();
         } catch (Throwable t) {
             failed(t);
         }
+    }
+
+    private void recordCompletion(Transaction transaction) {
+        trade.applyTransaction(transaction);
+        trade.setState(BsqSwapTrade.State.COMPLETED);
+        protocolModel.getTradeManager().onBsqSwapTradeCompleted(trade);
+        protocolModel.getTradeManager().requestPersistence();
     }
 }

@@ -45,6 +45,8 @@ import bisq.network.p2p.NodeAddress;
 import bisq.network.p2p.P2PService;
 import bisq.network.p2p.mailbox.MailboxMessageService;
 
+import bisq.common.Timer;
+import bisq.common.UserThread;
 import bisq.common.config.Config;
 import bisq.common.crypto.Encryption;
 import bisq.common.crypto.Hash;
@@ -60,17 +62,21 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import org.mockito.MockedStatic;
+
 import java.io.File;
 
 import java.lang.reflect.Field;
 
 import java.security.PublicKey;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -78,8 +84,13 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -271,7 +282,7 @@ class DisputeManagerAuthTest {
         disputeList.add(dispute(TRADE_ID, 9, buyerPubKeyRing, agentPubKeyRing, null));
 
         Dispute dispute = validDispute(TRADE_ID,
-                10,
+                buyerPubKeyRing.hashCode(),
                 buyerPubKeyRing,
                 agentPubKeyRing,
                 validContract(TRADE_ID, buyerPubKeyRing, sellerPubKeyRing, agentPubKeyRing));
@@ -308,7 +319,7 @@ class DisputeManagerAuthTest {
         NodeAddress invalidBuyerNodeAddress = new NodeAddress("buyer.onion", 9999);
 
         Dispute dispute = validDispute(TRADE_ID,
-                0,
+                buyerPubKeyRing.hashCode(),
                 buyerPubKeyRing,
                 agentPubKeyRing,
                 validContract(TRADE_ID, buyerPubKeyRing, sellerPubKeyRing, agentPubKeyRing, invalidBuyerNodeAddress, SELLER_NODE_ADDRESS));
@@ -344,7 +355,7 @@ class DisputeManagerAuthTest {
         PubKeyRing agentPubKeyRing = manager.getPubKeyRing();
 
         Dispute dispute = validDispute(TRADE_ID,
-                0,
+                buyerPubKeyRing.hashCode(),
                 buyerPubKeyRing,
                 agentPubKeyRing,
                 validContract(TRADE_ID, buyerPubKeyRing, sellerPubKeyRing, agentPubKeyRing));
@@ -383,7 +394,7 @@ class DisputeManagerAuthTest {
         // The dispute and its contract consistently name another agent, but the message reached us.
         PubKeyRing otherAgentPubKeyRing = pubKeyRing();
         Dispute dispute = validDispute(TRADE_ID,
-                0,
+                buyerPubKeyRing.hashCode(),
                 buyerPubKeyRing,
                 otherAgentPubKeyRing,
                 validContract(TRADE_ID, buyerPubKeyRing, sellerPubKeyRing, otherAgentPubKeyRing));
@@ -421,7 +432,7 @@ class DisputeManagerAuthTest {
         PubKeyRing agentPubKeyRing = manager.getPubKeyRing();
 
         Dispute dispute = validDispute(TRADE_ID,
-                0,
+                buyerPubKeyRing.hashCode(),
                 buyerPubKeyRing,
                 agentPubKeyRing,
                 validContract(TRADE_ID, buyerPubKeyRing, sellerPubKeyRing, agentPubKeyRing));
@@ -457,7 +468,7 @@ class DisputeManagerAuthTest {
         PubKeyRing agentPubKeyRing = manager.getPubKeyRing();
 
         Dispute dispute = validDispute(TRADE_ID,
-                0,
+                buyerPubKeyRing.hashCode(),
                 buyerPubKeyRing,
                 agentPubKeyRing,
                 validContract(TRADE_ID, buyerPubKeyRing, sellerPubKeyRing, agentPubKeyRing));
@@ -473,6 +484,103 @@ class DisputeManagerAuthTest {
         assertSame(dispute, disputeList.getList().get(0));
         assertTrue(manager.getValidationExceptions().isEmpty());
         verify(disputeListService).requestPersistence();
+    }
+
+    @Test
+    void openNewDisputeWithTraderIdOfAnotherKeyRingDoesNotMutateDisputeList() {
+        TestDisputeList disputeList = new TestDisputeList();
+        DisputeListService<DisputeList<Dispute>> disputeListService = disputeListService(disputeList);
+        TestDisputeManager manager = new TestDisputeManager(mockP2PService(),
+                tradeManager,
+                closedTradableManager,
+                failedTradesManager,
+                keyStorageDir,
+                disputeListService,
+                mock(DaoFacade.class),
+                localP2PConfig());
+
+        PubKeyRing buyerPubKeyRing = pubKeyRing();
+        PubKeyRing sellerPubKeyRing = pubKeyRing();
+        PubKeyRing agentPubKeyRing = manager.getPubKeyRing();
+        // The buyer signs as itself, but names the trader ID of the seller.
+        Dispute dispute = validDispute(TRADE_ID,
+                sellerPubKeyRing.hashCode(),
+                buyerPubKeyRing,
+                agentPubKeyRing,
+                validContract(TRADE_ID, buyerPubKeyRing, sellerPubKeyRing, agentPubKeyRing));
+        dispute.setBurningManSelectionHeight(1);
+        OpenNewDisputeMessage message = new OpenNewDisputeMessage(dispute,
+                BUYER_NODE_ADDRESS,
+                "open-dispute-uid",
+                SupportType.MEDIATION);
+
+        manager.onOpenNewDispute(message, buyerPubKeyRing.getSignaturePubKey());
+
+        assertTrue(disputeList.isEmpty());
+        assertEquals(1, manager.getValidationExceptions().size());
+        assertEquals("Trader ID must be the hash code of the opener's key ring",
+                manager.getValidationExceptions().get(0).getMessage());
+        verify(disputeListService, never()).requestPersistence();
+    }
+
+    @Test
+    void traderGetsOwnDisputeAfterPeerOpenedUnderItsTraderId() {
+        TestDisputeList disputeList = new TestDisputeList();
+        MailboxMessageService mailboxMessageService = mock(MailboxMessageService.class);
+        P2PService p2PService = mock(P2PService.class);
+        when(p2PService.getMailboxMessageService()).thenReturn(mailboxMessageService);
+        when(p2PService.getAddress()).thenReturn(MEDIATOR_NODE_ADDRESS);
+        TestDisputeManager manager = new TestDisputeManager(p2PService,
+                tradeManager,
+                closedTradableManager,
+                failedTradesManager,
+                keyStorageDir,
+                disputeListService(disputeList),
+                mock(DaoFacade.class),
+                localP2PConfig());
+
+        PubKeyRing buyerPubKeyRing = pubKeyRing();
+        PubKeyRing sellerPubKeyRing = pubKeyRing();
+        PubKeyRing agentPubKeyRing = manager.getPubKeyRing();
+        Contract contract = validContract(TRADE_ID, buyerPubKeyRing, sellerPubKeyRing, agentPubKeyRing);
+        Dispute buyersDispute = validDispute(TRADE_ID,
+                sellerPubKeyRing.hashCode(),
+                buyerPubKeyRing,
+                agentPubKeyRing,
+                contract);
+        buyersDispute.setBurningManSelectionHeight(1);
+        Dispute sellersDispute = validSellerDispute(sellerPubKeyRing, agentPubKeyRing, contract);
+        List<Runnable> delayedActions = new ArrayList<>();
+
+        try (MockedStatic<UserThread> userThread = mockStatic(UserThread.class, CALLS_REAL_METHODS)) {
+            userThread.when(() -> UserThread.runAfter(any(Runnable.class), anyLong(), any(TimeUnit.class)))
+                    .thenAnswer(invocation -> {
+                        delayedActions.add(invocation.getArgument(0));
+                        return mock(Timer.class);
+                    });
+
+            manager.onOpenNewDispute(new OpenNewDisputeMessage(buyersDispute,
+                            BUYER_NODE_ADDRESS,
+                            "buyer-open-dispute-uid",
+                            SupportType.MEDIATION),
+                    buyerPubKeyRing.getSignaturePubKey());
+            manager.onOpenNewDispute(new OpenNewDisputeMessage(sellersDispute,
+                            SELLER_NODE_ADDRESS,
+                            "seller-open-dispute-uid",
+                            SupportType.MEDIATION),
+                    sellerPubKeyRing.getSignaturePubKey());
+            delayedActions.forEach(Runnable::run);
+        }
+
+        assertEquals(1, manager.getValidationExceptions().size());
+        assertEquals(2, disputeList.size());
+        assertSame(sellersDispute, manager.findDispute(TRADE_ID, sellerPubKeyRing.hashCode()).orElseThrow());
+        Dispute buyersRow = manager.findDispute(TRADE_ID, buyerPubKeyRing.hashCode()).orElseThrow();
+        assertEquals(buyerPubKeyRing, buyersRow.getTraderPubKeyRing());
+        verify(mailboxMessageService).sendEncryptedMailboxMessage(eq(BUYER_NODE_ADDRESS),
+                eq(buyerPubKeyRing),
+                any(PeerOpenedDisputeMessage.class),
+                any());
     }
 
     @Test
@@ -493,7 +601,7 @@ class DisputeManagerAuthTest {
         PubKeyRing agentPubKeyRing = manager.getPubKeyRing();
 
         Dispute dispute = validDispute(TRADE_ID,
-                0,
+                buyerPubKeyRing.hashCode(),
                 buyerPubKeyRing,
                 agentPubKeyRing,
                 validContract(TRADE_ID, buyerPubKeyRing, sellerPubKeyRing, agentPubKeyRing),
@@ -533,7 +641,7 @@ class DisputeManagerAuthTest {
         PubKeyRing agentPubKeyRing = manager.getPubKeyRing();
 
         Dispute dispute = validDispute(TRADE_ID,
-                0,
+                buyerPubKeyRing.hashCode(),
                 buyerPubKeyRing,
                 agentPubKeyRing,
                 validContract(TRADE_ID, buyerPubKeyRing, sellerPubKeyRing, agentPubKeyRing));
@@ -642,7 +750,7 @@ class DisputeManagerAuthTest {
         PubKeyRing sellerPubKeyRing = pubKeyRing();
         PubKeyRing agentPubKeyRing = manager.getPubKeyRing();
         Dispute dispute = validDispute(TRADE_ID,
-                0,
+                buyerPubKeyRing.hashCode(),
                 buyerPubKeyRing,
                 agentPubKeyRing,
                 validContract(TRADE_ID, buyerPubKeyRing, sellerPubKeyRing, agentPubKeyRing));
@@ -738,6 +846,36 @@ class DisputeManagerAuthTest {
                 agentPubKeyRing,
                 false,
                 supportType);
+    }
+
+    // In validContract the seller is the taker.
+    private static Dispute validSellerDispute(PubKeyRing sellerPubKeyRing,
+                                              PubKeyRing agentPubKeyRing,
+                                              Contract contract) {
+        String contractAsJson = JsonUtil.objectToJson(contract);
+        Dispute dispute = new Dispute(
+                0,
+                TRADE_ID,
+                sellerPubKeyRing.hashCode(),
+                false,
+                false,
+                sellerPubKeyRing,
+                0,
+                0,
+                contract,
+                Hash.getSha256Hash(contractAsJson),
+                null,
+                null,
+                DEPOSIT_TX_ID,
+                null,
+                contractAsJson,
+                null,
+                null,
+                agentPubKeyRing,
+                false,
+                SupportType.MEDIATION);
+        dispute.setBurningManSelectionHeight(1);
+        return dispute;
     }
 
     private static Contract contract(PubKeyRing buyerPubKeyRing, PubKeyRing sellerPubKeyRing) {

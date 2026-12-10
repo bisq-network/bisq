@@ -134,7 +134,7 @@ public class OfferAvailabilityProtocol {
                 () -> {
                     handleTaskRunnerSuccess("TaskRunner at handle OfferAvailabilityResponse completed", message);
 
-                    stopTimeout();
+                    cleanup();
                     resultHandler.handleResult();
                 },
                 errorMessage -> handleTaskRunnerFault(errorMessage, message));
@@ -146,6 +146,7 @@ public class OfferAvailabilityProtocol {
         if (timeoutTimer == null) {
             timeoutTimer = UserThread.runAfter(() -> {
                 log.debug("Timeout reached at " + this);
+                cleanup();
                 model.getOffer().setState(Offer.State.MAKER_OFFLINE);
                 errorMessageHandler.handleErrorMessage("Timeout reached: Peer has not responded.");
             }, TIMEOUT);
@@ -171,7 +172,7 @@ public class OfferAvailabilityProtocol {
     private void handleTaskRunnerFault(String errorMessage, @Nullable OfferAvailabilityResponse message) {
         log.error(errorMessage);
 
-        stopTimeout();
+        cleanup();
         errorMessageHandler.handleErrorMessage(errorMessage);
 
         if (message != null)

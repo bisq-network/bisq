@@ -28,6 +28,20 @@ large responses keep.
   these bytes, so the connection reads on until the tolerance of the rule is reached. A failed parse
   does not keep the part of the message that was parsed.
 
+## Encrypted direct messages
+
+The recipient decrypts the envelope, verifies its signature, and decodes the payload. It checks
+the sender address against the connection and any sender address in the payload. It also checks
+the payload's sender signature key when the message type supplies one. A failure of decryption, of
+the signature or of a sender check closes the connection on the first message. A signed payload
+that cannot be decoded violates `INVALID_DATA_TYPE`, like an envelope that cannot be parsed. Its
+author signed it, so it can be a message type of another version, such as a type that a later
+version adds. Only a message that passes these checks is delivered to direct message listeners. Direct-message priority requires a dialed connection or an inbound connection
+with a fresh [onion address proof](peer-connections.md#inbound-onion-address-proof) on its first
+claim. The signature inside the sealed message identifies its author, including for a message
+retrieved from mailbox storage. The [connection limits](peer-connections.md#connection-limits)
+apply separately to each direction.
+
 ## Size of the message type
 
 - After the message is parsed, its size is checked against the limit of its type: 10 MB for the
@@ -218,7 +232,7 @@ shipped accounting data requests. A node of this version closes the connection w
 a response, so it gets these responses only from nodes of this version.
 
 Such a response closes the connection for the rule violation `MAX_MSG_SIZE_EXCEEDED`, and a node
-removes the peer of a connection that closed for a rule violation from its persisted peers. Earlier
+removes the peer of an outbound connection that closed for a rule violation from its persisted peers. Earlier
 versions read the first message above 10 MB of a connection and closed the connection only at the
 second one, so they kept the peer. A peer of an earlier version which sends such a response is now
 removed from the persisted peers, although it is honest. Few peers are affected: the accounting

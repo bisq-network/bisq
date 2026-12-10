@@ -30,8 +30,10 @@ import bisq.core.testutil.ManualTimer;
 import bisq.network.p2p.NodeAddress;
 import bisq.network.p2p.network.CloseConnectionReason;
 import bisq.network.p2p.network.Connection;
+import bisq.network.p2p.network.InboundConnection;
 import bisq.network.p2p.network.MessageListener;
 import bisq.network.p2p.network.NetworkNode;
+import bisq.network.p2p.network.OutboundConnection;
 import bisq.network.p2p.peers.Broadcaster;
 import bisq.network.p2p.peers.PeerManager;
 import bisq.network.p2p.seed.SeedNodeRepository;
@@ -569,6 +571,21 @@ public class LiteNodeNetworkServiceTest {
     }
 
     @Test
+    void signedInboundConnectionCannotCompleteTheBlockRequest() {
+        BlockRequests blockRequests = new BlockRequests();
+        blockRequests.service.requestBlocks(100);
+        ManualTimer.latest().fire();
+
+        Connection inbound = mock(InboundConnection.class);
+        lenient().doReturn(true).when(inbound).hasVerifiedOnionAddressProof();
+        blockRequests.answer(0, inbound);
+        assertEquals(0, blockRequests.listener.requestedBlocksCount.get());
+
+        blockRequests.answerLast();
+        assertEquals(1, blockRequests.listener.requestedBlocksCount.get());
+    }
+
+    @Test
     void ignoresLateAnswerOfReplacedRequest() {
         BlockRequests blockRequests = new BlockRequests();
         blockRequests.service.requestBlocks(100);
@@ -848,7 +865,7 @@ public class LiteNodeNetworkServiceTest {
     private class BlockRequests {
         final NetworkNode networkNode = mock(NetworkNode.class);
         final PeerManager peerManager = mock(PeerManager.class);
-        final Connection connection = mock(Connection.class);
+        final Connection connection = mock(OutboundConnection.class);
         final Set<Connection> connections = new HashSet<>(Set.of(connection));
         final CountingListener listener = new CountingListener();
         final LiteNodeNetworkService service;
@@ -903,6 +920,10 @@ public class LiteNodeNetworkServiceTest {
         }
 
         void answer(int index) {
+            answer(index, connection);
+        }
+
+        void answer(int index, Connection connection) {
             // Lenient, as the handler of a replaced request ignores the answer before it reads the address.
             lenient().doReturn(Optional.of(receivers.get(index))).when(connection).getPeersNodeAddressOptional();
             GetBlocksResponse response = GetBlocksResponse.forSignedBlocks(List.of(), requests.get(index).getNonce());

@@ -24,8 +24,6 @@ import bisq.common.taskrunner.TaskRunner;
 
 import lombok.extern.slf4j.Slf4j;
 
-import static com.google.common.base.Preconditions.checkNotNull;
-
 @Slf4j
 public class SellerAsMakerProcessBsqSwapFinalizedTxMessage extends ProcessBsqSwapFinalizedTxMessage {
     @SuppressWarnings({"unused"})
@@ -43,10 +41,5 @@ public class SellerAsMakerProcessBsqSwapFinalizedTxMessage extends ProcessBsqSwa
         } catch (Throwable t) {
             failed(t);
         }
-    }
-
-    @Override
-    protected void onTradeCompleted() {
-        protocolModel.getOpenOfferManager().closeOpenOffer(checkNotNull(trade.getOffer()));
     }
 }

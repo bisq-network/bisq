@@ -265,7 +265,7 @@ final class OnionServiceKeyStorage {
     }
 
     // Tor's rend-spec-v3, section 6: the public key, two bytes of a SHA3-256 checksum and the version, in base32
-    private static String toOnionAddress(byte[] publicKey) {
+    static String toOnionAddress(byte[] publicKey) {
         try {
             MessageDigest sha3 = MessageDigest.getInstance("SHA3-256");
             sha3.update(".onion checksum".getBytes(StandardCharsets.US_ASCII));

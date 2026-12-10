@@ -45,13 +45,13 @@ In code this is `BsqSwapCalculation.getAdjustedTxFee`.
 `participantVBytes` is the estimated virtual size of that side's inputs plus the relevant output part:
 
 ```text
-vBytes = 5 + sum(inputVBytes) + outputVBytes
+vBytes = 5 + 68 * inputCount + outputVBytes
 
-segwit input:     68 vbytes
-non-segwit input: 149 vbytes
 with change:      62 output vbytes
 without change:   31 output vbytes
 ```
+
+Each funding input spends a native P2WPKH output. When there are too few eligible funds to select inputs, the estimate uses three inputs and change, or 271 vbytes.
 
 The trade fee is subtracted because those BSQ satoshis are already absent from BSQ outputs and therefore already increase the transaction fee.
 
@@ -162,15 +162,15 @@ and then required `adjustedTxFee` to be positive. That fails whenever:
 participantTradeFee >= txFeePerVbyte * participantVBytes
 ```
 
-This happened only for some offers because it depends on:
+The old calculation depended on these factors.
 
 - the fee rate,
 - the selected wallet inputs,
-- whether inputs are segwit or non-segwit,
+- the script types of the selected inputs, since older versions also accepted legacy inputs,
 - whether there is change,
 - and the trade amount, which determines the BSQ trade fee.
 
-Low fee rates and small segwit input sets make the failure more likely. Larger or non-segwit input sets increase `participantVBytes`, so they make the negative case less likely.
+Low fee rates and small SegWit input sets made the failure more likely. More inputs or larger legacy inputs increased `participantVBytes`.
 
 The current behavior clamps the adjusted BTC miner contribution at zero:
 

@@ -383,7 +383,7 @@ public class MainViewModel implements ViewModel, BisqSetup.BisqSetupListener {
     }
 
     void onOpenDownloadWindow() {
-        bisqSetup.displayAlertIfPresent(user.getDisplayedAlert(), true);
+        bisqSetup.displayShownUpdateAlert();
     }
 
     void setPriceFeedComboBoxItem(PriceFeedComboBoxItem item) {

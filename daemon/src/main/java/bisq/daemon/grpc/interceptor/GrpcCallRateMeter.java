@@ -3,6 +3,7 @@ package bisq.daemon.grpc.interceptor;
 import org.apache.commons.lang3.StringUtils;
 
 import java.util.ArrayDeque;
+import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Predicate;
 
@@ -54,7 +55,7 @@ public class GrpcCallRateMeter {
     }
 
     public String getCallsCountProgress(String calledMethodName) {
-        String shortTimeUnitName = StringUtils.chop(timeUnit.name().toLowerCase());
+        String shortTimeUnitName = StringUtils.chop(timeUnit.name().toLowerCase(Locale.ROOT));
         // Just print 'GetVersion has been called N times...',
         // not 'io.bisq.protobuffer.GetVersion/GetVersion has been called N times...'
         String loggedMethodName = calledMethodName.split("/")[1];

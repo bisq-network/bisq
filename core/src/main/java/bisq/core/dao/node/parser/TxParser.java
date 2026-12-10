@@ -106,6 +106,10 @@ public class TxParser {
         boolean hasBurntBond = burntBondValue > 0;
         boolean spendsLockupOutput = optionalSpentLockupTxOutput.isPresent();
         boolean hardFork3Activated = isHardFork3Activated(blockHeight);
+        // From the activation height of the unlock input rule on, a tx unlocks only the lockup output which its first
+        // input spends, and the BSQ of its other inputs is burnt instead of making the tx invalid. See
+        // docs/specifications/dao/bond-lockup-spend.md.
+        boolean unlockInputRuleActivated = DaoHardFork.isUnlockInputRuleActivated(blockHeight);
 
         // If we don't have any BSQ in our input and we don't have burnt bonds we do not consider the tx as a BSQ tx.
         // After hard fork 3, a zero-valued LOCKUP_OUTPUT spend must still reach the invalidity check. Otherwise the
@@ -122,6 +126,8 @@ public class TxParser {
         txOutputParser.setAvailableInputValue(accumulatedInputValue);
         txOutputParser.setUnlockBlockHeight(unlockBlockHeight);
         txOutputParser.setOptionalSpentLockupTxOutput(optionalSpentLockupTxOutput);
+        txOutputParser.setUnlockInputRuleActivated(unlockInputRuleActivated);
+        txOutputParser.setLockupSpentByFirstInput(txInputParser.isLockupSpentByFirstInput());
 
         List<TempTxOutput> outputs = tempTx.getTempTxOutputs();
         // We start with last output as that might be an OP_RETURN output and gives us the specific tx type, so it is
@@ -157,7 +163,8 @@ public class TxParser {
         applyTxTypeAndTxOutputType(blockHeight, tempTx, remainingInputValue);
         TxType txType;
         if (tempTx.getTxType() != TxType.IRREGULAR && tempTx.getTxType() != TxType.INVALID) {
-            txType = evaluateTxType(tempTx, optionalOpReturnType, hasBurntBsq, unLockInputValid);
+            txType = evaluateTxType(tempTx, optionalOpReturnType, hasBurntBsq, unLockInputValid,
+                    unlockInputRuleActivated);
             tempTx.setTxType(txType);
         } else {
             txType = tempTx.getTxType();
@@ -379,7 +386,13 @@ public class TxParser {
             return true;
         }
 
-        if (burntBondValue) {
+        // Burnt bond value makes a tx invalid. From the activation height of the unlock input rule on, an unlock tx is
+        // the exception: the value comes from an input other than the first one, and only that input is burnt.
+        // The height check is redundant, as below that height evaluateTxType returns UNLOCK only for a tx without
+        // burnt BSQ, and burnt bond value counts as burnt BSQ. It is added to make the activation explicit.
+        boolean isUnlockTxOfUnlockInputRule = tempTx.getTxType() == TxType.UNLOCK &&
+                DaoHardFork.isUnlockInputRuleActivated(tempTx.getBlockHeight());
+        if (burntBondValue && !isUnlockTxOfUnlockInputRule) {
             log.warn("Invalid Tx: Bond value was burnt. tx=" + tempTx);
             return true;
         }
@@ -402,14 +415,24 @@ public class TxParser {
      * @param optionalOpReturnType The optional OP_RETURN type of the transaction.
      * @param hasBurntBSQ          If there have been remaining value from the inputs which got not spent in outputs.
      *                             Might be valid BSQ fees or burned BSQ from an invalid tx.
+     * @param unlockInputRuleActivated If the unlock input rule is activated, by which an unlock tx burns the BSQ
+     *                             of the inputs after the first one.
      * @return The type of the transaction, if it is relevant to bisq.
      */
     @VisibleForTesting
     static TxType evaluateTxType(TempTx tempTx, Optional<OpReturnType> optionalOpReturnType,
-                                 boolean hasBurntBSQ, boolean isUnLockInputValid) {
+                                 boolean hasBurntBSQ, boolean isUnLockInputValid,
+                                 boolean unlockInputRuleActivated) {
         if (optionalOpReturnType.isPresent()) {
             // We use the opReturnType to find the txType
             return evaluateTxTypeFromOpReturnType(tempTx, optionalOpReturnType.get());
+        }
+
+        boolean hasUnlockOutput = tempTx.getTempTxOutputs().get(0).getTxOutputType() == TxOutputType.UNLOCK_OUTPUT;
+        if (hasUnlockOutput && unlockInputRuleActivated) {
+            // The first input spends the lockup output. Burnt BSQ comes from the other inputs, which can spend
+            // further lockup outputs as well.
+            return TxType.UNLOCK;
         }
 
         // No opReturnType, so we check for the remaining possible cases
@@ -419,7 +442,7 @@ public class TxParser {
         }
 
         // UNLOCK tx has no fee, no opReturn but an UNLOCK_OUTPUT at first output.
-        if (tempTx.getTempTxOutputs().get(0).getTxOutputType() == TxOutputType.UNLOCK_OUTPUT) {
+        if (hasUnlockOutput) {
             // We check if there have been invalid inputs
             if (!isUnLockInputValid)
                 return TxType.INVALID;

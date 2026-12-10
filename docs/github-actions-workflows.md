@@ -281,13 +281,15 @@ In CI it:
 
 If `RUN_LONG_RUNNING_TESTS` is `true`, only the classes tagged `longrunning` run, each in a new stack. The
 shared-stack and policy phases are skipped. A run that exceeds 3600 s is stopped and fails with exit code 124. A
-failed test run does not stop the later phases. A stack that fails to start stops the script in the policy phase
-but only skips the class in the fresh-stack phase. The job fails if any phase failed.
+failed test run or a stack that fails to start in a fresh-stack or policy phase marks the run as failed and skips only
+that phase so later phases still run. The job fails if any phase failed, and the script prints the failed phases at
+the end.
 
-Every Gradle run writes its HTML report to `apitest/build/reports/tests/test`, so the uploaded copy there holds only
-the last run. The script keeps a copy per fresh-stack class in `apitest/build/reports/tests/freshstack`, which is
-uploaded. The policy reports are copied to `apitest/build/reports/policy`, which is not uploaded. When a phase fails,
-the script saves the container logs of that phase under `apitest/docker/logs`, which is uploaded.
+Every Gradle run writes its HTML report to `apitest/build/reports/tests/test`, so `test/` holds only the last run.
+Before later phases overwrite it, the script copies each fresh HTML report to `apitest/build/reports/tests/shared`,
+`apitest/build/reports/tests/freshstack`, or `apitest/build/reports/tests/policy`, all of which are uploaded under
+`e2e-tests-reports`. When a phase fails, the script saves the container logs of that phase under `apitest/docker/logs`,
+which is uploaded.
 
 ## e2e-tests-compat (`e2e-tests-compat.yml`)
 

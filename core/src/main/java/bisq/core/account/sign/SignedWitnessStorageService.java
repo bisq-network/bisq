@@ -17,8 +17,11 @@
 
 package bisq.core.account.sign;
 
+import bisq.core.support.dispute.arbitration.arbitrator.ArbitratorManager;
+
 import bisq.network.p2p.storage.P2PDataStorage;
 import bisq.network.p2p.storage.payload.PersistableNetworkPayload;
+import bisq.network.p2p.storage.persistence.AppendOnlyDataStoreService.PayloadSource;
 import bisq.network.p2p.storage.persistence.MapStoreService;
 
 import bisq.common.config.Config;
@@ -36,6 +39,8 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public class SignedWitnessStorageService extends MapStoreService<SignedWitnessStore, PersistableNetworkPayload> {
     private static final String FILE_NAME = "SignedWitnessStore";
+    @SuppressWarnings("deprecation")
+    private final ArbitratorManager arbitratorManager;
 
 
     ///////////////////////////////////////////////////////////////////////////////////////////
@@ -44,8 +49,10 @@ public class SignedWitnessStorageService extends MapStoreService<SignedWitnessSt
 
     @Inject
     public SignedWitnessStorageService(@Named(Config.STORAGE_DIR) File storageDir,
-                                       PersistenceManager<SignedWitnessStore> persistenceManager) {
+                                       PersistenceManager<SignedWitnessStore> persistenceManager,
+                                       @SuppressWarnings("deprecation") ArbitratorManager arbitratorManager) {
         super(storageDir, persistenceManager);
+        this.arbitratorManager = arbitratorManager;
     }
 
     ///////////////////////////////////////////////////////////////////////////////////////////
@@ -72,13 +79,22 @@ public class SignedWitnessStorageService extends MapStoreService<SignedWitnessSt
         return payload instanceof SignedWitness;
     }
 
-    // A witness which the store refuses now, with an empty field or an unknown method, could be stored before. It would
-    // stay in the store and go to peers in the initial data, which nodes without that check store and fail on, so it
-    // is removed when the store is read.
+    @Override
+    protected boolean canAddFrom(PersistableNetworkPayload payload, PayloadSource source) {
+        return isValidForStorage(payload);
+    }
+
+    private boolean isValidForStorage(PersistableNetworkPayload payload) {
+        if (!(payload instanceof SignedWitness witness) || !witness.verifyHashSize()) {
+            return false;
+        }
+        return !witness.isSignedByArbitrator() || ArbitratorWitnessVerifier.verifyForStorage(witness, arbitratorManager);
+    }
+
     @Override
     protected void readFromResources(String postFix, Runnable completeHandler) {
         super.readFromResources(postFix, () -> {
-            removeMalformedWitnesses();
+            removeInvalidWitnesses();
             completeHandler.run();
         });
     }
@@ -86,15 +102,15 @@ public class SignedWitnessStorageService extends MapStoreService<SignedWitnessSt
     @Override
     protected void readFromResourcesSync(String postFix) {
         super.readFromResourcesSync(postFix);
-        removeMalformedWitnesses();
+        removeInvalidWitnesses();
     }
 
-    private void removeMalformedWitnesses() {
+    private void removeInvalidWitnesses() {
         int sizeBefore = getMap().size();
-        getMap().values().removeIf(payload -> !payload.verifyHashSize());
+        getMap().values().removeIf(payload -> !isValidForStorage(payload));
         int removed = sizeBefore - getMap().size();
         if (removed > 0) {
-            log.warn("We removed {} malformed signed witnesses from the store", removed);
+            log.warn("Removed {} invalid signed witnesses from the store", removed);
             requestPersistence();
         }
     }

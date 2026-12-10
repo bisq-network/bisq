@@ -17,17 +17,22 @@
 
 package bisq.desktop.main.offer.offerbook;
 
+import bisq.core.dao.state.DaoStateListener;
+import bisq.core.dao.state.DaoStateService;
+import bisq.core.dao.state.model.blockchain.Block;
 import bisq.core.filter.FilterManager;
 import bisq.core.filter.FilterPolicyService;
 import bisq.core.offer.Offer;
 import bisq.core.offer.OfferBookService;
-import bisq.core.offer.OfferRestrictions;
+import bisq.core.offer.OfferFilterService;
+import bisq.core.payment.TradeLimits;
 import bisq.core.provider.price.PriceFeedService;
 
 import bisq.network.p2p.storage.P2PDataStorage;
-import bisq.network.utils.Utils;
 
 import bisq.common.UserThread;
+
+import org.bitcoinj.core.Coin;
 
 import javax.inject.Inject;
 import javax.inject.Singleton;
@@ -56,14 +61,17 @@ import static bisq.core.offer.OfferDirection.BUY;
  */
 @Singleton
 @Slf4j
-public class OfferBook {
+public class OfferBook implements DaoStateListener {
     private final OfferBookService offerBookService;
     private final ObservableList<OfferBookListItem> offerBookListItems = FXCollections.observableArrayList();
     private final Map<String, Integer> buyOfferCountMap = new HashMap<>();
     private final Map<String, Integer> sellOfferCountMap = new HashMap<>();
     private final FilterManager filterManager;
     private final FilterPolicyService filterPolicyService;
+    private final OfferFilterService offerFilterService;
+    private final TradeLimits tradeLimits;
     private final InvalidationListener priceFeedServiceUpdateListener;
+    private Coin maxTradeLimit;
 
 
     ///////////////////////////////////////////////////////////////////////////////////////////
@@ -74,10 +82,15 @@ public class OfferBook {
     OfferBook(OfferBookService offerBookService,
               FilterManager filterManager,
               FilterPolicyService filterPolicyService,
-              PriceFeedService priceFeedService) {
+              OfferFilterService offerFilterService,
+              PriceFeedService priceFeedService,
+              TradeLimits tradeLimits,
+              DaoStateService daoStateService) {
         this.offerBookService = offerBookService;
         this.filterManager = filterManager;
         this.filterPolicyService = filterPolicyService;
+        this.offerFilterService = offerFilterService;
+        this.tradeLimits = tradeLimits;
 
         // Re-evaluate on every price feed update (not just the first one).
         // Otherwise offers in currencies whose market price arrived after the first tick
@@ -102,21 +115,11 @@ public class OfferBook {
                 printOfferBookListItems("Before onAdded");
                 // We get onAdded called every time a new ProtectedStorageEntry is received.
                 // Mostly it is the same OfferPayload but the ProtectedStorageEntry is different.
-                // We filter here to only add new offers if the same offer (using equals) was not already added and it
-                // is not banned.
+                // We filter here to only add new offers if the same offer (using equals) was not already added and
+                // the offer book admits it, by the same rule as when the list is filled.
 
-                if (filterPolicyService.isOfferIdBanned(offer.getId())) {
-                    log.debug("Ignored banned offer. ID={}", offer.getId());
-                    return;
-                }
-
-                if (offer.isBsqSwapOffer() && !filterPolicyService.isProofOfWorkValid(offer)) {
-                    log.info("Proof of work of offer with id {} is not valid.", offer.getId());
-                    return;
-                }
-
-                if (OfferRestrictions.requiresNodeAddressUpdate() && !Utils.isV3Address(offer.getMakerNodeAddress().getHostName())) {
-                    log.debug("Ignored offer with Tor v2 node address. ID={}", offer.getId());
+                if (!offerFilterService.isAdmittableToOfferBook(offer)) {
+                    log.debug("Ignored offer which the offer book does not admit. ID={}", offer.getId());
                     return;
                 }
 
@@ -159,6 +162,18 @@ public class OfferBook {
         });
 
         priceFeedService.updateCounterProperty().addListener(priceFeedServiceUpdateListener);
+        maxTradeLimit = tradeLimits.getMaxTradeLimitFromDaoParam();
+        daoStateService.addDaoStateListener(this);
+    }
+
+    @Override
+    public void onParseBlockCompleteAfterBatchProcessing(Block block) {
+        Coin currentLimit = tradeLimits.getMaxTradeLimitFromDaoParam();
+        if (!currentLimit.equals(maxTradeLimit)) {
+            maxTradeLimit = currentLimit;
+            // A higher limit can admit offers that are absent from the displayed list.
+            fillOfferBookListItems();
+        }
     }
 
     private void onProofOfWorkDifficultyChanged() {
@@ -259,8 +274,7 @@ public class OfferBook {
             // Investigate why....
             offerBookListItems.clear();
             offerBookListItems.addAll(offerBookService.getOffers().stream()
-                    .filter(this::isOfferAllowed)
-                    .filter(offer -> !offer.isBsqSwapOffer() || filterPolicyService.isProofOfWorkValid(offer))
+                    .filter(offerFilterService::isAdmittableToOfferBook)
                     .map(OfferBookListItem::new)
                     .collect(Collectors.toList()));
 
@@ -291,17 +305,6 @@ public class OfferBook {
 
     public Map<String, Integer> getSellOfferCountMap() {
         return sellOfferCountMap;
-    }
-
-    private boolean isOfferAllowed(Offer offer) {
-        if (!filterPolicyService.isPriceInBounds(offer)) {
-            return false;
-        }
-        boolean isBanned = filterPolicyService.isOfferIdBanned(offer.getId())
-                || filterPolicyService.isNodeAddressBanned(offer.getMakerNodeAddress());
-        boolean isV3NodeAddressCompliant = !OfferRestrictions.requiresNodeAddressUpdate()
-                || Utils.isV3Address(offer.getMakerNodeAddress().getHostName());
-        return !isBanned && isV3NodeAddressCompliant;
     }
 
     private void fillOfferCountMaps() {

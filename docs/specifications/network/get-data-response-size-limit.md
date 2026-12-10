@@ -19,7 +19,9 @@ limits for the number of items in a response.
 - The LOW items are added in the order of the storage while their total size stays within the
   limit. The first item that exceeds the limit and all items after it are left out, and the response
   is marked as truncated. The requester then repeats its request with the hashes of the items that it
-  has received.
+  has received. For blind votes declined because admission is closed, it also carries their hashes
+  across the remaining pages from that peer while the cutoff applies. A new exchange starts with
+  the stored inventory. The temporary hashes are bounded and must fit in the outgoing request.
 - An item which alone is larger than the limit fits into no response. The node leaves it out of
   every response. It does not count for the limit, the items after it are added as without it, and
   it does not mark the response as truncated.

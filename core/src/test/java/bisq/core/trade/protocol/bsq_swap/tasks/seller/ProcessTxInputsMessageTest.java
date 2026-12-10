@@ -40,6 +40,7 @@ import com.google.protobuf.ByteString;
 
 import org.bitcoinj.core.Coin;
 import org.bitcoinj.core.ECKey;
+import org.bitcoinj.core.LegacyAddress;
 import org.bitcoinj.core.NetworkParameters;
 import org.bitcoinj.core.SegwitAddress;
 import org.bitcoinj.core.Sha256Hash;
@@ -47,6 +48,7 @@ import org.bitcoinj.core.Transaction;
 import org.bitcoinj.core.TransactionInput;
 import org.bitcoinj.core.TransactionWitness;
 import org.bitcoinj.params.MainNetParams;
+import org.bitcoinj.script.Script;
 import org.bitcoinj.script.ScriptBuilder;
 
 import java.util.Arrays;
@@ -81,12 +83,57 @@ class ProcessTxInputsMessageTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void acceptsBuyersBsqInput(boolean sellerAsMaker) {
+    void acceptsNativeBuyerInputsWithLegacyPayoutAndChangeAddresses(boolean sellerAsMaker) {
         Fixture fixture = new Fixture(REQUIRED_BSQ_INPUT);
 
         TaskResult result = fixture.process(sellerAsMaker, fixture.buyersInputs);
 
         assertTrue(result.completed.get(), result.errorMessage.get());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void acceptsNativeBuyerInputWithUnspecifiedScriptType(boolean sellerAsMaker) {
+        Fixture fixture = new Fixture(REQUIRED_BSQ_INPUT);
+        var input = fixture.buyersInputs.get(0).toProtoMessage().toBuilder().clearScriptTypeId();
+
+        TaskResult result = fixture.process(sellerAsMaker, List.of(RawTransactionInput.fromProto(input.build())));
+
+        assertTrue(result.completed.get(), result.errorMessage.get());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void rejectsMixedBuyerInputsEvenWithUnspecifiedOrIncorrectScriptType(boolean sellerAsMaker) {
+        Transaction parent = parentTx(REQUIRED_BSQ_INPUT / 2);
+        parent.addOutput(Coin.valueOf(REQUIRED_BSQ_INPUT / 2), LegacyAddress.fromKey(PARAMS, new ECKey()));
+        Fixture fixture = new Fixture(parent);
+        var legacy = fixture.buyersInputs.get(1).toProtoMessage().toBuilder().clearScriptTypeId();
+        RawTransactionInput nativeInput = fixture.buyersInputs.get(0);
+
+        TaskResult unspecified = fixture.process(sellerAsMaker,
+                List.of(nativeInput, RawTransactionInput.fromProto(legacy.build())));
+        assertFalse(unspecified.completed.get());
+        assertThat(unspecified.errorMessage.get(), containsString("Buyer BSQ inputs must spend native P2WPKH outputs"));
+
+        legacy.setScriptTypeId(Script.ScriptType.P2WPKH.id);
+        TaskResult incorrect = fixture.process(sellerAsMaker,
+                List.of(nativeInput, RawTransactionInput.fromProto(legacy.build())));
+        assertFalse(incorrect.completed.get());
+        assertThat(incorrect.errorMessage.get(), containsString("mismatches connected tx output scriptTypeId"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void rejectsBuyersInputWhichTheDaoStateHoldsWithItsValueButNotAsSpendableBsq(boolean sellerAsMaker) {
+        // The DAO state holds a lockup output with its value, as it holds the output of a confiscated bond, but
+        // neither is BSQ which the buyer can spend. See dao/bonds.md in the specs.
+        Fixture fixture = new Fixture(parentTx(REQUIRED_BSQ_INPUT), TxOutputType.LOCKUP_OUTPUT);
+
+        TaskResult result = fixture.process(sellerAsMaker, fixture.buyersInputs);
+
+        assertFalse(result.completed.get());
+        assertThat(result.errorMessage.get(), containsString("not from spendable BSQ"));
     }
 
     @ParameterizedTest
@@ -145,8 +192,8 @@ class ProcessTxInputsMessageTest {
         return new Transaction(PARAMS, parentTx.bitcoinSerialize());
     }
 
-    private static String addressString() {
-        return SegwitAddress.fromKey(PARAMS, new ECKey()).toString();
+    private static String legacyAddress() {
+        return LegacyAddress.fromKey(PARAMS, new ECKey()).toString();
     }
 
     private static class Fixture {
@@ -158,9 +205,17 @@ class ProcessTxInputsMessageTest {
 
         // The buyer's BSQ outputs, as the DAO state holds them, all in one parent tx
         Fixture(long... buyersOutputValues) {
-            buyersParent = parentTx(buyersOutputValues);
-            TxOutputType[] outputTypes = new TxOutputType[buyersOutputValues.length];
-            Arrays.fill(outputTypes, TxOutputType.BSQ_OUTPUT);
+            this(parentTx(buyersOutputValues));
+        }
+
+        Fixture(Transaction buyersParent) {
+            this(buyersParent, TxOutputType.BSQ_OUTPUT);
+        }
+
+        Fixture(Transaction buyersParent, TxOutputType outputType) {
+            this.buyersParent = buyersParent;
+            TxOutputType[] outputTypes = new TxOutputType[buyersParent.getOutputs().size()];
+            Arrays.fill(outputTypes, outputType);
             dao.addParsedTx(buyersParent, outputTypes);
             buyersInputs = buyersParent.getOutputs().stream()
                     .map(output -> new RawTransactionInput(new Transaction(PARAMS).addInput(output)))
@@ -188,9 +243,9 @@ class ProcessTxInputsMessageTest {
             protocolModel.setTradeMessage(sellerAsMaker ?
                     new BuyersBsqSwapRequest(TRADE_ID, PEER, mock(PubKeyRing.class), BTC_TRADE_AMOUNT,
                             TX_FEE_PER_VBYTE, TRADE_FEE, TRADE_FEE, 1, buyersInputs, 0,
-                            addressString(), addressString()) :
+                            legacyAddress(), legacyAddress()) :
                     new BsqSwapTxInputsMessage(TRADE_ID, PEER, buyersInputs, 0,
-                            addressString(), addressString()));
+                            legacyAddress(), legacyAddress()));
 
             AtomicBoolean completed = new AtomicBoolean();
             AtomicReference<String> errorMessage = new AtomicReference<>("");

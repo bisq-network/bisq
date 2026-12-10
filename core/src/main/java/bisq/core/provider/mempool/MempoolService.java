@@ -53,6 +53,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 import lombok.extern.slf4j.Slf4j;
@@ -64,6 +65,10 @@ import javax.annotation.Nullable;
 public class MempoolService {
     // Upper bound for the cause chain walk in isTxUnknownResponse.
     private static final int MAX_CAUSE_CHAIN_DEPTH = 20;
+    @VisibleForTesting
+    static final int MAX_OUTSTANDING_REQUESTS = 5;
+    @VisibleForTesting
+    static final int REQUESTS_KEPT_FREE_OF_OWN_OFFER_CHECKS = 2;
 
     private final Socks5ProxyProvider socks5ProxyProvider;
     private final Config config;
@@ -103,12 +108,15 @@ public class MempoolService {
 
     public boolean canRequestBeMade() {
         return daoStateService.isParseBlockChainComplete() &&
-                outstandingRequests.get() < 5; // limit max simultaneous lookups
+                outstandingRequests.get() < MAX_OUTSTANDING_REQUESTS; // limit max simultaneous lookups
     }
 
-    public boolean canRequestBeMade(OfferPayload offerPayload) {
+    // The checks of the own offers leave lookups free for the other checks
+    public boolean canCheckOwnOfferFee(OfferPayload offerPayload) {
         // when validating a new offer, wait 1 block for the tx to propagate
-        return offerPayload.getBlockHeightAtOfferCreation() < daoStateService.getChainHeight() && canRequestBeMade();
+        return offerPayload.getBlockHeightAtOfferCreation() < daoStateService.getChainHeight() &&
+                daoStateService.isParseBlockChainComplete() &&
+                outstandingRequests.get() < MAX_OUTSTANDING_REQUESTS - REQUESTS_KEPT_FREE_OF_OWN_OFFER_CHECKS;
     }
 
     public void validateOfferMakerTx(OfferPayload offerPayload, Consumer<TxValidator> resultHandler) {
@@ -185,20 +193,40 @@ public class MempoolService {
                 .whenComplete((result, throwable) -> outstandingRequests.decrementAndGet());
     }
 
+    @VisibleForTesting
+    void validateOfferMakerTx(MempoolRequest mempoolRequest,
+                              TxValidator txValidator,
+                              Consumer<TxValidator> resultHandler) {
+        validateOfferMakerTx(mempoolRequest, txValidator, new AtomicBoolean(true), resultHandler);
+    }
+
     private void validateOfferMakerTx(MempoolRequest mempoolRequest,
                                       TxValidator txValidator,
+                                      AtomicBoolean everyProviderAnswered404,
                                       Consumer<TxValidator> resultHandler) {
         SettableFuture<String> future = SettableFuture.create();
-        Futures.addCallback(future, callbackForMakerTxValidation(mempoolRequest, txValidator, resultHandler), MoreExecutors.directExecutor());
-        mempoolRequest.getTxStatus(future, txValidator.getTxId());
+        Futures.addCallback(future,
+                callbackForMakerTxValidation(mempoolRequest, txValidator, everyProviderAnswered404, resultHandler),
+                MoreExecutors.directExecutor());
+        dispatch(mempoolRequest, future, txValidator);
+    }
+
+    @VisibleForTesting
+    void validateOfferTakerTx(MempoolRequest mempoolRequest,
+                              TxValidator txValidator,
+                              Consumer<TxValidator> resultHandler) {
+        validateOfferTakerTx(mempoolRequest, txValidator, new AtomicBoolean(true), resultHandler);
     }
 
     private void validateOfferTakerTx(MempoolRequest mempoolRequest,
                                       TxValidator txValidator,
+                                      AtomicBoolean everyProviderAnswered404,
                                       Consumer<TxValidator> resultHandler) {
         SettableFuture<String> future = SettableFuture.create();
-        Futures.addCallback(future, callbackForTakerTxValidation(mempoolRequest, txValidator, resultHandler), MoreExecutors.directExecutor());
-        mempoolRequest.getTxStatus(future, txValidator.getTxId());
+        Futures.addCallback(future,
+                callbackForTakerTxValidation(mempoolRequest, txValidator, everyProviderAnswered404, resultHandler),
+                MoreExecutors.directExecutor());
+        dispatch(mempoolRequest, future, txValidator);
     }
 
     private void checkTxIsConfirmed(MempoolRequest mempoolRequest,
@@ -208,6 +236,12 @@ public class MempoolService {
         SettableFuture<String> future = SettableFuture.create();
         Futures.addCallback(future, callbackForTxRequest(mempoolRequest, txValidator, everyProviderAnswered404, resultHandler),
                 MoreExecutors.directExecutor());
+        dispatch(mempoolRequest, future, txValidator);
+    }
+
+    private static void dispatch(MempoolRequest mempoolRequest,
+                                 SettableFuture<String> future,
+                                 TxValidator txValidator) {
         try {
             mempoolRequest.getTxStatus(future, txValidator.getTxId());
         } catch (RuntimeException e) {
@@ -217,8 +251,20 @@ public class MempoolService {
         }
     }
 
+    // The caller waits for the result, and nothing handles an exception of a callback. A validation which
+    // cannot evaluate the answer of the block explorer, or which fails for another reason, ends as a failed one.
+    private static TxValidator endWithResult(TxValidator txValidator, Supplier<TxValidator> validation) {
+        try {
+            return validation.get();
+        } catch (RuntimeException e) {
+            log.warn("Validation of tx {} failed", txValidator.getTxId(), e);
+            return txValidator.endResult(FeeValidationStatus.NACK_JSON_ERROR);
+        }
+    }
+
     private FutureCallback<String> callbackForMakerTxValidation(MempoolRequest theRequest,
                                                                 TxValidator txValidator,
+                                                                AtomicBoolean everyProviderAnswered404,
                                                                 Consumer<TxValidator> resultHandler) {
         outstandingRequests.incrementAndGet();
         FutureCallback<String> myCallback = new FutureCallback<>() {
@@ -226,11 +272,13 @@ public class MempoolService {
             public void onSuccess(@Nullable String jsonTxt) {
                 UserThread.execute(() -> {
                     outstandingRequests.decrementAndGet();
-                    if (txValidator.getIsFeeCurrencyBtc() != null && txValidator.getIsFeeCurrencyBtc()) {
-                        resultHandler.accept(txValidator.parseJsonValidateMakerFeeTx(jsonTxt, getAllBtcFeeReceivers()));
-                    } else {
-                        resultHandler.accept(txValidator.validateBsqFeeTx(true));
-                    }
+                    resultHandler.accept(endWithResult(txValidator, () -> {
+                        if (txValidator.getIsFeeCurrencyBtc() != null && txValidator.getIsFeeCurrencyBtc()) {
+                            return txValidator.parseJsonValidateMakerFeeTx(jsonTxt, getAllBtcFeeReceivers());
+                        } else {
+                            return txValidator.validateBsqFeeTx(true);
+                        }
+                    }));
                 });
             }
 
@@ -239,11 +287,14 @@ public class MempoolService {
                 log.warn("onFailure - {}", throwable.toString());
                 UserThread.execute(() -> {
                     outstandingRequests.decrementAndGet();
+                    if (!isTxUnknownResponse(throwable)) {
+                        everyProviderAnswered404.set(false);
+                    }
                     if (theRequest.switchToAnotherProvider()) {
-                        validateOfferMakerTx(theRequest, txValidator, resultHandler);
+                        validateOfferMakerTx(theRequest, txValidator, everyProviderAnswered404, resultHandler);
                     } else {
                         // exhausted all providers, let user know of failure
-                        resultHandler.accept(txValidator.endResult(FeeValidationStatus.NACK_BTC_TX_NOT_FOUND));
+                        resultHandler.accept(txValidator.endResult(resultOfFailedLookup(everyProviderAnswered404)));
                     }
                 });
             }
@@ -253,6 +304,7 @@ public class MempoolService {
 
     private FutureCallback<String> callbackForTakerTxValidation(MempoolRequest theRequest,
                                                                 TxValidator txValidator,
+                                                                AtomicBoolean everyProviderAnswered404,
                                                                 Consumer<TxValidator> resultHandler) {
         outstandingRequests.incrementAndGet();
         FutureCallback<String> myCallback = new FutureCallback<>() {
@@ -260,11 +312,13 @@ public class MempoolService {
             public void onSuccess(@Nullable String jsonTxt) {
                 UserThread.execute(() -> {
                     outstandingRequests.decrementAndGet();
-                    if (txValidator.getIsFeeCurrencyBtc() != null && txValidator.getIsFeeCurrencyBtc()) {
-                        resultHandler.accept(txValidator.parseJsonValidateTakerFeeTx(jsonTxt, getAllBtcFeeReceivers()));
-                    } else {
-                        resultHandler.accept(txValidator.validateBsqFeeTx(false));
-                    }
+                    resultHandler.accept(endWithResult(txValidator, () -> {
+                        if (txValidator.getIsFeeCurrencyBtc() != null && txValidator.getIsFeeCurrencyBtc()) {
+                            return txValidator.parseJsonValidateTakerFeeTx(jsonTxt, getAllBtcFeeReceivers());
+                        } else {
+                            return txValidator.validateBsqFeeTx(false);
+                        }
+                    }));
                 });
             }
 
@@ -273,11 +327,14 @@ public class MempoolService {
                 log.warn("onFailure - {}", throwable.toString());
                 UserThread.execute(() -> {
                     outstandingRequests.decrementAndGet();
+                    if (!isTxUnknownResponse(throwable)) {
+                        everyProviderAnswered404.set(false);
+                    }
                     if (theRequest.switchToAnotherProvider()) {
-                        validateOfferTakerTx(theRequest, txValidator, resultHandler);
+                        validateOfferTakerTx(theRequest, txValidator, everyProviderAnswered404, resultHandler);
                     } else {
                         // exhausted all providers, let user know of failure
-                        resultHandler.accept(txValidator.endResult(FeeValidationStatus.NACK_BTC_TX_NOT_FOUND));
+                        resultHandler.accept(txValidator.endResult(resultOfFailedLookup(everyProviderAnswered404)));
                     }
                 });
             }
@@ -314,15 +371,21 @@ public class MempoolService {
                         checkTxIsConfirmed(theRequest, txValidator, everyProviderAnswered404, resultHandler);
                     } else {
                         // exhausted all providers, let user know of failure
-                        resultHandler.accept(txValidator.endResult(everyProviderAnswered404.get() ?
-                                FeeValidationStatus.NACK_BTC_TX_NOT_FOUND :
-                                FeeValidationStatus.NACK_TX_LOOKUP_UNREACHABLE));
+                        resultHandler.accept(txValidator.endResult(resultOfFailedLookup(everyProviderAnswered404)));
                     }
                 });
 
             }
         };
         return myCallback;
+    }
+
+    // Only a definitive "tx unknown" answer of every block explorer tells that the tx does not exist. A lookup which
+    // could not be sent or which got no such answer from one of them is no information about the tx.
+    private static FeeValidationStatus resultOfFailedLookup(AtomicBoolean everyProviderAnswered404) {
+        return everyProviderAnswered404.get() ?
+                FeeValidationStatus.NACK_BTC_TX_NOT_FOUND :
+                FeeValidationStatus.NACK_TX_LOOKUP_UNREACHABLE;
     }
 
     // The block explorers answer with HTTP 404 if they do not know the tx. The HttpException carrying that

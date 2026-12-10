@@ -51,6 +51,7 @@ import org.bitcoinj.core.Address;
 import org.bitcoinj.core.Coin;
 import org.bitcoinj.core.Context;
 import org.bitcoinj.core.ECKey;
+import org.bitcoinj.core.LegacyAddress;
 import org.bitcoinj.core.NetworkParameters;
 import org.bitcoinj.core.SegwitAddress;
 import org.bitcoinj.core.Sha256Hash;
@@ -75,6 +76,7 @@ import java.util.stream.Stream;
 
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
@@ -83,6 +85,7 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -117,7 +120,8 @@ class ProcessBsqSwapFinalizeTxRequestTest {
     private static final long SELLERS_CHANGE_WITH_LEGACY_INPUT = LARGER_OUTPUT - BUYERS_BTC_PAYOUT - 2150 - 1030;
 
     private static final String NOT_IN_WALLET_FORM =
-            "Transaction input 1 is not a P2PK, P2PKH or P2WPKH spend in the form of a Bisq wallet";
+            "Transaction input 1 is not a P2WPKH spend in the form of a Bisq wallet";
+    private static final String WRONG_SCRIPT_TYPE = "must spend a native P2WPKH output";
 
     private enum SellersSignature {VALID, NONE, OTHER_KEY, OTHER_VALUE}
 
@@ -147,18 +151,43 @@ class ProcessBsqSwapFinalizeTxRequestTest {
         assertEquals(SELLERS_CHANGE, fixture.protocolModel.getTradePeer().getChange());
     }
 
+    @ParameterizedTest
+    @ValueSource(classes = {BuyerAsMakerProcessBsqSwapFinalizeTxRequest.class,
+            BuyerAsTakerProcessBsqSwapFinalizeTxRequest.class})
+    void pricesNativeSellerInputWithUnspecifiedScriptTypeAsP2wpkh(Class<? extends Task<?>> taskClass) {
+        Fixture fixture = new Fixture();
+        Transaction sellersTx = fixture.sellersTx(fixture.sellersParent.getOutput(1));
+        RawTransactionInput input = RawTransactionInput.fromProto(fixture.describedSellersInput().toProtoMessage()
+                .toBuilder().clearScriptTypeId().build());
+
+        TaskResult result = fixture.process(taskClass, sellersTx, List.of(input));
+
+        assertTrue(result.completed.get(), result.errorMessage.get());
+    }
+
     // The seller signs its inputs with TradeWalletService.signBsqSwapTransaction
     @ParameterizedTest
-    @MethodSource("buyerTasksAndSellersOutputTypes")
-    void acceptsSellerInputSignedByTheTradeWallet(Class<? extends Task<?>> taskClass,
-                                                  SellersOutputType sellersOutputType) throws SigningException {
-        Fixture fixture = new Fixture(sellersOutputType.script);
+    @ValueSource(classes = {BuyerAsMakerProcessBsqSwapFinalizeTxRequest.class,
+            BuyerAsTakerProcessBsqSwapFinalizeTxRequest.class})
+    void acceptsSellerInputSignedByTheTradeWallet(Class<? extends Task<?>> taskClass) throws SigningException {
+        Fixture fixture = new Fixture();
         Transaction sellersTx = fixture.sellersTx(SellersSignature.NONE, fixture.sellersParent.getOutput(1));
         tradeWalletService(fixture.sellersKey).signBsqSwapTransaction(sellersTx, List.of(sellersTx.getInput(1)));
 
         TaskResult result = fixture.process(taskClass, sellersTx, List.of(fixture.describedSellersInput()));
 
         assertTrue(result.completed.get(), result.errorMessage.get());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = SellersOutputType.class, names = {"P2PKH", "P2PK"})
+    void sellerWalletRejectsLegacyInputsBeforeSigning(SellersOutputType sellersOutputType) {
+        Fixture fixture = new Fixture(sellersOutputType.script);
+        Transaction sellersTx = fixture.sellersTx(SellersSignature.NONE, fixture.sellersParent.getOutput(1));
+        TradeWalletService wallet = tradeWalletService(fixture.sellersKey);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> wallet.signBsqSwapTransaction(sellersTx, List.of(sellersTx.getInput(1))));
     }
 
     // For a legacy input the seller's signature does not commit to the spent value, so only the binding to the
@@ -337,13 +366,14 @@ class ProcessBsqSwapFinalizeTxRequestTest {
     @ParameterizedTest
     @ValueSource(classes = {BuyerAsMakerProcessBsqSwapFinalizeTxRequest.class,
             BuyerAsTakerProcessBsqSwapFinalizeTxRequest.class})
-    void acceptsSignedSellerInputWhichSpendsALegacyOutput(Class<? extends Task<?>> taskClass) {
+    void rejectsSignedSellerInputWhichSpendsALegacyOutput(Class<? extends Task<?>> taskClass) {
         Fixture fixture = new Fixture(ScriptBuilder::createP2PKHOutputScript);
         Transaction sellersTx = fixture.sellersTx(fixture.sellersParent.getOutput(1));
 
         TaskResult result = fixture.process(taskClass, sellersTx, List.of(fixture.describedSellersInput()));
 
-        assertTrue(result.completed.get(), result.errorMessage.get());
+        assertFalse(result.completed.get());
+        assertThat(result.errorMessage.get(), containsString(WRONG_SCRIPT_TYPE));
     }
 
     @ParameterizedTest
@@ -356,7 +386,7 @@ class ProcessBsqSwapFinalizeTxRequestTest {
         TaskResult result = fixture.process(taskClass, sellersTx, List.of(fixture.describedSellersInput()));
 
         assertFalse(result.completed.get());
-        assertThat(result.errorMessage.get(), containsString(NOT_IN_WALLET_FORM));
+        assertThat(result.errorMessage.get(), containsString(WRONG_SCRIPT_TYPE));
     }
 
     @ParameterizedTest
@@ -371,7 +401,7 @@ class ProcessBsqSwapFinalizeTxRequestTest {
         TaskResult result = fixture.process(taskClass, sellersTx, List.of(fixture.describedSellersInput()));
 
         assertFalse(result.completed.get());
-        assertThat(result.errorMessage.get(), containsString(NOT_IN_WALLET_FORM));
+        assertThat(result.errorMessage.get(), containsString(WRONG_SCRIPT_TYPE));
     }
 
     @ParameterizedTest
@@ -389,7 +419,7 @@ class ProcessBsqSwapFinalizeTxRequestTest {
         TaskResult result = fixture.process(taskClass, sellersTx, List.of(fixture.describedSellersInput()));
 
         assertFalse(result.completed.get());
-        assertThat(result.errorMessage.get(), containsString(NOT_IN_WALLET_FORM));
+        assertThat(result.errorMessage.get(), containsString(WRONG_SCRIPT_TYPE));
     }
 
     @ParameterizedTest
@@ -438,7 +468,7 @@ class ProcessBsqSwapFinalizeTxRequestTest {
         TaskResult result = fixture.process(taskClass, sellersTx, List.of(fixture.describedSellersInput()));
 
         assertFalse(result.completed.get());
-        assertThat(result.errorMessage.get(), containsString(NOT_IN_WALLET_FORM));
+        assertThat(result.errorMessage.get(), containsString(WRONG_SCRIPT_TYPE));
     }
 
     @ParameterizedTest
@@ -494,7 +524,7 @@ class ProcessBsqSwapFinalizeTxRequestTest {
         TaskResult result = fixture.process(taskClass, sellersTx, List.of(fixture.describedSellersInput()));
 
         assertFalse(result.completed.get());
-        assertThat(result.errorMessage.get(), containsString(NOT_IN_WALLET_FORM));
+        assertThat(result.errorMessage.get(), containsString(WRONG_SCRIPT_TYPE));
     }
 
     @ParameterizedTest
@@ -513,7 +543,7 @@ class ProcessBsqSwapFinalizeTxRequestTest {
         TaskResult result = fixture.process(taskClass, sellersTx, List.of(fixture.describedSellersInput()));
 
         assertFalse(result.completed.get());
-        assertThat(result.errorMessage.get(), containsString(NOT_IN_WALLET_FORM));
+        assertThat(result.errorMessage.get(), containsString(WRONG_SCRIPT_TYPE));
     }
 
     @ParameterizedTest
@@ -527,25 +557,26 @@ class ProcessBsqSwapFinalizeTxRequestTest {
         TaskResult result = fixture.process(taskClass, sellersTx, List.of(fixture.describedSellersInput()));
 
         assertFalse(result.completed.get());
-        assertThat(result.errorMessage.get(), containsString(NOT_IN_WALLET_FORM));
+        assertThat(result.errorMessage.get(), containsString(WRONG_SCRIPT_TYPE));
     }
 
     @ParameterizedTest
     @ValueSource(classes = {BuyerAsMakerProcessBsqSwapFinalizeTxRequest.class,
             BuyerAsTakerProcessBsqSwapFinalizeTxRequest.class})
-    void acceptsSignedSellerInputWhichSpendsAP2pkOutput(Class<? extends Task<?>> taskClass) {
+    void rejectsSignedSellerInputWhichSpendsAP2pkOutput(Class<? extends Task<?>> taskClass) {
         Fixture fixture = new Fixture(ScriptBuilder::createP2PKOutputScript);
         Transaction sellersTx = fixture.sellersTx(fixture.sellersParent.getOutput(1));
 
         TaskResult result = fixture.process(taskClass, sellersTx, List.of(fixture.describedSellersInput()));
 
-        assertTrue(result.completed.get(), result.errorMessage.get());
+        assertFalse(result.completed.get());
+        assertThat(result.errorMessage.get(), containsString(WRONG_SCRIPT_TYPE));
     }
 
     @ParameterizedTest
     @ValueSource(classes = {BuyerAsMakerProcessBsqSwapFinalizeTxRequest.class,
             BuyerAsTakerProcessBsqSwapFinalizeTxRequest.class})
-    void acceptsSignedSellerInputsOfDifferentTypes(Class<? extends Task<?>> taskClass) {
+    void rejectsSignedSellerInputsOfDifferentTypes(Class<? extends Task<?>> taskClass) {
         Fixture fixture = new Fixture();
         Transaction legacyParent = parentTx(ScriptBuilder.createP2PKHOutputScript(fixture.sellersKey), LARGER_OUTPUT);
         // One segwit and one legacy input with change are 5 + 68 + 149 + 62 = 284 vbytes, so the tx fee is 2830.
@@ -560,7 +591,8 @@ class ProcessBsqSwapFinalizeTxRequestTest {
                 List.of(fixture.describedSellersInput(), rawInput(legacyParent.getOutput(0))),
                 change);
 
-        assertTrue(result.completed.get(), result.errorMessage.get());
+        assertFalse(result.completed.get());
+        assertThat(result.errorMessage.get(), containsString(WRONG_SCRIPT_TYPE));
     }
 
     // A TradeWalletService whose wallet holds the key, as after the wallet setup
@@ -625,8 +657,8 @@ class ProcessBsqSwapFinalizeTxRequestTest {
         return new RawTransactionInput(new Transaction(PARAMS).addInput(output));
     }
 
-    private static String address() {
-        return SegwitAddress.fromKey(PARAMS, new ECKey()).toString();
+    private static String legacyAddress() {
+        return LegacyAddress.fromKey(PARAMS, new ECKey()).toString();
     }
 
     private static class Fixture {
@@ -634,8 +666,8 @@ class ProcessBsqSwapFinalizeTxRequestTest {
         private final Transaction buyersParent = parentTx(new ECKey(), BUYERS_BSQ_INPUT);
         private final Transaction sellersParent;
         private final long sellersChange;
-        private final String sellersBsqPayoutAddress = address();
-        private final String sellersBtcChangeAddress = address();
+        private final String sellersBsqPayoutAddress = legacyAddress();
+        private final String sellersBtcChangeAddress = legacyAddress();
         private final BsqSwapProtocolModel protocolModel = new BsqSwapProtocolModel(mock(PubKeyRing.class));
         private final BsqSwapTrade trade = mock(BsqSwapTrade.class);
         private final DaoCheckpointTestFixture dao = new DaoCheckpointTestFixture();

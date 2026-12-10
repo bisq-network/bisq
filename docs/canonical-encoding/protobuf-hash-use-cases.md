@@ -20,8 +20,8 @@ Bisq instead of depending on protobuf runtime serialization behavior.
 | DAO proposal payload hash | `ProposalConsensus.getHashOfPayload` and `ProposalPayload` hash proposal canonical bytes with `encodeCanonical()` | `Proposal`, `CompensationProposal`, `ReimbursementProposal`, `ChangeParamProposal`, `RoleProposal`, `ConfiscateBondProposal`, `GenericProposal`, `RemoveAssetProposal`, `ProposalPayload` | Migrated by switching the hash path to proposal canonical schemas and `encodeCanonical()`. |
 | DAO proposal-state monitoring | `ProposalStateMonitoringService` hashes `new MyProposalList(proposals).encodeCanonical()` | `MyProposalList`, `Proposal` and concrete proposal subclasses | Migrated by switching the monitoring hash path to `MyProposalList.encodeCanonical()` and adding a canonical schema for `MyProposalList`. |
 | DAO blind-vote payload hash | `BlindVotePayload` hashes `BlindVote.encodeCanonical()` | `BlindVote`, `BlindVotePayload` | Migrated by switching the hash path to `BlindVote.encodeCanonical()` and adding a canonical schema for `BlindVote`. |
-| Vote-reveal blind-vote list hash | `VoteRevealConsensus.getHashOfBlindVoteList` concatenates `BlindVote.encodeCanonical()` bytes | `VoteRevealConsensus`, `BlindVote` | Migrated by switching the hash path to the `BlindVote` canonical schema. |
-| DAO blind-vote-state monitoring | `BlindVoteStateMonitoringService` hashes `new MyBlindVoteList(blindVotes).encodeCanonical()` | `MyBlindVoteList`, `BlindVote` | Migrated by switching the monitoring hash path to `MyBlindVoteList.encodeCanonical()` and adding a canonical schema for `MyBlindVoteList`. |
+| Vote-reveal blind-vote list hash | Before the blind-vote payload commitment activation, `VoteRevealConsensus.getHashOfBlindVoteList` concatenates `BlindVote.encodeCanonical()` bytes. From the activation it hashes the distinct, sorted entries of a blind-vote transaction id and the SHA-256 hash of the two ciphertexts, so no protobuf bytes enter it. | `VoteRevealConsensus`, `BlindVote` | Migrated by switching the hash path to the `BlindVote` canonical schema. |
+| DAO blind-vote-state monitoring | Before the blind-vote payload commitment activation, `BlindVoteStateMonitoringService` hashes `new MyBlindVoteList(blindVotes).encodeCanonical()`. From the activation it hashes the vote-reveal blind-vote list hash of the cycle, so no protobuf bytes enter it. | `MyBlindVoteList`, `BlindVote` | Migrated by switching the monitoring hash path to `MyBlindVoteList.encodeCanonical()` and adding a canonical schema for `MyBlindVoteList`. |
 | Bonded role hash | `Role` constructor hashes `Role.encodeCanonical()` | `Role`, `BondedRoleType` | Migrated by switching the hash path to the `Role` canonical schema and `encodeCanonical()`. |
 | Burning Man accounting oracle signatures | `AccountingNode.getSha256Hash` hashes `AccountingBlock.encodeCanonical()` for single blocks and block collections before signing or verifying | `AccountingNode`, `AccountingBlock`, `AccountingTx`, `AccountingTxOutput`, accounting network messages | Migrated by switching the hash path to accounting canonical schemas and `encodeCanonical()`. |
 | Developer filter signature | `FilterManager` signs `Sha256Hash.of(filter.encodeCanonical())` | `FilterManager`, `Filter`, `PaymentAccountFilter` | Migrated by adding canonical support for `double` and packed repeated `int32` fields, then adding canonical schemas for `Filter` and `PaymentAccountFilter` with protobuf parity tests. |
@@ -53,8 +53,10 @@ before a consensus hash is produced.
 compares those bytes with the legacy protobuf bytes under
 `verifyBlindVoteEncryptedVotesSerialization`, and passes the canonical plaintext
 to `BlindVoteConsensus.getEncryptedVotes(byte[], SecretKey)`.
-`MyBlindVoteListService.getOpReturnData()` then hashes the encrypted vote bytes
-for the blind-vote op-return commitment.
+Before the blind-vote payload commitment activation, the blind-vote op-return
+commitment hashes only the encrypted vote bytes. From the activation
+`BlindVoteConsensus.getHashOfPayloadCommitment()` hashes the hashes of both
+ciphertexts.
 
 `MyBlindVoteListService.getEncryptedMeritList()` now serializes `MeritList`
 with `encodeCanonical()`, optionally compares those bytes with the
@@ -81,7 +83,11 @@ bytes and are not part of this migration:
 - dispute and trade contract hashes over JSON or text;
 - Bitcoin transaction signatures;
 - proof-of-work hashes over explicit byte/string preimages;
-- trade-statistics hashes based on JSON.
+- trade-statistics hashes based on JSON;
+- the blind-vote merit signature message from the blind-vote payload commitment
+  activation, a SHA-256 hash over a tag, the transaction id and the output index
+  that the first input of the blind vote transaction spends
+  (`MeritConsensus.getFirstInputMeritSignatureMessage`).
 
 ## Compatibility Notes
 

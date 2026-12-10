@@ -71,7 +71,7 @@ public class BsqSwapBuyerAsTakerProtocol extends BsqSwapBuyerProtocol implements
     ///////////////////////////////////////////////////////////////////////////////////////////
 
     void handle(BsqSwapFinalizeTxRequest message, NodeAddress sender) {
-        expect(preCondition(PREPARATION == trade.getTradeState())
+        given(preCondition(canProcessFinalizeTxRequest())
                 .with(message)
                 .from(sender))
                 .setup(tasks(

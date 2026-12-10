@@ -47,6 +47,7 @@ import static org.mockito.Mockito.when;
 class OfferAvailabilityProtocolResponseSenderTest {
     private final NodeAddress makerAddress = new NodeAddress("maker.onion:9999");
     private final PublicKey makerSignatureKey = Sig.generateKeyPair().getPublic();
+    private P2PService p2PService;
     private OfferAvailabilityModel model;
     private OfferAvailabilityProtocol protocol;
     private DecryptedDirectMessageListener listener;
@@ -56,7 +57,7 @@ class OfferAvailabilityProtocolResponseSenderTest {
         Offer offer = mock(Offer.class);
         when(offer.getId()).thenReturn("offerId");
         when(offer.getPubKeyRing()).thenReturn(new PubKeyRing(makerSignatureKey, Sig.generateKeyPair().getPublic()));
-        P2PService p2PService = mock(P2PService.class);
+        p2PService = mock(P2PService.class);
         when(p2PService.getNetworkNode()).thenReturn(mock(NetworkNode.class));
         model = mock(OfferAvailabilityModel.class);
         when(model.getOffer()).thenReturn(offer);
@@ -99,6 +100,7 @@ class OfferAvailabilityProtocolResponseSenderTest {
         listener.onDirectMessage(new DecryptedMessageWithPubKey(response, makerSignatureKey), makerAddress);
 
         verify(model).setMessage(response);
+        verify(p2PService).removeDecryptedDirectMessageListener(listener);
     }
 
     private static OfferAvailabilityResponse response() {

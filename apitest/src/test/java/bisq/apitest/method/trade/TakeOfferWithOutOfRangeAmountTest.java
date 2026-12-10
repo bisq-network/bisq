@@ -35,6 +35,7 @@ import static bisq.apitest.config.ApiTestConfig.USD;
 import static java.lang.String.format;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static protobuf.OfferDirection.BUY;
 
 /**
@@ -60,11 +61,21 @@ public class TakeOfferWithOutOfRangeAmountTest extends DockerTradeTest {
 
         assertOutOfRangeRejected(offer, 500_000L);     // below min (1.0M)
         assertOutOfRangeRejected(offer, 5_000_000L);   // above max (1.25M)
+        // Within the range, but the remainder of the offer would be below the dust limit of 546 sat. The maker
+        // drops such a take offer request without a reply, so the taker refuses it before it asks the maker.
+        assertDustRemainderRejected(offer, offer.getAmount() - 545);
+    }
+
+    private void assertDustRemainderRejected(OfferInfo offer, long amount) {
+        Throwable ex = assertThrows(StatusRuntimeException.class,
+                () -> bobClient.takeOffer(offer.getId(), offer.getOfferPayloadHash(), bobsF2F.getId(), BTC, amount));
+        String expected = "INVALID_ARGUMENT: Trade amount must not leave a dust amount of the offer.";
+        assertTrue(ex.getMessage().startsWith(expected), ex.getMessage());
     }
 
     private void assertOutOfRangeRejected(OfferInfo offer, long invalidAmount) {
         Throwable ex = assertThrows(StatusRuntimeException.class,
-                () -> bobClient.takeOffer(offer.getId(), bobsF2F.getId(), BTC, invalidAmount));
+                () -> bobClient.takeOffer(offer.getId(), offer.getOfferPayloadHash(), bobsF2F.getId(), BTC, invalidAmount));
         String expected = format(
                 "INVALID_ARGUMENT: intended trade amount %s is outside offer's min - max amount range of %s - %s",
                 Coin.valueOf(invalidAmount).toPlainString(),

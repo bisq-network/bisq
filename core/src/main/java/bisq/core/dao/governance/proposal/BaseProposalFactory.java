@@ -113,6 +113,6 @@ public abstract class BaseProposalFactory<R extends Proposal> {
 
     protected Transaction completeTx(Transaction preparedBurnFeeTx, byte[] opReturnData, Proposal proposal)
             throws WalletException, InsufficientMoneyException, TransactionVerificationException {
-        return btcWalletService.completePreparedBurnBsqTx(preparedBurnFeeTx, opReturnData);
+        return btcWalletService.completePreparedBurnBsqTx(preparedBurnFeeTx, opReturnData, bsqWalletService::mayCarryBsq);
     }
 }
