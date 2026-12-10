@@ -19,6 +19,10 @@ package bisq.cli;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.ArrayList;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -30,5 +34,84 @@ public class GrpcClientTest {
         client.close();
         assertTrue(client.isShutdown());
         client.close();
+    }
+
+    @Test
+    public void closeDeregistersTheShutdownHook() {
+        var hooks = new RecordingShutdownHooks();
+        var client = clientWith(hooks);
+
+        assertEquals(1, hooks.added.size());
+        Thread hook = hooks.added.get(0);
+
+        client.close();
+
+        assertEquals(List.of(hook), hooks.removed);
+        assertFalse(hooks.isRegistered(hook));
+        assertTrue(client.isShutdown());
+    }
+
+    @Test
+    public void closeTwiceDeregistersTheShutdownHookOnlyOnce() {
+        var hooks = new RecordingShutdownHooks();
+        var client = clientWith(hooks);
+
+        client.close();
+        client.close();
+
+        assertEquals(1, hooks.removed.size());
+        assertEquals(1, hooks.removeCalls);
+    }
+
+    @Test
+    public void closeDuringJvmShutdownDoesNotThrow() {
+        var hooks = new RecordingShutdownHooks();
+        hooks.shutdownInProgress = true;
+        var client = clientWith(hooks);
+
+        client.close();
+        client.close();
+
+        assertTrue(hooks.removed.isEmpty());
+        assertTrue(client.isShutdown());
+    }
+
+    @Test
+    public void hookStaysRegisteredWhenClientIsNotClosed() {
+        var hooks = new RecordingShutdownHooks();
+        clientWith(hooks);
+
+        assertEquals(1, hooks.added.size());
+        assertTrue(hooks.removed.isEmpty());
+        assertTrue(hooks.isRegistered(hooks.added.get(0)));
+    }
+
+    private static GrpcClient clientWith(RecordingShutdownHooks hooks) {
+        return new GrpcClient(new GrpcStubs("localhost", 1, "password",
+                hooks::add, hooks::remove));
+    }
+
+    private static final class RecordingShutdownHooks {
+        private final List<Thread> added = new ArrayList<>();
+        private final List<Thread> removed = new ArrayList<>();
+        private boolean shutdownInProgress;
+        private int removeCalls;
+
+        private void add(Thread hook) {
+            added.add(hook);
+        }
+
+        private boolean remove(Thread hook) {
+            removeCalls++;
+            if (shutdownInProgress) {
+                throw new IllegalStateException("Shutdown in progress");
+            }
+            removed.add(hook);
+            return added.remove(hook);
+        }
+
+        private boolean isRegistered(Thread hook) {
+            return added.contains(hook);
+        }
     }
 }

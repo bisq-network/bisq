@@ -32,6 +32,10 @@ import io.grpc.CallCredentials;
 import io.grpc.ManagedChannel;
 import io.grpc.ManagedChannelBuilder;
 
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
+
 import static java.util.concurrent.TimeUnit.SECONDS;
 
 public final class GrpcStubs {
@@ -48,12 +52,27 @@ public final class GrpcStubs {
     public final WalletsGrpc.WalletsBlockingStub walletsService;
 
     private final ManagedChannel channel;
+    private final Thread shutdownHook;
+    private final Predicate<Thread> removeShutdownHook;
+    private final AtomicBoolean shutdownHookReleased = new AtomicBoolean();
 
     public GrpcStubs(String apiHost, int apiPort, String apiPassword) {
+        this(apiHost, apiPort, apiPassword,
+                Runtime.getRuntime()::addShutdownHook,
+                Runtime.getRuntime()::removeShutdownHook);
+    }
+
+    GrpcStubs(String apiHost,
+              int apiPort,
+              String apiPassword,
+              Consumer<Thread> addShutdownHook,
+              Predicate<Thread> removeShutdownHook) {
         CallCredentials credentials = new PasswordCallCredentials(apiPassword);
 
         this.channel = ManagedChannelBuilder.forAddress(apiHost, apiPort).usePlaintext().build();
-        Runtime.getRuntime().addShutdownHook(new Thread(this::shutdown));
+        this.removeShutdownHook = removeShutdownHook;
+        this.shutdownHook = new Thread(this::shutdown, "bisq-cli-grpc-shutdown");
+        addShutdownHook.accept(shutdownHook);
 
         this.daoService = DaoGrpc.newBlockingStub(channel).withCallCredentials(credentials);
         this.disputeAgentsService = DisputeAgentsGrpc.newBlockingStub(channel).withCallCredentials(credentials);
@@ -81,6 +100,25 @@ public final class GrpcStubs {
         } catch (InterruptedException ex) {
             channel.shutdownNow();
             Thread.currentThread().interrupt();
+        }
+    }
+
+    /**
+     * Shuts the channel down and releases the JVM shutdown hook.
+     * Repeated calls are safe.
+     */
+    public void close() {
+        shutdown();
+        releaseShutdownHook();
+    }
+
+    private void releaseShutdownHook() {
+        if (shutdownHookReleased.compareAndSet(false, true)) {
+            try {
+                removeShutdownHook.test(shutdownHook);
+            } catch (IllegalStateException ex) {
+                // JVM shutdown is already in progress; the hook cannot be deregistered.
+            }
         }
     }
 

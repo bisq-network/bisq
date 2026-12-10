@@ -64,7 +64,11 @@ public final class GrpcClient implements AutoCloseable {
     public GrpcClient(String apiHost,
                       int apiPort,
                       String apiPassword) {
-        this.grpcStubs = new GrpcStubs(apiHost, apiPort, apiPassword);
+        this(new GrpcStubs(apiHost, apiPort, apiPassword));
+    }
+
+    GrpcClient(GrpcStubs grpcStubs) {
+        this.grpcStubs = grpcStubs;
         this.offersServiceRequest = new OffersServiceRequest(grpcStubs);
         this.tradesServiceRequest = new TradesServiceRequest(grpcStubs);
         this.walletsServiceRequest = new WalletsServiceRequest(grpcStubs);
@@ -73,7 +77,7 @@ public final class GrpcClient implements AutoCloseable {
 
     @Override
     public void close() {
-        grpcStubs.shutdown();
+        grpcStubs.close();
     }
 
     boolean isShutdown() {
