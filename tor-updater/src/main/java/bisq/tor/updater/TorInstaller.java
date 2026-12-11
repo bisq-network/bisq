@@ -17,6 +17,10 @@ import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+
+
+import bisq.tor.updater.verification.TorBundleVerifier;
+
 public class TorInstaller {
     private final Path workingDir;
     private final Path installDir;
