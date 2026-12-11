@@ -24,6 +24,7 @@ include 'statsnode'
 include 'apitest'
 include 'platform'
 include 'updater'
+include 'tor-updater'
 
 includeBuild 'bitcoind'
 // tor/ is the Git submodule tor. A clone without its submodules has an empty tor/.
