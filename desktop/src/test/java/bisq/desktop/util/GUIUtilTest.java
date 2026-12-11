@@ -20,10 +20,13 @@ package bisq.desktop.util;
 import bisq.desktop.Navigation;
 import bisq.desktop.main.presentation.DaoPresentationTestUtil;
 
+import bisq.core.locale.CryptoCurrency;
 import bisq.core.locale.GlobalSettings;
 import bisq.core.locale.Res;
 import bisq.core.locale.TradeCurrency;
 import bisq.core.monetary.Price;
+import bisq.core.payment.BsqSwapAccount;
+import bisq.core.payment.CryptoCurrencyAccount;
 import bisq.core.payment.PaymentAccount;
 import bisq.core.provider.price.MarketPrice;
 import bisq.core.provider.price.PriceFeedService;
@@ -45,6 +48,7 @@ import javafx.util.StringConverter;
 import java.net.URI;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
@@ -267,5 +271,25 @@ public class GUIUtilTest {
             utilities.verify(() -> Utilities.openURI(new URI("https://example.invalid")));
             utilities.verifyNoMoreInteractions();
         }
+    }
+
+    @Test
+    public void testContainsBsqAltcoinAccount() {
+        CryptoCurrencyAccount bsqAccount = new CryptoCurrencyAccount();
+        bsqAccount.init();
+        bsqAccount.setSingleTradeCurrency(new CryptoCurrency("BSQ", "BSQ"));
+
+        CryptoCurrencyAccount xmrAccount = new CryptoCurrencyAccount();
+        xmrAccount.init();
+        xmrAccount.setSingleTradeCurrency(new CryptoCurrency("XMR", "Monero"));
+
+        BsqSwapAccount bsqSwapAccount = new BsqSwapAccount();
+        bsqSwapAccount.init();
+        bsqSwapAccount.setSingleTradeCurrency(new CryptoCurrency("BSQ", "BSQ"));
+
+        assertTrue(GUIUtil.containsBsqAltcoinAccount(List.of(xmrAccount, bsqAccount)));
+        assertFalse(GUIUtil.containsBsqAltcoinAccount(List.of(xmrAccount)));
+        assertFalse(GUIUtil.containsBsqAltcoinAccount(List.of(bsqSwapAccount)));
+        assertFalse(GUIUtil.containsBsqAltcoinAccount(List.of()));
     }
 }

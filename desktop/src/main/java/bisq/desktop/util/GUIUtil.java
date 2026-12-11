@@ -42,6 +42,7 @@ import bisq.core.locale.TradeCurrency;
 import bisq.core.monetary.Price;
 import bisq.core.monetary.Volume;
 import bisq.core.offer.OfferRestrictions;
+import bisq.core.payment.AssetAccount;
 import bisq.core.payment.PaymentAccount;
 import bisq.core.payment.PaymentAccountList;
 import bisq.core.payment.payload.PaymentMethod;
@@ -147,6 +148,7 @@ import java.io.IOException;
 import java.io.OutputStreamWriter;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -377,7 +379,7 @@ public class GUIUtil {
                                 }
                             });
                             user.addImportedPaymentAccounts(paymentAccounts);
-                            new Popup().feedback(Res.get("guiUtil.accountImport.imported", path, msg)).show();
+                            showAccountImportResult(path, msg, paymentAccounts);
                         },
                         () -> {
                             new Popup().warning(Res.get("guiUtil.accountImport.noAccountsFound", path, fileName)).show();
@@ -408,7 +410,7 @@ public class GUIUtil {
                                     }
                                 });
                                 user.addImportedPaymentAccounts(paymentAccounts);
-                                new Popup().feedback(Res.get("guiUtil.accountImport.imported", path, msg)).show();
+                                showAccountImportResult(path, msg, paymentAccounts);
                             },
                             () -> {
                                 new Popup().warning(Res.get("guiUtil.accountImport.noAccountsFound", path, chosenFile)).show();
@@ -419,6 +421,27 @@ public class GUIUtil {
                 }
             }
         }
+    }
+
+    private static void showAccountImportResult(String path,
+                                                StringBuilder msg,
+                                                Collection<PaymentAccount> importedAccounts) {
+        String importedMsg = Res.get("guiUtil.accountImport.imported", path, msg);
+        if (containsBsqAltcoinAccount(importedAccounts)) {
+            // An imported BSQ altcoin account keeps its original receiving address, which the user's
+            // current wallet may not control. The warning goes first so that popup truncation of a
+            // long account list cannot hide it.
+            new Popup().warning(Res.get("guiUtil.accountImport.bsqWarning") + "\n\n" + importedMsg).show();
+        } else {
+            new Popup().feedback(importedMsg).show();
+        }
+    }
+
+    static boolean containsBsqAltcoinAccount(Collection<PaymentAccount> accounts) {
+        return accounts.stream()
+                .filter(account -> account instanceof AssetAccount)
+                .map(PaymentAccount::getSingleTradeCurrency)
+                .anyMatch(currency -> currency != null && "BSQ".equals(currency.getCode()));
     }
 
 
