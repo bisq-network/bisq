@@ -17,6 +17,7 @@
 
 package bisq.apitest.method.trade;
 
+import bisq.apitest.config.TradeTestClient;
 import bisq.apitest.dao.DaoTestUtils;
 
 import bisq.proto.grpc.OfferInfo;
@@ -61,21 +62,30 @@ public class TakeOfferWithOutOfRangeAmountTest extends DockerTradeTest {
 
         assertOutOfRangeRejected(offer, 500_000L);     // below min (1.0M)
         assertOutOfRangeRejected(offer, 5_000_000L);   // above max (1.25M)
-        // Within the range, but the remainder of the offer would be below the dust limit of 546 sat. The maker
-        // drops such a take offer request without a reply, so the taker refuses it before it asks the maker.
-        assertDustRemainderRejected(offer, offer.getAmount() - 545);
     }
 
-    private void assertDustRemainderRejected(OfferInfo offer, long amount) {
+    @Test
+    public void testTakeOfferWithDustRemainderRejected() {
+        ensureF2FAccounts("US");
+        // Alice is the current taker when Bob runs a release that predates this API check.
+        OfferInfo offer = DaoTestUtils.placeV1OfferWhenReady(() -> bobClient.createFixedPricedOffer(BUY.name(),
+                USD, 1_250_000L, 1_000_000L, "50000",
+                defaultBuyerSecurityDepositPct.get(),
+                bobsF2F.getId(), BTC));
+        awaitCond(() -> bobClient.getOffer(offer.getId()).getIsActivated(), "Bob's offer is activated");
+        awaitCond(() -> aliceClient.getOffer(offer.getId()).getId().equals(offer.getId()), "Alice sees Bob's offer");
+
+        // The amount is in range but would leave the maker a dust output.
+        String payloadHash = aliceClient.getOffer(offer.getId()).getOfferPayloadHash();
         Throwable ex = assertThrows(StatusRuntimeException.class,
-                () -> bobClient.takeOffer(offer.getId(), offer.getOfferPayloadHash(), bobsF2F.getId(), BTC, amount));
+                () -> aliceClient.takeOffer(offer.getId(), payloadHash, alicesF2F.getId(), BTC, offer.getAmount() - 545));
         String expected = "INVALID_ARGUMENT: Trade amount must not leave a dust amount of the offer.";
         assertTrue(ex.getMessage().startsWith(expected), ex.getMessage());
     }
 
     private void assertOutOfRangeRejected(OfferInfo offer, long invalidAmount) {
         Throwable ex = assertThrows(StatusRuntimeException.class,
-                () -> bobClient.takeOffer(offer.getId(), offer.getOfferPayloadHash(), bobsF2F.getId(), BTC, invalidAmount));
+                () -> TradeTestClient.takeOfferAsBob(bobClient, offer, bobsF2F.getId(), BTC, invalidAmount));
         String expected = format(
                 "INVALID_ARGUMENT: intended trade amount %s is outside offer's min - max amount range of %s - %s",
                 Coin.valueOf(invalidAmount).toPlainString(),

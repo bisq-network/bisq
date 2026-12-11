@@ -17,6 +17,8 @@
 
 package bisq.apitest.dao;
 
+import bisq.apitest.config.TradeTestClient;
+
 import bisq.cli.GrpcClient;
 
 import bisq.proto.grpc.OfferInfo;
@@ -103,7 +105,7 @@ final class V1TradeFlow {
                         .anyMatch(o -> o.getId().equals(offer.getId())),
                 60_000, "taker sees offer " + offer.getId());
 
-        TradeInfo trade = takeOfferWhenReady(maker, taker, offer, takerPaymentAccountId, btcAmountSats);
+        TradeInfo trade = takeOfferWhenReady(maker, taker, offer, takerPaymentAccountId, btcAmountSats, taker == dao.bob());
         assertNotNull(trade);
 
         // Confirm the taker-fee tx before the deposit tx, otherwise the deposit tx spends
@@ -174,7 +176,7 @@ final class V1TradeFlow {
      * — the same rationale and pattern as {@link DaoTestUtils#placeV1OfferWhenReady}.
      */
     private static TradeInfo takeOfferWhenReady(GrpcClient maker, GrpcClient taker, OfferInfo offer,
-                                                String takerPaymentAccountId, long btcAmountSats) {
+                                                String takerPaymentAccountId, long btcAmountSats, boolean bobTakes) {
         // The deadline bounds how many RETRY attempts we make on a transient availability NACK,
         // not the exact wall-clock: it is checked at the top of each iteration, and the
         // awaitMakerReadyToRespond + takeOffer of an in-flight attempt carry their own timeouts,
@@ -187,6 +189,10 @@ final class V1TradeFlow {
             awaitMakerReadyToRespond(maker, offer);
             awaitTakerReadyToTake(taker);
             try {
+                if (bobTakes) {
+                    return TradeTestClient.takeOfferAsBob(taker, offer,
+                            takerPaymentAccountId, "BTC", btcAmountSats);
+                }
                 return taker.takeOffer(offer.getId(), offer.getOfferPayloadHash(), takerPaymentAccountId, "BTC", btcAmountSats);
             } catch (RuntimeException ex) {
                 if (!isMakerNotYetSynced(ex) && !isTakerNotYetReady(ex)) throw ex;

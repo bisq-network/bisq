@@ -17,6 +17,7 @@
 
 package bisq.apitest.method.trade;
 
+import bisq.apitest.config.TradeTestClient;
 import bisq.apitest.dao.DaoTestUtils;
 import bisq.proto.grpc.OfferInfo;
 import bisq.proto.grpc.TradeInfo;
@@ -76,7 +77,7 @@ public class FailUnfailTradeTest extends DockerTradeTest {
                         || bobClient.getOffers("SELL", USD).stream()
                         .anyMatch(o -> o.getId().equals(offer.getId())),
                 60_000, "bob sees offer " + offer.getId());
-        TradeInfo trade = bobClient.takeOffer(offer.getId(), offer.getOfferPayloadHash(), bobsF2F.getId(), BTC, offer.getAmount());
+        TradeInfo trade = TradeTestClient.takeOfferAsBob(bobClient, offer, bobsF2F.getId(), BTC, offer.getAmount());
         assertNotNull(trade);
         DaoTestUtils.await(() -> !bobClient.getTrade(trade.getTradeId()).getTakerFeeTxId().isEmpty(),
                 30_000, "bob has taker_fee_tx_id");

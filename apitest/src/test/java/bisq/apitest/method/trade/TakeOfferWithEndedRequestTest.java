@@ -43,6 +43,7 @@ import static protobuf.OfferDirection.BUY;
  * Fresh-stack test: the daemon starts no take for a request which its client has ended while the
  * daemon checked the maker fee transaction of the offer. On regtest the daemon makes no check and
  * answers it as bypassed after one second, so a request with a shorter deadline has ended by then.
+ * Alice is the taker so the assertion exercises the current daemon with a release-version Bob.
  * See docs/specifications/offer/take-offer-preconditions.md.
  */
 @Slf4j
@@ -55,42 +56,44 @@ public class TakeOfferWithEndedRequestTest extends DockerTradeTest {
     @Test
     public void testTakeIsNotStartedForARequestWhichItsClientHasEnded() {
         ensureF2FAccounts("US");
-        OfferInfo offer = DaoTestUtils.placeV1OfferWhenReady(() -> aliceClient.createFixedPricedOffer(BUY.name(),
+        OfferInfo offer = DaoTestUtils.placeV1OfferWhenReady(() -> bobClient.createFixedPricedOffer(BUY.name(),
                 USD, 1_250_000L, 1_250_000L, "50000",
                 defaultBuyerSecurityDepositPct.get(),
-                alicesF2F.getId(), BTC));
-        awaitOfferActivated(offer.getId());
-        awaitBobSeesOffer(offer.getId(), USD);
-        chain.awaitDaoStateReady(bobClient, "bob");
+                bobsF2F.getId(), BTC));
+        chain.confirmTxAndAwaitWallet(bobClient, offer.getOfferFeePaymentTxId());
+        awaitCond(() -> bobClient.getOffer(offer.getId()).getIsActivated(), "Bob's offer is activated");
+        awaitCond(() -> aliceClient.getOffer(offer.getId()).getId().equals(offer.getId()), "Alice sees Bob's offer");
+        chain.awaitDaoStateReady(aliceClient, "alice");
+        String payloadHash = aliceClient.getOffer(offer.getId()).getOfferPayloadHash();
 
-        GrpcStubs bobStubs = bobStubs();
+        GrpcStubs aliceStubs = aliceStubs();
         // The first call of a channel opens the connection, which can take longer than the deadline
-        bobStubs.versionService.getVersion(GetVersionRequest.newBuilder().build());
+        aliceStubs.versionService.getVersion(GetVersionRequest.newBuilder().build());
         TakeOfferRequest request = TakeOfferRequest.newBuilder()
                 .setOfferId(offer.getId())
-                .setOfferPayloadHash(offer.getOfferPayloadHash())
-                .setPaymentAccountId(bobsF2F.getId())
+                .setOfferPayloadHash(payloadHash)
+                .setPaymentAccountId(alicesF2F.getId())
                 .setTakerFeeCurrencyCode(BTC)
                 .setAmount(offer.getAmount())
                 .build();
 
         StatusRuntimeException ended = assertThrows(StatusRuntimeException.class,
-                () -> bobStubs.tradesService.withDeadlineAfter(REQUEST_DEADLINE_MS, MILLISECONDS).takeOfferByHash(request));
+                () -> aliceStubs.tradesService.withDeadlineAfter(REQUEST_DEADLINE_MS, MILLISECONDS).takeOfferByHash(request));
         assertEquals(Status.Code.DEADLINE_EXCEEDED, ended.getStatus().getCode(), ended.getMessage());
 
         sleep(TAKE_START_MS);
         StatusRuntimeException noTrade = assertThrows(StatusRuntimeException.class,
-                () -> bobClient.getTrade(offer.getId()));
+                () -> aliceClient.getTrade(offer.getId()));
         assertEquals(Status.Code.NOT_FOUND, noTrade.getStatus().getCode(), noTrade.getMessage());
 
         // The offer was not used in a trade: a request whose client waits takes it
-        TradeInfo trade = bobClient.takeOffer(offer.getId(), offer.getOfferPayloadHash(), bobsF2F.getId(), BTC, offer.getAmount());
+        TradeInfo trade = aliceClient.takeOffer(offer.getId(), payloadHash, alicesF2F.getId(), BTC, offer.getAmount());
         assertEquals(offer.getId(), trade.getTradeId());
     }
 
-    private static GrpcStubs bobStubs() {
-        return new GrpcStubs(System.getProperty("apiHost.bob", "localhost"),
-                Integer.parseInt(System.getProperty("apiPort.bob", "9999")),
+    private static GrpcStubs aliceStubs() {
+        return new GrpcStubs(System.getProperty("apiHost.alice", "localhost"),
+                Integer.parseInt(System.getProperty("apiPort.alice", "9998")),
                 System.getProperty("apiPassword", "xyz"));
     }
 }
