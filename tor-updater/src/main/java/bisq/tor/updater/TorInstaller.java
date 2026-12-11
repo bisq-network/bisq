@@ -2,13 +2,20 @@ package bisq.tor.updater;
 
 import org.bouncycastle.openpgp.PGPPublicKeyRingCollection;
 
+import java.nio.file.FileVisitResult;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.SimpleFileVisitor;
+import java.nio.file.attribute.BasicFileAttributes;
 
 import java.io.IOException;
 
 import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public class TorInstaller {
     private final Path workingDir;
@@ -20,6 +27,15 @@ public class TorInstaller {
     }
 
     public void install() throws Exception {
+        Optional<Version> installedTorVersion = checkInstalledTorVersion();
+        if (installedTorVersion.isPresent()) {
+            if (!needToUpdateTor(installedTorVersion.get())) {
+                return;
+            }
+
+            emptyInstallDirectory();
+        }
+
         var torDownloader = new TorDownloader(workingDir);
         ExpertBundle expertBundle = torDownloader.download();
 
@@ -30,6 +46,54 @@ public class TorInstaller {
         bundleVerifier.verify(expertBundle);
 
         extractUsingTarCommand(expertBundle.bundle());
+    }
+
+    private boolean needToUpdateTor(Version installedVersion) {
+        Version versionToInstall = new Version(TorDownloader.VERSION);
+        return installedVersion.compareTo(versionToInstall) < 0;
+    }
+
+    private Optional<Version> checkInstalledTorVersion() {
+        String[] expertBundleFiles = Objects.requireNonNull(installDir.toFile()
+                .list((dir, name) -> name.startsWith("tor-expert-bundle-")));
+
+        if (expertBundleFiles.length != 2) {
+            return Optional.empty();
+        }
+
+        String fileName = expertBundleFiles[0];
+        String version = getVersionFromFileName(fileName);
+        return Optional.of(new Version(version));
+    }
+
+    private void emptyInstallDirectory() throws IOException {
+        Files.walkFileTree(installDir, new SimpleFileVisitor<>() {
+            @Override
+            public FileVisitResult visitFile(Path file, BasicFileAttributes attrs) throws IOException {
+                Files.delete(file);
+                return FileVisitResult.CONTINUE;
+            }
+
+            @Override
+            public FileVisitResult postVisitDirectory(Path dir, IOException exc) throws IOException {
+                if (!dir.equals(installDir)) {
+                    Files.delete(dir);
+                }
+                return FileVisitResult.CONTINUE;
+            }
+        });
+    }
+
+    private String getVersionFromFileName(String fileName) {
+        // tor-expert-bundle-linux-x86_64-15.0.23.tar.gz
+        String regex = "tor-expert-bundle-[a-z]+-[a-z0-9_]+-([0-9]+(?:\\.[0-9]+)+)";
+        Pattern pattern = Pattern.compile(regex);
+        Matcher matcher = pattern.matcher(fileName);
+
+        if (!matcher.find()) {
+            throw new IllegalArgumentException("Can't read version number from: " + fileName);
+        }
+        return matcher.group(1);
     }
 
     private void extractUsingTarCommand(Path tarArchive) throws IOException, InterruptedException {

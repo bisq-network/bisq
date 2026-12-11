@@ -15,7 +15,7 @@ import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
 public class TorDownloader {
-    private static final String VERSION = "15.0.23";
+    public static final String VERSION = "15.0.23";
     private static final String TOR_DIST_DOMAIN_BASE_URL = "https://dist.torproject.org/torbrowser/";
     private static final String TOR_ARCHIVE_DOMAIN_BASE_URL = "https://archive.torproject.org/tor-package-archive/torbrowser/";
 
