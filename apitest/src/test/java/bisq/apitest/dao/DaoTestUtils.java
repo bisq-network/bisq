@@ -349,6 +349,16 @@ public class DaoTestUtils {
         generateBlocks(1);
     }
 
+    /**
+     * Mine a transaction and wait for the owner's BTC wallet to see the confirmation.
+     * Spending its change requires both wallet confirmation and DAO block processing.
+     */
+    public void confirmTxAndAwaitWallet(GrpcClient owner, String txId) {
+        confirmTxAfterFilterPropagation(owner, txId);
+        await(() -> !owner.getTransaction(txId).getIsPending(),
+                120_000, "owner's BTC wallet confirmed " + txId);
+    }
+
     private static final long BROADCAST_GRACE_MS = 15_000;
 
     /** Poll bitcoind until {@code txId} is in its mempool, up to {@code graceMs}. */

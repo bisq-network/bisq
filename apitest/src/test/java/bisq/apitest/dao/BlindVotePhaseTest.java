@@ -36,16 +36,14 @@ public class BlindVotePhaseTest extends DaoTestBase {
     @Test
     public void blindVoteFullFlow() {
         // 1. In proposal phase, create 3 proposals so we have ballots to vote on.
-        // Need at least 3 blocks of headroom for the 3 confirmTx calls below.
+        // Need at least 3 blocks of headroom for the 3 proposal confirmations below.
         dao.advanceToPhase(DaoPhaseEnum.DAO_PHASE_PROPOSAL, 3);
-        // Mine after each proposal: Bisq doesn't allow chaining BSQ tx outputs while
-        // the prior tx is still unconfirmed (matches GUI behavior).
         ProposalInfo p1 = alice.createGenericProposal("p1", "https://example.com/p1");
-        dao.confirmTx(p1.getTxId());
+        dao.confirmTxAndAwaitWallet(alice, p1.getTxId());
         ProposalInfo p2 = alice.createGenericProposal("p2", "https://example.com/p2");
-        dao.confirmTx(p2.getTxId());
+        dao.confirmTxAndAwaitWallet(alice, p2.getTxId());
         ProposalInfo p3 = alice.createGenericProposal("p3", "https://example.com/p3");
-        dao.confirmTx(p3.getTxId());
+        dao.confirmTxAndAwaitWallet(alice, p3.getTxId());
 
         // 2. Advance to BLIND_VOTE.
         dao.advanceToPhase(DaoPhaseEnum.DAO_PHASE_BLIND_VOTE);

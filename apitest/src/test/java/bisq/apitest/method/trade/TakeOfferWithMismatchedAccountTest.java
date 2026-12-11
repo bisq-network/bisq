@@ -56,7 +56,8 @@ public class TakeOfferWithMismatchedAccountTest extends DockerMethodTest {
                 defaultBuyerSecurityDepositPct.get(),
                 bobsUsF2F.getId(), BTC));
         try {
-            mineBlocks(1);
+            // Cancelling the offer leaves its fee transaction in Bob's wallet.
+            chain.confirmTxAndAwaitWallet(bobClient, offer.getOfferFeePaymentTxId());
             awaitCond(() -> bobClient.getOffer(offer.getId()).getIsActivated(),
                     "bob's offer " + offer.getId() + " activated");
             awaitCond(() -> {
