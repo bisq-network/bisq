@@ -64,13 +64,13 @@ public class VoteEdgeCasesTest extends DaoTestBase {
 
     @Test
     public void allIgnoreVotes_proposalRejected() {
-        // Need at least 2 blocks of headroom for the 2 confirmTx calls below.
+        // Need at least 2 blocks of headroom for the 2 proposal confirmations below.
         dao.advanceToPhase(DaoPhaseEnum.DAO_PHASE_PROPOSAL, 2);
         ProposalInfo p = alice.createGenericProposal("ev-ignore", "https://x.test/ig");
-        dao.confirmTx(p.getTxId());
+        dao.confirmTxAndAwaitWallet(alice, p.getTxId());
         // Both accept this one, so its evaluated proposal shows that the result was computed from both votes
         ProposalInfo control = alice.createGenericProposal("ev-ignore-control", "https://x.test/igc");
-        dao.confirmTx(control.getTxId());
+        dao.confirmTxAndAwaitWallet(alice, control.getTxId());
 
         dao.advanceToPhase(DaoPhaseEnum.DAO_PHASE_BLIND_VOTE);
         DaoTestUtils.await(() -> bob.getBallots().getBallotsList().stream()

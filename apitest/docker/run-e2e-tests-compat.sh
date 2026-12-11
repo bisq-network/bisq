@@ -147,6 +147,7 @@ if [[ "${RELEASE_PEER}" == "alice" ]]; then
   export FRESH_STACK_TESTS="${FRESH_STACK_TESTS:-${ALICE_RELEASE_TESTS}}"
   export RUN_SHARED_STACK_TESTS=false
 fi
+RELEASE_REF="${RELEASE_REF}" \
 COMPOSE_OVERRIDE_FILE="${OVERRIDE_FILE}" \
 RUN_POLICY_E2E_TESTS=false \
   "${SCRIPT_DIR}/run-e2e-tests.sh" --skip-build --skip-docker-build "${RUNNER_ARGS[@]}"

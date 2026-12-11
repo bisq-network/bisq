@@ -40,13 +40,12 @@ public class FullCycleScenarioTest extends DaoTestBase {
     @Test
     public void multipleProposals_independentOutcomes() {
         dao.advanceToPhase(DaoPhaseEnum.DAO_PHASE_PROPOSAL, 3);
-        // Mine between each: unconfirmed BSQ change can't be chained (matches GUI).
         ProposalInfo accept = alice.createGenericProposal("multi-accept", "https://x.test/a");
-        dao.confirmTx(accept.getTxId());
+        dao.confirmTxAndAwaitWallet(alice, accept.getTxId());
         ProposalInfo reject = alice.createGenericProposal("multi-reject", "https://x.test/r");
-        dao.confirmTx(reject.getTxId());
+        dao.confirmTxAndAwaitWallet(alice, reject.getTxId());
         ProposalInfo tie = alice.createGenericProposal("multi-tie", "https://x.test/t");
-        dao.confirmTx(tie.getTxId());
+        dao.confirmTxAndAwaitWallet(alice, tie.getTxId());
 
         dao.advanceToPhase(DaoPhaseEnum.DAO_PHASE_BLIND_VOTE);
         DaoTestUtils.await(() -> bob.getBallots().getBallotsCount() >= 3,

@@ -82,6 +82,19 @@ if [[ -n "${COMPOSE_OVERRIDE_FILE}" ]]; then
     || { echo "[ERROR] COMPOSE_OVERRIDE_FILE not found: ${COMPOSE_OVERRIDE_FILE}" >&2; exit 2; }
   COMPOSE_ARGS+=(-f "${COMPOSE_OVERRIDE_FILE}")
 fi
+# Use the rules and RPCs supported by the release built for this stack.
+export E2E_LEGACY_BOB_TAKE_OFFER=false
+if [[ -n "${COMPOSE_OVERRIDE_FILE}" && -n "${RELEASE_REF:-}" ]]; then
+  release_commit="$(git -C "${REPO_ROOT}" rev-parse --verify --end-of-options "${RELEASE_REF}^{commit}")"
+  if ! git -C "${REPO_ROOT}" grep -q 'isBlindVotePayloadCommitmentActivated' "${release_commit}" -- core; then
+    export BISQ_E2E_JAVA_OPTS="${BISQ_E2E_JAVA_OPTS:-} -Dbisq.regtest.blindVotePayloadCommitmentHeight=2147483647"
+  fi
+  if [[ "${COMPOSE_OVERRIDE_FILE##*/}" == dao-compose.compat.yml ]] &&
+      ! git -C "${REPO_ROOT}" grep -q 'rpc TakeOfferByHash' "${release_commit}" -- '*.proto'; then
+    export E2E_LEGACY_BOB_TAKE_OFFER=true
+  fi
+fi
+
 LOGS_DIR="${SCRIPT_DIR}/logs"
 GRADLE="${GRADLE:-${REPO_ROOT}/gradlew}"
 PID_FILE="${PID_FILE:-/tmp/bisq-e2e-tests.pid}"

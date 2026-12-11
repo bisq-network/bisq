@@ -56,7 +56,8 @@ public class TakeOfferWithMismatchedAccountTest extends DockerMethodTest {
                 defaultBuyerSecurityDepositPct.get(),
                 bobsUsF2F.getId(), BTC));
         try {
-            mineBlocks(1);
+            // Cancelling the offer leaves its fee transaction in Bob's wallet.
+            chain.confirmTxAndAwaitWallet(bobClient, offer.getOfferFeePaymentTxId());
             awaitCond(() -> bobClient.getOffer(offer.getId()).getIsActivated(),
                     "bob's offer " + offer.getId() + " activated");
             awaitCond(() -> {
@@ -67,8 +68,9 @@ public class TakeOfferWithMismatchedAccountTest extends DockerMethodTest {
                 }
             }, "alice sees offer " + offer.getId());
 
+            String payloadHash = aliceClient.getOffer(offer.getId()).getOfferPayloadHash();
             Throwable exception = assertThrows(StatusRuntimeException.class,
-                    () -> aliceClient.takeOffer(offer.getId(), offer.getOfferPayloadHash(), alicesDeF2F.getId(), BTC, 1_000_000L));
+                    () -> aliceClient.takeOffer(offer.getId(), payloadHash, alicesDeF2F.getId(), BTC, 1_000_000L));
             String expected = format("INVALID_ARGUMENT: payment account with id '%s' does not match offer with id '%s'",
                     alicesDeF2F.getId(), offer.getId());
             assertEquals(expected, exception.getMessage());

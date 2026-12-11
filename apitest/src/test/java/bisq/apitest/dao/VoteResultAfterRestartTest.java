@@ -102,9 +102,9 @@ public class VoteResultAfterRestartTest extends DaoTestBase {
     private String runCycleWithIgnoredProposal() {
         dao.advanceToPhase(DaoPhaseEnum.DAO_PHASE_PROPOSAL, 2);
         ProposalInfo ignored = alice.createGenericProposal("restart-ignored", "https://x.test/ri");
-        dao.confirmTx(ignored.getTxId());
+        dao.confirmTxAndAwaitWallet(alice, ignored.getTxId());
         ProposalInfo control = alice.createGenericProposal("restart-control", "https://x.test/rc");
-        dao.confirmTx(control.getTxId());
+        dao.confirmTxAndAwaitWallet(alice, control.getTxId());
 
         dao.advanceToPhase(DaoPhaseEnum.DAO_PHASE_BLIND_VOTE);
         DaoTestUtils.await(() -> bob.getBallots().getBallotsList().stream()

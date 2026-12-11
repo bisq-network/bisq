@@ -17,6 +17,7 @@
 
 package bisq.apitest.method.trade;
 
+import bisq.apitest.config.TradeTestClient;
 import bisq.apitest.dao.DaoTestUtils;
 
 import bisq.proto.grpc.OfferInfo;
@@ -77,7 +78,7 @@ public class InsufficientBtcToTakeOfferTest extends DockerTradeTest {
         // no inter-attempt wait is needed.
         for (int i = 0; i < 5; i++) {
             Throwable ex = assertThrows(StatusRuntimeException.class,
-                    () -> bobClient.takeOffer(offer.getId(), offer.getOfferPayloadHash(), bobsF2F.getId(), BSQ, 1_250_000L));
+                    () -> TradeTestClient.takeOfferAsBob(bobClient, offer, bobsF2F.getId(), BSQ, 1_250_000L));
             assertEquals(format("UNAVAILABLE: wallet has insufficient btc to take offer with id '%s'",
                     offer.getId()), ex.getMessage());
             assertEquals(1, aliceClient.getMyOffersSortedByDate(BUY.name(), USD).size());
