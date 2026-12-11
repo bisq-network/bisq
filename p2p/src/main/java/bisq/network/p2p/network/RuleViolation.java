@@ -24,7 +24,9 @@ public enum RuleViolation {
     THROTTLE_LIMIT_EXCEEDED(2),
     TOO_MANY_REPORTED_PEERS_SENT(2),
     PEER_BANNED(0),
-    INVALID_CLASS(0);
+    INVALID_CLASS(0),
+    DECRYPTION_FAILED(0),
+    SENDER_VERIFICATION_FAILED(0);
 
     public final int maxTolerance;
 

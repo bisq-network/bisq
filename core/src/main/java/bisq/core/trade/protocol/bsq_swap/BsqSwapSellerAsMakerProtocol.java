@@ -29,9 +29,9 @@ import bisq.core.trade.protocol.bsq_swap.tasks.EnforceFilterVersion;
 import bisq.core.trade.protocol.bsq_swap.tasks.seller.SellerMaybePublishesTx;
 import bisq.core.trade.protocol.bsq_swap.tasks.seller.SendBsqSwapFinalizeTxRequest;
 import bisq.core.trade.protocol.bsq_swap.tasks.seller_as_maker.ProcessBuyersBsqSwapRequest;
+import bisq.core.trade.protocol.bsq_swap.tasks.seller_as_maker.SellerAsMakerClosesOpenOffer;
 import bisq.core.trade.protocol.bsq_swap.tasks.seller_as_maker.SellerAsMakerCreatesAndSignsTx;
 import bisq.core.trade.protocol.bsq_swap.tasks.seller_as_maker.SellerAsMakerProcessBsqSwapFinalizedTxMessage;
-import bisq.core.trade.protocol.bsq_swap.tasks.seller_as_maker.SellerAsMakerSetupTxListener;
 
 import bisq.network.p2p.NodeAddress;
 
@@ -39,7 +39,6 @@ import bisq.common.handlers.ErrorMessageHandler;
 
 import lombok.extern.slf4j.Slf4j;
 
-import static bisq.core.trade.model.bsq_swap.BsqSwapTrade.State.COMPLETED;
 import static bisq.core.trade.model.bsq_swap.BsqSwapTrade.State.PREPARATION;
 
 @Slf4j
@@ -62,7 +61,7 @@ public class BsqSwapSellerAsMakerProtocol extends BsqSwapSellerProtocol implemen
                         ApplyFilter.class,
                         ProcessBuyersBsqSwapRequest.class,
                         SellerAsMakerCreatesAndSignsTx.class,
-                        SellerAsMakerSetupTxListener.class,
+                        SellerAsMakerClosesOpenOffer.class,
                         SendBsqSwapFinalizeTxRequest.class)
                         .using(new TradeTaskRunner(trade,
                                 () -> {
@@ -79,7 +78,7 @@ public class BsqSwapSellerAsMakerProtocol extends BsqSwapSellerProtocol implemen
 
     // We treat BsqSwapFinalizedTxMessage as optional message, so we stop the timeout at handleTakeOfferRequest
     private void handle(BsqSwapFinalizedTxMessage message, NodeAddress sender) {
-        expect(preCondition(PREPARATION == trade.getTradeState() || COMPLETED == trade.getTradeState())
+        given(preCondition(canProcessFinalizedTxMessage())
                 .with(message)
                 .from(sender))
                 .setup(tasks(

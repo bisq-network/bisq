@@ -17,6 +17,7 @@
 
 package bisq.core.dao.state;
 
+import bisq.core.dao.DaoHardFork;
 import bisq.core.dao.DaoSetupService;
 import bisq.core.dao.governance.bond.BondConsensus;
 import bisq.core.dao.governance.param.Param;
@@ -680,7 +681,11 @@ public class DaoStateService implements DaoSetupService {
             case LOCKUP_OP_RETURN_OUTPUT:
                 return true;
             case UNLOCK_OUTPUT:
-                return isLockTimeOverForUnlockTxOutput(txOutput);
+                // The parser gives the output of a confiscated bond no BSQ value when it is spent, so it is not
+                // spendable BSQ. The second check covers a confiscated bond which the parser does not find.
+                return isLockTimeOverForUnlockTxOutput(txOutput) &&
+                        !isConfiscatedUnlockTxOutput(txOutput.getTxId()) &&
+                        !isUnlockTxOfConfiscatedBond(txOutput.getTxId());
             case INVALID_OUTPUT:
                 return false;
             default:
@@ -938,6 +943,7 @@ public class DaoStateService implements DaoSetupService {
     public long getTotalAmountOfUnLockingTxOutputs() {
         return getUnspentUnlockingTxOutputsStream()
                 .filter(txOutput -> !isConfiscatedUnlockTxOutput(txOutput.getTxId()))
+                .filter(txOutput -> !isUnlockTxOfConfiscatedBond(txOutput.getTxId()))
                 .mapToLong(TxOutput::getValue)
                 .sum();
     }
@@ -963,7 +969,23 @@ public class DaoStateService implements DaoSetupService {
     }
 
     public Optional<Tx> getUnlockTxFromLockupTxId(String lockupTxId) {
-        return getTx(lockupTxId).flatMap(tx -> getSpentInfo(tx.getTxOutputs().get(0))).flatMap(spentInfo -> getTx(spentInfo.getTxId()));
+        return getTx(lockupTxId)
+                .map(tx -> tx.getTxOutputs().get(0))
+                .filter(lockupTxOutput -> !isLockupOutputBurntByUnlockTx(lockupTxOutput))
+                .flatMap(this::getSpentInfo)
+                .flatMap(spentInfo -> getTx(spentInfo.getTxId()));
+    }
+
+    // From the activation height of the unlock input rule on, an unlock tx can spend several lockup outputs. It
+    // unlocks the one which its first input spends and burns the others, so its unlock output does not belong to
+    // them. Before that height, the only lockup output which an unlock tx spends is the unlocked one, at any input.
+    public boolean isLockupOutputBurntByUnlockTx(TxOutput lockupTxOutput) {
+        return getSpentInfo(lockupTxOutput)
+                .filter(spentInfo -> spentInfo.getInputIndex() > 0)
+                .flatMap(spentInfo -> getTx(spentInfo.getTxId()))
+                .filter(tx -> tx.getTxType() == TxType.UNLOCK)
+                .filter(tx -> DaoHardFork.isUnlockInputRuleActivated(tx.getBlockHeight()))
+                .isPresent();
     }
 
     // Unlocked
@@ -982,6 +1004,7 @@ public class DaoStateService implements DaoSetupService {
     public Stream<TxOutput> getUnlockedTxOutputsStream() {
         return getTxOutputsByTxOutputType(TxOutputType.UNLOCK_OUTPUT).stream()
                 .filter(txOutput -> !isConfiscatedUnlockTxOutput(txOutput.getTxId()))
+                .filter(txOutput -> !isUnlockTxOfConfiscatedBond(txOutput.getTxId()))
                 .filter(this::isLockTimeOverForUnlockTxOutput);
     }
 
@@ -1021,7 +1044,12 @@ public class DaoStateService implements DaoSetupService {
                 Optional<SpentInfo> optionalSpentInfo = getSpentInfo(lockupTxOutput);
                 checkArgument(optionalSpentInfo.isPresent(), "optionalSpentInfo must be present");
                 String unlockTxId = optionalSpentInfo.get().getTxId();
-                if (isUnlockingAndUnspent(unlockTxId)) {
+                if (isLockupOutputBurntByUnlockTx(lockupTxOutput)) {
+                    // The collateral is destroyed already. The unlock output of the spending tx belongs to another
+                    // bond and must not be taken as the one of this bond.
+                    log.warn("We could not confiscate the bond because its lockup output was burnt by the unlock tx " +
+                            "of another bond. unlockTxId={}", unlockTxId);
+                } else if (isUnlockingAndUnspent(unlockTxId)) {
                     // We found the unlock tx is still not spend
                     log.warn("confiscateBond: lockupTxOutput {} is still unspent so we can We confiscate it.", lockupTxOutput.getKey());
                     doConfiscateBond(lockupTxId);
@@ -1060,6 +1088,19 @@ public class DaoStateService implements DaoSetupService {
         return getLockupTxFromUnlockTxId(unlockTxId).
                 map(lockupTx -> isConfiscatedLockupTxOutput(lockupTx.getId())).
                 orElse(false);
+    }
+
+    // Whether the given tx unlocked a bond which got confiscated. We find the unlock tx from the confiscated lockup
+    // output, as confiscateBond does. isConfiscatedUnlockTxOutput looks for the lockup tx only at the first input of
+    // the unlock tx and misses an unlock tx with the lockup output at another input, which the parser accepts below
+    // the activation height of the unlock input rule.
+    // The parser must not use this method, as that would change the DAO consensus rules. It is for wallet and trade
+    // code, which must not take the output of a confiscated bond as BSQ, and for the totals of bonded BSQ.
+    public boolean isUnlockTxOfConfiscatedBond(String unlockTxId) {
+        return daoState.getConfiscatedLockupTxList().stream()
+                .flatMap(lockupTxId -> getLockupTxOutput(lockupTxId).stream())
+                .flatMap(lockupTxOutput -> getSpentInfo(lockupTxOutput).stream())
+                .anyMatch(spentInfo -> spentInfo.getTxId().equals(unlockTxId));
     }
 
 

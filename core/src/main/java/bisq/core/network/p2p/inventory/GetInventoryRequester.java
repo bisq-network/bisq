@@ -27,6 +27,7 @@ import bisq.network.p2p.network.Connection;
 import bisq.network.p2p.network.ConnectionListener;
 import bisq.network.p2p.network.MessageListener;
 import bisq.network.p2p.network.NetworkNode;
+import bisq.network.p2p.network.OutboundConnection;
 
 import bisq.common.Timer;
 import bisq.common.UserThread;
@@ -76,7 +77,7 @@ public class GetInventoryRequester implements MessageListener, ConnectionListene
 
     @Override
     public void onMessage(NetworkEnvelope networkEnvelope, Connection connection) {
-        if (networkEnvelope instanceof GetInventoryResponse) {
+        if (networkEnvelope instanceof GetInventoryResponse && connection instanceof OutboundConnection) {
             connection.getPeersNodeAddressOptional().ifPresent(peer -> {
                 if (peer.equals(nodeAddress)) {
                     GetInventoryResponse getInventoryResponse = (GetInventoryResponse) networkEnvelope;
@@ -106,6 +107,9 @@ public class GetInventoryRequester implements MessageListener, ConnectionListene
     @Override
     public void onDisconnect(CloseConnectionReason closeConnectionReason,
                              Connection connection) {
+        if (!(connection instanceof OutboundConnection)) {
+            return;
+        }
         connection.getPeersNodeAddressOptional().ifPresent(address -> {
             if (address.equals(nodeAddress)) {
                 if (!closeConnectionReason.isIntended) {

@@ -31,7 +31,8 @@ public class OutboundConnection extends Connection {
                               ConnectionListener connectionListener,
                               NodeAddress peersNodeAddress,
                               NetworkProtoResolver networkProtoResolver,
-                              @Nullable BanFilter banFilter) {
-        super(socket, messageListener, connectionListener, peersNodeAddress, networkProtoResolver, banFilter);
+                              @Nullable BanFilter banFilter,
+                              @Nullable OnionAddressAuthentication onionAuthentication) {
+        super(socket, messageListener, connectionListener, peersNodeAddress, networkProtoResolver, banFilter, onionAuthentication);
     }
 }

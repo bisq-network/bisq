@@ -36,6 +36,7 @@ import bisq.core.offer.OfferUtil;
 import bisq.core.offer.OpenOffer;
 import bisq.core.provider.fee.FeeService;
 import bisq.core.provider.price.PriceFeedService;
+import bisq.core.trade.TradeFeeFactory;
 import bisq.core.trade.TradeManager;
 import bisq.core.trade.bsq_swap.BsqSwapCalculation;
 import bisq.core.trade.statistics.ReferralIdService;
@@ -53,13 +54,13 @@ import org.bitcoinj.core.Context;
 import org.bitcoinj.core.ECKey;
 import org.bitcoinj.core.InsufficientMoneyException;
 import org.bitcoinj.core.NetworkParameters;
-import org.bitcoinj.core.SegwitAddress;
 import org.bitcoinj.core.Sha256Hash;
 import org.bitcoinj.core.Transaction;
 import org.bitcoinj.core.TransactionConfidence;
 import org.bitcoinj.core.TransactionOutPoint;
 import org.bitcoinj.core.TransactionOutput;
 import org.bitcoinj.params.MainNetParams;
+import org.bitcoinj.script.Script;
 import org.bitcoinj.script.ScriptBuilder;
 import org.bitcoinj.wallet.Wallet;
 
@@ -137,6 +138,18 @@ class BsqSwapSellerInputSelectionTest {
     }
 
     @Test
+    void selectsAndCountsOnlyNativeBtcOutputs() throws Exception {
+        TransactionOutput legacy = confirmedTx(Script.ScriptType.P2PKH, 10, 300_000).getOutput(0);
+        TransactionOutput nativeOutput = confirmedTx(1, 150_000).getOutput(0);
+        BtcWalletService wallet = btcWalletService(legacy, nativeOutput);
+
+        assertEquals(List.of(nativeOutput.getOutPointFor()), outpoints(select(100_000, legacy, nativeOutput)));
+        assertEquals(nativeOutput.getValue(), BsqSwapCalculation.getSellersSelectableBtcBalance(wallet, dao.facade));
+        assertThrows(InsufficientMoneyException.class, () -> select(200_000, legacy, nativeOutput));
+        assertTrue(sellersTakeOfferModel(btcWalletService(legacy)).hasMissingFunds());
+    }
+
+    @Test
     void reportsMissingFundsInsteadOfSelectingAnUnspentBsqOutput() {
         TransactionOutput bsqOutput = confirmedTx(10, 200_000).getOutput(0);
         TransactionOutput btcOutput = confirmedTx(1, 50_000).getOutput(0);
@@ -165,6 +178,31 @@ class BsqSwapSellerInputSelectionTest {
 
         BsqSwapTakeOfferModel model = sellersTakeOfferModel(btcWalletService(olderOutput, newerOutput));
 
+        assertFalse(model.hasMissingFunds());
+    }
+
+    @Test
+    void takeUsesTheFeeForTheSelectedSellerInputs() {
+        Coin amount = Coin.valueOf(100_000);
+        Coin takerFee = TradeFeeFactory.getTakerFee(false, amount);
+        Coin estimatedInput = BsqSwapCalculation.getEstimatedSellersBtcInputValue(amount, TX_FEE_PER_VBYTE,
+                takerFee.value);
+        long[] values = new long[10];
+        Arrays.fill(values, Math.ceilDiv(estimatedInput.value, values.length));
+        List<TransactionOutput> outputs = confirmedTx(1, values).getOutputs();
+        BtcWalletService wallet = btcWalletService(outputs.toArray(new TransactionOutput[0]));
+        BsqSwapTakeOfferModel model = sellersTakeOfferModel(wallet);
+        model.applyAmount(amount);
+
+        // The balance covers the estimate of 514 vbytes. Spending all ten inputs requires more.
+        InsufficientMoneyException shortage = assertThrows(InsufficientMoneyException.class, () ->
+                BsqSwapCalculation.getSellersBtcInputValue(wallet, dao.facade, amount, TX_FEE_PER_VBYTE,
+                        model.getTakerFee().value));
+        assertEquals(shortage.missing, model.getMissingFundsAsCoin());
+        assertTrue(model.hasMissingFunds());
+
+        model.applyAmount(Coin.valueOf(95_000));
+        assertEquals(Coin.ZERO, model.getMissingFundsAsCoin());
         assertFalse(model.hasMissingFunds());
     }
 
@@ -237,7 +275,7 @@ class BsqSwapSellerInputSelectionTest {
         when(offer.getDirection()).thenReturn(OfferDirection.BUY);
         when(offer.getPrice()).thenReturn(Price.valueOf("BSQ", 2_000));
         when(offer.getAmount()).thenReturn(Coin.valueOf(100_000));
-        when(offer.getMinAmount()).thenReturn(Coin.valueOf(100_000));
+        when(offer.getMinAmount()).thenReturn(Coin.valueOf(95_000));
         model.initWithData(offer);
         return model;
     }
@@ -284,10 +322,14 @@ class BsqSwapSellerInputSelectionTest {
 
     // A confirmed tx which pays the given values to our addresses
     private static Transaction confirmedTx(int depthInBlocks, long... values) {
+        return confirmedTx(Script.ScriptType.P2WPKH, depthInBlocks, values);
+    }
+
+    private static Transaction confirmedTx(Script.ScriptType type, int depthInBlocks, long... values) {
         Transaction tx = new Transaction(PARAMS);
         tx.addInput(Sha256Hash.of(new ECKey().getPubKey()), 0, ScriptBuilder.createEmpty());
         for (long value : values) {
-            tx.addOutput(Coin.valueOf(value), SegwitAddress.fromKey(PARAMS, new ECKey()));
+            tx.addOutput(Coin.valueOf(value), Address.fromKey(PARAMS, new ECKey(), type));
         }
         Transaction confirmedTx = new Transaction(PARAMS, tx.bitcoinSerialize());
         TransactionConfidence confidence = confirmedTx.getConfidence();

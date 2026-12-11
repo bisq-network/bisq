@@ -17,10 +17,13 @@
 
 package bisq.core.dao.node.parser;
 
+import bisq.core.dao.governance.blindvote.BlindVoteConsensus;
 import bisq.core.dao.node.full.RawTxOutput;
 import bisq.core.dao.state.model.blockchain.OpReturnType;
 import bisq.core.dao.state.model.blockchain.TxOutputType;
 
+import java.io.IOException;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -87,6 +90,20 @@ public class OpReturnParserTest {
                 assertEquals(expected, OpReturnParser.getTxOutputType(output(0, data((byte) typeByte, length))),
                         "type byte " + typeByte + ", length " + length);
             }
+        }
+    }
+
+    // A blind vote transaction of a client without the payload commitment keeps its stake output in a cycle in which
+    // its vote does not count, so that a vote reveal can unlock the stake
+    @Test
+    public void theBlindVoteOpReturnOfEitherCommitmentVersionGivesItsOutputType() throws IOException {
+        byte[] encryptedVotes = {0x01};
+        byte[] encryptedMeritList = {0x02};
+        for (byte[] opReturnData : List.of(
+                BlindVoteConsensus.getOpReturnData(BlindVoteConsensus.getHashOfEncryptedVotes(encryptedVotes)),
+                BlindVoteConsensus.getPayloadCommitmentOpReturnData(encryptedVotes, encryptedMeritList))) {
+            assertEquals(TxOutputType.BLIND_VOTE_OP_RETURN_OUTPUT,
+                    OpReturnParser.getTxOutputType(output(0, opReturnData)));
         }
     }
 

@@ -27,17 +27,17 @@ Restore `<key-servers enabled="false"/>` after `<keyring-format>` (metadata writ
 
 | Metric | Count |
 | --- | ---: |
-| Resolved external modules | 211 |
-| Modules with PGP-signed artifacts only | 202 |
+| Resolved external modules | 212 |
+| Modules with PGP-signed artifacts only | 203 |
 | Modules using checksum fallback only | 9 |
 | Modules with mixed signed/checksum-only artifacts | 0 |
 | Modules missing verification metadata | 0 |
-| Verified artifacts | 448 |
-| PGP-signed artifacts | 429 |
+| Verified artifacts | 450 |
+| PGP-signed artifacts | 431 |
 | Checksum-fallback artifacts | 19 |
-| Signer keys found in exported keyring | 69 / 69 |
-| Signer keys with name or email | 49 / 69 |
-| Signer keys with creation date | 69 / 69 |
+| Signer keys found in exported keyring | 70 / 70 |
+| Signer keys with name or email | 50 / 70 |
+| Signer keys with creation date | 70 / 70 |
 
 ## Handling Transitive Dependencies
 
@@ -152,6 +152,7 @@ Treat transitive dependencies the same as direct dependencies. Gradle verifies t
 | `net.bytebuddy:byte-buddy-agent:1.17.7` | transitive | PGP signed | 2 signed / 0 checksum | `A7892505CF1A58076453E52D7999BEFBA1039E8B`<br>Rafael Winterhalter<br>`rafael.wth@gmail.com`<br>created 2019-11-08 |
 | `net.bytebuddy:byte-buddy:1.17.7` | transitive | PGP signed | 2 signed / 0 checksum | `A7892505CF1A58076453E52D7999BEFBA1039E8B`<br>Rafael Winterhalter<br>`rafael.wth@gmail.com`<br>created 2019-11-08 |
 | `net.bytebuddy:byte-buddy:1.18.3` | transitive | PGP signed | 2 signed / 0 checksum | `A7892505CF1A58076453E52D7999BEFBA1039E8B`<br>Rafael Winterhalter<br>`rafael.wth@gmail.com`<br>created 2019-11-08 |
+| `net.i2p:i2p:2.14.1` | direct | PGP signed | 2 signed / 0 checksum | `70D2060738BEF80523ACAFF7D75C03B39B5E14E1`<br>eyedeekay (alias for idki2p@mail.i2p)<br>`idki2p@i2pmail.org`<br>created 2017-07-11 |
 | `net.jcip:jcip-annotations:1.0` | transitive | checksum fallback | 0 signed / 2 checksum | - |
 | `net.sf.jopt-simple:jopt-simple:5.0.4` | direct | PGP signed | 2 signed / 0 checksum | `517B94F8D0A46317A28D8AB30DA8A5EC02D11EAD`<br>Paul Holser<br>`pholser@alumni.rice.edu`<br>created 2011-05-12 |
 | `org.apache.commons:commons-compress:1.28.0` | direct | PGP signed | 2 signed / 0 checksum | `2DB4F1EF0FA761ECC4EA935C86FDC7E2A11262CB`<br>Gary David Gregory (Code signing key)<br>`ggregory@apache.org`<br>created 2011-04-12 |
@@ -163,7 +164,7 @@ Treat transitive dependencies the same as direct dependencies. Gradle verifies t
 | `org.assertj:assertj-core:3.27.7` | direct | PGP signed | 2 signed / 0 checksum | `BE685132AFD2740D9095F9040CC0B712FEE75827`<br>AssertJ<br>`assertj@assertj.github.io`<br>created 2020-10-12 |
 | `org.bitbucket.cowwoc:diff-match-patch:1.2` | direct | PGP signed | 2 signed / 0 checksum | `64CD4D429F3BCD7F48BEE410E5CDB6E74294955A`<br>created 2010-11-07 |
 | `org.bouncycastle:bcpg-jdk18on:1.84` | direct | PGP signed | 2 signed / 0 checksum | `7B121B76A7ED6CE6E60AD51784E913A8E3A748C0`<br>The Legion of the Bouncy Castle Inc. (Maven Repository Artifact Signer)<br>`bcmavensync@bouncycastle.org`<br>created 2023-06-07 |
-| `org.bouncycastle:bcprov-jdk18on:1.84` | transitive | PGP signed | 2 signed / 0 checksum | `7B121B76A7ED6CE6E60AD51784E913A8E3A748C0`<br>The Legion of the Bouncy Castle Inc. (Maven Repository Artifact Signer)<br>`bcmavensync@bouncycastle.org`<br>created 2023-06-07 |
+| `org.bouncycastle:bcprov-jdk18on:1.84` | direct | PGP signed | 2 signed / 0 checksum | `7B121B76A7ED6CE6E60AD51784E913A8E3A748C0`<br>The Legion of the Bouncy Castle Inc. (Maven Repository Artifact Signer)<br>`bcmavensync@bouncycastle.org`<br>created 2023-06-07 |
 | `org.bouncycastle:bcutil-jdk18on:1.84` | transitive | PGP signed | 2 signed / 0 checksum | `7B121B76A7ED6CE6E60AD51784E913A8E3A748C0`<br>The Legion of the Bouncy Castle Inc. (Maven Repository Artifact Signer)<br>`bcmavensync@bouncycastle.org`<br>created 2023-06-07 |
 | `org.checkerframework:checker-qual:4.1.0` | direct | PGP signed | 2 signed / 0 checksum | `19BEAB2D799C020F17C69126B16698A4ADF4D638`<br>created 2014-03-28 |
 | `org.eclipse.angus:angus-activation:2.0.3` | transitive | PGP signed | 2 signed / 0 checksum | `BCA1F17506AF088F3A964A9C0459A2B383ED8C11`<br>created 2021-07-30 |

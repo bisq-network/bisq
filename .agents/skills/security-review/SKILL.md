@@ -30,6 +30,8 @@ Report suspected vulnerabilities only as described in [the security policy](../.
 
 Check the specification of the affected domain in [the specification index](../../../docs/specifications/README.md) first; many security rules are recorded there.
 
+For a systematic check of what a boundary admits, field by field and across sibling paths, use the `boundary-validation` skill.
+
 **P2P messages and network storage.** Every field of a peer message is attacker-controlled, including protobuf defaults, unknown enum values and oversized collections. Check sender authentication and that signatures cover every field that is acted on (`docs/specifications/network/storage-entry-signatures.md`), message and response size limits (`Connection.getMaxPermittedMessageSize()`, `docs/specifications/network/get-data-response-size-limit.md`), replay, ordering and duplicate delivery, mailbox handling, and timestamps (`docs/specifications/network/peer-timestamp-validation.md`).
 
 **Trade protocol and disputes.** A modified client can send any message sequence the honest client never would. Check that each task validates the peer's transactions, inputs, outputs, amounts, fees and addresses before signing or publishing, that state transitions cannot be skipped or repeated, and that dispute and mediation paths cannot force a counterparty into a loss or past a deadline. The trade and dispute specifications record the required checks.
@@ -59,6 +61,7 @@ Check the specification of the affected domain in [the specification index](../.
 * Disabled TLS or signature verification, trust-all certificate handling.
 * Listeners bound beyond loopback or without authentication.
 * `TODO` or `FIXME` comments about missing validation in security-relevant code.
+* A check, restriction or removed legacy support that exists on one path but not on its siblings, such as the desktop application and the API, or the Bisq v1 trade protocol and the BSQ swap protocol.
 
 Report each item only after tracing its effect.
 

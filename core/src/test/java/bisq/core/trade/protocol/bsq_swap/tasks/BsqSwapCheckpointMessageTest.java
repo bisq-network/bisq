@@ -17,12 +17,13 @@
 
 package bisq.core.trade.protocol.bsq_swap.tasks;
 
+import bisq.core.btc.wallet.BsqWalletService;
+import bisq.core.btc.wallet.BtcWalletService;
 import bisq.core.btc.wallet.TradeWalletService;
 import bisq.core.btc.wallet.TxBroadcaster;
 import bisq.core.btc.wallet.WalletsManager;
 import bisq.core.btc.wallet.http.MemPoolSpaceTxBroadcaster;
 import bisq.core.dao.DaoCheckpointTestFixture;
-import bisq.core.dao.state.model.blockchain.TxType;
 import bisq.core.offer.Offer;
 import bisq.core.trade.TradeManager;
 import bisq.core.trade.model.bsq_swap.BsqSwapTrade;
@@ -43,11 +44,18 @@ import bisq.common.crypto.PubKeyRing;
 import bisq.common.taskrunner.Task;
 import bisq.common.taskrunner.TaskRunner;
 
+import org.bitcoinj.core.Coin;
 import org.bitcoinj.core.Context;
+import org.bitcoinj.core.ECKey;
 import org.bitcoinj.core.PeerGroup;
+import org.bitcoinj.core.Sha256Hash;
 import org.bitcoinj.core.Transaction;
 import org.bitcoinj.core.TransactionBroadcast;
+import org.bitcoinj.core.TransactionConfidence;
+import org.bitcoinj.core.TransactionWitness;
+import org.bitcoinj.crypto.TransactionSignature;
 import org.bitcoinj.params.RegTestParams;
+import org.bitcoinj.script.ScriptBuilder;
 import org.bitcoinj.wallet.Wallet;
 
 import com.google.common.util.concurrent.SettableFuture;
@@ -58,6 +66,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import org.mockito.ArgumentCaptor;
 
@@ -75,7 +85,6 @@ import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class BsqSwapCheckpointMessageTest {
@@ -153,7 +162,7 @@ class BsqSwapCheckpointMessageTest {
         verify(f.p2p).sendEncryptedDirectMessage(any(), any(), sent.capture(), any());
         f.model.getTx()[0] ^= 1;
         assertArrayEquals(f.tx.bitcoinSerialize(), sent.getValue().getTx());
-        verify(f.wallets).publishAndCommitBsqTx(eq(f.tx), eq(TxType.TRANSFER_BSQ), any());
+        verify(f.bsqWallet).broadcastTx(eq(f.tx), any(), eq(1));
     }
 
     @Test
@@ -172,7 +181,7 @@ class BsqSwapCheckpointMessageTest {
     @Test
     void walletMembershipDoesNotEstablishHandoffButStillRecordsSettlement() {
         Fixture f = new Fixture();
-        when(f.tradeWallet.getWalletTx(f.tx.getTxId())).thenReturn(f.tx);
+        when(f.btcWallet.getTransaction(f.tx.getTxId())).thenReturn(f.tx);
         f.checkpoint.failCheckpoint();
 
         TaskResult result = runTasks(f, BuyerPublishesTx.class, SendFinalizedTxMessage.class);
@@ -182,15 +191,46 @@ class BsqSwapCheckpointMessageTest {
         verify(f.trade).applyTransaction(f.tx);
         verify(f.trade).setState(BsqSwapTrade.State.COMPLETED);
         verify(f.tradeManager).onBsqSwapTradeCompleted(f.trade);
-        verifyNoInteractions(f.wallets);
+        verify(f.btcWallet, never()).getWallet();
+        verify(f.bsqWallet, never()).broadcastTx(any(), any(), eq(1));
         verify(f.p2p, never()).sendEncryptedDirectMessage(any(), any(), any(), any());
+    }
+
+    // The tx ID does not cover the witnesses, so an unconfirmed wallet copy does not show that the network has the tx
+    // which the buyer signed.
+    @ParameterizedTest
+    @CsvSource({"true, false", "false, true", "true, true"})
+    void walletCopyWithOtherWitnessesDoesNotReplaceTheBroadcast(boolean btcWalletHasCopy, boolean bsqWalletHasCopy) {
+        Fixture f = new Fixture();
+        Transaction signed = signedSwapTx();
+        f.model.applyTransaction(signed);
+        Transaction copy = new Transaction(RegTestParams.get(), signed.bitcoinSerialize());
+        copy.getInput(0).setWitness(TransactionWitness.EMPTY);
+        copy.getConfidence().setConfidenceType(TransactionConfidence.ConfidenceType.PENDING);
+        if (btcWalletHasCopy) {
+            when(f.btcWallet.getTransaction(signed.getTxId())).thenReturn(copy);
+            when(f.tradeWallet.getWalletTx(signed.getTxId())).thenReturn(copy);
+        }
+        if (bsqWalletHasCopy) {
+            when(f.bsqWallet.getTransaction(signed.getTxId())).thenReturn(copy);
+        }
+
+        TaskResult result = runTasks(f, BuyerPublishesTx.class);
+
+        assertTrue(result.completed.get());
+        ArgumentCaptor<Transaction> broadcast = ArgumentCaptor.forClass(Transaction.class);
+        verify(f.bsqWallet).broadcastTx(broadcast.capture(), any(), eq(1));
+        assertArrayEquals(signed.bitcoinSerialize(), broadcast.getValue().bitcoinSerialize());
+        assertTrue(f.model.hasTransactionPublication(signed.bitcoinSerialize()));
+        verify(f.trade, never()).setState(BsqSwapTrade.State.COMPLETED);
+        verify(f.tradeManager, never()).onBsqSwapTradeCompleted(any());
     }
 
     @Test
     void throwingPublicationDoesNotEstablishHandoffOrReleaseSignatures() {
         Fixture f = new Fixture();
-        doThrow(new IllegalStateException("publication failed")).when(f.wallets)
-                .publishAndCommitBsqTx(any(), any(), any());
+        doThrow(new IllegalStateException("publication failed")).when(f.bsqWallet)
+                .broadcastTx(any(), any(), eq(1));
 
         TaskResult result = runTasks(f, BuyerPublishesTx.class, SendFinalizedTxMessage.class);
 
@@ -203,12 +243,12 @@ class BsqSwapCheckpointMessageTest {
     void immediateSuccessCannotAdvanceBeforePublicationReturnsAndRecordsHandoff() {
         Fixture f = new Fixture();
         doAnswer(invocation -> {
-            invocation.<TxBroadcaster.Callback>getArgument(2).onSuccess(f.tx);
+            invocation.<TxBroadcaster.Callback>getArgument(1).onSuccess(f.tx);
             assertFalse(f.model.hasTransactionPublication(f.model.getTx()));
             verify(f.p2p, never()).sendEncryptedDirectMessage(any(), any(), any(), any());
             f.checkpoint.failCheckpoint();
             return null;
-        }).when(f.wallets).publishAndCommitBsqTx(any(), any(), any());
+        }).when(f.bsqWallet).broadcastTx(any(), any(), eq(1));
 
         TaskResult result = runTasks(f, BuyerPublishesTx.class, SendFinalizedTxMessage.class);
 
@@ -237,11 +277,11 @@ class BsqSwapCheckpointMessageTest {
             });
             doAnswer(invocation -> {
                 f.checkpoint.monitor.assertCheckpointNotFailed();
-                TxBroadcaster.broadcastTx(wallet, peers, f.tx, invocation.getArgument(2), 1);
+                TxBroadcaster.broadcastTx(wallet, peers, f.tx, invocation.getArgument(1), 1);
                 assertFalse(f.model.hasTransactionPublication(f.model.getTx()));
                 verify(f.tradeManager, never()).onBsqSwapTradeCompleted(any());
                 return null;
-            }).when(f.wallets).publishAndCommitBsqTx(any(), any(), any());
+            }).when(f.bsqWallet).broadcastTx(any(), any(), eq(1));
 
             TaskResult publication = runTasks(f, BuyerPublishesTx.class);
             assertTrue(publication.completed.get());
@@ -273,10 +313,20 @@ class BsqSwapCheckpointMessageTest {
     private record TaskResult(AtomicBoolean completed, AtomicReference<String> error) {
     }
 
+    private static Transaction signedSwapTx() {
+        Transaction tx = new Transaction(RegTestParams.get());
+        ECKey key = new ECKey();
+        tx.addInput(Sha256Hash.of(new byte[]{1}), 0, ScriptBuilder.createEmpty())
+                .setWitness(TransactionWitness.redeemP2WPKH(TransactionSignature.dummy(), key));
+        tx.addOutput(Coin.valueOf(10_000), ScriptBuilder.createP2WPKHOutputScript(key));
+        return tx;
+    }
+
     private static class Fixture {
         private final DaoCheckpointTestFixture checkpoint = new DaoCheckpointTestFixture();
         private final TradeWalletService tradeWallet = mock(TradeWalletService.class);
-        private final WalletsManager wallets = mock(WalletsManager.class);
+        private final BtcWalletService btcWallet = mock(BtcWalletService.class);
+        private final BsqWalletService bsqWallet = mock(BsqWalletService.class);
         private final TradeManager tradeManager = mock(TradeManager.class);
         private final P2PService p2p = mock(P2PService.class);
         private final BsqSwapTrade trade = mock(BsqSwapTrade.class);
@@ -290,8 +340,10 @@ class BsqSwapCheckpointMessageTest {
             Offer offer = mock(Offer.class);
             when(offer.getId()).thenReturn("trade-id");
             when(provider.getDaoFacade()).thenReturn(checkpoint.facade);
+            when(btcWallet.getWallet()).thenReturn(mock(Wallet.class));
+            when(provider.getBsqWalletService()).thenReturn(bsqWallet);
             when(provider.getTradeWalletService()).thenReturn(tradeWallet);
-            when(provider.getWalletsManager()).thenReturn(wallets);
+            when(provider.getWalletsManager()).thenReturn(new WalletsManager(btcWallet, tradeWallet, bsqWallet, null));
             when(provider.getP2PService()).thenReturn(p2p);
             when(p2p.getAddress()).thenReturn(new NodeAddress("local.onion:8000"));
             when(trade.getTradingPeerNodeAddress()).thenReturn(new NodeAddress("peer.onion:8000"));
@@ -308,7 +360,7 @@ class BsqSwapCheckpointMessageTest {
             doAnswer(invocation -> {
                 checkpoint.monitor.assertCheckpointNotFailed();
                 return null;
-            }).when(wallets).publishAndCommitBsqTx(any(), any(), any());
+            }).when(bsqWallet).broadcastTx(any(), any(), eq(1));
         }
     }
 }

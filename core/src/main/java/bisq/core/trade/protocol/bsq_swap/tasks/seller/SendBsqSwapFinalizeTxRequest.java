@@ -39,6 +39,7 @@ public class SendBsqSwapFinalizeTxRequest extends SendBsqSwapMessageTask {
 
     @Override
     protected void run() {
+        SellerSwapTxListener walletListener = new SellerSwapTxListener(trade);
         try {
             runInterceptHook();
 
@@ -52,8 +53,15 @@ public class SendBsqSwapFinalizeTxRequest extends SendBsqSwapMessageTask {
                     protocolModel.getBtcAddress());
 
             checkArgument(protocolModel.getDaoFacade().isDaoStateReadyAndInSync(), "DAO state is not ready and in sync");
+            walletListener.start(Objects.requireNonNull(protocolModel.getTransaction()).getTxId().toString());
+            if (trade.isCompleted()) {
+                complete();
+                return;
+            }
+            protocolModel.markSellerSignatureSubmitted();
             send(request);
         } catch (Throwable t) {
+            walletListener.stop();
             failed(t);
         }
     }

@@ -43,8 +43,8 @@ import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
 
 import static bisq.core.trade.validation.TradeValidation.checkTradeId;
+import static bisq.core.trade.validation.TransactionValidation.checkBsqSwapInputSignatures;
 import static bisq.core.trade.validation.TransactionValidation.checkInputOutpoints;
-import static bisq.core.trade.validation.TransactionValidation.checkInputSignatures;
 import static bisq.core.trade.validation.TransactionValidation.checkTransaction;
 import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.base.Preconditions.checkNotNull;
@@ -113,7 +113,7 @@ public abstract class ProcessBsqSwapFinalizeTxRequest extends BsqSwapTask {
             // Without valid signatures of the seller the tx would be incomplete after we signed it, and only the seller
             // could complete it later. The seller's SIGHASH_ALL signatures do not cover the scripts and witnesses of
             // our inputs, so signing our inputs later does not invalidate them.
-            checkInputSignatures(sellersTransaction, buyersInputSize, sellersRawBtcInputs, params, "seller");
+            checkBsqSwapInputSignatures(sellersTransaction, buyersInputSize, sellersRawBtcInputs, params, "seller");
 
             long change = request.getBtcChange();
             checkArgument(change == 0 || Restrictions.isAboveDust(Coin.valueOf(change)),

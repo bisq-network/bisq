@@ -17,6 +17,7 @@
 
 package bisq.apitest.method.offer;
 
+import bisq.apitest.dao.DaoTestUtils;
 import protobuf.PaymentAccount;
 import bisq.proto.grpc.OfferInfo;
 
@@ -43,11 +44,18 @@ public class CancelOfferTest extends DockerOfferTest {
         PaymentAccount cadAccount = getOrCreateF2F("CA");
         List<String> created = new ArrayList<>();
         for (int i = 0; i < N_OFFERS; i++) {
-            OfferInfo o = aliceClient.createFixedPricedOffer(DIRECTION,
+            OfferInfo o = DaoTestUtils.placeV1OfferWhenReady(() -> aliceClient.createFixedPricedOffer(DIRECTION,
                     CURRENCY_CODE, 1_250_000L, 1_250_000L, "50000",
                     defaultBuyerSecurityDepositPct.get(),
-                    cadAccount.getId(), BSQ);
+                    cadAccount.getId(), BSQ));
             created.add(o.getId());
+            // A BSQ maker-fee tx selects only confirmed BTC inputs parsed by the DAO, so
+            // confirm each offer's fee tx in both DAO state and Alice's SPV wallet before
+            // creating the next offer.
+            String feeTxId = o.getOfferFeePaymentTxId();
+            chain.confirmTxAfterFilterPropagation(aliceClient, feeTxId);
+            awaitCond(() -> !aliceClient.getTransaction(feeTxId).getIsPending(),
+                    "alice wallet confirmed maker-fee tx " + feeTxId);
             // Wait for AddToOfferBook to land before creating the next, so the
             // post-create list count is deterministic.
             awaitOfferActivated(o.getId());

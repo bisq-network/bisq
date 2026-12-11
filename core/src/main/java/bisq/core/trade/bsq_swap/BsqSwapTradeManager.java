@@ -103,7 +103,12 @@ public class BsqSwapTradeManager implements PersistedDataHost {
     }
 
     public void onTradeCompleted(BsqSwapTrade bsqSwapTrade) {
-        if (findBsqSwapTradeById(bsqSwapTrade.getId()).isPresent()) {
+        Optional<BsqSwapTrade> existing = findBsqSwapTradeById(bsqSwapTrade.getId());
+        if (existing.isPresent()) {
+            // The wallet can settle a recorded trade after its earlier broadcast reported an error.
+            if (existing.get() == bsqSwapTrade) {
+                requestPersistence();
+            }
             return;
         }
 

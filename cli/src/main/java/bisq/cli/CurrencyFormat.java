@@ -114,15 +114,37 @@ public class CurrencyFormat {
         return US_LOCALE_NUMBER_FORMAT.format((double) volume / 10_000);
     }
 
+    // The amount which the user wrote, or an IllegalArgumentException. A value is never rounded or cut off: the
+    // request would carry another amount than the user asked for.
     public static long toSatoshis(String btc) {
         if (btc.startsWith("-"))
             throw new IllegalArgumentException(format("'%s' is not a positive number", btc));
 
+        BigDecimal satoshis;
         try {
-            return new BigDecimal(btc).multiply(SATOSHI_DIVISOR).longValue();
+            satoshis = new BigDecimal(btc).multiply(SATOSHI_DIVISOR);
         } catch (NumberFormatException e) {
             throw new IllegalArgumentException(format("'%s' is not a number", btc));
         }
+
+        try {
+            if (satoshis.stripTrailingZeros().scale() > 0)
+                throw new IllegalArgumentException(format("'%s' has more than 8 decimal places", btc));
+
+            return satoshis.longValueExact();
+        } catch (ArithmeticException e) {
+            // Also for an exponent at the limit of what a decimal number can hold
+            throw new IllegalArgumentException(format("'%s' is too large", btc));
+        }
+    }
+
+    // For a request in which an amount of 0 has a meaning of its own, such as "the amount of the offer"
+    public static long toPositiveSatoshis(String btc) {
+        long satoshis = toSatoshis(btc);
+        if (satoshis <= 0)
+            throw new IllegalArgumentException(format("'%s' is not a positive number", btc));
+
+        return satoshis;
     }
 
     public static String formatFeeSatoshis(long sats) {

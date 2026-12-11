@@ -66,6 +66,7 @@ import javax.inject.Inject;
 import javax.inject.Singleton;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Predicate;
@@ -158,17 +159,18 @@ public class OfferUtil {
         return split[6];
     }
 
-    public void maybeSetFeePaymentCurrencyPreference(String feeCurrencyCode) {
-        if (!feeCurrencyCode.isEmpty()) {
-            if (!isValidFeePaymentCurrencyCode.test(feeCurrencyCode))
-                throw new IllegalStateException(format("%s cannot be used to pay trade fees",
-                        feeCurrencyCode.toUpperCase()));
+    // An empty code keeps the current preference. Returns true for BTC and false for BSQ.
+    public boolean maybeSetFeePaymentCurrencyPreference(String feeCurrencyCode) {
+        if (feeCurrencyCode.isEmpty())
+            return preferences.isPayFeeInBtc();
+        if (!isValidFeePaymentCurrencyCode.test(feeCurrencyCode))
+            throw new IllegalStateException(format("%s cannot be used to pay trade fees",
+                    feeCurrencyCode.toUpperCase(Locale.ROOT)));
 
-            if (feeCurrencyCode.equalsIgnoreCase("BSQ") && preferences.isPayFeeInBtc())
-                preferences.setPayFeeInBtc(false);
-            else if (feeCurrencyCode.equalsIgnoreCase("BTC") && !preferences.isPayFeeInBtc())
-                preferences.setPayFeeInBtc(true);
-        }
+        boolean payFeeInBtc = feeCurrencyCode.equalsIgnoreCase("BTC");
+        if (preferences.isPayFeeInBtc() != payFeeInBtc)
+            preferences.setPayFeeInBtc(payFeeInBtc);
+        return payFeeInBtc;
     }
 
     /**
@@ -305,6 +307,12 @@ public class OfferUtil {
         boolean payFeeInBtc = preferences.getPayFeeInBtc();
         boolean bsqForFeeAvailable = isBsqForTakerFeeAvailable(amount);
         return payFeeInBtc || !bsqForFeeAvailable;
+    }
+
+    // The user has chosen BSQ for the trade fee and the BSQ wallet cannot pay the taker fee. A node does not pay
+    // the fee in BTC instead: the user has to get more BSQ or to choose BTC.
+    public boolean isBsqMissingForTakerFee(@Nullable Coin amount) {
+        return !preferences.getPayFeeInBtc() && !isBsqForTakerFeeAvailable(amount);
     }
 
     public boolean isBsqForTakerFeeAvailable(@Nullable Coin amount) {
@@ -507,6 +515,22 @@ public class OfferUtil {
         } else {
             return Optional.empty();
         }
+    }
+
+    // The mining fees which the taker of a Bisq v1 offer funds in BTC: for the fee transaction, the deposit
+    // transaction and the payout transaction. The BSQ which the fee transaction burns for a trade fee in BSQ pays
+    // for a part of its mining fee. It is credited up to the mining fee of the fee transaction, so that the result
+    // is never below the mining fees of the deposit and of the payout transaction.
+    public static Coin getTakersTotalTxFee(Coin feeTxFee,
+                                           Coin depositTxFee,
+                                           Coin payoutTxFee,
+                                           boolean isCurrencyForTakerFeeBtc,
+                                           @Nullable Coin takerFee) {
+        Coin totalTxFees = feeTxFee.add(depositTxFee).add(payoutTxFee);
+        if (isCurrencyForTakerFeeBtc || takerFee == null) {
+            return totalTxFees;
+        }
+        return totalTxFees.subtract(Coin.valueOf(Math.min(takerFee.value, feeTxFee.value)));
     }
 
     public static boolean isFiatOffer(Offer offer) {

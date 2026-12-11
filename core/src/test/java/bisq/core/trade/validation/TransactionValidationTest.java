@@ -448,7 +448,7 @@ class TransactionValidationTest {
     }
 
     @Test
-    void checkInputSignaturesAcceptsValidP2wpkhSignature() {
+    void checkBsqSwapInputSignaturesAcceptsValidP2wpkhSignature() {
         ECKey key = new ECKey();
         Transaction parentTransaction = parentTransactionPayingTo(ScriptBuilder.createP2WPKHOutputScript(key));
         Transaction transaction = transactionSpendingAtIndexOne(parentTransaction.getOutput(0));
@@ -460,7 +460,7 @@ class TransactionValidationTest {
                 false);
         transaction.getInput(1).setWitness(TransactionWitness.redeemP2WPKH(signature, key));
 
-        assertDoesNotThrow(() -> TransactionValidation.checkInputSignatures(transaction,
+        assertDoesNotThrow(() -> TransactionValidation.checkBsqSwapInputSignatures(transaction,
                 1,
                 List.of(rawInput(parentTransaction.getOutput(0))),
                 MainNetParams.get(),
@@ -468,7 +468,7 @@ class TransactionValidationTest {
     }
 
     @Test
-    void checkInputSignaturesAcceptsValidP2pkhSignature() {
+    void checkBsqSwapInputSignaturesRejectsValidP2pkhSignature() {
         ECKey key = new ECKey();
         Transaction parentTransaction = parentTransactionPayingTo(ScriptBuilder.createP2PKHOutputScript(key));
         Transaction transaction = transactionSpendingAtIndexOne(parentTransaction.getOutput(0));
@@ -479,7 +479,7 @@ class TransactionValidationTest {
                 false);
         transaction.getInput(1).setScriptSig(ScriptBuilder.createInputScript(signature, key));
 
-        assertDoesNotThrow(() -> TransactionValidation.checkInputSignatures(transaction,
+        assertThrows(IllegalArgumentException.class, () -> TransactionValidation.checkBsqSwapInputSignatures(transaction,
                 1,
                 List.of(rawInput(parentTransaction.getOutput(0))),
                 MainNetParams.get(),
@@ -487,11 +487,11 @@ class TransactionValidationTest {
     }
 
     @Test
-    void checkInputSignaturesRejectsMissingSignature() {
+    void checkBsqSwapInputSignaturesRejectsMissingSignature() {
         Transaction parentTransaction = parentTransactionPayingTo(ScriptBuilder.createP2WPKHOutputScript(new ECKey()));
         Transaction transaction = transactionSpendingAtIndexOne(parentTransaction.getOutput(0));
 
-        assertThrows(IllegalArgumentException.class, () -> TransactionValidation.checkInputSignatures(transaction,
+        assertThrows(IllegalArgumentException.class, () -> TransactionValidation.checkBsqSwapInputSignatures(transaction,
                 1,
                 List.of(rawInput(parentTransaction.getOutput(0))),
                 MainNetParams.get(),

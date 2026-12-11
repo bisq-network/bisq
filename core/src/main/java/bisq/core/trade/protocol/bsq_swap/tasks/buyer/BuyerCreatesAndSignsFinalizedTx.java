@@ -48,6 +48,8 @@ public abstract class BuyerCreatesAndSignsFinalizedTx extends BsqSwapTask {
     @Override
     protected void run() {
         try {
+            checkArgument(protocolModel.getTx() == null, "We have signed a swap tx for this trade already");
+
             BsqSwapTradePeer tradePeer = protocolModel.getTradePeer();
 
             List<RawTransactionInput> buyersBsqInputs = Objects.requireNonNull(protocolModel.getInputs());

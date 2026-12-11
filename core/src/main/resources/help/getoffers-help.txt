@@ -13,8 +13,10 @@ getoffers
 DESCRIPTION
 -----------
 List existing offers for a direction (SELL|BUY) and currency (EUR|GBP|USD|BRL|...).
-All of the listed offers will be available for the taking because you have a
-matching payment account, and none of the offers listed will be one of yours.
+The list holds the offers of the offer book which your node accepts, your own offers included.
+You can take an offer of another user if one of your payment accounts matches it.
+Each row shows the Offer Hash and the ID of its offer.  To take an offer, pass both from its row
+to takeoffer.
 
 OPTIONS
 -------
@@ -26,14 +28,10 @@ OPTIONS
 
 EXAMPLES
 --------
-You have one Brazilian Real payment account with a face-to-face payment method type.
-To view available offers to BUY BTC with BRL, created by other users with the same
-face-to-fact account type:
+To view the offers to BUY BTC with BRL:
 $ ./bisq-cli --password=xyz --port=9998 getoffers --direction=buy --currency-code=brl
 
-You have several EUR payment accounts, each with a different payment method type.
-To view available offers to SELL BTC with EUR, created by other users having at
-least one payment account that matches any of your own:
+To view the offers to SELL BTC with EUR:
 $ ./bisq-cli --password=xyz --port=9998 getoffers --direction=sell --currency-code=eur
 
 

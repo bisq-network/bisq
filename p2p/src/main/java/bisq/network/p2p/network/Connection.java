@@ -48,6 +48,7 @@ import com.google.protobuf.InvalidProtocolBufferException;
 
 import javax.inject.Inject;
 
+import com.google.common.base.Throwables;
 import com.google.common.util.concurrent.Uninterruptibles;
 
 import javafx.beans.property.ObjectProperty;
@@ -132,6 +133,9 @@ public class Connection implements HasCapabilities, Runnable, MessageListener {
     private final ConnectionListener connectionListener;
     @Nullable
     private final BanFilter banFilter;
+    @Nullable
+    private final OnionAddressAuthentication onionAuthentication;
+    private volatile boolean verifiedOnionAddressProof;
     @Getter
     private final String uid;
     private final ExecutorService executorService;
@@ -151,7 +155,7 @@ public class Connection implements HasCapabilities, Runnable, MessageListener {
 
     // mutable data, set from other threads but not changed internally.
     @Getter
-    private Optional<NodeAddress> peersNodeAddressOptional = Optional.empty();
+    private volatile Optional<NodeAddress> peersNodeAddressOptional = Optional.empty();
     @Getter
     private volatile boolean stopped;
 
@@ -184,6 +188,17 @@ public class Connection implements HasCapabilities, Runnable, MessageListener {
                @Nullable NodeAddress peersNodeAddress,
                NetworkProtoResolver networkProtoResolver,
                @Nullable BanFilter banFilter) {
+        this(socket, messageListener, connectionListener, peersNodeAddress, networkProtoResolver, banFilter, null);
+    }
+
+    Connection(Socket socket,
+               MessageListener messageListener,
+               ConnectionListener connectionListener,
+               @Nullable NodeAddress peersNodeAddress,
+               NetworkProtoResolver networkProtoResolver,
+               @Nullable BanFilter banFilter,
+               @Nullable OnionAddressAuthentication onionAuthentication) {
+        this.onionAuthentication = onionAuthentication;
         this.socket = socket;
         this.connectionListener = connectionListener;
         this.banFilter = banFilter;
@@ -209,7 +224,9 @@ public class Connection implements HasCapabilities, Runnable, MessageListener {
             // When you construct an ObjectInputStream, in the constructor the class attempts to read a header that
             // the associated ObjectOutputStream on the other end of the connection has written.
             // It will not return until that header has been read.
-            protoOutputStream = new ProtoOutputStream(socket.getOutputStream(), statistic);
+            protoOutputStream = new ProtoOutputStream(socket.getOutputStream(), statistic,
+                    peersNodeAddress != null && onionAuthentication != null ?
+                            () -> onionAuthentication.sign(peersNodeAddress) : null);
             protoInputStream = socket.getInputStream();
             networkEnvelopeReader = new NetworkEnvelopeReader(protoInputStream, MAX_PERMITTED_MESSAGE_SIZE);
             // The dialed address is bound before the input handler starts, so that a sender address stated
@@ -240,13 +257,12 @@ public class Connection implements HasCapabilities, Runnable, MessageListener {
         return capabilities;
     }
 
-    void sendMessage(NetworkEnvelope networkEnvelope) {
+    void sendMessage(NetworkEnvelope networkEnvelope) throws SocketException {
         long ts = System.currentTimeMillis();
         log.debug(">> Send networkEnvelope of type: {}", networkEnvelope.getClass().getSimpleName());
 
         if (stopped) {
-            log.debug("called sendMessage but was already stopped");
-            return;
+            throw new ConnectionClosedException(this, null);
         }
 
         if (banFilter != null &&
@@ -254,7 +270,7 @@ public class Connection implements HasCapabilities, Runnable, MessageListener {
                 banFilter.isPeerBanned(peersNodeAddressOptional.get())) {
             log.warn("We tried to send a message to a banned peer. message={}", networkEnvelope.getClass().getSimpleName());
             reportInvalidRequest(RuleViolation.PEER_BANNED);
-            return;
+            throw new SocketException("Cannot send to a banned peer");
         }
 
         if (!testCapability(networkEnvelope)) {
@@ -277,14 +293,18 @@ public class Connection implements HasCapabilities, Runnable, MessageListener {
 
             lastSendTimeStamp = now;
 
-            if (!stopped) {
-                protoOutputStream.writeEnvelope(networkEnvelope);
-                UserThread.execute(() -> messageListeners.forEach(e -> e.onMessageSent(networkEnvelope, this)));
-                UserThread.execute(() -> connectionStatistics.addSendMsgMetrics(System.currentTimeMillis() - ts, networkEnvelopeSize));
+            if (stopped) {
+                throw new ConnectionClosedException(this, null);
             }
+            protoOutputStream.writeEnvelope(networkEnvelope);
+            UserThread.execute(() -> messageListeners.forEach(e -> e.onMessageSent(networkEnvelope, this)));
+            UserThread.execute(() -> connectionStatistics.addSendMsgMetrics(System.currentTimeMillis() - ts, networkEnvelopeSize));
+        } catch (ConnectionClosedException e) {
+            throw e;
         } catch (Throwable t) {
+            // Closes the connection if it is still open
             handleException(t);
-            throw new RuntimeException(t);
+            throw new ConnectionClosedException(this, t);
         }
     }
 
@@ -540,6 +560,11 @@ public class Connection implements HasCapabilities, Runnable, MessageListener {
     // Getters
     ///////////////////////////////////////////////////////////////////////////////////////////
 
+    /** The first sender claim carried a fresh proof made with the claimed onion service key. */
+    public boolean hasVerifiedOnionAddressProof() {
+        return verifiedOnionAddressProof;
+    }
+
     public boolean hasPeersNodeAddress() {
         return peersNodeAddressOptional.isPresent();
     }
@@ -578,8 +603,14 @@ public class Connection implements HasCapabilities, Runnable, MessageListener {
 
                         Uninterruptibles.sleepUninterruptibly(200, TimeUnit.MILLISECONDS);
                     } catch (Throwable t) {
-                        log.error(t.getMessage());
-                        t.printStackTrace();
+                        if (Throwables.getRootCause(t) instanceof IOException) {
+                            // The connection closed before or while the message was written, for example by the
+                            // peer or a ban. The message is a courtesy, and the path that closed the connection
+                            // logged its cause.
+                            log.debug("Close message not sent: {}", t.toString());
+                        } else {
+                            log.error("Close message not sent", t);
+                        }
                     } finally {
                         stopped = true;
                         UserThread.execute(() -> doShutDown(closeConnectionReason, shutDownCompleteHandler));
@@ -751,28 +782,44 @@ public class Connection implements HasCapabilities, Runnable, MessageListener {
         shutDown(closeConnectionReason);
     }
 
-    private boolean processSendersNodeAddressAwareEnvelope(SendersNodeAddressAwareEnvelope sendersNodeAddressAwareEnvelope) {
-        NodeAddress senderNodeAddress = sendersNodeAddressAwareEnvelope.getSenderNodeAddress();
-        checkNotNull(senderNodeAddress,
-                "senderNodeAddress must not be null at SendersNodeAddressAwareEnvelope " +
-                        sendersNodeAddressAwareEnvelope.getClass().getSimpleName());
-        Optional<NodeAddress> existingAddressOptional = getPeersNodeAddressOptional();
-        if (existingAddressOptional.isPresent()) {
-            // If we have already the peers address we check again if it matches our stored one
-            checkArgument(existingAddressOptional.get().equals(senderNodeAddress),
-                    "senderNodeAddress not matching connections peer address.\n\t" +
-                            "message=" + sendersNodeAddressAwareEnvelope);
-        } else {
-            setPeersNodeAddress(senderNodeAddress);
+    @Nullable
+    private RuleViolation validatePeerAddress(NetworkEnvelope envelope, @Nullable protobuf.OnionAddressProof proof) {
+        NodeAddress existing = peersNodeAddressOptional.orElse(null);
+        NodeAddress sender = null;
+        if (envelope instanceof SendersNodeAddressAwareEnvelope claim) {
+            sender = claim.getSenderNodeAddress();
+            // NodeAddress also caches its prefix hash. Only the host and port identify the peer.
+            if (sender == null || (existing != null && (existing.getPort() != sender.getPort() ||
+                    !existing.getHostName().equals(sender.getHostName())))) {
+                return RuleViolation.SENDER_VERIFICATION_FAILED;
+            }
+            if (banFilter != null && banFilter.isPeerBanned(sender)) {
+                return RuleViolation.PEER_BANNED;
+            }
         }
 
-        if (banFilter != null && banFilter.isPeerBanned(senderNodeAddress)) {
-            log.warn("We got a message from a banned peer. message={}", sendersNodeAddressAwareEnvelope.getClass().getSimpleName());
-            reportInvalidRequest(RuleViolation.PEER_BANNED);
-            return false;
+        // A proof applies only to the first sender claim on this socket.
+        boolean verified = false;
+        if (proof != null) {
+            if (onionAuthentication == null || existing != null || sender == null) {
+                return RuleViolation.SENDER_VERIFICATION_FAILED;
+            }
+            OnionAddressAuthentication.Result result = onionAuthentication.verify(sender, proof);
+            verified = result == OnionAddressAuthentication.Result.VERIFIED;
+            if (!verified && result != OnionAddressAuthentication.Result.CLOCK_SKEW) {
+                return RuleViolation.SENDER_VERIFICATION_FAILED;
+            }
         }
-
-        return true;
+        if (this instanceof InboundConnection && onionAuthentication != null &&
+                (existing != null || sender != null) && !verifiedOnionAddressProof && !verified &&
+                onionAuthentication.isRequired()) {
+            return RuleViolation.SENDER_VERIFICATION_FAILED;
+        }
+        if (sender != null && existing == null) {
+            verifiedOnionAddressProof = verified;
+            setPeersNodeAddress(sender);
+        }
+        return null;
     }
 
     ///////////////////////////////////////////////////////////////////////////////////////////
@@ -845,6 +892,14 @@ public class Connection implements HasCapabilities, Runnable, MessageListener {
                         return;
                     }
 
+                    // The proof belongs to this socket only. Strip it before logging or decoding
+                    // the application message, which may be stored or relayed.
+                    protobuf.OnionAddressProof proof = null;
+                    if (proto.hasOnionAddressProof()) {
+                        proof = proto.getOnionAddressProof();
+                        proto = proto.toBuilder().clearOnionAddressProof().build();
+                    }
+
                     if (banFilter != null &&
                             peersNodeAddressOptional.isPresent() &&
                             banFilter.isPeerBanned(peersNodeAddressOptional.get())) {
@@ -913,6 +968,12 @@ public class Connection implements HasCapabilities, Runnable, MessageListener {
                         return;
                     }
 
+                    RuleViolation addressViolation = validatePeerAddress(networkEnvelope, proof);
+                    if (addressViolation != null) {
+                        reportInvalidRequest(addressViolation);
+                        return;
+                    }
+
                     boolean causedShutDown = maybeHandleSupportedCapabilitiesMessage(networkEnvelope);
                     if (causedShutDown) {
                         return;
@@ -933,15 +994,6 @@ public class Connection implements HasCapabilities, Runnable, MessageListener {
                         // We don't want to get the activity ts updated by ping/pong msg
                         if (!(networkEnvelope instanceof KeepAliveMessage))
                             statistic.updateLastActivityTimestamp();
-
-                        // If SendersNodeAddressAwareEnvelope we do some verifications and apply if successful,
-                        // otherwise we return false.
-                        if (networkEnvelope instanceof SendersNodeAddressAwareEnvelope) {
-                            boolean isValid = processSendersNodeAddressAwareEnvelope((SendersNodeAddressAwareEnvelope) networkEnvelope);
-                            if (!isValid) {
-                                return;
-                            }
-                        }
 
                         if (!(networkEnvelope instanceof SendersNodeAddressAwareEnvelope) && peersNodeAddressOptional.isEmpty()) {
                             log.info("We got a {} from a peer with yet unknown address on connection with uid={}", networkEnvelope.getClass().getSimpleName(), uid);

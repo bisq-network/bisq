@@ -739,6 +739,36 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
         resultHandler.handleResult();
     }
 
+    /**
+     * Closes our BSQ swap offer, which is reserved for a trade in which we sell BTC, and writes the open offers to disk.
+     * The persistedHandler runs after the write. Only then we may send our signature of the swap tx: the taker can
+     * publish the tx until we spend our inputs otherwise, so no other taker may get a signature for the offer, also not
+     * after a restart. See docs/specifications/trade/bsq-swap-seller-signing.md.
+     */
+    public void closeReservedBsqSwapOffer(Offer offer,
+                                          Runnable persistedHandler,
+                                          Consumer<Throwable> errorHandler) {
+        checkArgument(offer.isBsqSwapOffer(), "Offer must be a BSQ swap offer");
+        OpenOffer openOffer = getOpenOfferById(offer.getId())
+                .orElseThrow(() -> new IllegalStateException("Offer " + offer.getId() + " is not open"));
+        checkArgument(openOffer.getState() == OpenOffer.State.RESERVED,
+                "Offer %s must be reserved for the trade but is %s", offer.getId(), openOffer.getState());
+
+        openOffers.remove(openOffer);
+        openOffer.setState(OpenOffer.State.CLOSED);
+        persistenceManager.persistNow(() -> {
+            offerBookService.removeOffer(openOffer.getOffer().getOfferPayloadBase(),
+                    () -> log.trace("Successfully removed offer"),
+                    log::error);
+            persistedHandler.run();
+        }, failure -> {
+            // No signature was sent. Restore the offer as it would be loaded on restart.
+            openOffer.setState(OpenOffer.State.AVAILABLE);
+            addOpenOfferToList(openOffer);
+            errorHandler.accept(failure);
+        });
+    }
+
     // Close openOffer after deposit published
     public void closeOpenOffer(Offer offer) {
         if (offer.isBsqSwapOffer()) {

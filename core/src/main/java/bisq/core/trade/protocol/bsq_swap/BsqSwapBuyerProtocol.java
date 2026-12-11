@@ -22,9 +22,18 @@ import bisq.core.trade.model.bsq_swap.BsqSwapBuyerTrade;
 
 import lombok.extern.slf4j.Slf4j;
 
+import static bisq.core.trade.model.bsq_swap.BsqSwapTrade.State.PREPARATION;
+
 @Slf4j
 public abstract class BsqSwapBuyerProtocol extends BsqSwapProtocol {
     public BsqSwapBuyerProtocol(BsqSwapBuyerTrade trade) {
         super(trade);
+    }
+
+    // The signed transaction is stored before publication. The trade can still be in preparation
+    // until the broadcast callback arrives.
+    protected boolean canProcessFinalizeTxRequest() {
+        return trade.getTradeState() == PREPARATION && !trade.hasFailed() &&
+                trade.getBsqSwapProtocolModel().getTx() == null;
     }
 }

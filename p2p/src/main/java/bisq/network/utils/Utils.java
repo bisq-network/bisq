@@ -19,6 +19,6 @@ package bisq.network.utils;
 
 public class Utils {
     public static boolean isV3Address(String address) {
-        return address.matches("[a-z2-7]{56}.onion");
+        return address.matches("[a-z2-7]{56}\\.onion");
     }
 }

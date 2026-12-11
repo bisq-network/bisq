@@ -17,6 +17,7 @@
 
 package bisq.network.p2p.storage.persistence;
 
+import bisq.network.p2p.peers.getdata.GetDataRequestExclusions;
 import bisq.network.p2p.storage.P2PDataStorage;
 import bisq.network.p2p.storage.payload.PersistableNetworkPayload;
 
@@ -41,6 +42,10 @@ import org.jetbrains.annotations.NotNull;
  */
 @Slf4j
 public class AppendOnlyDataStoreService {
+    public enum PayloadSource {
+        LOCAL, BROADCAST, DATA_RESPONSE
+    }
+
     @Getter
     private final List<MapStoreService<? extends PersistableNetworkPayloadStore<? extends PersistableNetworkPayload>, PersistableNetworkPayload>> services = new ArrayList<>();
 
@@ -95,7 +100,18 @@ public class AppendOnlyDataStoreService {
     }
 
     public boolean put(P2PDataStorage.ByteArray hashAsByteArray, PersistableNetworkPayload payload) {
-        return findService(payload).map(service -> service.addIfAbsent(hashAsByteArray, payload)).orElse(false);
+        return put(hashAsByteArray, payload, PayloadSource.LOCAL);
+    }
+
+    public boolean put(P2PDataStorage.ByteArray hashAsByteArray, PersistableNetworkPayload payload, PayloadSource source) {
+        return findService(payload)
+                .filter(service -> service.canAddFrom(payload, source))
+                .map(service -> service.addIfAbsent(hashAsByteArray, payload))
+                .orElse(false);
+    }
+
+    public void excludeFromNextPage(PersistableNetworkPayload payload, GetDataRequestExclusions exclusions) {
+        findService(payload).ifPresent(service -> service.excludeFromNextPage(payload, exclusions));
     }
 
     @NotNull

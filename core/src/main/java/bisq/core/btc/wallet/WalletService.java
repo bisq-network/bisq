@@ -94,6 +94,7 @@ import java.util.Set;
 import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -276,6 +277,35 @@ public abstract class WalletService {
                                 "creating or taking offers. Offending input scriptPubKey: " + scriptPubKey);
             }
         }
+    }
+
+    // The coin selection skips the outputs which the caller excludes from the BTC inputs of a transaction with BSQ
+    // inputs. Checked again before the BTC inputs are signed, so that no other way of adding inputs can sign one.
+    // See docs/specifications/dao/btc-inputs-of-bsq-transactions.md.
+    public static void checkNoExcludedBtcInput(Transaction transaction,
+                                               int indexOfBtcFirstInput,
+                                               Predicate<TransactionOutput> isExcluded)
+            throws TransactionVerificationException {
+        List<TransactionInput> inputs = transaction.getInputs();
+        for (int i = indexOfBtcFirstInput; i < inputs.size(); i++) {
+            TransactionInput input = inputs.get(i);
+            TransactionOutput connectedOutput = input.getConnectedOutput();
+            if (connectedOutput == null || isExcluded.test(connectedOutput)) {
+                throw new TransactionVerificationException("The BTC input " + i + " spends the output " +
+                        input.getOutpoint() + ", which a transaction with BSQ inputs must not spend.");
+            }
+        }
+    }
+
+    // Names the usual reason why the BTC wallet lacks funds for a transaction with BSQ inputs although its balance
+    // looks sufficient
+    static InsufficientMoneyException toInsufficientBtcForBsqTxException(InsufficientMoneyException exception) {
+        if (exception.missing == null) {
+            return exception;
+        }
+        return new InsufficientMoneyException(exception.missing, "Not enough BTC for this transaction, missing " +
+                exception.missing.toFriendlyString() + ". A transaction with BSQ inputs uses only BTC of confirmed " +
+                "transactions. Recently received BTC becomes available after confirmation and DAO block processing.");
     }
 
     public static void checkAllScriptSignaturesForTx(Transaction transaction) throws TransactionVerificationException {
@@ -559,16 +589,25 @@ public abstract class WalletService {
     }
 
     public Coin getBalanceForAddress(Address address) {
-        return wallet != null ? getBalance(wallet.calculateAllSpendCandidates(), address) : Coin.ZERO;
+        return getBalanceForAddress(address, output -> false);
     }
 
-    protected Coin getBalance(List<TransactionOutput> transactionOutputs, Address address) {
+    // Leaves out the outputs which the caller excludes, for example those which a transaction with BSQ inputs must not
+    // spend as BTC inputs
+    public Coin getBalanceForAddress(Address address, Predicate<TransactionOutput> isExcluded) {
+        return wallet != null ? getBalance(wallet.calculateAllSpendCandidates(), address, isExcluded) : Coin.ZERO;
+    }
+
+    protected Coin getBalance(List<TransactionOutput> transactionOutputs,
+                              Address address,
+                              Predicate<TransactionOutput> isExcluded) {
         Coin balance = Coin.ZERO;
         for (TransactionOutput output : transactionOutputs) {
             if (!isDustAttackUtxo(output)) {
                 if (isOutputScriptConvertibleToAddress(output) &&
                         address != null &&
-                        address.equals(getAddressFromOutput(output)))
+                        address.equals(getAddressFromOutput(output)) &&
+                        !isExcluded.test(output))
                     balance = balance.add(output.getValue());
             }
         }

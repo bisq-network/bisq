@@ -34,6 +34,8 @@ import java.util.List;
 
 import lombok.extern.slf4j.Slf4j;
 
+import static com.google.common.base.Preconditions.checkArgument;
+
 @Slf4j
 public abstract class BuyerCreatesBsqInputsAndChange extends BsqSwapTask {
 
@@ -62,12 +64,16 @@ public abstract class BuyerCreatesBsqInputsAndChange extends BsqSwapTask {
             }
             protocolModel.setChange(change);
 
-            protocolModel.setBsqAddress(bsqWalletService.getUnusedAddress().toString());
-            protocolModel.setBtcAddress(btcWalletService.getFreshAddressEntry().getAddressString());
-
             int buyersTxSize = BsqSwapCalculation.getVBytesSize(inputs, change);
             long btcPayout = BsqSwapCalculation.getBuyersBtcPayoutValue(trade, buyersTxSize, buyersTradeFee).getValue();
+            // The buyer pays its tx fee from the BTC payout. A payout below dust makes a tx which the network does
+            // not relay. The seller checks its BSQ payout in the same way. Refused before an address is reserved.
+            checkArgument(Restrictions.isAboveDust(Coin.valueOf(btcPayout)),
+                    "Buyers BTC payout is non-positive or below dust: %s", btcPayout);
             protocolModel.setPayout(btcPayout);
+
+            protocolModel.setBsqAddress(bsqWalletService.getUnusedAddress().toString());
+            protocolModel.setBtcAddress(btcWalletService.getFreshAddressEntry().getAddressString());
 
             long buyersTxFee = BsqSwapCalculation.getAdjustedTxFee(trade.getTxFeePerVbyte(), buyersTxSize, buyersTradeFee);
             protocolModel.setTxFee(buyersTxFee);

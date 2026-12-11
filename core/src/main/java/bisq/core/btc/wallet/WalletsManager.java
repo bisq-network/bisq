@@ -39,7 +39,11 @@ import org.bouncycastle.crypto.params.KeyParameter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.Arrays;
+
 import javax.annotation.Nullable;
+
+import static org.bitcoinj.core.TransactionConfidence.ConfidenceType.BUILDING;
 
 // Convenience class to handle methods applied to several wallets
 public class WalletsManager {
@@ -159,6 +163,36 @@ public class WalletsManager {
         }
     }
 
+    /**
+     * Publishes the fully signed swap unless either wallet already has a confirmed copy or the
+     * same signed bytes. Returns true when the transaction was handed to the broadcaster.
+     */
+    public boolean maybePublishBsqSwapTx(Transaction signedTx, TxBroadcaster.Callback callback) {
+        var txId = signedTx.getTxId();
+        Transaction btcTx = btcWalletService.getTransaction(txId);
+        Transaction bsqTx = bsqWalletService.getTransaction(txId);
+        if (hasConfirmedOrMatchingSwap(btcTx, signedTx) || hasConfirmedOrMatchingSwap(bsqTx, signedTx)) {
+            return false;
+        }
+
+        bsqWalletService.assertCheckpointNotFailed();
+        // The wallets can receive the swap independently, including while we are committing it.
+        // Keep their existing entries and relay the signed copy, whose witnesses have been verified.
+        if (btcTx == null) {
+            btcWalletService.getWallet().maybeCommitTx(btcWalletService.getClonedTransaction(signedTx));
+        }
+        if (bsqTx == null) {
+            bsqWalletService.maybeCommitTx(signedTx, TxType.TRANSFER_BSQ);
+        }
+        broadcastBsqTx(signedTx, callback);
+        return true;
+    }
+
+    private static boolean hasConfirmedOrMatchingSwap(@Nullable Transaction walletTx, Transaction signedTx) {
+        return walletTx != null && (walletTx.getConfidence().getConfidenceType() == BUILDING ||
+                Arrays.equals(walletTx.bitcoinSerialize(), signedTx.bitcoinSerialize()));
+    }
+
     // A bsq tx has miner fees in btc included. Thus we need to handle it on both wallets.
     public void publishAndCommitBsqTx(Transaction tx, TxType txType, TxBroadcaster.Callback callback) {
         bsqWalletService.assertCheckpointNotFailed();
@@ -169,6 +203,10 @@ public class WalletsManager {
         btcWalletService.commitTx(clonedTx);
         bsqWalletService.commitTx(tx, txType);
 
+        broadcastBsqTx(tx, callback);
+    }
+
+    private void broadcastBsqTx(Transaction tx, TxBroadcaster.Callback callback) {
         // We use a short timeout as there are issues with BSQ txs. See comment in TxBroadcaster
         bsqWalletService.broadcastTx(tx, callback, 1);
     }

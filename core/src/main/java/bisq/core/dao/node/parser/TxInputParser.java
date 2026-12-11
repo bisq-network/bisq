@@ -48,6 +48,9 @@ public class TxInputParser {
     private Optional<TxOutput> optionalSpentLockupTxOutput = Optional.empty();
     @Getter
     private boolean isUnLockInputValid = true;
+    // Whether the first input of the tx spends the lockup output
+    @Getter
+    private boolean isLockupSpentByFirstInput;
 
     // Private
     private int numVoteRevealInputs = 0;
@@ -110,9 +113,10 @@ public class TxInputParser {
                                 if (isUnLockInputValid) {
                                     optionalSpentLockupTxOutput = Optional.of(connectedTxOutput);
                                     unlockBlockHeight = blockHeight + connectedTxOutput.getLockTime();
+                                    isLockupSpentByFirstInput = inputIndex == 0;
                                 } else {
                                     log.warn("We have a tx which has >1 connected txOutputs marked as LOCKUP_OUTPUT. " +
-                                            "This is not a valid BSQ tx.");
+                                            "Only an unlock tx can spend further ones, which burns them.");
                                 }
                                 break;
                             case LOCKUP_OP_RETURN_OUTPUT:

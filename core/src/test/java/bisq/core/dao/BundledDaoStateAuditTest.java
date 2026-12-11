@@ -21,19 +21,16 @@ import bisq.core.account.sign.SignedWitness;
 import bisq.core.account.witness.AccountAgeWitness;
 import bisq.core.dao.burningman.BurningManAddressList;
 import bisq.core.dao.burningman.BurningManAddressListService;
-import bisq.core.dao.governance.blindvote.BlindVote;
-import bisq.core.dao.governance.blindvote.VoteWithProposalTxId;
-import bisq.core.dao.governance.blindvote.VoteWithProposalTxIdList;
 import bisq.core.dao.governance.blindvote.storage.BlindVotePayload;
 import bisq.core.dao.governance.bond.BondConsensus;
 import bisq.core.dao.governance.bond.lockup.LockupReason;
-import bisq.core.dao.governance.merit.MeritConsensus;
 import bisq.core.dao.governance.proposal.ProposalValidator;
 import bisq.core.dao.governance.proposal.generic.GenericProposalValidator;
 import bisq.core.dao.governance.proposal.storage.appendonly.ProposalPayload;
-import bisq.core.dao.governance.voteresult.VoteResultConsensus;
-import bisq.core.dao.governance.voteresult.VoteResultException;
+import bisq.core.dao.state.model.DaoState;
+import bisq.core.dao.state.model.blockchain.Tx;
 import bisq.core.dao.state.model.governance.BondedRoleType;
+import bisq.core.dao.state.model.governance.Cycle;
 import bisq.core.trade.statistics.TradeStatistics3;
 
 import bisq.common.app.Version;
@@ -44,8 +41,6 @@ import com.google.protobuf.CodedInputStream;
 import org.bitcoinj.core.CheckpointManager;
 import org.bitcoinj.core.StoredBlock;
 import org.bitcoinj.params.MainNetParams;
-
-import javax.crypto.SecretKey;
 
 import java.nio.charset.StandardCharsets;
 
@@ -83,9 +78,14 @@ class BundledDaoStateAuditTest {
     private static final String BLIND_VOTE_RESOURCE = "/BlindVoteStore_BTC_MAINNET";
     private static final String BLOCK_RESOURCE_DIR = "/BsqBlocks_BTC_MAINNET/";
     private static final int MAINNET_GENESIS_HEIGHT = 571_747;
-    private static final int PREVIOUS_BOND_AUDIT_HEIGHT = 971_800;
-    private static final int EXPECTED_BLIND_VOTE_COUNT = 971;
-    private static final int EXPECTED_REVEALED_BLIND_VOTE_COUNT = 959;
+    private static final int PREVIOUS_BOND_AUDIT_HEIGHT = 976_481;
+    private static final int EXPECTED_BLIND_VOTE_COUNT = 981;
+    private static final int EXPECTED_BLIND_VOTE_ENTRIES = 973;
+    private static final int EXPECTED_REVEALED_BLIND_VOTE_COUNT = 968;
+    // Unlock transactions which burnt BSQ of other inputs or further lockup outputs, which the unlock input rule
+    // permits from its activation height on. Before changing the count, verify the new transaction as described in
+    // docs/release-checklist.md, "Activation with the seed nodes first".
+    private static final int EXPECTED_UNLOCKS_WITH_BURNT_INPUTS = 0;
 
     @Test
     void bundledBlockHistoryAndRevealedBlindVotesAreInternallyConsistent() throws IOException {
@@ -99,16 +99,9 @@ class BundledDaoStateAuditTest {
 
         protobuf.PersistableEnvelope blindVoteEnvelope = readDelimitedEnvelope(BLIND_VOTE_RESOURCE);
         assertTrue(blindVoteEnvelope.hasBlindVoteStore(), "resource is not a blind-vote store");
-        Map<String, BlindVote> blindVoteByTxId = new HashMap<>();
-        for (protobuf.BlindVotePayload proto : blindVoteEnvelope.getBlindVoteStore().getItemsList()) {
-            BlindVote blindVote = BlindVotePayload.fromProto(proto).getBlindVote();
-            assertFalse(blindVoteByTxId.containsKey(blindVote.getTxId()),
-                    "duplicate blind-vote transaction id: " + blindVote.getTxId());
-            blindVoteByTxId.put(blindVote.getTxId(), blindVote);
-        }
-        assertEquals(EXPECTED_BLIND_VOTE_COUNT, blindVoteByTxId.size(),
+        var payloads = blindVoteEnvelope.getBlindVoteStore().getItemsList();
+        assertEquals(EXPECTED_BLIND_VOTE_COUNT, payloads.size(),
                 "bundled blind-vote count changed; refresh the compatibility audit");
-
         Map<Integer, String> daoStateHashByHeight = new HashMap<>();
         daoStateHashes.forEach(hash -> daoStateHashByHeight.put(hash.getHeight(),
                 HexFormat.of().formatHex(hash.getHash().toByteArray())));
@@ -178,11 +171,15 @@ class BundledDaoStateAuditTest {
         int blockCount = 0;
         int txCount = 0;
         int unlockSpendCount = 0;
+        int unlocksWithBurntInputs = 0;
+        int lockupsBurntByUnlocks = 0;
         int unlockSpendsAfterPreviousAudit = 0;
         int lockupsAfterPreviousAudit = 0;
         int roleLockupsAtLeastFiftyThousandBlocks = 0;
-        int revealedBlindVoteCount = 0;
-        Set<String> revealedBlindVoteTxIds = new HashSet<>();
+        DaoState voteState = new DaoState();
+        voteState.setChainHeight(daoState.getChainHeight());
+        daoState.getCyclesList().stream().map(Cycle::fromProto).forEach(voteState.getCycles()::add);
+        List<Tx> voteReveals = new ArrayList<>();
         int previousHeight = MAINNET_GENESIS_HEIGHT - 1;
         String previousHash = null;
 
@@ -216,61 +213,34 @@ class BundledDaoStateAuditTest {
                         roleProposalHeightByTxId.put(tx.getId(), tx.getBlockHeight());
                     }
 
-                    List<SpentLockup> spentLockups = tx.getTxInputsList().stream()
-                            .map(input -> outputKey(input.getConnectedTxOutputTxId(),
-                                    input.getConnectedTxOutputIndex()))
-                            .filter(lockupsByOutputKey::containsKey)
-                            .map(outputKey -> new SpentLockup(outputKey, lockupsByOutputKey.get(outputKey)))
-                            .toList();
-                    if (!spentLockups.isEmpty()) {
-                        assertEquals(1, spentLockups.size(),
-                                "transaction spends more than one lockup output: " + tx.getId());
-                        SpentLockup spentLockup = spentLockups.get(0);
-                        assertCanonicalUnlock(tx, spentLockup, spentOutputValueByOutputKey,
-                                daoState.getSpentInfoMapMap());
-                        assertFalse(spenderTxIdByLockupOutputKey.containsKey(spentLockup.outputKey()),
-                                "lockup output was spent more than once: " + spentLockup.outputKey());
-                        spenderTxIdByLockupOutputKey.put(spentLockup.outputKey(), tx.getId());
+                    List<String> spentLockupOutputKeys = UnlockTxAudit.spentLockupOutputKeys(tx,
+                            lockupsByOutputKey.keySet(), daoState.getConfiscatedLockupTxListList(),
+                            daoState.getSpentInfoMapMap());
+                    if (!spentLockupOutputKeys.isEmpty()) {
+                        // The tx unlocks the lockup output of its first input. From the activation height of the
+                        // unlock input rule on, it can burn further lockup outputs and other BSQ inputs.
+                        long burntBsqOfOtherInputs = UnlockTxAudit.assertUnlockTx(tx, spentLockupOutputKeys,
+                                spentOutputValueByOutputKey, daoState.getSpentInfoMapMap());
+                        for (String spentLockupOutputKey : spentLockupOutputKeys) {
+                            assertFalse(spenderTxIdByLockupOutputKey.containsKey(spentLockupOutputKey),
+                                    "lockup output was spent more than once: " + spentLockupOutputKey);
+                            spenderTxIdByLockupOutputKey.put(spentLockupOutputKey, tx.getId());
+                        }
                         unlockSpendCount++;
+                        lockupsBurntByUnlocks += spentLockupOutputKeys.size() - 1;
+                        if (burntBsqOfOtherInputs > 0 || spentLockupOutputKeys.size() > 1) {
+                            unlocksWithBurntInputs++;
+                        }
                         if (tx.getBlockHeight() > PREVIOUS_BOND_AUDIT_HEIGHT) {
                             unlockSpendsAfterPreviousAudit++;
                         }
                     }
 
                     List<protobuf.BaseTxOutput> outputs = tx.getTx().getTxOutputsList();
-                    if (tx.getTx().getTxType() == protobuf.TxType.VOTE_REVEAL) {
-                        assertTrue(tx.getTxInputsCount() > 0, "vote reveal has no stake input: " + tx.getId());
-                        String blindVoteTxId = tx.getTxInputs(0).getConnectedTxOutputTxId();
-                        BlindVote blindVote = blindVoteByTxId.get(blindVoteTxId);
-                        assertNotNull(blindVote,
-                                "vote reveal has no bundled blind-vote payload: " + tx.getId());
-                        assertTrue(revealedBlindVoteTxIds.add(blindVoteTxId),
-                                "blind vote has more than one reveal: " + blindVoteTxId);
-
-                        protobuf.BaseTxOutput voteRevealOpReturn = outputs.stream()
-                                .filter(candidate -> candidate.hasTxOutput() && candidate.getTxOutput()
-                                        .getTxOutputType() == protobuf.TxOutputType.VOTE_REVEAL_OP_RETURN_OUTPUT)
-                                .findFirst()
-                                .orElseThrow(() -> new AssertionError(
-                                        "vote reveal has no parsed OP_RETURN: " + tx.getId()));
-                        byte[] opReturnData = voteRevealOpReturn.getOpReturnData().toByteArray();
-                        assertTrue(VoteResultConsensus.hasOpReturnDataValidLength(opReturnData),
-                                "invalid vote-reveal OP_RETURN length: " + tx.getId());
-                        SecretKey secretKey = VoteResultConsensus.getSecretKey(opReturnData);
-                        try {
-                            VoteWithProposalTxIdList voteList = VoteResultConsensus.decryptVotes(
-                                    blindVote.getEncryptedVotes(), secretKey);
-                            Set<String> proposalTxIds = new HashSet<>();
-                            for (VoteWithProposalTxId vote : voteList.getList()) {
-                                assertTrue(proposalTxIds.add(vote.getProposalTxId()),
-                                        "duplicate proposal transaction id in blind vote " + blindVoteTxId);
-                            }
-                            MeritConsensus.decryptMeritList(blindVote.getEncryptedMeritList(), secretKey);
-                        } catch (VoteResultException.DecryptionException exception) {
-                            throw new AssertionError(
-                                    "bundled blind-vote payload does not decrypt: " + blindVoteTxId, exception);
-                        }
-                        revealedBlindVoteCount++;
+                    if (tx.getTx().getTxType() == protobuf.TxType.BLIND_VOTE) {
+                        voteState.addToTxCache(Tx.fromProto(tx));
+                    } else if (tx.getTx().getTxType() == protobuf.TxType.VOTE_REVEAL) {
+                        voteReveals.add(Tx.fromProto(tx));
                     }
 
                     for (protobuf.BaseTxOutput output : outputs) {
@@ -326,11 +296,11 @@ class BundledDaoStateAuditTest {
                 "not every evaluated role proposal transaction exists in bundled blocks");
         assertEquals(0, roleProposalsWithMismatchedTerms,
                 "historical role proposal terms differ from the current role type constants");
-        assertEquals(EXPECTED_REVEALED_BLIND_VOTE_COUNT, revealedBlindVoteCount,
+        var votes = BlindVoteBundleAudit.audit(voteState, payloads, voteReveals);
+        assertEquals(EXPECTED_BLIND_VOTE_ENTRIES, votes.entries(),
+                "bundled blind-vote entry count changed; refresh the compatibility audit");
+        assertEquals(EXPECTED_REVEALED_BLIND_VOTE_COUNT, votes.decryptedEntries(),
                 "revealed blind-vote count changed; refresh the compatibility audit");
-        assertEquals(EXPECTED_BLIND_VOTE_COUNT - EXPECTED_REVEALED_BLIND_VOTE_COUNT,
-                blindVoteByTxId.size() - revealedBlindVoteTxIds.size(),
-                "unexpected number of bundled blind votes without a reveal");
 
         int unspentLockups = 0;
         int spentLockups = 0;
@@ -348,7 +318,10 @@ class BundledDaoStateAuditTest {
                 spentLockups++;
             }
         }
-        assertEquals(spentLockups, unlockSpendCount);
+        assertEquals(spentLockups, unlockSpendCount + lockupsBurntByUnlocks);
+        assertEquals(EXPECTED_UNLOCKS_WITH_BURNT_INPUTS, unlocksWithBurntInputs,
+                "number of unlock transactions which burnt other inputs changed; verify the new one, see " +
+                        "\"Activation with the seed nodes first\" in docs/release-checklist.md");
 
         long roleProposalsAfterPreviousAudit = roleProposalHeightByTxId.values().stream()
                 .filter(height -> height > PREVIOUS_BOND_AUDIT_HEIGHT)
@@ -363,16 +336,20 @@ class BundledDaoStateAuditTest {
                 + "\n  DAO transactions=" + txCount
                 + "\n  lockups=" + lockupsByOutputKey.size() + " " + lockupsByReason
                 + "\n  unspent lockups=" + unspentLockups
-                + "\n  lockups spent by canonical UNLOCK=" + spentLockups
+                + "\n  lockups spent by canonical UNLOCK=" + unlockSpendCount
+                + "\n  UNLOCK transactions which burnt other inputs=" + unlocksWithBurntInputs
+                + " (further lockups burnt=" + lockupsBurntByUnlocks + ")"
                 + "\n  non-canonical lockup spends=" + 0
                 + "\n  zero-value lockups=" + zeroValueLockups
                 + "\n  BONDED_ROLE lockups with lock time >= 50000=" + roleLockupsAtLeastFiftyThousandBlocks
                 + "\n  evaluated role proposals=" + evaluatedRoleProposals
                 + " (accepted=" + acceptedRoleProposals + ")"
                 + "\n  role proposals with mismatched current terms=" + roleProposalsWithMismatchedTerms
-                + "\n  blind-vote payloads=" + blindVoteByTxId.size()
-                + " (revealed and decrypted=" + revealedBlindVoteCount
-                + ", without reveal=" + (blindVoteByTxId.size() - revealedBlindVoteTxIds.size()) + ")"
+                + "\n  blind-vote payloads=" + payloads.size()
+                + " (entries=" + votes.entries() + ", revealed and decrypted=" + votes.decryptedEntries()
+                + ", without audited reveal=" + (votes.entries() - votes.decryptedEntries())
+                + ", equivalent payloads=" + votes.equivalentPayloads() + ", ignored payloads=" + votes.ignoredPayloads()
+                + ", unlock-only reveals=" + votes.unlockOnlyReveals() + ")"
                 + "\n  revealed votes with duplicate proposal transaction ids=" + 0
                 + "\n  revealed merit-list decryption failures=" + 0
                 + "\n  since height " + PREVIOUS_BOND_AUDIT_HEIGHT + ": lockups=" + lockupsAfterPreviousAudit
@@ -460,11 +437,9 @@ class BundledDaoStateAuditTest {
         signedAccountAgeHashesMissingFromAccountStores.removeAll(accountAgeDateByHash.keySet());
 
         Set<ByteString> blindVoteHashes = new HashSet<>();
-        Set<String> blindVoteTxIds = new HashSet<>();
         blindVotes.getBlindVoteStore().getItemsList().forEach(payload -> {
             BlindVotePayload.fromProto(payload);
             assertTrue(blindVoteHashes.add(payload.getHash()), "duplicate blind-vote payload hash");
-            assertTrue(blindVoteTxIds.add(payload.getBlindVote().getTxId()), "duplicate blind-vote transaction id");
         });
         tradeStatistics.getTradeStatistics3Store().getItemsList().forEach(TradeStatistics3::fromProto);
 
@@ -540,68 +515,7 @@ class BundledDaoStateAuditTest {
     }
 
     private static String outputKey(String txId, int index) {
-        return txId + ':' + index;
-    }
-
-    private static void assertCanonicalUnlock(protobuf.BaseTx tx,
-                                              SpentLockup spentLockup,
-                                              Map<String, Long> spentOutputValueByOutputKey,
-                                              Map<String, protobuf.SpentInfo> spentInfoByOutputKey) {
-        String context = "lockup=" + spentLockup.outputKey() + ", spender=" + tx.getId();
-        List<ConnectedBsqInput> connectedBsqInputs = new ArrayList<>();
-        List<protobuf.TxInput> inputs = tx.getTxInputsList();
-        for (int inputIndex = 0; inputIndex < inputs.size(); inputIndex++) {
-            protobuf.TxInput input = inputs.get(inputIndex);
-            String connectedOutputKey = outputKey(input.getConnectedTxOutputTxId(),
-                    input.getConnectedTxOutputIndex());
-            protobuf.SpentInfo spentInfo = spentInfoByOutputKey.get(connectedOutputKey);
-            if (spentInfo == null) {
-                continue;
-            }
-
-            assertEquals(tx.getId(), spentInfo.getTxId(),
-                    "connected output has a different DAO spender: " + context);
-            assertEquals(inputIndex, spentInfo.getInputIndex(),
-                    "DAO spent-info input index mismatch: " + context);
-            Long connectedOutputValue = spentOutputValueByOutputKey.get(connectedOutputKey);
-            assertNotNull(connectedOutputValue,
-                    "BSQ input does not resolve to an earlier bundled output: " + context);
-            connectedBsqInputs.add(new ConnectedBsqInput(connectedOutputKey, connectedOutputValue));
-        }
-
-        assertEquals(1, connectedBsqInputs.size(),
-                "canonical unlock must have exactly one BSQ input: " + context);
-        ConnectedBsqInput connectedBsqInput = connectedBsqInputs.get(0);
-        assertEquals(spentLockup.outputKey(), connectedBsqInput.outputKey(),
-                "canonical unlock's only BSQ input is not the lockup output: " + context);
-        long availableBsqInputValue = connectedBsqInputs.stream()
-                .mapToLong(ConnectedBsqInput::value)
-                .reduce(0L, Math::addExact);
-        assertEquals(spentLockup.lockup().value(), availableBsqInputValue,
-                "canonical unlock input value differs from the lockup value: " + context);
-
-        List<protobuf.BaseTxOutput> outputs = tx.getTx().getTxOutputsList();
-        assertFalse(outputs.isEmpty(), "canonical unlock has no outputs: " + context);
-        for (int outputIndex = 0; outputIndex < outputs.size(); outputIndex++) {
-            protobuf.BaseTxOutput output = outputs.get(outputIndex);
-            assertEquals(outputIndex, output.getIndex(), "unlock output index/order mismatch: " + context);
-            assertTrue(output.hasTxOutput(), "unlock contains an unparsed output: " + context);
-            assertTrue(output.getOpReturnData().isEmpty(), "canonical unlock contains OP_RETURN: " + context);
-            protobuf.TxOutputType expectedType = outputIndex == 0
-                    ? protobuf.TxOutputType.UNLOCK_OUTPUT
-                    : protobuf.TxOutputType.BTC_OUTPUT;
-            assertEquals(expectedType, output.getTxOutput().getTxOutputType(),
-                    "canonical unlock contains an unexpected output type: " + context);
-        }
-
-        protobuf.BaseTxOutput unlockOutput = outputs.get(0);
-        assertEquals(spentLockup.lockup().value(), unlockOutput.getValue(),
-                "unlock output value differs from the lockup value: " + context);
-        assertEquals(availableBsqInputValue, unlockOutput.getValue(),
-                "unlock output does not carry the whole available BSQ input value: " + context);
-        assertEquals(0L, tx.getTx().getBurntBsq(), "canonical unlock burns BSQ: " + context);
-        assertEquals(protobuf.TxType.UNLOCK, tx.getTx().getTxType(),
-                "canonical unlock shape has a different parsed transaction type: " + context);
+        return UnlockTxAudit.outputKey(txId, index);
     }
 
     private static boolean hasCurrentRoleTerms(protobuf.RoleProposal roleProposal) {
@@ -624,11 +538,5 @@ class BundledDaoStateAuditTest {
     }
 
     private record LockupRecord(int blockHeight, long value, LockupReason reason, int lockTime) {
-    }
-
-    private record SpentLockup(String outputKey, LockupRecord lockup) {
-    }
-
-    private record ConnectedBsqInput(String outputKey, long value) {
     }
 }

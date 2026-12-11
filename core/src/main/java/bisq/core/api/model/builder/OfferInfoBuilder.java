@@ -31,6 +31,7 @@ import lombok.Getter;
 public final class OfferInfoBuilder {
 
     private String id;
+    private String offerPayloadHash;
     private String direction;
     private String price;
     private boolean useMarketBasedPrice;
@@ -64,6 +65,11 @@ public final class OfferInfoBuilder {
 
     public OfferInfoBuilder withId(String id) {
         this.id = id;
+        return this;
+    }
+
+    public OfferInfoBuilder withOfferPayloadHash(String offerPayloadHash) {
+        this.offerPayloadHash = offerPayloadHash;
         return this;
     }
 

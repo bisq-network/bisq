@@ -18,6 +18,7 @@
 package bisq.daemon.grpc;
 
 import bisq.core.api.CoreApi;
+import bisq.core.api.exception.FailedPreconditionException;
 import bisq.core.api.model.CanceledTradeInfo;
 import bisq.core.api.model.TradeInfo;
 import bisq.core.offer.Offer;
@@ -47,9 +48,12 @@ import bisq.proto.grpc.WithdrawFundsReply;
 import bisq.proto.grpc.WithdrawFundsRequest;
 
 import io.grpc.ServerInterceptor;
+import io.grpc.stub.ServerCallStreamObserver;
 import io.grpc.stub.StreamObserver;
 
 import javax.inject.Inject;
+
+import com.google.common.annotations.VisibleForTesting;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -87,54 +91,63 @@ class GrpcTradesService extends TradesImplBase {
         this.exceptionHandler = exceptionHandler;
     }
 
+    // A take which names the offer by its ID only could get an offer with that ID other than the one which the
+    // client has chosen. See docs/specifications/offer/offer-book-offer-id.md.
     @Override
     public void takeOffer(TakeOfferRequest req,
                           StreamObserver<TakeOfferReply> responseObserver) {
+        exceptionHandler.handleExceptionAsWarning(log,
+                getTakeOfferMethod().getFullMethodName(),
+                new FailedPreconditionException("a take has to name the payload hash of the offer: " +
+                        "upgrade the client to one which takes offers with TakeOfferByHash"),
+                responseObserver);
+    }
+
+    @Override
+    public void takeOfferByHash(TakeOfferRequest req,
+                                StreamObserver<TakeOfferReply> responseObserver) {
         GrpcErrorMessageHandler errorMessageHandler =
-                new GrpcErrorMessageHandler(getTakeOfferMethod().getFullMethodName(),
+                new GrpcErrorMessageHandler(getTakeOfferByHashMethod().getFullMethodName(),
                         responseObserver,
                         exceptionHandler,
                         log);
         try {
-            // Make sure the offer exists before trying to take it.
-            Offer offer = coreApi.getOffer(req.getOfferId());
+            // The offer of the request's ID and payload hash. The take uses this offer for the protocol, the default
+            // amount and the trade.
+            Offer offer = coreApi.getOffer(req.getOfferId(), req.getOfferPayloadHash());
             var intendedTradeAmount = req.getAmount() == 0
                     ? offer.getAmount().value
                     : req.getAmount();
 
+            // The error handler answers the call once and logs what is reported after the answer
             if (offer.isBsqSwapOffer()) {
-                coreApi.takeBsqSwapOffer(offer.getId(),
+                coreApi.takeBsqSwapOffer(offer,
                         intendedTradeAmount,
-                        bsqSwapTrade -> {
-                            var reply = buildTakeOfferReply(bsqSwapTrade);
-                            responseObserver.onNext(reply);
-                            responseObserver.onCompleted();
-                        },
-                        errorMessage -> {
-                            if (!errorMessageHandler.isErrorHandled())
-                                errorMessageHandler.handleErrorMessage(errorMessage);
-                        });
+                        bsqSwapTrade -> answerWithTrade(bsqSwapTrade, errorMessageHandler, responseObserver),
+                        errorMessageHandler);
             } else {
-                coreApi.takeOffer(offer.getId(),
+                coreApi.takeOffer(offer,
                         req.getPaymentAccountId(),
                         req.getTakerFeeCurrencyCode(),
                         intendedTradeAmount,
-                        trade -> {
-                            var reply = buildTakeOfferReply(trade);
-                            responseObserver.onNext(reply);
-                            responseObserver.onCompleted();
-                        },
-                        errorMessage -> {
-                            if (!errorMessageHandler.isErrorHandled())
-                                errorMessageHandler.handleErrorMessage(errorMessage);
-                        });
+                        // A request which was answered has no client which waits for a trade
+                        () -> !errorMessageHandler.isCallAnswered() && isCallOpen(responseObserver),
+                        trade -> answerWithTrade(trade, errorMessageHandler, responseObserver),
+                        errorMessageHandler,
+                        errorMessageHandler::handleException);
             }
         } catch (Throwable cause) {
-            // The error handler can answer the call before the core api returns, as for a refused trade tx fee, and
-            // then throws. A second answer fails on the closed call.
-            if (!errorMessageHandler.isErrorHandled())
-                exceptionHandler.handleException(log, cause, responseObserver);
+            // The error handler can have answered the call before the core api throws. A second answer fails on the
+            // closed call. The handler answers a call once, also for what the core api reports later.
+            errorMessageHandler.handleException(cause);
         }
+    }
+
+    // A call is not open any more once the client has cancelled it, its deadline has passed or the connection is
+    // gone. The gRPC server passes an observer which knows that. A test can pass another one.
+    private static boolean isCallOpen(StreamObserver<?> responseObserver) {
+        return !(responseObserver instanceof ServerCallStreamObserver)
+                || !((ServerCallStreamObserver<?>) responseObserver).isCancelled();
     }
 
     @Override
@@ -277,7 +290,7 @@ class GrpcTradesService extends TradesImplBase {
                         new HashMap<>() {{
                             put(getGetTradeMethod().getFullMethodName(), new GrpcCallRateMeter(1, SECONDS));
                             put(getGetTradesMethod().getFullMethodName(), new GrpcCallRateMeter(1, SECONDS));
-                            put(getTakeOfferMethod().getFullMethodName(), new GrpcCallRateMeter(1, MINUTES));
+                            put(getTakeOfferByHashMethod().getFullMethodName(), new GrpcCallRateMeter(1, MINUTES));
                             put(getConfirmPaymentStartedMethod().getFullMethodName(), new GrpcCallRateMeter(1, MINUTES));
                             put(getConfirmPaymentReceivedMethod().getFullMethodName(), new GrpcCallRateMeter(1, MINUTES));
                             put(getCloseTradeMethod().getFullMethodName(), new GrpcCallRateMeter(1, MINUTES));
@@ -286,7 +299,23 @@ class GrpcTradesService extends TradesImplBase {
                 )));
     }
 
-    private TakeOfferReply buildTakeOfferReply(TradeModel tradeModel) {
+    // A trade which comes after the answer of the call, for example after an error, is not sent to the client of the
+    // call. Only the log shows that the call did not report it.
+    private void answerWithTrade(TradeModel tradeModel,
+                                 GrpcErrorMessageHandler errorMessageHandler,
+                                 StreamObserver<TakeOfferReply> responseObserver) {
+        var reply = buildTakeOfferReply(tradeModel);
+        if (errorMessageHandler.markCallAnswered()) {
+            responseObserver.onNext(reply);
+            responseObserver.onCompleted();
+        } else {
+            log.warn("{}: trade {} after the answer of the call is not reported to the client",
+                    getTakeOfferByHashMethod().getFullMethodName(), tradeModel.getId());
+        }
+    }
+
+    @VisibleForTesting
+    TakeOfferReply buildTakeOfferReply(TradeModel tradeModel) {
         TradeInfo tradeInfo;
         if (tradeModel.getOffer().isBsqSwapOffer()) {
             BsqSwapTrade bsqSwapTrade = (BsqSwapTrade) tradeModel;

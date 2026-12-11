@@ -42,8 +42,4 @@ public class SellerAsTakerProcessBsqSwapFinalizedTxMessage extends ProcessBsqSwa
             failed(t);
         }
     }
-
-    @Override
-    protected void onTradeCompleted() {
-    }
 }

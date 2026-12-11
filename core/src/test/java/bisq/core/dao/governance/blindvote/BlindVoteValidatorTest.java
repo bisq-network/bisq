@@ -18,6 +18,7 @@
 package bisq.core.dao.governance.blindvote;
 
 import bisq.core.btc.wallet.Restrictions;
+import bisq.core.dao.DaoHardFork;
 import bisq.core.dao.governance.period.PeriodService;
 import bisq.core.dao.state.DaoStateService;
 import bisq.core.dao.state.model.blockchain.Tx;
@@ -26,6 +27,7 @@ import bisq.core.dao.state.model.blockchain.TxType;
 import bisq.core.dao.state.model.governance.DaoPhase;
 
 import java.util.Optional;
+import java.util.TreeMap;
 
 import org.junit.jupiter.api.Test;
 
@@ -82,9 +84,67 @@ class BlindVoteValidatorTest {
         assertFalse(blindVoteValidator.areDataFieldsValidAndTxConfirmed(blindVote));
     }
 
+    @Test
+    void fromActivationTheOpReturnMustCommitToTheEncryptedVotesAndMeritList() throws Exception {
+        BlindVote committedBlindVote = blindVote(new byte[]{0x01, 0x02, 0x03}, new byte[]{0x04, 0x05});
+        BlindVoteValidator blindVoteValidator = new BlindVoteValidator(
+                mockDaoStateService(BlindVoteConsensus.getPayloadCommitmentOpReturnData(
+                        committedBlindVote.getEncryptedVotes(), committedBlindVote.getEncryptedMeritList()),
+                        TxType.BLIND_VOTE),
+                mockPeriodService(DaoHardFork.getBlindVotePayloadCommitmentActivationHeight()));
+        TreeMap<String, String> extraDataMap = new TreeMap<>();
+        extraDataMap.put("key", "value");
+        BlindVote otherUnboundFields = new BlindVote(committedBlindVote.getEncryptedVotes(),
+                TX_ID,
+                committedBlindVote.getStake() + 1,
+                committedBlindVote.getEncryptedMeritList(),
+                committedBlindVote.getDate() + 1,
+                extraDataMap);
+        BlindVote otherMeritList = blindVote(new byte[]{0x01, 0x02, 0x03}, new byte[]{0x04, 0x06});
+        BlindVote otherVotes = blindVote(new byte[]{0x09, 0x02, 0x03}, new byte[]{0x04, 0x05});
+
+        assertTrue(blindVoteValidator.isTxInPhaseAndCycle(committedBlindVote));
+        assertTrue(blindVoteValidator.areDataFieldsValidAndTxConfirmed(committedBlindVote));
+        assertTrue(blindVoteValidator.isTxInPhaseAndCycle(otherUnboundFields));
+        assertFalse(blindVoteValidator.isTxInPhaseAndCycle(otherMeritList));
+        assertFalse(blindVoteValidator.areDataFieldsValidAndTxConfirmed(otherMeritList));
+        assertFalse(blindVoteValidator.isTxInPhaseAndCycle(otherVotes));
+    }
+
+    @Test
+    void fromActivationABlindVoteTxWithTheEarlierOpReturnIsRejected() throws Exception {
+        BlindVote blindVote = blindVote(new byte[]{0x01, 0x02, 0x03});
+        BlindVoteValidator blindVoteValidator = new BlindVoteValidator(
+                mockDaoStateService(getOpReturnData(blindVote), TxType.BLIND_VOTE),
+                mockPeriodService(DaoHardFork.getBlindVotePayloadCommitmentActivationHeight()));
+
+        assertFalse(blindVoteValidator.isTxInPhaseAndCycle(blindVote));
+        assertFalse(blindVoteValidator.areDataFieldsValidAndTxConfirmed(blindVote));
+    }
+
+    @Test
+    void beforeActivationThePayloadCommitmentOpReturnIsRejected() throws Exception {
+        BlindVote blindVote = blindVote(new byte[]{0x01, 0x02, 0x03});
+        int resultEvaluationHeight = DaoHardFork.getBlindVotePayloadCommitmentActivationHeight() - 1;
+        BlindVoteValidator payloadCommitmentValidator = new BlindVoteValidator(
+                mockDaoStateService(BlindVoteConsensus.getPayloadCommitmentOpReturnData(blindVote.getEncryptedVotes(),
+                        blindVote.getEncryptedMeritList()), TxType.BLIND_VOTE),
+                mockPeriodService(resultEvaluationHeight));
+        BlindVoteValidator earlierValidator = new BlindVoteValidator(
+                mockDaoStateService(getOpReturnData(blindVote), TxType.BLIND_VOTE),
+                mockPeriodService(resultEvaluationHeight));
+
+        assertFalse(payloadCommitmentValidator.isTxInPhaseAndCycle(blindVote));
+        assertTrue(earlierValidator.isTxInPhaseAndCycle(blindVote));
+    }
+
     private DaoStateService mockDaoStateService(BlindVote committedBlindVote, TxType txType) throws Exception {
+        return mockDaoStateService(getOpReturnData(committedBlindVote), txType);
+    }
+
+    private DaoStateService mockDaoStateService(byte[] opReturnData, TxType txType) {
         TxOutput txOutput = mock(TxOutput.class);
-        when(txOutput.getOpReturnData()).thenReturn(getOpReturnData(committedBlindVote));
+        when(txOutput.getOpReturnData()).thenReturn(opReturnData);
 
         Tx tx = mock(Tx.class);
         when(tx.getTxType()).thenReturn(txType);
@@ -105,11 +165,21 @@ class BlindVoteValidatorTest {
         return periodService;
     }
 
+    private PeriodService mockPeriodService(int resultEvaluationHeight) {
+        PeriodService periodService = mockPeriodService();
+        when(periodService.getFirstBlockOfPhase(TX_HEIGHT, DaoPhase.Phase.RESULT)).thenReturn(resultEvaluationHeight);
+        return periodService;
+    }
+
     private BlindVote blindVote(byte[] encryptedVotes) {
+        return blindVote(encryptedVotes, new byte[]{0x04, 0x05});
+    }
+
+    private BlindVote blindVote(byte[] encryptedVotes, byte[] encryptedMeritList) {
         return new BlindVote(encryptedVotes,
                 TX_ID,
                 Restrictions.getMinNonDustOutput().value,
-                new byte[]{0x04, 0x05},
+                encryptedMeritList,
                 1_700_000_000_000L);
     }
 

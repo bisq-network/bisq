@@ -84,6 +84,9 @@ public class ConnectionState implements MessageListener {
 
     @Override
     public void onMessage(NetworkEnvelope networkEnvelope, Connection connection) {
+        // A received PrefixedSealedAndSignedMessage is not yet decrypted and verified when the connection
+        // listeners are called. The promotion to DIRECT_MSG_PEER for the receive path is done by P2PService
+        // calling onDirectMessageVerified after successful decryption and sender verification.
         if (networkEnvelope instanceof BundleOfEnvelopes) {
             ((BundleOfEnvelopes) networkEnvelope).getEnvelopes().forEach(this::onMessageSentOrReceived);
         } else {
@@ -94,9 +97,32 @@ public class ConnectionState implements MessageListener {
     @Override
     public void onMessageSent(NetworkEnvelope networkEnvelope, Connection connection) {
         if (networkEnvelope instanceof BundleOfEnvelopes) {
-            ((BundleOfEnvelopes) networkEnvelope).getEnvelopes().forEach(this::onMessageSentOrReceived);
+            ((BundleOfEnvelopes) networkEnvelope).getEnvelopes().forEach(this::onSingleMessageSent);
         } else {
-            onMessageSentOrReceived(networkEnvelope);
+            onSingleMessageSent(networkEnvelope);
+        }
+    }
+
+    private void onSingleMessageSent(NetworkEnvelope networkEnvelope) {
+        onMessageSentOrReceived(networkEnvelope);
+        // A sent PrefixedSealedAndSignedMessage was created by our encryption service, so it is valid by
+        // construction and we can promote without further verification.
+        if (networkEnvelope instanceof PrefixedSealedAndSignedMessage) {
+            promoteToDirectMsgPeer();
+        }
+    }
+
+    /**
+     * Called from P2PService when a received direct message was successfully decrypted and the sender was
+     * verified.
+     */
+    public void onDirectMessageVerified() {
+        promoteToDirectMsgPeer();
+    }
+
+    private void promoteToDirectMsgPeer() {
+        if (connection instanceof OutboundConnection || connection.hasVerifiedOnionAddressProof()) {
+            peerType = PeerType.DIRECT_MSG_PEER;
         }
     }
 
@@ -107,9 +133,6 @@ public class ConnectionState implements MessageListener {
         } else if (networkEnvelope instanceof InitialDataResponse) {
             numInitialDataResponses++;
             onInitialDataExchange();
-        } else if (networkEnvelope instanceof PrefixedSealedAndSignedMessage &&
-                connection.getPeersNodeAddressOptional().isPresent()) {
-            peerType = PeerType.DIRECT_MSG_PEER;
         }
     }
 

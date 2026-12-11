@@ -50,7 +50,7 @@ entry:
 
 Only lockups with a lock time of at least the minimum export lock time are exported.
 
-The bundled mainnet resources through height 976481 contain 196 lockups, of which 51 have reason
+The bundled mainnet resources through height 978961 contain 197 lockups, of which 51 have reason
 `BONDED_ROLE`; none of those 51 has a lock time of at least 50 000 blocks. The reason-selector change
 therefore removes no previously export-eligible `BONDED_ROLE` lockup from that bundled history. This
 does not establish the result for later blocks or other persistent networks.
@@ -59,10 +59,12 @@ From the hard-fork-3 activation height, a non-canonical spend produces no remova
 not an `UNLOCK`, but the parser burns the collateral and none of its outputs remain BSQ. A separate
 bridge invalidation event is not required to prevent reputation-value recycling: retaining a score
 against permanently destroyed capital cannot let the same capital back another profile. The local
-bond lifecycle still reports the terminal state as `ILLEGALLY_SPENT`.
+bond lifecycle still reports the terminal state as `ILLEGALLY_SPENT`. The same holds for a lockup
+which the unlock transaction of another bond burns ([bonds.md](bonds.md) §2.1): the `UNLOCK`
+transaction produces the removal entry of the bond which it unlocks only.
 
 Before activation, a positive-valued non-canonical spend can preserve the BSQ without producing a
-bridge removal. No such spend exists in bundled mainnet history through height 976481, which includes
+bridge removal. No such spend exists in bundled mainnet history through height 978961, which includes
 heights 963121 through 963349 immediately before mainnet activation. Other persistent network
 histories must be audited before assuming the export invariant holds there.
 

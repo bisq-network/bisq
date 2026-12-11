@@ -227,8 +227,9 @@ public class CreateOfferService {
                 amount,
                 buyerSecurityDeposit,
                 sellerSecurityDeposit);
+        boolean isFeeInBtc = offerUtil.isCurrencyForMakerFeeBtc(amount);
         return txFeeEstimationService.getEstimatedFeeAndTxVsizeForMaker(reservedFundsForOffer,
-                offerUtil.getMakerFee(amount));
+                CoinUtil.getMakerFee(isFeeInBtc, amount), isFeeInBtc);
     }
 
     public Coin getReservedFundsForOffer(OfferDirection direction,

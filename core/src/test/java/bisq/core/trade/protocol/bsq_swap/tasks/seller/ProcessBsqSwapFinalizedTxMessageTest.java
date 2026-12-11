@@ -58,15 +58,13 @@ import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.stream.Stream;
 
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.containsString;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -84,7 +82,7 @@ class ProcessBsqSwapFinalizedTxMessageTest {
     private static final String TRADE_ID = "trade-id";
     private static final NodeAddress PEER = new NodeAddress("peer.onion:8000");
     private static final String NOT_IN_WALLET_FORM =
-            "Transaction input 0 is not a P2PK, P2PKH or P2WPKH spend in the form of a Bisq wallet";
+            "Transaction input 0 is not a P2WPKH spend in the form of a Bisq wallet";
 
     @ParameterizedTest
     @ValueSource(classes = {SellerAsMakerProcessBsqSwapFinalizedTxMessage.class,
@@ -102,24 +100,27 @@ class ProcessBsqSwapFinalizedTxMessageTest {
     @ParameterizedTest
     @ValueSource(classes = {SellerAsMakerProcessBsqSwapFinalizedTxMessage.class,
             SellerAsTakerProcessBsqSwapFinalizedTxMessage.class})
-    void acceptsFinalizedTxWithASignedLegacyBuyerInput(Class<? extends Task<?>> taskClass) {
+    void rejectsFinalizedTxWithASignedLegacyBuyerInput(Class<? extends Task<?>> taskClass) {
         // The legacy keychain of an older BSQ wallet
         Fixture fixture = new Fixture(true);
         Transaction finalizedTx = fixture.finalizedTx(fixture.buyersKey);
 
         TaskResult result = fixture.process(taskClass, finalizedTx);
 
-        assertTrue(result.completed.get(), result.errorMessage.get());
-        verify(fixture.trade).setState(BsqSwapTrade.State.COMPLETED);
+        assertFalse(result.completed.get());
+        assertThat(result.errorMessage.get(), containsString("Buyers unsigned transaction does not match"));
+        verify(fixture.trade, never()).applyTransaction(any());
     }
 
     // The buyer signs its inputs with BsqWalletService.signBsqSwapTransaction, which uses
     // WalletService.signTransactionInput
     @ParameterizedTest
-    @MethodSource("sellerTasksAndBuyersInputTypes")
-    void acceptsFinalizedTxSignedByTheBsqWallet(Class<? extends Task<?>> taskClass, boolean legacyBuyersInput) {
-        Fixture fixture = new Fixture(legacyBuyersInput);
+    @ValueSource(classes = {SellerAsMakerProcessBsqSwapFinalizedTxMessage.class,
+            SellerAsTakerProcessBsqSwapFinalizedTxMessage.class})
+    void acceptsFinalizedTxSignedByTheBsqWallet(Class<? extends Task<?>> taskClass) {
+        Fixture fixture = new Fixture();
         Transaction finalizedTx = fixture.finalizedTxSignedByTheBsqWallet();
+        assertEquals(fixture.sellersTx.getTxId(), finalizedTx.getTxId());
 
         TaskResult result = fixture.process(taskClass, finalizedTx);
 
@@ -222,13 +223,6 @@ class ProcessBsqSwapFinalizedTxMessageTest {
         parentInput.setWitness(parentWitness);
         parentTx.addOutput(Coin.valueOf(value), outputScript);
         return new Transaction(PARAMS, parentTx.bitcoinSerialize());
-    }
-
-    private static Stream<Arguments> sellerTasksAndBuyersInputTypes() {
-        return Stream.of(SellerAsMakerProcessBsqSwapFinalizedTxMessage.class,
-                        SellerAsTakerProcessBsqSwapFinalizedTxMessage.class)
-                .flatMap(taskClass -> Stream.of(false, true)
-                        .map(legacyBuyersInput -> Arguments.of(taskClass, legacyBuyersInput)));
     }
 
     private static TransactionWitness p2wpkhWitness(Transaction tx, int index, ECKey key, TransactionOutput spent) {

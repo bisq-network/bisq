@@ -53,10 +53,7 @@ import java.time.temporal.ChronoUnit;
 
 import java.nio.charset.StandardCharsets;
 
-import java.math.BigInteger;
-
 import java.util.Arrays;
-import java.util.Base64;
 import java.util.Collection;
 import java.util.Date;
 import java.util.HashMap;
@@ -73,11 +70,6 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 public class SignedWitnessService {
     public static final long SIGNER_AGE_DAYS = 30;
-    // The last witness of a mainnet arbitrator is from 2021-01-25, and no code creates one anymore. A witness that the
-    // network relays is dated within a day of its receipt, so a copy of an arbitrator's witness that someone relays
-    // now cannot be dated earlier. Only seed nodes serve older witnesses, in the initial data.
-    @VisibleForTesting
-    static final long MAINNET_ARBITRATOR_WITNESS_DATE_LIMIT = Instant.parse("2021-02-01T00:00:00Z").toEpochMilli();
     private static final long SIGNER_AGE = SIGNER_AGE_DAYS * ChronoUnit.DAYS.getDuration().toMillis();
     public static final Coin MINIMUM_TRADE_AMOUNT_FOR_SIGNING = OfferRestrictions.TOLERATED_SMALL_TRADE_AMOUNT.divide(4);
     // Tolerance for clock differences between the peers when we check the date of a SignedWitness we received
@@ -312,8 +304,7 @@ public class SignedWitnessService {
         }
 
         log.info("Publish own signedWitness {}", signedWitness);
-        publishSignedWitness(signedWitness);
-        return true;
+        return publishSignedWitness(signedWitness);
     }
 
     // We compare the bounds directly instead of calculating a difference, so that a peer controlled extreme
@@ -376,7 +367,9 @@ public class SignedWitnessService {
                 peersPubKey,
                 time,
                 tradeAmount.value);
-        publishSignedWitness(signedWitness);
+        if (!publishSignedWitness(signedWitness)) {
+            return "Arbitrator witness was rejected by the store";
+        }
         log.info("Arbitrator signed witness {}", signedWitness);
         return "";
     }
@@ -409,7 +402,9 @@ public class SignedWitnessService {
                 peersPubKey.getEncoded(),
                 new Date().getTime(),
                 tradeAmount.value);
-        publishSignedWitness(signedWitness);
+        if (!publishSignedWitness(signedWitness)) {
+            return Optional.empty();
+        }
         log.info("Trader signed witness {}", signedWitness);
         return Optional.of(signedWitness);
     }
@@ -426,7 +421,7 @@ public class SignedWitnessService {
         // The lists of arbitrators hold the compressed keys, so a key in another encoding is in none of them
         String pubKeyAsHex = Utilities.encodeToHex(signedWitness.getSignerPubKey());
         // Before the cached result, which is keyed by the hash of the witness, and the hash does not cover the date
-        if (signedWitness.getDate() >= MAINNET_ARBITRATOR_WITNESS_DATE_LIMIT &&
+        if (signedWitness.getDate() >= ArbitratorWitnessVerifier.MAINNET_ARBITRATOR_WITNESS_DATE_LIMIT &&
                 arbitratorManager.isLegacyArbitratorPublicKey(pubKeyAsHex)) {
             log.warn("Witness of a mainnet arbitrator dated after arbitration ended. signedWitness={}", signedWitness);
             return false;
@@ -436,8 +431,6 @@ public class SignedWitnessService {
             return verifySignatureWithECKeyResultCache.get(hash);
         }
         try {
-            String message = Utilities.encodeToHex(signedWitness.getAccountAgeWitnessHash());
-            String signatureBase64 = new String(signedWitness.getSignature(), StandardCharsets.UTF_8);
             ECKey key = ECKey.fromPublicOnly(signedWitness.getSignerPubKey());
             boolean isAcceptedArbitrator = arbitratorManager.isPublicKeyInList(pubKeyAsHex) ||
                     (allowMainnetSignedWitnessesWithDevPrivilegeKeys &&
@@ -446,13 +439,12 @@ public class SignedWitnessService {
                 // A message signature verifies in several encodings, and each gives the witness another hash. With
                 // only the encoding that bitcoinj creates, a copy of an arbitrator's witness with another owner has
                 // the hash of the original, so a node that has the original does not store the copy.
-                if (!isCanonicalMessageSignature(signedWitness.getSignature(), key)) {
+                if (!ArbitratorWitnessVerifier.verifySignature(signedWitness, key)) {
                     log.warn("Signature of the arbitrator is not in its canonical encoding. signedWitness={}",
                             signedWitness);
                     verifySignatureWithECKeyResultCache.put(hash, false);
                     return false;
                 }
-                key.verifyMessage(message, signatureBase64);
                 verifySignatureWithECKeyResultCache.put(hash, true);
                 return true;
             } else {
@@ -467,28 +459,6 @@ public class SignedWitnessService {
             verifySignatureWithECKeyResultCache.put(hash, false);
             return false;
         }
-    }
-
-    // bitcoinj signs a message as 65 bytes in padded Base64: a header with the recovery id and the compressed flag of
-    // the key, then r and a low s
-    @VisibleForTesting
-    static boolean isCanonicalMessageSignature(byte[] signatureBase64, ECKey key) {
-        byte[] signature;
-        try {
-            signature = Base64.getDecoder().decode(signatureBase64);
-        } catch (IllegalArgumentException e) {
-            return false;
-        }
-        if (signature.length != 65 || !Arrays.equals(Base64.getEncoder().encode(signature), signatureBase64)) {
-            return false;
-        }
-        int header = signature[0] & 0xFF;
-        boolean isCompressed = header >= 31;
-        if (header < 27 || header > 34 || isCompressed != key.isCompressed()) {
-            return false;
-        }
-        BigInteger s = new BigInteger(1, Arrays.copyOfRange(signature, 33, 65));
-        return s.compareTo(ECKey.HALF_CURVE_ORDER) <= 0;
     }
 
     // The JDK signs with DSA as a DER SEQUENCE of two INTEGERs r and s, each positive and in its shortest form, and
@@ -728,13 +698,16 @@ public class SignedWitnessService {
                 signedWitness.getWitnessOwnerPubKey().length > 0;
     }
 
-    private void publishSignedWitness(SignedWitness signedWitness) {
-        if (!signedWitnessMap.containsKey(signedWitness.getHashAsByteArray())) {
-            log.info("broadcast signed witness {}", signedWitness);
-            // We set reBroadcast to true to achieve better resilience.
-            p2PService.addPersistableNetworkPayload(signedWitness, true);
-            addToMap(signedWitness);
+    private boolean publishSignedWitness(SignedWitness signedWitness) {
+        if (signedWitnessMap.containsKey(signedWitness.getHashAsByteArray())) {
+            return true;
         }
+        log.info("broadcast signed witness {}", signedWitness);
+        if (!p2PService.addPersistableNetworkPayload(signedWitness, true)) {
+            return false;
+        }
+        addToMap(signedWitness);
+        return true;
     }
 
     @VisibleForTesting

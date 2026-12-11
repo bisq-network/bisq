@@ -23,7 +23,6 @@ import bisq.network.tor.TorrcOverrideNotAllowedException;
 import bisq.network.tor.bridges.BridgesUnavailableException;
 import bisq.network.tor.controller.exceptions.HsDescUploadFailedException;
 import bisq.network.tor.controller.exceptions.TorBootstrapFailedException;
-import bisq.network.tor.onionservice.OnionServiceKey;
 import bisq.network.tor.process.TorStartupFailedException;
 import bisq.network.tor.sandbox.PluggableTransportsNotAllowedException;
 import bisq.network.tor.sandbox.SandboxUnavailableException;
@@ -42,6 +41,8 @@ import java.net.ServerSocket;
 
 import java.io.IOException;
 
+import java.nio.file.Path;
+
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -55,6 +56,7 @@ import java.lang.reflect.Field;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -69,13 +71,14 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class TorNetworkNodeStartTest {
-    private static final OnionServiceKey ONION_SERVICE_KEY = new OnionServiceKey(
-            "25njqamcweflpvkl73j4szahhihoc4xt3ktcgjnpaingr5yhkenl5sid.onion", "secret");
-
+    @TempDir
+    Path torDirectory;
+    private final TorMode torMode = mock(TorMode.class);
     private ExecutorService userThreadExecutor;
 
     @BeforeEach
-    void setUp() {
+    void setUp() throws IOException {
+        when(torMode.getOnionServiceKey()).thenReturn(OnionServiceKeyStorage.loadOrCreate(torDirectory));
         UserThread.resetForTests();
         userThreadExecutor = SingleThreadExecutorUtils.getSingleThreadExecutor("TorNetworkNodeStartTest-UserThread");
         UserThread.setExecutor(userThreadExecutor);
@@ -94,8 +97,6 @@ class TorNetworkNodeStartTest {
         when(torService.shutdown()).thenReturn(CompletableFuture.completedFuture(true));
         when(torService.publishOnionServiceAndCreateServerSocket(anyInt(), any())).thenThrow(new CompletionException(
                 new HsDescUploadFailedException("Could not get onion address upload completed in 1 ms")));
-        TorMode torMode = mock(TorMode.class);
-        when(torMode.getOnionServiceKey()).thenReturn(ONION_SERVICE_KEY);
         when(torMode.getTor()).thenReturn(torService);
         var networkNode = new TorNetworkNode(8080, mock(NetworkProtoResolver.class), false, torMode, null, 2);
         var listener = new RecordingSetupListener();
@@ -117,8 +118,6 @@ class TorNetworkNodeStartTest {
     void reportsWhyTheRunningTorCannotBeUsed() throws Exception {
         String message = "Bisq is configured to use a Tor which runs outside Bisq, but it cannot use the Tor at " +
                 "127.0.0.1:9051: Connection refused.";
-        TorMode torMode = mock(TorMode.class);
-        when(torMode.getOnionServiceKey()).thenReturn(ONION_SERVICE_KEY);
         when(torMode.getTor()).thenThrow(new CompletionException(new ExternalTorUnavailableException(message)));
         var networkNode = new TorNetworkNode(8080, mock(NetworkProtoResolver.class), false, torMode, null, 2);
         var listener = new RecordingSetupListener();
@@ -144,8 +143,6 @@ class TorNetworkNodeStartTest {
     void reportsWhyTorCannotRunInTheSandbox() throws Exception {
         var sandboxUnavailable = new SandboxUnavailableException("This build of Bisq contains no sandy binary.",
                 NewTor.SANDBOX_OPT_OUT_HINT, new IOException("Missing resource"));
-        TorMode torMode = mock(TorMode.class);
-        when(torMode.getOnionServiceKey()).thenReturn(ONION_SERVICE_KEY);
         when(torMode.getTor()).thenThrow(new CompletionException(sandboxUnavailable));
         var networkNode = new TorNetworkNode(8080, mock(NetworkProtoResolver.class), false, torMode, null, 2);
         var listener = new RecordingSetupListener();
@@ -165,8 +162,6 @@ class TorNetworkNodeStartTest {
 
     @Test
     void namesTheTransportsWhichTheSandboxRefusedForTheBridges() throws Exception {
-        TorMode torMode = mock(TorMode.class);
-        when(torMode.getOnionServiceKey()).thenReturn(ONION_SERVICE_KEY);
         when(torMode.getTor()).thenThrow(new CompletionException(new PluggableTransportsNotAllowedException(
                 "The bridges use the pluggable transports obfs4. ... allowPluggableTransports of the sandbox " +
                         "configuration is true.", NewTor.SANDBOX_OPT_OUT_HINT, List.of("obfs4"))));
@@ -208,8 +203,6 @@ class TorNetworkNodeStartTest {
 
     @Test
     void asksForBridgesWhenTorCannotConnect() throws Exception {
-        TorMode torMode = mock(TorMode.class);
-        when(torMode.getOnionServiceKey()).thenReturn(ONION_SERVICE_KEY);
         when(torMode.getTor()).thenThrow(new CompletionException(
                 new TorBootstrapFailedException("Could not bootstrap Tor in 240 seconds")));
         var networkNode = new TorNetworkNode(8080, mock(NetworkProtoResolver.class), false, torMode, null, 2);
@@ -262,8 +255,6 @@ class TorNetworkNodeStartTest {
         when(torService.shutdown()).thenReturn(CompletableFuture.completedFuture(true));
         var getTorCalled = new CountDownLatch(1);
         var allowGetTor = new CountDownLatch(1);
-        TorMode torMode = mock(TorMode.class);
-        when(torMode.getOnionServiceKey()).thenReturn(ONION_SERVICE_KEY);
         when(torMode.getTor()).thenAnswer(invocation -> {
             getTorCalled.countDown();
             Uninterruptibles.awaitUninterruptibly(allowGetTor);
@@ -302,8 +293,6 @@ class TorNetworkNodeStartTest {
             Uninterruptibles.awaitUninterruptibly(allowPublish);
             return CompletableFuture.completedFuture(serverSocket);
         });
-        TorMode torMode = mock(TorMode.class);
-        when(torMode.getOnionServiceKey()).thenReturn(ONION_SERVICE_KEY);
         when(torMode.getTor()).thenReturn(torService);
         var networkNode = new TorNetworkNode(8080, mock(NetworkProtoResolver.class), false, torMode, null, 2);
         var listener = new RecordingSetupListener();

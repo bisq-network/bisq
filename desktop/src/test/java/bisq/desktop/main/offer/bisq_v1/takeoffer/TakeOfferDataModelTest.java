@@ -42,6 +42,7 @@ import bisq.network.p2p.P2PService;
 import bisq.common.handlers.ErrorMessageHandler;
 
 import org.bitcoinj.core.Coin;
+import org.bitcoinj.core.TransactionOutput;
 
 import javafx.collections.FXCollections;
 
@@ -50,10 +51,14 @@ import org.mockito.ArgumentCaptor;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static bisq.desktop.maker.OfferMaker.btcUsdOffer;
 import static com.natpryce.makeiteasy.MakeItEasy.make;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -71,6 +76,8 @@ class TakeOfferDataModelTest {
     private FilterPolicyService filterPolicyService;
     private ErrorMessageHandler refusalHandler;
     private Offer offer;
+    private OfferUtil offerUtil;
+    private BsqWalletService bsqWalletService;
     private TakeOfferDataModel dataModel;
 
     @BeforeEach
@@ -89,12 +96,14 @@ class TakeOfferDataModelTest {
         when(accountAgeWitnessService.getMyTradeLimit(any(), any(), any())).thenReturn(offer.getAmount().value);
         PaymentAccount paymentAccount = mock(PaymentAccount.class);
         when(paymentAccount.getId()).thenReturn("paymentAccountId");
+        offerUtil = mock(OfferUtil.class);
+        bsqWalletService = mock(BsqWalletService.class);
 
         dataModel = spy(new TakeOfferDataModel(tradeManager,
                 mock(OfferBook.class),
-                mock(OfferUtil.class),
+                offerUtil,
                 btcWalletService,
-                mock(BsqWalletService.class),
+                bsqWalletService,
                 mock(User.class),
                 feeService,
                 mock(MempoolService.class),
@@ -142,6 +151,28 @@ class TakeOfferDataModelTest {
                 anyBoolean(), anyBoolean(), any(), any());
     }
 
+    // With the trade fee in BSQ the BSQ wallet has to be able to pay it. The API applies the same rule.
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void theTakerFeeIsValidUnlessBsqIsMissingForIt(boolean isBsqMissing) {
+        when(offerUtil.isBsqMissingForTakerFee(offer.getAmount())).thenReturn(isBsqMissing);
+
+        assertEquals(!isBsqMissing, dataModel.isTakerFeeValid());
+    }
+
+    // The desktop and the API calculate the mining fees which a taker funds by one rule, see
+    // OfferUtil.getTakersTotalTxFee. The mining fee of each of the three transactions is 2120 satoshi here.
+    @ParameterizedTest
+    @CsvSource({
+            "1000, 5360",
+            "5000, 4240"
+    })
+    void aTradeFeeInBsqIsCreditedUpToTheMiningFeeOfTheFeeTransaction(long tradeFeeInBsq, long totalMiningFee) {
+        doReturn(Coin.valueOf(tradeFeeInBsq)).when(dataModel).getTakerFee();
+
+        assertEquals(Coin.valueOf(totalMiningFee), dataModel.getTotalTxFee());
+    }
+
     // A refusal that the offer state reports, such as an offline maker, is shown through the offer state alone
     @Test
     void tradeManagerRefusalGoesToTheHandlerUnlessTheOfferStateReportsIt() {
@@ -161,5 +192,35 @@ class TakeOfferDataModelTest {
         offer.setState(Offer.State.AVAILABLE);
         tradeManagerHandler.getValue().handleErrorMessage("refused");
         verify(refusalHandler).handleErrorMessage("refused");
+    }
+
+    // The taker fee tx funds the trade, so with a taker fee in BSQ the funded state counts the outputs which it may
+    // spend, see docs/specifications/dao/btc-inputs-of-bsq-transactions.md
+    @Test
+    void fundingLeavesOutOutputsWhichMayCarryBsqOnlyForATakerFeeInBsq() {
+        TransactionOutput output = mock(TransactionOutput.class);
+        when(bsqWalletService.mayCarryBsq(output)).thenReturn(true);
+
+        when(offerUtil.isCurrencyForTakerFeeBtc(any())).thenReturn(false);
+        assertTrue(dataModel.getOutputsExcludedFromFunding().test(output));
+
+        when(offerUtil.isCurrencyForTakerFeeBtc(any())).thenReturn(true);
+        assertFalse(dataModel.getOutputsExcludedFromFunding().test(output));
+    }
+
+    // The DAO state can make BTC usable for the taker fee tx without any change of the BTC wallet
+    @Test
+    void fundedStateFollowsTheBalanceUpdatesOfTheBsqWallet() {
+        doReturn(false).when(dataModel).canTakeOffer();
+        dataModel.activate();
+        verify(bsqWalletService).addBsqBalanceListener(dataModel);
+        assertFalse(dataModel.getIsBtcWalletFunded().get());
+
+        when(offerUtil.isBalanceSufficient(any(), any())).thenReturn(true);
+        dataModel.onUpdateBalances(null, null, null, null, null, null, null);
+        assertTrue(dataModel.getIsBtcWalletFunded().get());
+
+        dataModel.deactivate();
+        verify(bsqWalletService).removeBsqBalanceListener(dataModel);
     }
 }

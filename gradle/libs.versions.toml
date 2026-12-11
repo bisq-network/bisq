@@ -24,6 +24,8 @@ gradlex-reproducible-builds = { strictly = '1.1' }
 grpc = { strictly = '1.81.0' }
 hamcrest = { strictly = '3.0' }
 
+i2p = { strictly = '2.14.1' }
+
 jackson-annotations = { strictly = '2.21' }
 jackson-core = { strictly = '2.21.2' }
 javax-annotation = { strictly = '1.3.2' }
@@ -56,6 +58,7 @@ apache-commons-compress = { module = "org.apache.commons:commons-compress", vers
 apache-commons-lang3 = { module = "org.apache.commons:commons-lang3", version.ref = "apache-commons-lang3" }
 
 bitcoinj = { module = "com.github.bisq-network:bitcoinj", version.ref = "bitcoinj" }
+bouncycastle-bcprov-jdk18on = { module = "org.bouncycastle:bcprov-jdk18on", version.ref = "bouncycastle" }
 bouncycastle-bcpg-jdk18on = { module = "org.bouncycastle:bcpg-jdk18on", version.ref = "bouncycastle" }
 
 checker-qual = { module = "org.checkerframework:checker-qual", version.ref = "checker-qual" }
@@ -79,6 +82,8 @@ grpc-protobuf = { module = "io.grpc:grpc-protobuf", version.ref = "grpc" }
 grpc-stub = { module = "io.grpc:grpc-stub", version.ref = "grpc" }
 
 hamcrest = { module = "org.hamcrest:hamcrest", version.ref = "hamcrest" }
+
+i2p = { module = "net.i2p:i2p", version.ref = "i2p" }
 
 jackson-annotations = { module = "com.fasterxml.jackson.core:jackson-annotations", version.ref = "jackson-annotations" }
 jackson-core = { module = "com.fasterxml.jackson.core:jackson-core", version.ref = "jackson-core" }

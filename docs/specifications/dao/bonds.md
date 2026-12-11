@@ -57,12 +57,18 @@ make; it is a rule of the consuming domain. See [bonded-roles.md](bonded-roles.m
 An **unlock transaction** spends the lockup output. It is recognised as an unlock only if it has the
 canonical shape:
 
-- it spends exactly one lockup output, and
-- its output at index 0 has exactly the same value as the lockup output, which must also equal the
-  whole available BSQ input value.
+- its first input spends the lockup output which it unlocks, and
+- its output at index 0 has exactly the same value as that lockup output.
+
+The other inputs may carry BSQ, including further lockup outputs. This BSQ is burnt, and the
+transaction unlocks the lockup output of its first input only. Before the activation height of the
+unlock input rule, any input can spend the lockup output, but the value of output 0 must also equal
+the whole available BSQ input value and the transaction must spend exactly one lockup output. The
+complete rule is specified in [bond-lockup-spend.md](bond-lockup-spend.md).
 
 The unlock output becomes spendable once `lockupSpendHeight + lockTime` blocks have passed. Unlocking
-does not burn or move the BSQ; it starts the timer after which the owner can spend it normally.
+does not burn or move the BSQ of the bond; it starts the timer after which the owner can spend it
+normally.
 
 ### 2.1 Non-canonical spends
 
@@ -75,9 +81,15 @@ The Bitcoin output and the DAO UTXO entry are nevertheless consumed. A bond ende
 therefore be reported as `ILLEGALLY_SPENT`, not left active. The state describes the lifecycle result;
 it is not a workaround which preserves or follows the burnt collateral.
 
+From the activation height of the unlock input rule on, a lockup output which an unlock transaction
+spends with another input than the first one is spent non-canonically as well: the transaction is
+valid, but it unlocks the lockup output of its first input and burns this one. An unlock transaction
+is the unlock transaction of one bond only. A bond which it burnt is reported as `ILLEGALLY_SPENT` and
+records no unlock transaction.
+
 Below the activation height, historical parsing behaviour is preserved and a positive-valued
 non-canonical spend can survive as an ordinary BSQ transfer. No such spend exists in the bundled
-mainnet history through height 976481, which includes heights 963121 through 963349 immediately before
+mainnet history through height 978961, which includes heights 963121 through 963349 immediately before
 mainnet activation. Other persistent networks require their own audit; downstream state derivation
 must continue to fail closed for those histories.
 
@@ -92,11 +104,14 @@ must continue to fail closed for those histories.
 | `UNLOCK_TX_CONFIRMED` | An unlock transaction is confirmed. |
 | `UNLOCKING` | Unlocked, lock time not yet expired. The collateral is still confiscatable. |
 | `UNLOCKED` | Lock time expired. The collateral is free and no longer confiscatable. |
-| `ILLEGALLY_SPENT` | The lockup output was spent by a non-canonical transaction (invalid and burnt after activation), or the spending transaction cannot be resolved at all. See §2.1. |
+| `ILLEGALLY_SPENT` | The lockup output was spent by a non-canonical transaction (invalid and burnt after activation), was burnt by the unlock transaction of another bond, or the spending transaction cannot be resolved at all. See §2.1. |
 | `CONFISCATED` | The DAO confiscated the bond. |
 
 `LOCKUP_TX_PENDING` and `UNLOCK_TX_PENDING` are **local wallet observations only**. They are never
 observed by a node that does not own the wallet, and must never be used as an authorisation input.
+The wallet reports `UNLOCK_TX_PENDING` for every bond whose lockup output one of its unconfirmed
+transactions spends, whichever input spends it. Whether that transaction unlocks the bond or burns it
+(§2.1) shows only when it is parsed in a block.
 
 ### 3.1 State derivation rules
 
@@ -104,10 +119,11 @@ Given one lockup transaction and its output:
 
 1. Start at `LOCKUP_TX_CONFIRMED` and record the lockup tx id, date, amount and lock time.
 2. If the lockup output is spent:
-   - by a canonical unlock transaction → `UNLOCKING` while the lock time has not expired,
-     otherwise `UNLOCKED`;
-   - by anything else, **or** if the spending transaction cannot be resolved → `ILLEGALLY_SPENT`.
-     An unresolvable spender must never leave the bond confirmed; failing closed is required.
+   - by a canonical unlock transaction which unlocks this lockup output → `UNLOCKING` while the lock
+     time has not expired, otherwise `UNLOCKED`;
+   - by anything else, including an unlock transaction which unlocks another lockup output, **or** if
+     the spending transaction cannot be resolved → `ILLEGALLY_SPENT`. An unresolvable spender must
+     never leave the bond confirmed; failing closed is required.
 3. If the lockup output, or the unlock output derived from it, is confiscated → `CONFISCATED`.
    `CONFISCATED` overrides every state above.
 
@@ -134,7 +150,10 @@ id**. Confiscation succeeds if:
 
 Confiscation therefore cannot reach a bond whose lock time has already expired. It also has nothing
 left to confiscate after a post-activation non-canonical spend because the parser has already burnt
-the collateral. A subsequent accepted confiscation proposal is a no-op.
+the collateral. A subsequent accepted confiscation proposal is a no-op. This includes a lockup output
+which the unlock transaction of another bond burnt (§2.1): its confiscation is not recorded, so the
+burnt BSQ does not count as confiscated as well. The unlock output of that transaction belongs to the
+other bond.
 
 Confiscation is per lockup. It does not confiscate, invalidate or revoke another lockup carrying the
 same bonded-asset hash, and it does not by itself permanently revoke the bonded asset.
@@ -142,6 +161,63 @@ same bonded-asset hash, and it does not by itself permanently revoke the bonded 
 **Requirement:** every lockup that could need confiscating must be reachable by the confiscation
 proposal UI. See [bonded-roles.md](bonded-roles.md) §7 and
 [bonded-reputation.md](bonded-reputation.md) §1.1 for currently unmet cases.
+
+### 4.1 A confiscated bond is not spendable BSQ
+
+Confiscation does not move the Bitcoin output; the owner's key still controls it. The parser enforces
+the confiscation when the output is spent: the spending transaction gets no BSQ value from that input,
+and the output stays in the DAO UTXO set as unspent.
+
+So the DAO UTXO set alone does not tell whether an output is BSQ which can be spent.
+
+**Requirement:** code which decides whether an output is spendable BSQ, such as the coin selection of
+the BSQ wallet and the check of the buyer's BSQ inputs in a BSQ swap, must answer no for the lockup
+output and for the unlock output of a confiscated bond, also after the lock time has passed, and for an
+unlock output which the parser takes as the one of a confiscated bond (see the known gap of the
+consensus rules below). Otherwise the owner's wallet offers the output as BSQ, and the peer of a BSQ
+swap signs its BTC for an input which carries no BSQ.
+
+The output of a confiscated bond is therefore in no balance of the owner's wallet: it is not spendable
+BSQ, and the wallet does not take it for bitcoin either, as the DAO state holds it as unspent BSQ (see
+[btc-inputs-of-bsq-transactions.md](btc-inputs-of-bsq-transactions.md)). The owner cannot move the
+bitcoin value of the output with the wallet. This holds for a confiscated lockup output as well, and it
+puts no funds of other users at risk.
+
+The unlock transaction of a confiscated bond is found from the confiscated lockup output: it is the
+transaction which spent that output, as in the confiscation itself. This does not depend on the
+position of the lockup output among the inputs of the unlock transaction.
+
+The totals of bonded BSQ which the DAO shows (locked up, unlocking, unlocked and confiscated) count a
+confiscated bond only as confiscated, with its unlock transaction found in the same way.
+
+**Known gap:** the locked up total is the BSQ of all lockup outputs which are not confiscated, minus
+the unlocking and the unlocked BSQ. It therefore still counts a bond which a non-canonical spend ended
+(§2.1) as locked up. Open item `supply-locked-counts-burnt-bonds`.
+
+**Known gap (consensus):** below the activation height of the unlock input rule, an unlock transaction
+can spend the lockup output with any input (§2). When the parser decides whether an unlock output
+belongs to a confiscated bond, it looks only at the first input of the unlock transaction. If another
+input spends the lockup output, a confiscation of the bond while it is unlocking is recorded and the
+bond is `CONFISCATED`, but the parser does not enforce it on the unlock output: a spend of that output
+after the lock time carries its BSQ. Until the gap is closed, the requirement above still holds for
+such an unlock output: the wallet does not select it and a BSQ swap peer does not accept it, but the
+consensus rules do not prevent a hand-built transfer of it.
+
+The same lookup takes an unlock output as the one of a confiscated bond if the first input of the
+unlock transaction spends an output of a confiscated lockup transaction, whichever bond the
+transaction unlocks. A spend of that unlock output carries no BSQ.
+
+From the activation height on, the first input of an unlock transaction spends the lockup output which
+it unlocks, so the parser finds the unlocked bond for every unlock transaction from that height on. An
+earlier unlock transaction can still be unlocking after that height. In the bundled mainnet history up
+to height 976481, every unlock transaction spends its lockup output with its first input, and no bond
+is confiscated.
+
+**Open item `dao-confiscation-evasion-later-input`:** once the chain has passed the activation height,
+check whether an unlock transaction above height 976481 and below the activation height spends its
+lockup output with another input than the first. Only such a transaction needs a parser rule, from a
+new activation height, which takes the bond of its unlock output from the spend of the lockup output,
+as the confiscation does. That is a consensus change and needs its own activation decision.
 
 ## 5. Freshness and fail-closed rebuilds
 

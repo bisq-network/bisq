@@ -17,20 +17,22 @@
 
 package bisq.core.btc;
 
+import bisq.core.btc.wallet.BsqWalletService;
 import bisq.core.btc.wallet.BtcWalletService;
 import bisq.core.provider.fee.FeeService;
-import bisq.core.user.Preferences;
 
 import bisq.common.util.Tuple2;
 
 import org.bitcoinj.core.Coin;
 import org.bitcoinj.core.InsufficientMoneyException;
+import org.bitcoinj.core.TransactionOutput;
 
 import javax.inject.Inject;
 
 import com.google.common.annotations.VisibleForTesting;
 
 import java.util.List;
+import java.util.function.Predicate;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -63,48 +65,40 @@ public static final int TYPICAL_TX_WITH_1_INPUT_VSIZE = 175;
 
     private final FeeService feeService;
     private final BtcWalletService btcWalletService;
-    private final Preferences preferences;
+    private final BsqWalletService bsqWalletService;
 
     @Inject
     public TxFeeEstimationService(FeeService feeService,
                                   BtcWalletService btcWalletService,
-                                  Preferences preferences) {
+                                  BsqWalletService bsqWalletService) {
 
         this.feeService = feeService;
         this.btcWalletService = btcWalletService;
-        this.preferences = preferences;
+        this.bsqWalletService = bsqWalletService;
     }
 
-    public Tuple2<Coin, Integer> getEstimatedFeeAndTxVsizeForTaker(Coin fundsNeededForTrade, Coin tradeFee) {
-        return getEstimatedFeeAndTxVsize(true,
-                fundsNeededForTrade,
-                tradeFee,
-                feeService,
-                btcWalletService,
-                preferences);
+    public Tuple2<Coin, Integer> getEstimatedFeeAndTxVsizeForTaker(Coin fundsNeededForTrade, Coin tradeFee,
+                                                                   boolean isTradeFeeInBtc) {
+        return getEstimatedFeeAndTxVsize(true, fundsNeededForTrade, tradeFee, isTradeFeeInBtc);
     }
 
     public Tuple2<Coin, Integer> getEstimatedFeeAndTxVsizeForMaker(Coin reservedFundsForOffer,
-                                                                   Coin tradeFee) {
-        return getEstimatedFeeAndTxVsize(false,
-                reservedFundsForOffer,
-                tradeFee,
-                feeService,
-                btcWalletService,
-                preferences);
+                                                                   Coin tradeFee,
+                                                                   boolean isTradeFeeInBtc) {
+        return getEstimatedFeeAndTxVsize(false, reservedFundsForOffer, tradeFee, isTradeFeeInBtc);
     }
 
     private Tuple2<Coin, Integer> getEstimatedFeeAndTxVsize(boolean isTaker,
                                                             Coin amount,
                                                             Coin tradeFee,
-                                                            FeeService feeService,
-                                                            BtcWalletService btcWalletService,
-                                                            Preferences preferences) {
+                                                            boolean isTradeFeeInBtc) {
         Coin txFeePerVbyte = feeService.getTxFeePerVbyte();
         // We start with min taker fee vsize of 175
         int estimatedTxVsize = TYPICAL_TX_WITH_1_INPUT_VSIZE;
         try {
-            estimatedTxVsize = getEstimatedTxVsize(List.of(tradeFee, amount), estimatedTxVsize, txFeePerVbyte, btcWalletService);
+            Predicate<TransactionOutput> isExcluded = isTradeFeeInBtc ? output -> false : bsqWalletService::mayCarryBsq;
+            estimatedTxVsize = getEstimatedTxVsize(List.of(tradeFee, amount), estimatedTxVsize, txFeePerVbyte,
+                    btcWalletService, isExcluded);
         } catch (InsufficientMoneyException e) {
             if (isTaker) {
                 // If we cannot do the estimation, we use the vsize o the largest of our txs which is the deposit tx.
@@ -114,7 +108,7 @@ public static final int TYPICAL_TX_WITH_1_INPUT_VSIZE = 175;
                     "if the user pays from an external wallet. In that case we use an estimated tx vsize of {} vbytes.", estimatedTxVsize);
         }
 
-        if (!preferences.isPayFeeInBtc()) {
+        if (!isTradeFeeInBtc) {
             // If we pay the fee in BSQ we have one input more which adds about 150 bytes
             // TODO: Clarify if there is always just one additional input or if there can be more.
             estimatedTxVsize += BSQ_INPUT_INCREASE;
@@ -146,7 +140,8 @@ public static final int TYPICAL_TX_WITH_1_INPUT_VSIZE = 175;
         // We start with min taker fee vsize of 175
         int estimatedTxVsize = TYPICAL_TX_WITH_1_INPUT_VSIZE;
         try {
-            estimatedTxVsize = getEstimatedTxVsize(List.of(amount), estimatedTxVsize, txFeePerVbyte, btcWalletService);
+            estimatedTxVsize = getEstimatedTxVsize(List.of(amount), estimatedTxVsize, txFeePerVbyte, btcWalletService,
+                    output -> false);
         } catch (InsufficientMoneyException e) {
             log.info("We cannot do the fee estimation because there are not enough funds in the wallet. This is expected " +
                     "if the user pays from an external wallet. In that case we use an estimated tx vsize of {} vbytes.", estimatedTxVsize);
@@ -177,7 +172,8 @@ public static final int TYPICAL_TX_WITH_1_INPUT_VSIZE = 175;
     static int getEstimatedTxVsize(List<Coin> outputValues,
                                    int initialEstimatedTxVsize,
                                    Coin txFeePerVbyte,
-                                   BtcWalletService btcWalletService)
+                                   BtcWalletService btcWalletService,
+                                   Predicate<TransactionOutput> isExcluded)
             throws InsufficientMoneyException {
         boolean isInTolerance;
         int estimatedTxVsize = initialEstimatedTxVsize;
@@ -185,7 +181,7 @@ public static final int TYPICAL_TX_WITH_1_INPUT_VSIZE = 175;
         int counter = 0;
         do {
             Coin txFee = txFeePerVbyte.multiply(estimatedTxVsize);
-            realTxVsize = btcWalletService.getEstimatedFeeTxVsize(outputValues, txFee);
+            realTxVsize = btcWalletService.getEstimatedFeeTxVsize(outputValues, txFee, isExcluded);
             isInTolerance = isInTolerance(estimatedTxVsize, realTxVsize, 0.2);
             if (!isInTolerance) {
                 estimatedTxVsize = realTxVsize;

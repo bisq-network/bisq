@@ -17,6 +17,8 @@
 
 package bisq.daemon.grpc.interceptor;
 
+import bisq.proto.grpc.TradesGrpc;
+
 import io.grpc.ServerInterceptor;
 
 import com.google.gson.Gson;
@@ -132,10 +134,24 @@ public class GrpcServiceRateMeteringConfig {
                         -> new IllegalStateException("Gson deserialized a method rate meter configuration into an empty map."));
                 serviceCallRateMeters.put(entry.getKey(), entry.getValue());
             }
+            addLimitOfTakeOfferToTakeOfferByHash(serviceCallRateMeters);
             return Optional.of(new CallRateMeteringInterceptor(serviceCallRateMeters));
         } else {
             return Optional.empty();
         }
+    }
+
+    // Takes are made with TakeOfferByHash, which replaces TakeOffer. A file which limits TakeOffer and not
+    // TakeOfferByHash was written for TakeOffer, so its limit applies to TakeOfferByHash as well.
+    @VisibleForTesting
+    static void addLimitOfTakeOfferToTakeOfferByHash(Map<String, GrpcCallRateMeter> serviceCallRateMeters) {
+        GrpcCallRateMeter takeOfferRateMeter =
+                serviceCallRateMeters.get(TradesGrpc.getTakeOfferMethod().getFullMethodName());
+        if (takeOfferRateMeter != null)
+            serviceCallRateMeters.putIfAbsent(TradesGrpc.getTakeOfferByHashMethod().getFullMethodName(),
+                    new GrpcCallRateMeter(takeOfferRateMeter.getAllowedCallsPerTimeWindow(),
+                            takeOfferRateMeter.getTimeUnit(),
+                            takeOfferRateMeter.getNumTimeUnits()));
     }
 
     @SuppressWarnings("unchecked")

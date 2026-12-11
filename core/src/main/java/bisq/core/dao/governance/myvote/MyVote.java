@@ -27,7 +27,8 @@ import bisq.core.dao.state.model.governance.MeritList;
 import bisq.common.crypto.Encryption;
 import bisq.common.proto.persistable.PersistablePayload;
 import bisq.common.util.JsonExclude;
-import bisq.common.util.Utilities;
+
+import org.bitcoinj.core.Sha256Hash;
 
 import com.google.protobuf.ByteString;
 
@@ -129,19 +130,22 @@ public class MyVote implements PersistablePayload {
     }
 
     public long getMerit(MyBlindVoteListService myBlindVoteListService, DaoStateService daoStateService) {
-        MeritList meritList = myBlindVoteListService.getMerits(blindVote.getTxId());
-        if (daoStateService.getTx(blindVote.getTxId()).isPresent())
-            return MeritConsensus.getMeritStake(blindVote.getTxId(), meritList, daoStateService);
-        else
-            return MeritConsensus.getCurrentlyAvailableMerit(meritList, daoStateService.getChainHeight());
+        Optional<Sha256Hash> meritSignatureMessage =
+                MeritConsensus.getMeritSignatureMessage(blindVote.getTxId(), daoStateService);
+        if (meritSignatureMessage.isEmpty()) {
+            // The blind vote tx is not confirmed yet, so there is no message to sign.
+            return MeritConsensus.getCurrentlyAvailableMerit(myBlindVoteListService.getMerits(null),
+                    daoStateService.getChainHeight());
+        }
+        MeritList meritList = myBlindVoteListService.getMerits(meritSignatureMessage.get());
+        return MeritConsensus.getMeritStake(blindVote.getTxId(), meritList, daoStateService);
     }
 
     @Override
     public String toString() {
         return "MyVote{" +
-                "\n     ballotList=" + ballotList +
-                ",\n     secretKeyEncoded=" + Utilities.bytesAsHexString(secretKeyEncoded) +
-                ",\n     blindVotePayload=" + blindVote +
+                "\n     height=" + height +
+                ",\n     blindVoteTxId='" + getBlindVoteTxId() + '\'' +
                 ",\n     date=" + new Date(date) +
                 ",\n     revealTxId='" + revealTxId + '\'' +
                 "\n}";

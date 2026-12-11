@@ -279,7 +279,7 @@ class CoreWalletsService {
             bsqTransferService.sendFunds(model, callback);
         } catch (InsufficientMoneyException ex) {
             log.error(ex.toString());
-            throw new NotAvailableException("cannot send bsq due to insufficient funds", ex);
+            throw new NotAvailableException("cannot send bsq due to insufficient funds: %s", ex.getMessage());
         } catch (NumberFormatException
                 | BsqChangeBelowDustException
                 | TransactionVerificationException
@@ -676,7 +676,7 @@ class CoreWalletsService {
             throw new IllegalStateException(
                     format("could not get transaction with id %s%ncause: %s",
                             txId,
-                            ex.getMessage().toLowerCase()));
+                            ex.getMessage().toLowerCase(Locale.ROOT)));
         }
     }
 

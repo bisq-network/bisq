@@ -166,14 +166,12 @@ public class AccountingLiteNodeNetworkService implements MessageListener, Connec
 
     @Override
     public void onDisconnect(CloseConnectionReason closeConnectionReason, Connection connection) {
-        closeHandler(connection);
-
-        if (peerManager.isPeerBanned(closeConnectionReason, connection)) {
-            connection.getPeersNodeAddressOptional().ifPresent(nodeAddress -> {
-                seedNodeAddresses.remove(nodeAddress);
-                removeFromRequestBlocksHandlerMap(nodeAddress);
-            });
+        boolean peerBanned = peerManager.isPeerBanned(closeConnectionReason, connection);
+        if (peerBanned) {
+            connection.getPeersNodeAddressOptional().ifPresent(seedNodeAddresses::remove);
         }
+        // Closing a request removes its handler from the map.
+        List.copyOf(requestBlocksHandlerMap.values()).forEach(handler -> handler.onDisconnect(connection, peerBanned));
     }
 
 
@@ -288,6 +286,12 @@ public class AccountingLiteNodeNetworkService implements MessageListener, Connec
                     }
 
                     @Override
+                    public void onRequestConnectionClosed() {
+                        requestBlocksHandlerMap.remove(key);
+                        tryWithNewSeedNode(startBlockHeight);
+                    }
+
+                    @Override
                     public void onFault(String errorMessage, @Nullable Connection connection) {
                         log.warn("requestBlocksHandler with outbound connection failed.\n\tnodeAddress={}\n\t" +
                                 "ErrorMessage={}", peersNodeAddress, errorMessage);
@@ -359,26 +363,6 @@ public class AccountingLiteNodeNetworkService implements MessageListener, Connec
             retryTimer.stop();
             retryTimer = null;
         }
-    }
-
-    private void closeHandler(Connection connection) {
-        Optional<NodeAddress> peersNodeAddressOptional = connection.getPeersNodeAddressOptional();
-        if (peersNodeAddressOptional.isPresent()) {
-            NodeAddress nodeAddress = peersNodeAddressOptional.get();
-            removeFromRequestBlocksHandlerMap(nodeAddress);
-        } else {
-            log.trace("closeHandler: nodeAddress not set in connection {}", connection);
-        }
-    }
-
-    private void removeFromRequestBlocksHandlerMap(NodeAddress nodeAddress) {
-        requestBlocksHandlerMap.entrySet().stream()
-                .filter(e -> e.getKey().first.equals(nodeAddress))
-                .findAny()
-                .ifPresent(e -> {
-                    e.getValue().terminate();
-                    requestBlocksHandlerMap.remove(e.getKey());
-                });
     }
 
     private void closeAllHandlers() {

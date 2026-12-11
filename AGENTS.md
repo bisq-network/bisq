@@ -45,6 +45,7 @@ git restore -- .claude/skills
 - `review-feedback` for evaluating reviewer claims
 - `bisq-pr-reviewer` for pull request review
 - `security-review` for security questions, security-relevant reviews and suspected vulnerabilities
+- `boundary-validation` for field-by-field checks of untrusted input, sibling paths and known land mines
 - `canonical-encoding` for byte-level preimage compatibility
 - `release-notes` for release documents and the in-app update text
 - `gradle-verification` for dependency, plugin and Gradle wrapper changes under dependency verification
