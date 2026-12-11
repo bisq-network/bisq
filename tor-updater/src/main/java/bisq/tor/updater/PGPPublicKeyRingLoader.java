@@ -13,15 +13,25 @@ import java.io.InputStream;
 import java.util.HexFormat;
 
 public class PGPPublicKeyRingLoader {
-    private static final String TOR_DEVELOPERS_KEY_FINGERPRINT = "EF6E286DDA85EA2A4BA7DE684E2C6E8793298290";
+    static final String TOR_DEVELOPERS_KEY_FINGERPRINT = "EF6E286DDA85EA2A4BA7DE684E2C6E8793298290";
 
     public static PGPPublicKeyRingCollection verify(PGPPublicKeyRingCollection keyRingCollection) throws PublicKeyVerificationFailedException {
-        byte[] hardcodedTorKeyFingerprint = HexFormat.of().parseHex(TOR_DEVELOPERS_KEY_FINGERPRINT);
-        PGPPublicKey publicKey = keyRingCollection.getPublicKey(hardcodedTorKeyFingerprint);
+        return verify(keyRingCollection, TOR_DEVELOPERS_KEY_FINGERPRINT);
+    }
+
+    static PGPPublicKeyRingCollection verify(PGPPublicKeyRingCollection keyRingCollection,
+                                             String expectedFingerprint) throws PublicKeyVerificationFailedException {
+        byte[] expectedKeyFingerprint = HexFormat.of().parseHex(expectedFingerprint);
+        PGPPublicKey publicKey = keyRingCollection.getPublicKey(expectedKeyFingerprint);
 
         if (publicKey == null) {
             throw new PublicKeyVerificationFailedException("Fingerprint of Tor Browser Developer's key " +
-                    "doesn't match expected fingerprint (" + TOR_DEVELOPERS_KEY_FINGERPRINT + ").");
+                    "doesn't match expected fingerprint (" + expectedFingerprint + ").");
+        }
+
+        if (!publicKey.isMasterKey()) {
+            throw new PublicKeyVerificationFailedException("Key of given fingerprint (" + expectedFingerprint + ") " +
+                    "is not a master key.");
         }
 
         return keyRingCollection;
@@ -35,7 +45,7 @@ public class PGPPublicKeyRingLoader {
             var keyRingCollection = new PGPPublicKeyRingCollection(decoderStream, new JcaKeyFingerprintCalculator());
             int size = keyRingCollection.size();
             if (size != 1) {
-                throw new IllegalArgumentException(size + " public key(s) found.");
+                throw new IllegalArgumentException(size + " public key rings found.");
             }
 
             return keyRingCollection;

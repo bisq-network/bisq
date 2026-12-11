@@ -3,6 +3,7 @@ package bisq.tor.updater;
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.bouncycastle.openpgp.PGPException;
 import org.bouncycastle.openpgp.PGPPublicKey;
+import org.bouncycastle.openpgp.PGPPublicKeyRingCollection;
 import org.bouncycastle.openpgp.PGPSignature;
 import org.bouncycastle.openpgp.PGPSignatureList;
 import org.bouncycastle.openpgp.PGPUtil;
@@ -16,24 +17,26 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 
-import java.util.Optional;
-
 public class TorBundleVerifier {
     static {
         Security.addProvider(new BouncyCastleProvider());
     }
 
-    private Optional<PGPPublicKey> publicKey = Optional.empty();
+    private final PGPPublicKeyRingCollection verifiedPublicKeyRing;
 
-    public boolean verify(ExpertBundle expertBundle) throws SignatureVerificationFailedException {
+    public TorBundleVerifier(PGPPublicKeyRingCollection verifiedPublicKeyRing) {
+        this.verifiedPublicKeyRing = verifiedPublicKeyRing;
+    }
+
+    public void verify(ExpertBundle expertBundle) throws SignatureVerificationFailedException {
         try {
-            PGPPublicKey verifiedPublicKey = PGPPublicKeyLoader.loadAndVerify();
-            publicKey = Optional.of(verifiedPublicKey);
-
             PGPSignature signature = loadSignature(expertBundle.signature().toFile());
-            return verifySignature(expertBundle.bundle().toFile(), signature);
+            boolean isSuccess = verifySignature(expertBundle.bundle().toFile(), signature);
+            if (!isSuccess) {
+                throw new SignatureVerificationFailedException("File is corrupt. Computed signature doesn't match expected signature.");
+            }
 
-        } catch (PublicKeyVerificationFailedException | CannotParseSignatureException e) {
+        } catch (CannotParseSignatureException e) {
             throw new SignatureVerificationFailedException("Signature verification failed.", e);
         }
     }
@@ -69,7 +72,15 @@ public class TorBundleVerifier {
 
             var verifierBuilderProvider = new JcaPGPContentVerifierBuilderProvider()
                     .setProvider(BouncyCastleProvider.PROVIDER_NAME);
-            signature.init(verifierBuilderProvider, publicKey.orElseThrow());
+
+            long signatureKeyID = signature.getKeyID();
+            PGPPublicKey publicKey = verifiedPublicKeyRing.getPublicKey(signatureKeyID);
+            if (publicKey == null) {
+                throw new SignatureVerificationFailedException("Expert Bundle signed with unknown key " +
+                        "(keyId=" + signatureKeyID + ").");
+            }
+
+            signature.init(verifierBuilderProvider, publicKey);
 
             byte[] buffer = new byte[8192];
             int len;
