@@ -33,16 +33,20 @@ import bisq.core.proto.persistable.CorePersistenceProtoResolver;
 import bisq.core.provider.fee.FeeService;
 import bisq.core.provider.price.PriceFeedService;
 import bisq.core.support.dispute.mediation.mediator.MediatorManager;
+import bisq.core.support.dispute.refund.refundagent.RefundAgentManager;
 import bisq.core.trade.bisq_v1.DumpDelayedPayoutTx;
 import bisq.core.trade.bisq_v1.FailedTradesManager;
 import bisq.core.trade.bisq_v1.TradeResultHandler;
 import bisq.core.trade.bisq_v1.TradeUtil;
 import bisq.core.trade.bsq_swap.BsqSwapTradeManager;
 import bisq.core.trade.model.bisq_v1.Trade;
+import bisq.core.trade.model.bsq_swap.BsqSwapTrade;
 import bisq.core.trade.protocol.Provider;
+import bisq.core.trade.protocol.TradeProtocolFactory;
+import bisq.core.trade.protocol.bisq_v1.BuyerAsTakerProtocol;
+import bisq.core.trade.protocol.bsq_swap.BsqSwapBuyerAsTakerProtocol;
 import bisq.core.trade.statistics.ReferralIdService;
 import bisq.core.trade.statistics.TradeStatisticsManager;
-import bisq.core.user.Preferences;
 import bisq.core.user.User;
 
 import bisq.network.p2p.P2PService;
@@ -50,25 +54,41 @@ import bisq.network.p2p.P2PService;
 import bisq.common.ClockWatcher;
 import bisq.common.crypto.KeyRing;
 import bisq.common.handlers.ErrorMessageHandler;
+import bisq.common.handlers.ResultHandler;
 import bisq.common.persistence.PersistenceManager;
 
 import org.bitcoinj.core.Coin;
 
+import javafx.collections.FXCollections;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+
 import javax.annotation.Nullable;
 
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
+import org.mockito.ArgumentCaptor;
+import org.mockito.MockedStatic;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doCallRealMethod;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -76,13 +96,20 @@ class TradeManagerTakeOfferTest {
     private static final long TX_FEE_PER_VBYTE = 10;
 
     private FeeService feeService;
+    private Provider provider;
+    private ClosedTradableManager closedTradableManager;
+    private BsqSwapTradeManager bsqSwapTradeManager;
+    private FailedTradesManager failedTradesManager;
     private TradeManager tradeManager;
     private BtcWalletService btcWalletService;
-    private Preferences preferences;
+    private BsqWalletService bsqWalletService;
     private TxFeeEstimationService txFeeEstimationService;
     private Offer offer;
     private ErrorMessageHandler errorMessageHandler;
+    private TradeResultHandler<Trade> tradeResultHandler;
+    private TradeResultHandler<BsqSwapTrade> bsqSwapTradeResultHandler;
 
+    @SuppressWarnings("unchecked")
     @BeforeEach
     void setUp() {
         Res.setup();
@@ -92,17 +119,20 @@ class TradeManagerTakeOfferTest {
         when(daoStateService.getParamValueAsCoin(any(Param.class), anyInt())).thenReturn(Coin.ZERO);
         feeService = new FeeService(daoStateService, mock(PeriodService.class));
         feeService.updateFeeInfo(TX_FEE_PER_VBYTE, 1);
-        Provider provider = mock(Provider.class);
+        provider = mock(Provider.class);
         when(provider.getFeeService()).thenReturn(feeService);
+        closedTradableManager = mock(ClosedTradableManager.class);
+        bsqSwapTradeManager = mock(BsqSwapTradeManager.class);
+        failedTradesManager = mock(FailedTradesManager.class);
 
         btcWalletService = mock(BtcWalletService.class);
-        preferences = mock(Preferences.class);
-        txFeeEstimationService = new TxFeeEstimationService(feeService, btcWalletService, preferences);
+        bsqWalletService = mock(BsqWalletService.class);
+        txFeeEstimationService = new TxFeeEstimationService(feeService, btcWalletService, bsqWalletService);
 
         tradeManager = spy(new TradeManager(mock(User.class), mock(KeyRing.class), btcWalletService,
-                mock(BsqWalletService.class), mock(OpenOfferManager.class), mock(OfferFilterService.class),
-                mock(ClosedTradableManager.class),
-                mock(BsqSwapTradeManager.class), mock(FailedTradesManager.class), mock(P2PService.class),
+                bsqWalletService, mock(OpenOfferManager.class), mock(OfferFilterService.class),
+                closedTradableManager,
+                bsqSwapTradeManager, failedTradesManager, mock(P2PService.class),
                 mock(PriceFeedService.class), mock(DelayedPayoutTxReceiverService.class),
                 mock(TradeStatisticsManager.class), mock(TradeUtil.class), mock(MediatorManager.class),
                 provider, mock(ClockWatcher.class), mock(PersistenceManager.class),
@@ -113,12 +143,14 @@ class TradeManagerTakeOfferTest {
         when(offer.getId()).thenReturn("offerId");
         doReturn(false).when(tradeManager).wasOfferAlreadyUsedInTrade("offerId");
         errorMessageHandler = mock(ErrorMessageHandler.class);
+        tradeResultHandler = mock(TradeResultHandler.class);
+        bsqSwapTradeResultHandler = mock(TradeResultHandler.class);
     }
 
     // The taker contacts the maker only up to 2 * 212 vbytes * fee rate, the most that makers up to
     // v1.10.11 accept. The taker averages its fee tx vsize with the 233 vbytes deposit tx, so a fee tx
     // from 617 vbytes on exceeds that.
-    // The preference for the taker fee in BSQ adds 70 vbytes to the estimate; the check itself
+    // Paying the taker fee in BSQ adds 70 vbytes to the estimate; the check itself
     // does not depend on the fee currency. Both ends of the range scale with the fee rate, and at
     // 2 sat/vbyte the smallest fee, 2 * 233 = 466 sat, is still above the absolute minimum of 424 sat.
     @ParameterizedTest
@@ -141,10 +173,9 @@ class TradeManagerTakeOfferTest {
                                                           boolean payFeeInBtc,
                                                           boolean acceptedByMaker) throws Exception {
         feeService.updateFeeInfo(feeRate, 1);
-        when(btcWalletService.getEstimatedFeeTxVsize(any(), any())).thenReturn(feeTxVsize);
-        when(preferences.isPayFeeInBtc()).thenReturn(payFeeInBtc);
+        when(btcWalletService.getEstimatedFeeTxVsize(any(), any(), any())).thenReturn(feeTxVsize);
         Coin tradeTxFee = txFeeEstimationService.getEstimatedFeeAndTxVsizeForTaker(Coin.valueOf(1_000_000),
-                Coin.valueOf(5_000)).first;
+                Coin.valueOf(5_000), payFeeInBtc).first;
 
         takeOffer(tradeTxFee);
 
@@ -162,10 +193,9 @@ class TradeManagerTakeOfferTest {
     })
     void feeRateChangeAfterTheEstimateMovesTheTradeTxFeeOutOfTheRange(long feeRateAtTakeOffer,
                                                                       String refusalKey) throws Exception {
-        when(btcWalletService.getEstimatedFeeTxVsize(any(), any())).thenReturn(175);
-        when(preferences.isPayFeeInBtc()).thenReturn(true);
+        when(btcWalletService.getEstimatedFeeTxVsize(any(), any(), any())).thenReturn(175);
         Coin tradeTxFee = txFeeEstimationService.getEstimatedFeeAndTxVsizeForTaker(Coin.valueOf(1_000_000),
-                Coin.valueOf(5_000)).first;
+                Coin.valueOf(5_000), true).first;
         assertEquals(2_330, tradeTxFee.value);
         feeService.updateFeeInfo(feeRateAtTakeOffer, 1);
 
@@ -210,6 +240,282 @@ class TradeManagerTakeOfferTest {
         assertRefusal("takeOffer.failed.tradeTxFeeTooLow");
     }
 
+    // Too many unconfirmed transactions in one of the two wallets block a take
+    @ParameterizedTest
+    @CsvSource({
+            "false, false, false",
+            "true, false, true",
+            "false, true, true"
+    })
+    void unconfirmedTransactionsLimitOfEitherWalletCounts(boolean btcLimitHit,
+                                                          boolean bsqLimitHit,
+                                                          boolean expectedLimitHit) {
+        when(btcWalletService.isUnconfirmedTransactionsLimitHit()).thenReturn(btcLimitHit);
+        when(bsqWalletService.isUnconfirmedTransactionsLimitHit()).thenReturn(bsqLimitHit);
+
+        assertEquals(expectedLimitHit, tradeManager.isUnconfirmedTransactionsLimitHit());
+
+        tradeManager.checkOfferAvailability(offer, false, mock(ResultHandler.class), errorMessageHandler);
+
+        assertRefusal(expectedLimitHit ? "shared.unconfirmedTransactionsLimitReached" : null);
+    }
+
+    // Two takes of one offer can wait for the answer of the maker at the same time. Both have passed the check
+    // of the offer at their start. The take whose answer arrives second must not create a second trade with the
+    // ID of the offer.
+    @Test
+    void aTakeCreatesNoTradeForAnOfferWhichWasUsedInATradeWhileTheMakerWasAsked() {
+        takeOffer(Coin.valueOf(2_330));
+        ResultHandler availabilityAnswer = availabilityAnswer();
+        doReturn(true).when(tradeManager).wasOfferAlreadyUsedInTrade("offerId");
+
+        availabilityAnswer.handleResult();
+
+        verify(errorMessageHandler).handleErrorMessage(Res.get("offerbook.warning.offerWasAlreadyUsedInTrade"));
+        verify(tradeResultHandler, never()).handleResult(any());
+        assertTrue(tradeManager.getObservableList().isEmpty());
+    }
+
+    // The check of the offer and the list of the trades are the real ones here. Only the trade protocols are
+    // replaced, so that no protocol starts. Both takes pass the check at their start. The answer of the maker for
+    // the first take creates its trade, and the answer for the second take arrives after that.
+    @Test
+    void theSecondOfTwoTakesOfOneOfferWhichWaitForTheMakerCreatesNoTrade() {
+        useTheRealCheckOfAUsedOffer();
+        stubWhatTheCreationOfABisqV1TradeReads();
+        BuyerAsTakerProtocol protocolOfFirstTake = mock(BuyerAsTakerProtocol.class);
+        BuyerAsTakerProtocol protocolOfSecondTake = mock(BuyerAsTakerProtocol.class);
+
+        try (MockedStatic<TradeProtocolFactory> factory = mockStatic(TradeProtocolFactory.class)) {
+            factory.when(() -> TradeProtocolFactory.getNewTradeProtocol(any()))
+                    .thenReturn(protocolOfFirstTake, protocolOfSecondTake);
+            takeOffer(Coin.valueOf(2_330));
+            takeOffer(Coin.valueOf(2_330));
+            ArgumentCaptor<ResultHandler> answers = ArgumentCaptor.forClass(ResultHandler.class);
+            verify(offer, times(2)).checkOfferAvailability(any(), answers.capture(), any());
+            when(offer.getState()).thenReturn(Offer.State.AVAILABLE);
+
+            answers.getAllValues().get(0).handleResult();
+            answers.getAllValues().get(1).handleResult();
+        }
+
+        assertEquals(1, tradeManager.getObservableList().size());
+        verify(tradeResultHandler).handleResult(tradeManager.getObservableList().get(0));
+        verify(protocolOfFirstTake).onTakeOffer();
+        verify(protocolOfFirstTake, never()).reset();
+        verify(protocolOfSecondTake, never()).onTakeOffer();
+        verify(errorMessageHandler).handleErrorMessage(Res.get("offerbook.warning.offerWasAlreadyUsedInTrade"));
+    }
+
+    // The trade of the first take has failed and is in no list any more when the maker answers the second take,
+    // as after the user has deleted a failed trade. The check of a used offer does not refuse the second take
+    // then. The take creates no trade, as the offer has got a trade protocol since its start.
+    @Test
+    void aTakeCreatesNoTradeAfterAnotherTakeHasCreatedATradeWhichIsInNoListAnyMore() {
+        useTheRealCheckOfAUsedOffer();
+        stubWhatTheCreationOfABisqV1TradeReads();
+        BuyerAsTakerProtocol protocolOfFirstTake = mock(BuyerAsTakerProtocol.class);
+        BuyerAsTakerProtocol protocolOfSecondTake = mock(BuyerAsTakerProtocol.class);
+
+        try (MockedStatic<TradeProtocolFactory> factory = mockStatic(TradeProtocolFactory.class)) {
+            factory.when(() -> TradeProtocolFactory.getNewTradeProtocol(any()))
+                    .thenReturn(protocolOfFirstTake, protocolOfSecondTake);
+            takeOffer(Coin.valueOf(2_330));
+            takeOffer(Coin.valueOf(2_330));
+            List<ResultHandler> answers = availabilityAnswers(2);
+
+            answers.get(0).handleResult();
+            // The failed trades are a mock which keeps nothing
+            tradeManager.onMoveInvalidTradeToFailedTrades(tradeManager.getObservableList().get(0));
+            assertFalse(tradeManager.wasOfferAlreadyUsedInTrade("offerId"));
+            answers.get(1).handleResult();
+        }
+
+        assertTrue(tradeManager.getObservableList().isEmpty());
+        verify(tradeResultHandler).handleResult(any());
+        verify(protocolOfFirstTake, never()).reset();
+        verify(protocolOfSecondTake, never()).onTakeOffer();
+        verify(errorMessageHandler).handleErrorMessage(Res.get("offerbook.warning.offerWasAlreadyUsedInTrade"));
+    }
+
+    @Test
+    void aBsqSwapTakeCreatesNoTradeForAnOfferWhichWasUsedInATradeWhileTheMakerWasAsked() {
+        tradeManager.onTakeBsqSwapOffer(offer,
+                Coin.valueOf(1_000_000),
+                TX_FEE_PER_VBYTE,
+                1_000,
+                1_000,
+                false,
+                bsqSwapTradeResultHandler,
+                errorMessageHandler);
+        ResultHandler availabilityAnswer = availabilityAnswer();
+        doReturn(true).when(tradeManager).wasOfferAlreadyUsedInTrade("offerId");
+
+        availabilityAnswer.handleResult();
+
+        verify(errorMessageHandler).handleErrorMessage(Res.get("offerbook.warning.offerWasAlreadyUsedInTrade"));
+        verify(bsqSwapTradeResultHandler, never()).handleResult(any());
+    }
+
+    // The check of the offer and the bookkeeping of the trade protocols are the real ones here. Only the protocols
+    // are replaced, so that no swap starts. Both takes pass the check of the offer at their start. The answer of the
+    // maker for the first take creates its swap, and the answer for the second take arrives after that.
+    @Test
+    void theSecondOfTwoBsqSwapTakesOfOneOfferWhichWaitForTheMakerCreatesNoTrade() {
+        useTheRealCheckOfAUsedOffer();
+        List<BsqSwapBuyerAsTakerProtocol> protocols;
+
+        try (MockedStatic<TradeProtocolFactory> factory = mockStatic(TradeProtocolFactory.class)) {
+            protocols = bsqSwapProtocols(factory);
+            takeBsqSwapOffer();
+            takeBsqSwapOffer();
+            List<ResultHandler> answers = availabilityAnswers(2);
+
+            answers.get(0).handleResult();
+            answers.get(1).handleResult();
+        }
+
+        verify(bsqSwapTradeResultHandler).handleResult(any());
+        assertEquals(1, protocols.size());
+        verify(protocols.get(0)).onTakeOffer();
+        verify(protocols.get(0), never()).reset();
+        verify(errorMessageHandler).handleErrorMessage(Res.get("offerbook.warning.offerWasAlreadyUsedInTrade"));
+    }
+
+    // A node stores a BSQ swap trade only when the swap has completed. A take which starts while the swap of an
+    // earlier take of the offer is on its way is refused before the maker is asked, so that it cannot end that swap.
+    // The callers check the offer before they start the take, and refuse it with the reason.
+    @Test
+    void aBsqSwapTakeIsRefusedWhileASwapOfTheOfferIsOnItsWay() {
+        useTheRealCheckOfAUsedOffer();
+        List<BsqSwapBuyerAsTakerProtocol> protocols;
+
+        try (MockedStatic<TradeProtocolFactory> factory = mockStatic(TradeProtocolFactory.class)) {
+            protocols = bsqSwapProtocols(factory);
+            takeBsqSwapOffer();
+            availabilityAnswers(1).get(0).handleResult();
+
+            assertTrue(tradeManager.wasOfferAlreadyUsedInTrade("offerId"));
+            assertThrows(IllegalArgumentException.class, this::takeBsqSwapOffer);
+        }
+
+        verify(offer).checkOfferAvailability(any(), any(), any());
+        assertEquals(1, protocols.size());
+        verify(protocols.get(0), never()).reset();
+    }
+
+    // A node keeps no trade of a swap which has failed, and the offer of such a swap can be taken again today.
+    // The offer still has the trade protocol of the failed swap. The second check does not refuse the take for
+    // that protocol, as the offer had it when the take started. The new trade resets it.
+    @Test
+    void aBsqSwapOfferCanBeTakenAgainAfterASwapWhichHasFailed() {
+        useTheRealCheckOfAUsedOffer();
+        List<BsqSwapBuyerAsTakerProtocol> protocols;
+
+        try (MockedStatic<TradeProtocolFactory> factory = mockStatic(TradeProtocolFactory.class)) {
+            protocols = bsqSwapProtocols(factory);
+            takeBsqSwapOffer();
+            availabilityAnswers(1).get(0).handleResult();
+            BsqSwapTrade tradeOfFirstTake = (BsqSwapTrade) protocols.get(0).getTradeModel();
+            tradeOfFirstTake.setErrorMessage("The swap has failed");
+            assertTrue(tradeOfFirstTake.hasFailed());
+            assertFalse(tradeManager.wasOfferAlreadyUsedInTrade("offerId"));
+
+            takeBsqSwapOffer();
+            availabilityAnswers(2).get(1).handleResult();
+        }
+
+        verify(bsqSwapTradeResultHandler, times(2)).handleResult(any());
+        verify(protocols.get(0)).reset();
+        verify(protocols.get(1)).onTakeOffer();
+        verify(errorMessageHandler, never()).handleErrorMessage(anyString());
+    }
+
+    // The swap of the first of two waiting takes fails before the maker answers the second take. The second check
+    // refuses the second take, as the offer has got a trade protocol since its start.
+    @Test
+    void aBsqSwapTakeCreatesNoTradeAfterAnotherTakeHasCreatedASwapWhichHasFailedSinceItsStart() {
+        useTheRealCheckOfAUsedOffer();
+        List<BsqSwapBuyerAsTakerProtocol> protocols;
+
+        try (MockedStatic<TradeProtocolFactory> factory = mockStatic(TradeProtocolFactory.class)) {
+            protocols = bsqSwapProtocols(factory);
+            takeBsqSwapOffer();
+            takeBsqSwapOffer();
+            List<ResultHandler> answers = availabilityAnswers(2);
+
+            answers.get(0).handleResult();
+            protocols.get(0).getTradeModel().setErrorMessage("The swap has failed");
+            assertFalse(tradeManager.wasOfferAlreadyUsedInTrade("offerId"));
+            answers.get(1).handleResult();
+        }
+
+        verify(bsqSwapTradeResultHandler).handleResult(any());
+        assertEquals(1, protocols.size());
+        verify(protocols.get(0), never()).reset();
+        verify(errorMessageHandler).handleErrorMessage(Res.get("offerbook.warning.offerWasAlreadyUsedInTrade"));
+    }
+
+    // The trade protocols of the BSQ swaps which the trade manager creates, in the order of their creation. Each one
+    // returns its trade.
+    private static List<BsqSwapBuyerAsTakerProtocol> bsqSwapProtocols(MockedStatic<TradeProtocolFactory> factory) {
+        List<BsqSwapBuyerAsTakerProtocol> protocols = new ArrayList<>();
+        factory.when(() -> TradeProtocolFactory.getNewTradeProtocol(any())).thenAnswer(invocation -> {
+            BsqSwapBuyerAsTakerProtocol protocol = mock(BsqSwapBuyerAsTakerProtocol.class);
+            doReturn(invocation.getArgument(0)).when(protocol).getTradeModel();
+            protocols.add(protocol);
+            return protocol;
+        });
+        return protocols;
+    }
+
+    private void useTheRealCheckOfAUsedOffer() {
+        doCallRealMethod().when(tradeManager).wasOfferAlreadyUsedInTrade("offerId");
+        when(bsqSwapTradeManager.getObservableList()).thenReturn(FXCollections.observableArrayList());
+        when(failedTradesManager.getObservableList()).thenReturn(FXCollections.observableArrayList());
+        when(closedTradableManager.getObservableList()).thenReturn(FXCollections.observableArrayList());
+    }
+
+    private void stubWhatTheCreationOfABisqV1TradeReads() {
+        when(provider.getUser()).thenReturn(mock(User.class));
+        when(provider.getKeyRing()).thenReturn(mock(KeyRing.class));
+        MediatorManager mediatorManager = mock(MediatorManager.class);
+        when(mediatorManager.getDisputeAgentByNodeAddress(any())).thenReturn(Optional.empty());
+        when(provider.getMediatorManager()).thenReturn(mediatorManager);
+        RefundAgentManager refundAgentManager = mock(RefundAgentManager.class);
+        when(refundAgentManager.getDisputeAgentByNodeAddress(any())).thenReturn(Optional.empty());
+        when(provider.getRefundAgentManager()).thenReturn(refundAgentManager);
+    }
+
+    private void takeBsqSwapOffer() {
+        tradeManager.onTakeBsqSwapOffer(offer,
+                Coin.valueOf(1_000_000),
+                TX_FEE_PER_VBYTE,
+                1_000,
+                1_000,
+                false,
+                bsqSwapTradeResultHandler,
+                errorMessageHandler);
+    }
+
+    // The handlers which the trade manager has passed to the availability requests of the offer, in the order of
+    // the takes, each with the answer that the offer is available
+    private List<ResultHandler> availabilityAnswers(int takes) {
+        ArgumentCaptor<ResultHandler> resultHandlers = ArgumentCaptor.forClass(ResultHandler.class);
+        verify(offer, times(takes)).checkOfferAvailability(any(), resultHandlers.capture(), any());
+        when(offer.getState()).thenReturn(Offer.State.AVAILABLE);
+        return resultHandlers.getAllValues();
+    }
+
+    // The handler which the trade manager has passed to the availability request of the offer, with the answer
+    // that the offer is available
+    private ResultHandler availabilityAnswer() {
+        ArgumentCaptor<ResultHandler> resultHandler = ArgumentCaptor.forClass(ResultHandler.class);
+        verify(offer).checkOfferAvailability(any(), resultHandler.capture(), any());
+        when(offer.getState()).thenReturn(Offer.State.AVAILABLE);
+        return resultHandler.getValue();
+    }
+
     private void assertRefusal(@Nullable String refusalKey) {
         if (refusalKey == null) {
             verify(offer).checkOfferAvailability(any(), any(), any());
@@ -221,7 +527,6 @@ class TradeManagerTakeOfferTest {
         }
     }
 
-    @SuppressWarnings("unchecked")
     private void takeOffer(Coin tradeTxFee) {
         tradeManager.onTakeOffer(Coin.valueOf(1_000_000),
                 tradeTxFee,
@@ -233,7 +538,7 @@ class TradeManagerTakeOfferTest {
                 "paymentAccountId",
                 true,
                 false,
-                mock(TradeResultHandler.class),
+                tradeResultHandler,
                 errorMessageHandler);
     }
 }

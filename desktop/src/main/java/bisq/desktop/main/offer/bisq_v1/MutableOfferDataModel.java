@@ -60,6 +60,7 @@ import bisq.common.util.Utilities;
 
 import org.bitcoinj.core.Coin;
 import org.bitcoinj.core.Transaction;
+import org.bitcoinj.core.TransactionOutput;
 
 import javax.inject.Named;
 
@@ -776,6 +777,11 @@ public abstract class MutableOfferDataModel extends OfferDataModel implements Bs
 
     public boolean isCurrencyForMakerFeeBtc() {
         return offerUtil.isCurrencyForMakerFeeBtc(amount.get());
+    }
+
+    @Override
+    protected Predicate<TransactionOutput> getOutputsExcludedFromFunding() {
+        return isCurrencyForMakerFeeBtc() ? output -> false : bsqWalletService::mayCarryBsq;
     }
 
     boolean isPreferredFeeCurrencyBtc() {

@@ -34,13 +34,17 @@ import bisq.common.util.Hex;
 
 import com.google.protobuf.ByteString;
 
+import com.google.common.primitives.Longs;
+
 import java.security.PublicKey;
 
 import java.util.Collections;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.TreeMap;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
 
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
@@ -50,6 +54,7 @@ import org.jetbrains.annotations.VisibleForTesting;
 
 import javax.annotation.Nullable;
 
+import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.base.Preconditions.checkNotNull;
 
 @EqualsAndHashCode
@@ -57,6 +62,10 @@ import static com.google.common.base.Preconditions.checkNotNull;
 @Slf4j
 public final class Alert implements ProtectedStoragePayload, ExpirablePayload {
     public static final long TTL = TimeUnit.DAYS.toMillis(90);
+    // The date of publishing is kept in the extra data, so the alert signature covers it, unlike the creation date of
+    // the storage entry
+    static final String SIGNED_DATE_KEY = "alertDate";
+    private static final Pattern SIGNED_DATE_PATTERN = Pattern.compile("\\d{1,19}");
 
     private final String message;
     private final boolean isUpdateInfo;
@@ -100,7 +109,6 @@ public final class Alert implements ProtectedStoragePayload, ExpirablePayload {
 
     ///////////////////////////////////////////////////////////////////////////////////////////
     // PROTO BUFFER
-
     ///////////////////////////////////////////////////////////////////////////////////////////
 
     @VisibleForTesting
@@ -235,17 +243,36 @@ public final class Alert implements ProtectedStoragePayload, ExpirablePayload {
     }
 
     void setAlertSignature(String alertSignature) {
-        TreeMap<String, String> newExtraDataMap = extraDataMap == null ?
-                new TreeMap<>() :
-                new TreeMap<>(extraDataMap);
-        newExtraDataMap.put(AlertSignature.EXTRA_DATA_KEY, alertSignature);
-        ExtraDataMapValidator.validate(newExtraDataMap);
-        extraDataMap = newExtraDataMap;
+        putExtraData(AlertSignature.EXTRA_DATA_KEY, alertSignature);
     }
 
     @Nullable
     String getAlertSignature() {
         return extraDataMap == null ? null : extraDataMap.get(AlertSignature.EXTRA_DATA_KEY);
+    }
+
+    // Milliseconds since the epoch, as decimal digits
+    void setSignedDate(long signedDate) {
+        checkArgument(signedDate > 0, "signedDate must be positive");
+        putExtraData(SIGNED_DATE_KEY, Long.toString(signedDate));
+    }
+
+    OptionalLong getSignedDate() {
+        String signedDate = extraDataMap == null ? null : extraDataMap.get(SIGNED_DATE_KEY);
+        if (signedDate == null || !SIGNED_DATE_PATTERN.matcher(signedDate).matches()) {
+            return OptionalLong.empty();
+        }
+        Long date = Longs.tryParse(signedDate);
+        return date == null ? OptionalLong.empty() : OptionalLong.of(date);
+    }
+
+    private void putExtraData(String key, String value) {
+        TreeMap<String, String> newExtraDataMap = extraDataMap == null ?
+                new TreeMap<>() :
+                new TreeMap<>(extraDataMap);
+        newExtraDataMap.put(key, value);
+        ExtraDataMapValidator.validate(newExtraDataMap);
+        extraDataMap = newExtraDataMap;
     }
 
     public boolean isNewVersion(Preferences preferences) {

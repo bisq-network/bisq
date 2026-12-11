@@ -2,6 +2,7 @@ package bisq.core.offer;
 
 import bisq.core.api.CoreContext;
 import bisq.core.btc.wallet.BtcWalletService;
+import bisq.core.monetary.Price;
 import bisq.core.offer.availability.AvailabilityResult;
 import bisq.core.offer.availability.messages.OfferAvailabilityRequest;
 import bisq.core.offer.bisq_v1.OfferPayload;
@@ -235,6 +236,7 @@ public class OpenOfferManagerTest {
 
         Offer offer = mock(Offer.class);
         when(offer.isBsqSwapOffer()).thenReturn(true);
+        when(offer.getPrice()).thenReturn(Price.valueOf("BSQ", 100_000L));
         when(offer.getOfferPayload()).thenReturn(Optional.empty());
         OpenOffer openOffer = new OpenOffer(offer);
         NodeAddress peer = new NodeAddress("taker.onion", 9999);
@@ -291,6 +293,7 @@ public class OpenOfferManagerTest {
         Offer offer = mock(Offer.class);
         when(offer.getId()).thenReturn("offer-id");
         when(offer.isBsqSwapOffer()).thenReturn(true);
+        when(offer.getPrice()).thenReturn(Price.valueOf("BSQ", 100_000L));
         OpenOffer openOffer = new OpenOffer(offer);
         NodeAddress peer = new NodeAddress("taker.onion", 9999);
         OfferAvailabilityRequest request = new OfferAvailabilityRequest("offer-id",

@@ -92,9 +92,13 @@ class RequestDataHandler implements MessageListener {
     private final P2PDataStorage dataStorage;
     private final PeerManager peerManager;
     private final Listener listener;
+    private final GetDataRequestExclusions exclusions;
     private Timer timeoutTimer;
     private final int nonce = new Random().nextInt();
     private boolean stopped;
+    // The connection which carried the request, known once the send succeeded
+    @Nullable
+    private Connection requestConnection;
 
 
     ///////////////////////////////////////////////////////////////////////////////////////////
@@ -104,11 +108,13 @@ class RequestDataHandler implements MessageListener {
     RequestDataHandler(NetworkNode networkNode,
                        P2PDataStorage dataStorage,
                        PeerManager peerManager,
-                       Listener listener) {
+                       Listener listener,
+                       GetDataRequestExclusions exclusions) {
         this.networkNode = networkNode;
         this.dataStorage = dataStorage;
         this.peerManager = peerManager;
         this.listener = listener;
+        this.exclusions = exclusions;
     }
 
     public void cancel() {
@@ -131,6 +137,8 @@ class RequestDataHandler implements MessageListener {
             else
                 getDataRequest = dataStorage.buildGetUpdatedDataRequest(networkNode.getNodeAddress(), nonce);
 
+            exclusions.applyTo(getDataRequest);
+
             if (timeoutTimer == null) {
                 timeoutTimer = UserThread.runAfter(() -> {  // setup before sending to avoid race conditions
                             if (!stopped) {
@@ -149,12 +157,20 @@ class RequestDataHandler implements MessageListener {
             getDataRequestType = getDataRequest.getClass().getSimpleName();
             log.info("\n\n>> We send a {} to peer {}\n", getDataRequestType, nodeAddress);
             networkNode.addMessageListener(this);
-            SettableFuture<Connection> future = networkNode.sendMessage(nodeAddress, getDataRequest, false);
+            SettableFuture<Connection> future = networkNode.sendMessage(nodeAddress, getDataRequest);
             //noinspection UnstableApiUsage
             Futures.addCallback(future, new FutureCallback<>() {
                 @Override
                 public void onSuccess(Connection connection) {
                     if (!stopped) {
+                        // A connection which stopped meanwhile drops the request without an error. Its close may
+                        // have arrived already, before we knew it as the request connection.
+                        if (connection.isStopped()) {
+                            handleFault("Sending getDataRequest to " + nodeAddress + " failed. The connection was closed.",
+                                    nodeAddress, CloseConnectionReason.SEND_MSG_FAILURE);
+                            return;
+                        }
+                        requestConnection = connection;
                         log.trace("Send {} to {} succeeded.", getDataRequest, nodeAddress);
                     } else {
                         log.trace("We have stopped already. We ignore that networkNode.sendMessage.onSuccess call." +
@@ -193,13 +209,13 @@ class RequestDataHandler implements MessageListener {
                     connection.getPeersNodeAddressOptional().get().equals(peersNodeAddress)) {
                 if (!stopped) {
                     long ts1 = System.currentTimeMillis();
-                    boolean isTrustedSeedNodeResponse = isTrustedSeedNodeResponse(connection);
-
-                    if (isSeedNode && !isTrustedSeedNodeResponse) {
-                        handleFault("We received a GetDataResponse for seed node " + peersNodeAddress +
-                                        " from a non-outbound connection. We ignore it.",
-                                peersNodeAddress,
-                                CloseConnectionReason.RULE_VIOLATION);
+                    // We sent the request on an outbound connection, and the peer answers on it. Any peer can claim
+                    // the address of another node on an inbound connection, so its response must neither complete
+                    // nor end the request. We do not require the request connection itself, as the response can
+                    // arrive before the success of the send tells us that connection.
+                    if (!isOutboundConnectionToRequestedNode(connection)) {
+                        log.warn("We received a GetDataResponse for {} from a non-outbound connection. We ignore it.",
+                                peersNodeAddress);
                         return;
                     }
 
@@ -216,9 +232,10 @@ class RequestDataHandler implements MessageListener {
                             return;
                         }
 
+                        // The response of a seed node on the request connection is the trusted one
                         dataStorage.processGetDataResponse(getDataResponse,
                                 connection.getPeersNodeAddressOptional().get(),
-                                isTrustedSeedNodeResponse);
+                                isSeedNode, exclusions);
 
                         cleanup();
                         listener.onComplete(getDataResponse.isWasTruncated());
@@ -243,13 +260,28 @@ class RequestDataHandler implements MessageListener {
         cleanup();
     }
 
+    void onPeerBanned() {
+        if (!stopped) {
+            handleFault("The requested node " + peersNodeAddress + " is banned", peersNodeAddress,
+                    CloseConnectionReason.PEER_BANNED);
+        }
+    }
+
+    // Only the close of the connection which carried the request ends it. Other connections with the same address
+    // can exist: inbound ones whose peer claims the address, and further outbound ones, such as a stopped one whose
+    // close arrives after we dialed anew.
+    boolean isRequestConnection(Connection connection) {
+        return connection == requestConnection;
+    }
+
     ///////////////////////////////////////////////////////////////////////////////////////////
     // Private
     ///////////////////////////////////////////////////////////////////////////////////////////
 
-    private boolean isTrustedSeedNodeResponse(Connection connection) {
-        return isSeedNode &&
-                connection instanceof OutboundConnection &&
+    // An outbound connection binds the address which we dialed before it reads from the peer. An inbound connection
+    // has the address which the peer claims.
+    private boolean isOutboundConnectionToRequestedNode(Connection connection) {
+        return connection instanceof OutboundConnection &&
                 connection.getPeersNodeAddressOptional().isPresent() &&
                 connection.getPeersNodeAddressOptional().get().equals(peersNodeAddress);
     }

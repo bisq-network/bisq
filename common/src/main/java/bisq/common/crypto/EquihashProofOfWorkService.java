@@ -68,7 +68,14 @@ public class EquihashProofOfWorkService extends ProofOfWorkService {
 
         byte[] seed = getSeed(proofOfWork.getPayload(), proofOfWork.getChallenge());
         var puzzle = new Equihash(90, 5, scaledDifficulty).puzzle(seed);
-        return puzzle.deserializeSolution(proofOfWork.getSolution()).verify();
+        Equihash.Puzzle.Solution solution;
+        try {
+            solution = puzzle.deserializeSolution(proofOfWork.getSolution());
+        } catch (IllegalArgumentException e) {
+            // The proof of work comes from a peer. A solution which cannot be read is not a valid one.
+            return false;
+        }
+        return solution.verify();
     }
 
     private static double scaledDifficulty(double difficulty) {

@@ -2,22 +2,28 @@ package bisq.gradle.regtest_plugin
 
 import org.gradle.api.Plugin
 import org.gradle.api.Project
+import org.gradle.api.file.ArchiveOperations
 import org.gradle.api.file.Directory
 import org.gradle.api.file.DuplicatesStrategy
 import org.gradle.api.file.RegularFile
 import org.gradle.api.provider.Provider
 import org.gradle.api.tasks.Copy
+import org.gradle.api.tasks.Exec
 import org.gradle.api.tasks.Sync
 import org.gradle.jvm.toolchain.JavaLanguageVersion
 import org.gradle.jvm.toolchain.JavaToolchainService
 import org.gradle.jvm.toolchain.JvmImplementation
 import org.gradle.jvm.toolchain.JvmVendorSpec
 import org.gradle.kotlin.dsl.register
+import org.gradle.process.CommandLineArgumentProvider
 import java.io.File
 import javax.inject.Inject
 
 @Suppress("unused")
-class RegtestPlugin @Inject constructor(private val javaToolchainService: JavaToolchainService) : Plugin<Project> {
+class RegtestPlugin @Inject constructor(
+    private val javaToolchainService: JavaToolchainService,
+    private val archiveOperations: ArchiveOperations
+) : Plugin<Project> {
 
     companion object {
         const val RPC_USER = "bisqdao"
@@ -26,8 +32,16 @@ class RegtestPlugin @Inject constructor(private val javaToolchainService: JavaTo
 
     override fun apply(project: Project) {
         val initialDaoSetupTask = project.tasks.register<Copy>("initialDaoSetup") {
-            from(project.zipTree("docs/dao-setup.zip"))
-            into(project.layout.projectDirectory.dir(".localnet"))
+            val destinationDir: Directory = project.layout.projectDirectory.dir(".localnet")
+            val successMarkerFile: RegularFile = project.layout.projectDirectory.dir(".localnet")
+                .file("success.marker")
+
+            onlyIf {
+                !successMarkerFile.asFile.exists()
+            }
+
+            from(archiveOperations.zipTree("docs/dao-setup.zip"))
+            into(destinationDir)
 
             exclude("dao-setup/Bitcoin-regtest/bitcoin.conf")
 
@@ -40,30 +54,72 @@ class RegtestPlugin @Inject constructor(private val javaToolchainService: JavaTo
             includeEmptyDirs = false
             duplicatesStrategy = DuplicatesStrategy.EXCLUDE
 
-            doLast {
-                val blockNotifyFile = project.layout.projectDirectory
-                    .dir(".localnet")
-                    .dir("bitcoind")
-                    .file("blocknotify")
-                    .asFile
-                blockNotifyFile.appendText("echo exit 0")
+            val localnetDir = project.layout.projectDirectory.dir(".localnet")
+            val blockNotifyFile = localnetDir.dir("bitcoind").file("blocknotify")
+            val bitcoind2Dir = localnetDir.dir("bitcoind2")
 
-                project.layout.projectDirectory
-                    .dir(".localnet")
-                    .dir("bitcoind2")
-                    .asFile
+            doLast {
+                blockNotifyFile.asFile
+                    .appendText("echo exit 0")
+
+                bitcoind2Dir.asFile
                     .mkdirs()
+
+                successMarkerFile.asFile
+                    .writeText("1")
             }
         }
 
+        project.tasks.register<Exec>("startBitcoind") {
+            dependsOn(initialDaoSetupTask)
+
+            executable = "bitcoind"
+
+            val dataDir: Directory = project.layout.projectDirectory
+                .dir(".localnet")
+                .dir("bitcoind")
+            val port = 18444
+            val onionPort = 18445
+            val rpcBindPort = 18443
+
+            argumentProviders.add(
+                CommandLineArgumentProvider {
+                    listOf(
+                        "-datadir=${dataDir.asFile.absolutePath}",
+                        "-regtest",
+
+                        "-port=$port",
+                        "-bind=127.0.0.1:$port",
+                        "-bind=127.0.0.1:$onionPort=onion",
+
+                        "-prune=0",
+                        "-txindex=1",
+                        "-peerbloomfilters=1",
+                        "-server",
+
+                        "-rpcbind=127.0.0.1:$rpcBindPort",
+                        "-rpcuser=$RPC_USER",
+                        "-rpcpassword=$RPC_PASSWORD",
+
+                        // bitcoind runs the command with the shell, so the path is quoted
+                        "-blocknotify='${dataDir.asFile.absolutePath}/blocknotify' %s"
+                    )
+                }
+            )
+        }
+
+        // The node of startBitcoind with the same arguments, but in the background, for startRegtest and the Makefile.
+        // The seed nodes of startRegtest are full DAO nodes and need its RPC.
         val startFirstBitcoindTask = project.tasks.register<StartBitcoindTask>("startFirstRegtestBitcoind") {
             dependsOn(initialDaoSetupTask)
             pidFile.set(project.layout.projectDirectory.file(".localnet/bitcoind.pid"))
 
-            dataDirectory.set(project.layout.projectDirectory.dir(".localnet/bitcoind"))
+            val dataDir: Directory = project.layout.projectDirectory.dir(".localnet/bitcoind")
+            dataDirectory.set(dataDir)
             rpcUser.set(RPC_USER)
             rpcPassword.set(RPC_PASSWORD)
-            blockNotifyArg.set(".localnet/bitcoind/blocknotify %s")
+            // Absolute, as bitcoind runs it in the directory in which Gradle was started, and quoted for the shell
+            blockNotifyArg.set("'${dataDir.asFile.absolutePath}/blocknotify' %s")
         }
 
         val stopFirstBitcoindTask = project.tasks.register<KillTask>("stopFirstRegtestBitcoind") {

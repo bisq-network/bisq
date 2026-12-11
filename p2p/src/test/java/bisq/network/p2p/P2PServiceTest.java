@@ -24,7 +24,9 @@ import bisq.network.p2p.mocks.MockMailboxPayload;
 import bisq.network.p2p.mocks.MockPayload;
 import bisq.network.p2p.mocks.MockSignaturePubKeyProvidingMailboxPayload;
 import bisq.network.p2p.network.Connection;
+import bisq.network.p2p.network.ConnectionState;
 import bisq.network.p2p.network.NetworkNode;
+import bisq.network.p2p.network.RuleViolation;
 import bisq.network.p2p.peers.Broadcaster;
 import bisq.network.p2p.peers.PeerManager;
 import bisq.network.p2p.peers.getdata.RequestDataManager;
@@ -32,9 +34,11 @@ import bisq.network.p2p.peers.keepalive.KeepAliveManager;
 import bisq.network.p2p.peers.peerexchange.PeerExchangeManager;
 import bisq.network.p2p.storage.P2PDataStorage;
 
+import bisq.common.crypto.CryptoException;
 import bisq.common.crypto.KeyRing;
 import bisq.common.crypto.PubKeyRing;
 import bisq.common.crypto.SealedAndSigned;
+import bisq.common.proto.ProtobufferException;
 import bisq.common.proto.network.NetworkEnvelope;
 
 import java.security.KeyPair;
@@ -47,6 +51,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.lang.reflect.Field;
 
 import org.junit.jupiter.api.Test;
+
+import javax.annotation.Nullable;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -80,6 +86,7 @@ public class P2PServiceTest {
 
         assertSame(fixture.decryptedMessageWithPubKey, receivedMessage.get());
         assertEquals(ENVELOPE_SENDER, receivedSender.get());
+        verify(fixture.connectionState).onDirectMessageVerified();
         verify(fixture.connection).maybeHandleSupportedCapabilitiesMessage(same(fixture.payload));
     }
 
@@ -96,6 +103,7 @@ public class P2PServiceTest {
         fixture.p2PService.onMessage(fixture.sealedMessage, fixture.connection);
 
         assertFalse(listenerCalled.get());
+        verify(fixture.connection).reportInvalidRequest(RuleViolation.SENDER_VERIFICATION_FAILED);
         verify(fixture.connection, never()).maybeHandleSupportedCapabilitiesMessage(any(NetworkEnvelope.class));
     }
 
@@ -112,6 +120,7 @@ public class P2PServiceTest {
         fixture.p2PService.onMessage(fixture.sealedMessage, fixture.connection);
 
         assertFalse(listenerCalled.get());
+        verify(fixture.connection).reportInvalidRequest(RuleViolation.SENDER_VERIFICATION_FAILED);
         verify(fixture.connection, never()).maybeHandleSupportedCapabilitiesMessage(any(NetworkEnvelope.class));
     }
 
@@ -132,6 +141,7 @@ public class P2PServiceTest {
         fixture.p2PService.onMessage(fixture.sealedMessage, fixture.connection);
 
         assertFalse(listenerCalled.get());
+        verify(fixture.connection).reportInvalidRequest(RuleViolation.SENDER_VERIFICATION_FAILED);
         verify(fixture.connection, never()).maybeHandleSupportedCapabilitiesMessage(any(NetworkEnvelope.class));
     }
 
@@ -167,6 +177,55 @@ public class P2PServiceTest {
 
         assertEquals(ENVELOPE_SENDER, receivedSender.get());
         verify(fixture.connection).maybeHandleSupportedCapabilitiesMessage(same(fixture.payload));
+    }
+
+    @Test
+    public void onMessageClosesConnectionWhenDecryptionFails() throws Exception {
+        DirectReceiveFixture fixture = new DirectReceiveFixture(new MockPayload("msg"),
+                ENVELOPE_SENDER,
+                ENVELOPE_SENDER,
+                new CryptoException("test"));
+        AtomicBoolean listenerCalled = new AtomicBoolean();
+        fixture.p2PService.addDecryptedDirectMessageListener((decryptedMessageWithPubKey, senderNodeAddress) ->
+                listenerCalled.set(true));
+
+        fixture.p2PService.onMessage(fixture.sealedMessage, fixture.connection);
+
+        assertFalse(listenerCalled.get());
+        verify(fixture.connection).reportInvalidRequest(RuleViolation.DECRYPTION_FAILED);
+        verify(fixture.connectionState, never()).onDirectMessageVerified();
+        verify(fixture.connection, never()).maybeHandleSupportedCapabilitiesMessage(any(NetworkEnvelope.class));
+    }
+
+    @Test
+    public void onMessageReportsInvalidDataTypeWhenDecryptedPayloadCannotBeParsed() throws Exception {
+        DirectReceiveFixture fixture = new DirectReceiveFixture(new MockPayload("msg"),
+                ENVELOPE_SENDER,
+                ENVELOPE_SENDER,
+                new ProtobufferException("test"));
+        AtomicBoolean listenerCalled = new AtomicBoolean();
+        fixture.p2PService.addDecryptedDirectMessageListener((decryptedMessageWithPubKey, senderNodeAddress) ->
+                listenerCalled.set(true));
+
+        fixture.p2PService.onMessage(fixture.sealedMessage, fixture.connection);
+
+        assertFalse(listenerCalled.get());
+        verify(fixture.connection).reportInvalidRequest(RuleViolation.INVALID_DATA_TYPE);
+        verify(fixture.connection, never()).reportInvalidRequest(RuleViolation.DECRYPTION_FAILED);
+        verify(fixture.connectionState, never()).onDirectMessageVerified();
+        verify(fixture.connection, never()).maybeHandleSupportedCapabilitiesMessage(any(NetworkEnvelope.class));
+    }
+
+    @Test
+    public void uncheckedDecoderFailureReportsInvalidDataTypeBeforePromotion() throws Exception {
+        DirectReceiveFixture fixture = new DirectReceiveFixture(new MockPayload("msg"),
+                ENVELOPE_SENDER, ENVELOPE_SENDER, new IllegalArgumentException("Invalid payload field"));
+
+        fixture.p2PService.onMessage(fixture.sealedMessage, fixture.connection);
+
+        verify(fixture.connection).reportInvalidRequest(RuleViolation.INVALID_DATA_TYPE);
+        verify(fixture.connection, never()).reportInvalidRequest(RuleViolation.DECRYPTION_FAILED);
+        verify(fixture.connectionState, never()).onDirectMessageVerified();
     }
 
     @Test
@@ -236,6 +295,7 @@ public class P2PServiceTest {
         private final NetworkNode networkNode = mock(NetworkNode.class);
         private final EncryptionService encryptionService = mock(EncryptionService.class);
         private final Connection connection = mock(Connection.class);
+        private final ConnectionState connectionState = mock(ConnectionState.class);
         private final PrefixedSealedAndSignedMessage sealedMessage = mock(PrefixedSealedAndSignedMessage.class);
         private final SealedAndSigned sealedAndSigned = mock(SealedAndSigned.class);
         private final NetworkEnvelope payload;
@@ -249,15 +309,35 @@ public class P2PServiceTest {
         }
 
         private DirectReceiveFixture(NetworkEnvelope payload,
+                                     NodeAddress envelopeSender,
+                                     NodeAddress connectionSender,
+                                     Throwable decryptException) throws Exception {
+            this(payload, TestUtils.generateKeyPair().getPublic(), envelopeSender, connectionSender, decryptException);
+        }
+
+        private DirectReceiveFixture(NetworkEnvelope payload,
                                      PublicKey sealedPayloadSignaturePubKey,
                                      NodeAddress envelopeSender,
                                      NodeAddress connectionSender) throws Exception {
+            this(payload, sealedPayloadSignaturePubKey, envelopeSender, connectionSender, null);
+        }
+
+        private DirectReceiveFixture(NetworkEnvelope payload,
+                                     PublicKey sealedPayloadSignaturePubKey,
+                                     NodeAddress envelopeSender,
+                                     NodeAddress connectionSender,
+                                     @Nullable Throwable decryptException) throws Exception {
             this.payload = payload;
             decryptedMessageWithPubKey = new DecryptedMessageWithPubKey(payload, sealedPayloadSignaturePubKey);
             when(sealedMessage.getSealedAndSigned()).thenReturn(sealedAndSigned);
             when(sealedMessage.getSenderNodeAddress()).thenReturn(envelopeSender);
             when(connection.getPeersNodeAddressOptional()).thenReturn(Optional.of(connectionSender));
-            when(encryptionService.decryptAndVerify(sealedAndSigned)).thenReturn(decryptedMessageWithPubKey);
+            when(connection.getConnectionState()).thenReturn(connectionState);
+            if (decryptException != null) {
+                when(encryptionService.decryptAndVerify(sealedAndSigned)).thenThrow(decryptException);
+            } else {
+                when(encryptionService.decryptAndVerify(sealedAndSigned)).thenReturn(decryptedMessageWithPubKey);
+            }
             p2PService = newP2PService(networkNode, encryptionService);
         }
     }

@@ -18,10 +18,20 @@
 package bisq.core.offer;
 
 import bisq.core.offer.bisq_v1.OfferPayload;
+import bisq.core.offer.bsq_swap.BsqSwapOfferPayload;
+import bisq.core.payment.payload.PaymentMethod;
+
+import bisq.network.p2p.NodeAddress;
+
+import bisq.common.crypto.ProofOfWork;
+import bisq.common.crypto.PubKeyRing;
+
+import org.bitcoinj.core.Coin;
 
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -46,5 +56,73 @@ public class OfferTest {
 
         Offer offer = new Offer(payload);
         assertTrue(offer.isRange());
+    }
+
+    @Test
+    public void getVolumeByAmountReturnsNullOnOverflowOrNonPositiveAmount() {
+        BsqSwapOfferPayload bsqPayload = new BsqSwapOfferPayload(
+                "offerId",
+                0L,
+                new NodeAddress("a".repeat(56) + ".onion", 9999),
+                mock(PubKeyRing.class),
+                OfferDirection.SELL,
+                1L,
+                Long.MAX_VALUE,
+                Long.MAX_VALUE,
+                mock(ProofOfWork.class),
+                "1.10.13",
+                4);
+        Offer bsqOffer = new Offer(bsqPayload);
+
+        assertNull(bsqOffer.getVolumeByAmount(Coin.valueOf(Long.MAX_VALUE)));
+        assertNull(bsqOffer.getMinVolume());
+        assertNull(bsqOffer.getVolumeByAmount(Coin.ZERO));
+        assertNull(bsqOffer.getVolumeByAmount(Coin.valueOf(-1)));
+
+        OfferPayload fiatPayload = new OfferPayload(
+                "offerId",
+                0L,
+                new NodeAddress("a".repeat(56) + ".onion", 9999),
+                mock(PubKeyRing.class),
+                OfferDirection.BUY,
+                Long.MAX_VALUE,
+                0.0,
+                false,
+                200_000_000L,
+                200_000_000L,
+                "BTC",
+                "USD",
+                null,
+                null,
+                PaymentMethod.SEPA_ID,
+                "",
+                null,
+                null,
+                null,
+                null,
+                null,
+                "1.10.13",
+                0L,
+                0L,
+                0L,
+                false,
+                0L,
+                0L,
+                0L,
+                0L,
+                false,
+                false,
+                0L,
+                0L,
+                false,
+                null,
+                null,
+                4);
+        Offer fiatOffer = new Offer(fiatPayload);
+
+        assertNull(fiatOffer.getVolumeByAmount(Coin.valueOf(Long.MAX_VALUE)));
+        assertNull(fiatOffer.getMinVolume());
+        assertNull(fiatOffer.getVolumeByAmount(Coin.ZERO));
+        assertNull(fiatOffer.getVolumeByAmount(Coin.valueOf(-1)));
     }
 }

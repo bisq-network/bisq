@@ -21,16 +21,35 @@ import bisq.core.btc.model.RawTransactionInput;
 
 import org.bitcoinj.core.NetworkParameters;
 import org.bitcoinj.core.Transaction;
+import org.bitcoinj.core.TransactionInput;
 import org.bitcoinj.core.TransactionOutPoint;
 import org.bitcoinj.core.TransactionOutput;
 import org.bitcoinj.script.Script;
 import org.bitcoinj.script.ScriptPattern;
 
+import java.util.List;
+
 import lombok.extern.slf4j.Slf4j;
+
+import static com.google.common.base.Preconditions.checkArgument;
+import static com.google.common.base.Preconditions.checkNotNull;
 
 @Slf4j
 public final class WalletUtils {
     private WalletUtils() {
+    }
+
+    public static boolean isNativeP2WPKH(TransactionOutput output) {
+        Script script = output.getScriptPubKey();
+        // A native witness program uses a direct push of the key hash.
+        return ScriptPattern.isP2WPKH(script) && script.getChunks().get(1).isShortestPossiblePushData();
+    }
+
+    static void checkBsqSwapInputs(List<TransactionInput> inputs) {
+        for (TransactionInput input : inputs) {
+            TransactionOutput output = checkNotNull(input.getConnectedOutput(), "Missing spent output for BSQ swap input");
+            checkArgument(isNativeP2WPKH(output), "BSQ swap inputs must spend native P2WPKH outputs");
+        }
     }
 
     /**

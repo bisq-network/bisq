@@ -395,7 +395,7 @@ public class CoreDaoService {
                 vote = null;
                 break;
             default:
-                throw new IllegalArgumentException("vote must be one of accept|reject|ignore: " + voteOpt);
+                throw new IllegalArgumentException("use accept, reject or ignore to set a vote");
         }
         daoFacade.setVote(target, vote);
     }

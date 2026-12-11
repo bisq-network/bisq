@@ -25,6 +25,7 @@ import bisq.network.p2p.network.CloseConnectionReason;
 import bisq.network.p2p.network.Connection;
 import bisq.network.p2p.network.MessageListener;
 import bisq.network.p2p.network.NetworkNode;
+import bisq.network.p2p.network.OutboundConnection;
 import bisq.network.p2p.peers.PeerManager;
 
 import bisq.common.Timer;
@@ -36,7 +37,6 @@ import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.MoreExecutors;
 import com.google.common.util.concurrent.SettableFuture;
 
-import java.util.Optional;
 import java.util.Random;
 import java.util.concurrent.TimeUnit;
 
@@ -61,6 +61,8 @@ public class RequestBlocksHandler implements MessageListener {
     public interface Listener {
         void onComplete(GetBlocksResponse getBlocksResponse);
 
+        void onRequestConnectionClosed();
+
         @SuppressWarnings("UnusedParameters")
         void onFault(String errorMessage, @SuppressWarnings("SameParameterValue") @Nullable Connection connection);
     }
@@ -77,6 +79,8 @@ public class RequestBlocksHandler implements MessageListener {
     @Getter
     private final int startBlockHeight;
     private final Listener listener;
+    @Nullable
+    private Connection requestConnection;
     private Timer timeoutTimer;
     private final int nonce = new Random().nextInt();
     private boolean stopped;
@@ -136,6 +140,14 @@ public class RequestBlocksHandler implements MessageListener {
         Futures.addCallback(future, new FutureCallback<>() {
             @Override
             public void onSuccess(Connection connection) {
+                if (stopped) {
+                    return;
+                }
+                requestConnection = connection;
+                if (connection.isStopped()) {
+                    // The disconnect can precede the send result. Let an already queued response finish first.
+                    UserThread.execute(() -> onDisconnect(connection));
+                }
                 log.debug("Sending of GetBlocksRequest message to peer {} succeeded.", nodeAddress.getFullAddress());
             }
 
@@ -155,6 +167,13 @@ public class RequestBlocksHandler implements MessageListener {
         }, MoreExecutors.directExecutor());
     }
 
+    void onDisconnect(Connection connection) {
+        if (!stopped && connection == requestConnection) {
+            terminate();
+            listener.onRequestConnectionClosed();
+        }
+    }
+
 
     ///////////////////////////////////////////////////////////////////////////////////////////
     // MessageListener implementation
@@ -168,14 +187,9 @@ public class RequestBlocksHandler implements MessageListener {
                 return;
             }
 
-            Optional<NodeAddress> optionalNodeAddress = connection.getPeersNodeAddressOptional();
-            if (!optionalNodeAddress.isPresent()) {
-                log.warn("Peers node address is not present, that is not expected.");
-                // We do not return here as in case the connection has been created from the peers side we might not
-                // have the address set. As we check the nonce later we do not care that much for the check if the
-                // connection address is the same as the one we used.
-            } else if (!optionalNodeAddress.get().equals(nodeAddress)) {
-                log.warn("Peers node address is not the same we used for the request. This is not expected. We ignore that message.");
+            if (!(connection instanceof OutboundConnection) ||
+                    connection.getPeersNodeAddressOptional().filter(nodeAddress::equals).isEmpty()) {
+                log.debug("Ignoring block response from a connection without the requested peer identity.");
                 return;
             }
 

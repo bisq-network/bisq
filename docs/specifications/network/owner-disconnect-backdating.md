@@ -27,16 +27,9 @@ takes an offer that states the node's address as owner address. The loss of such
 evidence about any owner. A backdated own offer would expire before its next refresh: the refresh
 interval of 6 minutes is longer than the at most 4.5 minutes that remain after backdating.
 
-The node knows the address of a peer only on an outbound connection: it is the address that the node
-dialed, and a sender address that the peer claims must not replace it. On mainnet the node connects
-only over Tor, and Tor authenticates the onion address. On an inbound connection the peer only
-claims its address in its messages, and the node cannot verify it.
-
-If a lost inbound connection allowed backdating, any peer could claim the address of another node
-and close the connection. One or two such closes would bring the entries of that node to the end of
-their TTL, and the node would remove them. A refresh from the owner does not restore a removed
-entry, so a removed offer is missing until its owner publishes it again or the node requests data
-from its peers again.
+An outbound connection supplies evidence that the node could reach the owner at its address.
+An inbound signature establishes possession of the onion key. Reachability at the owner address
+requires dialing it. Only a failed outbound connection can backdate an entry.
 
 ## Rules
 

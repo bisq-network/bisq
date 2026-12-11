@@ -51,6 +51,7 @@ import static bisq.cli.table.builder.TableType.*;
 import static bisq.proto.grpc.GetOfferCategoryReply.OfferCategory.BSQ_SWAP;
 import static bisq.proto.grpc.GetTradesRequest.Category.CLOSED;
 import static bisq.proto.grpc.GetTradesRequest.Category.OPEN;
+import static io.grpc.Status.Code.UNIMPLEMENTED;
 import static java.lang.String.format;
 import static java.lang.System.err;
 import static java.lang.System.exit;
@@ -70,6 +71,7 @@ import bisq.cli.opts.GetAvgBsqPriceOptionParser;
 import bisq.cli.opts.GetBTCMarketPriceOptionParser;
 import bisq.cli.opts.GetBalanceOptionParser;
 import bisq.cli.opts.GetFundingAddressesOptionParser;
+import bisq.cli.opts.GetOfferOptionParser;
 import bisq.cli.opts.GetOffersOptionParser;
 import bisq.cli.opts.GetPaymentAcctFormOptionParser;
 import bisq.cli.opts.GetTradeOptionParser;
@@ -86,6 +88,7 @@ import bisq.cli.opts.SetWalletPasswordOptionParser;
 import bisq.cli.opts.SimpleMethodOptionParser;
 import bisq.cli.opts.TakeBsqSwapOfferOptionParser;
 import bisq.cli.opts.TakeOfferOptionParser;
+import bisq.cli.opts.TakeOfferSelectionOptionParser;
 import bisq.cli.opts.UnlockWalletOptionParser;
 import bisq.cli.opts.VerifyBsqSentToAddressOptionParser;
 import bisq.cli.opts.WithdrawFundsOptionParser;
@@ -112,9 +115,11 @@ public class CliMain {
         var helpOpt = parser.accepts(OPT_HELP, "Print this help text")
                 .forHelp();
 
+        // The daemon listens on 127.0.0.1 by default. The CLI sends the password to whichever process accepts the
+        // connection, and the name localhost can resolve to ::1, where another local process can listen.
         var hostOpt = parser.accepts(OPT_HOST, "rpc server hostname or ip")
                 .withRequiredArg()
-                .defaultsTo("localhost");
+                .defaultsTo("127.0.0.1");
 
         var portOpt = parser.accepts(OPT_PORT, "rpc server port")
                 .withRequiredArg()
@@ -464,13 +469,15 @@ public class CliMain {
                     return;
                 }
                 case getoffer: {
-                    var opts = new OfferIdOptionParser(args).parse();
+                    var opts = new GetOfferOptionParser(args).parse();
                     if (opts.isForHelp()) {
                         out.println(client.getMethodHelp(method));
                         return;
                     }
                     var offerId = opts.getOfferId();
-                    var offer = client.getOffer(offerId);
+                    var offer = opts.getOfferHash()
+                            .map(offerHash -> client.getOffer(offerId, offerHash))
+                            .orElseGet(() -> client.getOffer(offerId));
                     new TableBuilder(OFFER_TBL, offer).build().print(out);
                     return;
                 }
@@ -507,27 +514,26 @@ public class CliMain {
                     return;
                 }
                 case takeoffer: {
-                    var offerIdOpt = new OfferIdOptionParser(args, true).parse();
-                    if (offerIdOpt.isForHelp()) {
+                    var offerSelectionOpts = new TakeOfferSelectionOptionParser(args).parse();
+                    if (offerSelectionOpts.isForHelp()) {
                         out.println(client.getMethodHelp(method));
                         return;
                     }
-                    var offerId = offerIdOpt.getOfferId();
+                    var offerId = offerSelectionOpts.getOfferId();
+                    var offerHash = offerSelectionOpts.getOfferHash();
                     TradeInfo trade;
-                    // We only send an 'offer-id' param when taking a BsqSwapOffer.
-                    // Find out what kind of offer is being taken before sending a
-                    // 'takeoffer' request.
-                    var offerCategory = client.getAvailableOfferCategory(offerId);
-                    if (offerCategory.equals(BSQ_SWAP)) {
+                    // A BSQ swap offer is taken with other params than a Bisq v1 offer. Find out what kind of offer
+                    // the offer with the ID and the hash is before sending the 'takeoffer' request.
+                    if (client.getAvailableOfferCategory(offerId, offerHash).equals(BSQ_SWAP)) {
                         var opts = new TakeBsqSwapOfferOptionParser(args).parse();
                         var amount = toSatoshis(opts.getAmount());
-                        trade = client.takeBsqSwapOffer(offerId, amount);
+                        trade = client.takeBsqSwapOffer(offerId, offerHash, amount);
                     } else {
                         var opts = new TakeOfferOptionParser(args).parse();
                         var amount = toSatoshis(opts.getAmount());
                         var paymentAccountId = opts.getPaymentAccountId();
                         var takerFeeCurrencyCode = opts.getTakerFeeCurrencyCode();
-                        trade = client.takeOffer(offerId, paymentAccountId, takerFeeCurrencyCode, amount);
+                        trade = client.takeOffer(offerId, offerHash, paymentAccountId, takerFeeCurrencyCode, amount);
                     }
                     out.printf("trade %s successfully taken%n", trade.getTradeId());
                     return;
@@ -941,9 +947,18 @@ public class CliMain {
             String message = ex.getMessage().replaceFirst("^[A-Z_]+: ", "");
             if (message.equals("io exception"))
                 throw new RuntimeException(message + ", server may not be running", ex);
+            else if (isMethodUnknownToDaemon(ex))
+                throw new RuntimeException(message + ", the daemon may be older than the CLI", ex);
             else
                 throw new RuntimeException(message, ex);
         }
+    }
+
+    // The gRPC library of the daemon answers so for a method which the daemon does not have. The daemon itself
+    // answers UNIMPLEMENTED, with another text, for an operation which it does not support.
+    private static boolean isMethodUnknownToDaemon(StatusRuntimeException ex) {
+        return ex.getStatus().getCode() == UNIMPLEMENTED
+                && String.valueOf(ex.getStatus().getDescription()).startsWith("Method not found: ");
     }
 
     private static Method getMethodFromCmd(String methodName) {
@@ -1074,7 +1089,8 @@ public class CliMain {
             stream.println();
             stream.format(rowFormat, canceloffer.name(), "--offer-id=<offer-id>", "Cancel offer with id");
             stream.println();
-            stream.format(rowFormat, getoffer.name(), "--offer-id=<offer-id>", "Get current offer with id");
+            stream.format(rowFormat, getoffer.name(), "--offer-id=<offer-id> \\", "Get current offer with id");
+            stream.format(rowFormat, "", "[--offer-hash=<offer-hash>]", "");
             stream.println();
             stream.format(rowFormat, getoffers.name(), "--direction=<buy|sell> \\", "Get current offers");
             stream.format(rowFormat, "", "--currency-code=<currency-code>", "");
@@ -1082,7 +1098,8 @@ public class CliMain {
             stream.format(rowFormat, getmyoffers.name(), "--direction=<buy|sell> \\", "Get my current offers");
             stream.format(rowFormat, "", "--currency-code=<currency-code>", "");
             stream.println();
-            stream.format(rowFormat, takeoffer.name(), "--offer-id=<offer-id> \\", "Take offer with id");
+            stream.format(rowFormat, takeoffer.name(), "--offer-id=<offer-id> \\", "Take offer with id and hash");
+            stream.format(rowFormat, "", "--offer-hash=<offer-hash> \\", "");
             stream.format(rowFormat, "", "[--payment-account-id=<payment-account-id>]", "");
             stream.format(rowFormat, "", "[--fee-currency=<btc|bsq>]", "");
             stream.format(rowFormat, "", "[--amount=<min-btc-amount >= amount <= btc-amount>]", "");

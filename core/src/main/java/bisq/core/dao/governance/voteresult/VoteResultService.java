@@ -98,18 +98,18 @@ import static com.google.common.base.Preconditions.checkNotNull;
 /**
  * Calculates the result of the voting at the VoteResult period.
  * We take all data from the bitcoin domain and additionally the blindVote list which we received from the p2p network.
- * Due to eventual consistency we use the hash of the data view of the voters (majority by merit+stake). If our local
- * blindVote list contains the blindVotes used by the voters we can calculate the result, otherwise we need to request
- * the missing blindVotes from the network.
+ * The on-chain reveals select the majority list by stake. Applying a result requires reconstructing that list.
  */
 @Slf4j
 public class VoteResultService implements DaoStateListener, DaoSetupService {
+    // A separate budget keeps the full historical subset search available on a miss.
+    private static final int MAX_SINGLE_TX_LIST_CHECKS = 1_000;
+
     private final DaoStateService daoStateService;
     private final PeriodService periodService;
     private final BallotListService ballotListService;
     private final BlindVoteListService blindVoteListService;
     private final IssuanceService issuanceService;
-    private final MissingDataRequestService missingDataRequestService;
     @Getter
     private final ObservableList<VoteResultException> voteResultExceptions = FXCollections.observableArrayList();
     @Getter
@@ -125,14 +125,12 @@ public class VoteResultService implements DaoStateListener, DaoSetupService {
                              PeriodService periodService,
                              BallotListService ballotListService,
                              BlindVoteListService blindVoteListService,
-                             IssuanceService issuanceService,
-                             MissingDataRequestService missingDataRequestService) {
+                             IssuanceService issuanceService) {
         this.daoStateService = daoStateService;
         this.periodService = periodService;
         this.ballotListService = ballotListService;
         this.blindVoteListService = blindVoteListService;
         this.issuanceService = issuanceService;
-        this.missingDataRequestService = missingDataRequestService;
     }
 
 
@@ -181,9 +179,6 @@ public class VoteResultService implements DaoStateListener, DaoSetupService {
                 // To solve that problem we will only consider the blind votes valid which are matching the majority hash.
                 // If multiple data views would have the same stake we sort additionally by the hex value of the
                 // blind vote hash and use the first one in the sorted list as winner.
-                // A node which has a local blindVote list which does not match the winner data view will try
-                // permutations of his local list and if that does not succeed he need to recover it's
-                // local blindVote list by requesting the correct list from other peers.
                 try {
                     Map<P2PDataStorage.ByteArray, Long> stakeByHashOfBlindVoteListMap = getStakeByHashOfBlindVoteListMap(voteRevealDataSet, chainHeight);
 
@@ -201,7 +196,8 @@ public class VoteResultService implements DaoStateListener, DaoSetupService {
                     // Is our local list matching the majority data view?
                     Optional<List<BlindVote>> optionalBlindVoteListMatchingMajorityHash =
                             findBlindVoteListMatchingMajorityHash(majorityBlindVoteListHash,
-                                    blindVoteListForMajorityHash);
+                                    blindVoteListForMajorityHash,
+                                    chainHeight);
                     if (optionalBlindVoteListMatchingMajorityHash.isPresent()) {
                         List<BlindVote> blindVoteList = optionalBlindVoteListMatchingMajorityHash.get();
                         log.debug("blindVoteListMatchingMajorityHash: {}",
@@ -210,7 +206,8 @@ public class VoteResultService implements DaoStateListener, DaoSetupService {
                                         .collect(Collectors.toList()));
 
                         // We need to filter and decrypt the result list according to the exact blind vote payloads
-                        // from the majority hash list. A txid-only match can keep a forged duplicate payload.
+                        // from the majority hash list. Before the payload commitment activation a txid-only match can
+                        // keep a forged duplicate payload.
                         Set<DecryptedBallotsWithMerits> filteredDecryptedBallotsWithMeritsSet =
                                 getDecryptedBallotsWithMeritsMatchingBlindVoteList(voteRevealDataSet,
                                         blindVoteList,
@@ -283,11 +280,15 @@ public class VoteResultService implements DaoStateListener, DaoSetupService {
                 TxOutput blindVoteStakeOutput = VoteResultConsensus.getConnectedBlindVoteStakeOutput(voteRevealTx, daoStateService);
                 String blindVoteTxId = blindVoteStakeOutput.getTxId();
 
-                // If we get a blind vote tx which was published too late we ignore it.
-                if (!periodService.isTxInPhaseAndCycle(blindVoteTxId, DaoPhase.Phase.BLIND_VOTE, chainHeight)) {
-                    log.warn("We got a blind vote tx with was not in the correct phase and/or cycle. " +
-                                    "We ignore that vote reveal and blind vote tx. voteRevealTx={}, blindVoteTxId={}",
-                            voteRevealTx, blindVoteTxId);
+                // We ignore the reveal of a blind vote tx of an earlier cycle, which a voter who missed the vote
+                // reveal phase publishes later, and of one which a client without the rule of the cycle created.
+                // Such a reveal only unlocks the stake.
+                if (!VoteResultConsensus.isBlindVoteTxOfCycle(blindVoteTxId, daoStateService, periodService,
+                        chainHeight)) {
+                    log.warn("We got a vote reveal of a blind vote tx which is not in the blind vote phase of the " +
+                                    "cycle or lacks the OP_RETURN version of the cycle. We ignore that vote reveal. " +
+                                    "voteRevealTxId={}, blindVoteTxId={}",
+                            voteRevealTxId, blindVoteTxId);
                     return null;
                 }
 
@@ -377,9 +378,12 @@ public class VoteResultService implements DaoStateListener, DaoSetupService {
                     chainHeight);
         } catch (VoteResultException.MissingBallotException |
                  VoteResultException.DuplicateVoteProposalTxIdException exception) {
+            String details = exception.toString();
+            if (exception instanceof VoteResultException.MissingBallotException missing) {
+                details += ", known revealed votes=" + describeRevealedVotes(missing.getExistingBallots());
+            }
             log.error("Could not create DecryptedBallotsWithMerits from voteRevealTxId {} because of exception: {}",
-                    voteRevealTxId,
-                    exception.toString());
+                    voteRevealTxId, details);
             voteResultExceptions.add(new VoteResultException(currentCycle, exception));
             return null;
         }
@@ -410,18 +414,33 @@ public class VoteResultService implements DaoStateListener, DaoSetupService {
         try {
             meritList = MeritConsensus.decryptMeritList(blindVote.getEncryptedMeritList(), secretKey);
         } catch (VoteResultException.DecryptionException decryptionException) {
-            // The blind vote transaction commits to the encrypted votes, but not to the encrypted merit list.
-            // A malformed merit duplicate must not remove the committed ballot and stake.
+            // Before the payload commitment activation the blind vote transaction commits to the encrypted votes,
+            // but not to the encrypted merit list, so a malformed merit duplicate must not remove the committed ballot
+            // and stake. From activation only the voter can commit to a merit list which does not decrypt.
             log.error("Could not decrypt merit list. The ballot and stake remain valid with zero merit. " +
                     "VoteRevealTxId={}. DecryptionException={}", voteRevealTxId, decryptionException.toString());
             voteResultExceptions.add(new VoteResultException(currentCycle, decryptionException));
             meritList = new MeritList(new ArrayList<>());
         }
 
-        log.debug("Add entry to decryptedBallotsWithMeritsSet: blindVoteTxId={}, voteRevealTxId={}, blindVoteStake={}, ballotList={}",
-                blindVoteTxId, voteRevealTxId, blindVoteStake, ballotList);
+        if (log.isDebugEnabled()) {
+            log.debug("Add entry to decryptedBallotsWithMeritsSet: blindVoteTxId={}, voteRevealTxId={}, blindVoteStake={}, votes={}",
+                    blindVoteTxId, voteRevealTxId, blindVoteStake, describeRevealedVotes(ballotList.getList()));
+        }
         return new DecryptedBallotsWithMerits(hashOfBlindVoteList, blindVoteTxId, voteRevealTxId, blindVoteStake,
                 ballotList, meritList);
+    }
+
+    private static String describeRevealedVotes(List<Ballot> ballots) {
+        return ballots.stream()
+                .map(ballot -> ballot.getTxId() + "=" + describeRevealedVote(ballot.getVote()))
+                .collect(Collectors.joining(", ", "[", "]"));
+    }
+
+    private static String describeRevealedVote(@Nullable Vote vote) {
+        if (vote == null)
+            return "ignored";
+        return vote.isAccepted() ? "accepted" : "rejected";
     }
 
     private BallotList createBallotList(VoteWithProposalTxIdList voteWithProposalTxIdList, int chainHeight)
@@ -447,23 +466,7 @@ public class VoteResultService implements DaoStateListener, DaoSetupService {
                     String txId = entry.getKey();
                     if (ballotByTxIdMap.containsKey(txId)) {
                         Ballot ballot = ballotByTxIdMap.get(txId);
-                        // We create a new Ballot with the proposal from the ballot list and the vote from our decrypted votes
-                        // We clone the ballot instead applying the vote to the existing ballot from ballotListService
-                        // The items from ballotListService.getBallotList() contains my votes.
-
-                        if (ballot.getVote() != null) {
-                            // If we had set a vote it was an own active vote
-                            if (!entry.getValue().isPresent()) {
-                                log.warn("We found a local vote but don't have that vote in the data from the " +
-                                        "blind vote. ballot={}", ballot);
-                            } else if (!ballot.getVote().equals(entry.getValue().get())) {
-                                log.warn("We found a local vote but the vote from the " +
-                                                "blind vote does not match. ballot={}, vote from blindVote data={}",
-                                        ballot, entry.getValue().get());
-                            }
-                        }
-
-                        // We only return accepted or rejected votes
+                        // The local ballot supplies the proposal. The revealed ballot supplies the vote.
                         return entry.getValue().map(vote -> new Ballot(ballot.getProposal(), vote)).orElse(null);
                     } else {
                         // We got a vote but we don't have the ballot (which includes the proposal)
@@ -501,8 +504,7 @@ public class VoteResultService implements DaoStateListener, DaoSetupService {
             throw new VoteResultException.ConflictingBallotProposalException(first.getTxId());
         }
 
-        // The local vote is diagnostic only while reconstructing another voter's ballot list. Either ballot
-        // therefore produces the same consensus proposal and the decrypted vote replaces the local vote below.
+        // Either ballot supplies the same consensus proposal.
         return first;
     }
 
@@ -621,6 +623,8 @@ public class VoteResultService implements DaoStateListener, DaoSetupService {
             return blindVoteCandidates.get(0);
         }
 
+        // From the payload commitment activation the candidates are ordered by the hash of their ciphertexts, so the
+        // fields which anyone can change between nodes cannot decide which candidate counts.
         List<BlindVote> sortedCandidates =
                 BlindVoteConsensus.getSortedBlindVoteListOfCycle(blindVoteCandidates, chainHeight);
         Optional<BlindVote> decryptableCandidate = sortedCandidates.stream()
@@ -637,40 +641,61 @@ public class VoteResultService implements DaoStateListener, DaoSetupService {
         return sortedCandidates.get(0);
     }
 
-    // Deal with eventually consistency of P2P network
     private Optional<List<BlindVote>> findBlindVoteListMatchingMajorityHash(byte[] majorityVoteListHash,
-                                                                            List<BlindVote> blindVotes) {
-        if (isListMatchingMajority(majorityVoteListHash, blindVotes, true)) {
-            // Out local list is matching the majority hash
+                                                                            List<BlindVote> blindVotes,
+                                                                            int resultEvaluationHeight) {
+        if (isListMatchingMajority(majorityVoteListHash, blindVotes, resultEvaluationHeight, true))
             return Optional.of(blindVotes);
-        } else {
-            log.warn("Our local list of blind vote payloads does not match the majorityVoteListHash. " +
-                    "We try permuting our list to find a matching variant");
-            // Each voter has re-published his blind vote list when broadcasting the reveal tx so there should have a very
-            // high chance that we have received all blind votes which have been used by the majority of the
-            // voters (majority by stake).
-            // It still could be that we have additional blind votes so our hash does not match. We can try to permute
-            // our list with excluding items to see if we get a matching list. If not last resort is to request the
-            // missing items from the network.
-            Optional<List<BlindVote>> permutatedList = findPermutatedListMatchingMajority(majorityVoteListHash, blindVotes);
-            if (permutatedList.isPresent()) {
-                return permutatedList;
-            } else {
-                log.warn("We did not find a permutation of our blindVote list which matches the majority view. " +
-                        "We will request the blindVote data from the peers.");
-                // This is async operation. We will restart the whole verification process once we received the data.
-                missingDataRequestService.sendRepublishRequest();
-                return Optional.empty();
+
+        Optional<List<BlindVote>> match = matchSingleTransactionVariants(majorityVoteListHash, blindVotes,
+                resultEvaluationHeight, MAX_SINGLE_TX_LIST_CHECKS);
+        if (match.isPresent())
+            return match;
+
+        return findPermutatedListMatchingMajority(majorityVoteListHash, blindVotes, resultEvaluationHeight);
+    }
+
+    // Equal transaction IDs are contiguous under both historical ordering rules. Try omitting a whole
+    // group or keeping one of its members, preserving every other entry in its original position.
+    @VisibleForTesting
+    static Optional<List<BlindVote>> matchSingleTransactionVariants(byte[] majorityHash,
+                                                                    List<BlindVote> sortedVotes,
+                                                                    int resultEvaluationHeight,
+                                                                    int checksLeft) {
+        int start = 0;
+        while (start < sortedVotes.size() && checksLeft > 0) {
+            String txId = sortedVotes.get(start).getTxId();
+            int end = start + 1;
+            while (end < sortedVotes.size() && txId.equals(sortedVotes.get(end).getTxId()))
+                end++;
+
+            if (end - start > 1) {
+                List<BlindVote> candidate = new ArrayList<>(sortedVotes.subList(0, start));
+                candidate.addAll(sortedVotes.subList(end, sortedVotes.size()));
+                checksLeft--;
+                if (isListMatchingMajority(majorityHash, candidate, resultEvaluationHeight, false))
+                    return Optional.of(candidate);
+
+                candidate.add(start, sortedVotes.get(start));
+                for (int i = start; i < end && checksLeft > 0; i++) {
+                    candidate.set(start, sortedVotes.get(i));
+                    checksLeft--;
+                    if (isListMatchingMajority(majorityHash, candidate, resultEvaluationHeight, false))
+                        return Optional.of(candidate);
+                }
             }
+            start = end;
         }
+        return Optional.empty();
     }
 
     private Optional<List<BlindVote>> findPermutatedListMatchingMajority(byte[] majorityVoteListHash,
-                                                                         List<BlindVote> list) {
+                                                                         List<BlindVote> list,
+                                                                         int resultEvaluationHeight) {
         long ts = System.currentTimeMillis();
 
         BiPredicate<byte[], List<BlindVote>> predicate = (hash, variation) ->
-                isListMatchingMajority(hash, variation, false);
+                isListMatchingMajority(hash, variation, resultEvaluationHeight, false);
 
         List<BlindVote> result = PermutationUtil.findMatchingPermutation(majorityVoteListHash, list, predicate, 1000000);
         log.info("findPermutatedListMatchingMajority for {} items took {} ms.",
@@ -684,8 +709,11 @@ public class VoteResultService implements DaoStateListener, DaoSetupService {
         }
     }
 
-    private boolean isListMatchingMajority(byte[] majorityVoteListHash, List<BlindVote> list, boolean doLog) {
-        byte[] hashOfBlindVoteList = VoteRevealConsensus.getHashOfBlindVoteList(list);
+    private static boolean isListMatchingMajority(byte[] majorityVoteListHash,
+                                                  List<BlindVote> list,
+                                                  int resultEvaluationHeight,
+                                                  boolean doLog) {
+        byte[] hashOfBlindVoteList = VoteRevealConsensus.getHashOfBlindVoteList(list, resultEvaluationHeight);
         if (doLog) {
             log.debug("majorityVoteListHash {}", Utilities.bytesAsHexString(majorityVoteListHash));
             log.debug("hashOfBlindVoteList {}", Utilities.bytesAsHexString(hashOfBlindVoteList));
@@ -1026,7 +1054,7 @@ public class VoteResultService implements DaoStateListener, DaoSetupService {
         @Override
         public String toString() {
             return "VoteWithStake{" +
-                    "\n     vote=" + vote +
+                    "\n     vote=" + describeRevealedVote(vote) +
                     ",\n     stake=" + stake +
                     ",\n     sumOfAllMerits=" + sumOfAllMerits +
                     "\n}";

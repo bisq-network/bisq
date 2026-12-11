@@ -47,6 +47,8 @@ public class TakeOfferWithMismatchedAccountTest extends DockerMethodTest {
     @Test
     public void testTakeOfferWithMismatchedAccount() {
         PaymentAccount bobsUsF2F = createDummyF2FAccount(bobClient, "US");
+        // Alice needs a matching account to see the offer before she can take it with the wrong account.
+        createDummyF2FAccount(aliceClient, "US");
         PaymentAccount alicesDeF2F = createDummyF2FAccount(aliceClient, "DE");
 
         OfferInfo offer = DaoTestUtils.placeV1OfferWhenReady(() -> bobClient.createFixedPricedOffer(BUY.name(),
@@ -66,7 +68,7 @@ public class TakeOfferWithMismatchedAccountTest extends DockerMethodTest {
             }, "alice sees offer " + offer.getId());
 
             Throwable exception = assertThrows(StatusRuntimeException.class,
-                    () -> aliceClient.takeOffer(offer.getId(), alicesDeF2F.getId(), BTC, 1_000_000L));
+                    () -> aliceClient.takeOffer(offer.getId(), offer.getOfferPayloadHash(), alicesDeF2F.getId(), BTC, 1_000_000L));
             String expected = format("INVALID_ARGUMENT: payment account with id '%s' does not match offer with id '%s'",
                     alicesDeF2F.getId(), offer.getId());
             assertEquals(expected, exception.getMessage());

@@ -246,6 +246,7 @@ public class MainViewModel implements ViewModel, BisqSetup.BisqSetupListener {
         GUIUtil.setFeeService(feeService);
         GUIUtil.setPreferences(preferences);
         GUIUtil.setDaoPresentation(daoPresentation);
+        GUIUtil.updateTopAltcoin(preferences);
 
         setupHandlers();
         bisqSetup.addBisqSetupListener(this);
@@ -382,7 +383,7 @@ public class MainViewModel implements ViewModel, BisqSetup.BisqSetupListener {
     }
 
     void onOpenDownloadWindow() {
-        bisqSetup.displayAlertIfPresent(user.getDisplayedAlert(), true);
+        bisqSetup.displayShownUpdateAlert();
     }
 
     void setPriceFeedComboBoxItem(PriceFeedComboBoxItem item) {

@@ -24,6 +24,7 @@ import bisq.desktop.main.funds.deposit.DepositView;
 import bisq.desktop.main.overlays.popups.Popup;
 import bisq.desktop.util.GUIUtil;
 
+import bisq.core.btc.exceptions.InsufficientBsqException;
 import bisq.core.btc.setup.WalletsSetup;
 import bisq.core.dao.DaoFacade;
 import bisq.core.dao.governance.bond.lockup.LockupReason;
@@ -241,10 +242,14 @@ public class BondingViewUtils {
     }
 
     private void handleError(Throwable throwable) {
-        if (throwable instanceof InsufficientMoneyException) {
+        if (throwable instanceof InsufficientBsqException shortage) {
+            new Popup().warning(Res.get("popup.warning.insufficientFundsInBsqWallet",
+                    bsqFormatter.formatCoinWithCode(shortage.missing))).show();
+        } else if (throwable instanceof InsufficientMoneyException) {
             final Coin missingCoin = ((InsufficientMoneyException) throwable).missing;
             final String missing = missingCoin != null ? missingCoin.toFriendlyString() : "null";
-            new Popup().warning(Res.get("popup.warning.insufficientBtcFundsForBsqTx", missing))
+            new Popup().warning(Res.get("popup.warning.insufficientBtcFundsForBsqTx", missing) +
+                            "\n\n" + Res.get("popup.warning.confirmedBtcForBsqTx"))
                     .actionButtonTextWithGoTo("navigation.funds.depositFunds")
                     .onAction(() -> navigation.navigateTo(MainView.class, FundsView.class, DepositView.class))
                     .show();

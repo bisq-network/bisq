@@ -500,6 +500,49 @@ class RefundClaimLifecycleTest {
     }
 
     @Test
+    void validClaimCannotReplaceLegacyRowOfAnotherKeyRingUnderItsTraderId() throws Exception {
+        // A row stored before the agent bound the trader ID to the opener's key ring.
+        Dispute legacyBuyer = RefundClaimTestData.restore(data.signed(true, OPENING_DATE)
+                .toProtoMessage().toBuilder().setTraderId(data.seller.hashCode()).build());
+        disputes.getDisputeList().add(legacyBuyer);
+        String originalProof = legacyBuyer.getRefundClaimSignature();
+        receive(data.signed(false, OPENING_DATE + 1));
+        assertEquals(1, manager.getValidationExceptions().size());
+        assertEquals("Refund claimant identity does not match the stored dispute",
+                manager.getValidationExceptions().get(0).getMessage());
+        assertEquals(1, disputes.getDisputeList().size());
+        assertEquals(data.buyer, legacyBuyer.getTraderPubKeyRing());
+        assertEquals(originalProof, legacyBuyer.getRefundClaimSignature());
+        verify(persistence, never()).requestPersistence();
+    }
+
+    @Test
+    void requestUnderOtherTradersIdIsRefusedAndThatTraderCanStillClaim() throws Exception {
+        Dispute buyer = RefundClaimTestData.restore(data.signed(true, OPENING_DATE)
+                .toProtoMessage().toBuilder().setTraderId(data.seller.hashCode()).build());
+        ChatMessage chat = openingChat(buyer, RefundClaimTestData.BUYER_ADDRESS);
+        receive(buyer);
+        assertRejected();
+        assertEquals("Trader ID must be the hash code of the opener's key ring",
+                manager.getValidationExceptions().get(0).getMessage());
+        ArgumentCaptor<AckMessage> ack = ArgumentCaptor.forClass(AckMessage.class);
+        verify(mailbox).sendEncryptedMailboxMessage(eq(RefundClaimTestData.BUYER_ADDRESS), eq(data.buyer),
+                ack.capture(), any());
+        assertFalse(ack.getValue().isSuccess());
+        assertEquals(chat.getUid(), ack.getValue().getSourceUid());
+
+        Dispute seller = data.signed(false, OPENING_DATE + 1);
+        receive(seller);
+        runDelayedActions();
+        assertEquals(1, manager.getValidationExceptions().size());
+        assertEquals(2, disputes.getDisputeList().size());
+        Dispute buyerRow = disputes.getDisputeList().stream()
+                .filter(row -> row.getTraderId() == data.buyer.hashCode()).findFirst().orElseThrow();
+        assertEquals(data.buyer, buyerRow.getTraderPubKeyRing());
+        assertDoesNotThrow(() -> manager.verifyRefundClaimForPayout(seller, Coin.ZERO, Coin.valueOf(1_000)));
+    }
+
+    @Test
     void validSignatureForDifferentSubjectCannotOverwriteStoredProof() throws Exception {
         Dispute old = data.signed(true, OPENING_DATE);
         disputes.getDisputeList().add(old);

@@ -264,6 +264,8 @@ public class TorNetworkNode extends NetworkNode {
             TorService startedTorService = null;
             try {
                 OnionServiceKey onionServiceKey = torMode.getOnionServiceKey();
+                NodeAddress nodeAddress = new NodeAddress(onionServiceKey.getOnionAddress() + ":" + servicePort);
+                onionAuthentication = new OnionAddressAuthentication(nodeAddress, onionServiceKey);
                 startedTorService = torMode.getTor();
                 torService = startedTorService;
                 // The shutdown stops the Tor it finds in torService. A shutdown which started before that has to be
@@ -273,7 +275,6 @@ public class TorNetworkNode extends NetworkNode {
                     return null;
                 }
                 long ts = System.currentTimeMillis();
-                NodeAddress nodeAddress = new NodeAddress(onionServiceKey.getOnionAddress() + ":" + servicePort);
                 nodeAddressProperty.set(nodeAddress);
                 UserThread.execute(() -> setupListeners.forEach(SetupListener::onTorNodeReady));
                 ServerSocket serverSocket = startedTorService

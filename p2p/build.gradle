@@ -15,6 +15,9 @@ dependencies {
     annotationProcessor libs.lombok
     compileOnly libs.lombok
     implementation libs.google.guava
+    // Signs with Tor's expanded Ed25519 key, which the Bouncy Castle and JDK signers cannot take. See OnionSignature.
+    implementation libs.i2p
+    implementation libs.bouncycastle.bcprov.jdk18on
     implementation libs.fxmisc.easybind
     implementation libs.jetbrains.annotations
     implementation libs.slf4j.api

@@ -166,6 +166,7 @@ public class Offer implements NetworkPayload, PersistablePayload {
 
     public void checkOfferAvailability(OfferAvailabilityModel model, ResultHandler resultHandler,
                                        ErrorMessageHandler errorMessageHandler) {
+        cancelAvailabilityRequest();
         availabilityProtocol = new OfferAvailabilityProtocol(model,
                 () -> {
                     cancelAvailabilityRequest();
@@ -273,24 +274,27 @@ public class Offer implements NetworkPayload, PersistablePayload {
     @Nullable
     public Volume getVolumeByAmount(Coin amount) {
         Price price = getPrice();
-        if (price == null || amount == null) {
+        if (price == null || !price.isPositive() || amount == null || !amount.isPositive()) {
             return null;
         }
-        if (!price.isPositive()) {
-            return null;
-        }
-        Volume volumeByAmount = price.getVolumeByAmount(amount);
-        if (offerPayloadBase.getPaymentMethodId().equals(PaymentMethod.HAL_CASH_ID))
-            volumeByAmount = VolumeUtil.getAdjustedVolumeForHalCash(volumeByAmount);
-        else if (isFiatOffer())
-            volumeByAmount = VolumeUtil.getRoundedFiatVolume(volumeByAmount);
-        else if (CurrencyUtil.isCryptoCurrency(getCurrencyCode()))
-            // Round to the coin's own precision so the stated amount can actually be sent
-            // (coins with fewer than 8 decimals cannot receive Bisq's 8-decimal volume).
-            volumeByAmount = VolumeUtil.getAdjustedAltcoinVolume(volumeByAmount,
-                    CurrencyUtil.getCryptoPrecision(getCurrencyCode()));
+        try {
+            Volume volumeByAmount = price.getVolumeByAmount(amount);
+            if (offerPayloadBase.getPaymentMethodId().equals(PaymentMethod.HAL_CASH_ID))
+                volumeByAmount = VolumeUtil.getAdjustedVolumeForHalCash(volumeByAmount);
+            else if (isFiatOffer())
+                volumeByAmount = VolumeUtil.getRoundedFiatVolume(volumeByAmount);
+            else if (CurrencyUtil.isCryptoCurrency(getCurrencyCode()))
+                // Round to the coin's own precision so the stated amount can actually be sent
+                // (coins with fewer than 8 decimals cannot receive Bisq's 8-decimal volume).
+                volumeByAmount = VolumeUtil.getAdjustedAltcoinVolume(volumeByAmount,
+                        CurrencyUtil.getCryptoPrecision(getCurrencyCode()));
 
-        return volumeByAmount;
+            return volumeByAmount;
+        } catch (ArithmeticException e) {
+            log.debug("Could not calculate volume for offer {} with amount {} and price {}: {}",
+                    getShortId(), amount, price, e.getMessage());
+            return null;
+        }
     }
 
     public void resetState() {

@@ -25,6 +25,7 @@ import bisq.network.p2p.network.Connection;
 import bisq.network.p2p.network.ConnectionListener;
 import bisq.network.p2p.network.MessageListener;
 import bisq.network.p2p.network.NetworkNode;
+import bisq.network.p2p.network.RuleViolation;
 import bisq.network.p2p.network.SetupListener;
 import bisq.network.p2p.peers.Broadcaster;
 import bisq.network.p2p.peers.PeerManager;
@@ -376,32 +377,42 @@ public class P2PService implements SetupListener, MessageListener, ConnectionLis
     public void onMessage(NetworkEnvelope networkEnvelope, Connection connection) {
         if (networkEnvelope instanceof PrefixedSealedAndSignedMessage) {
             PrefixedSealedAndSignedMessage sealedMsg = (PrefixedSealedAndSignedMessage) networkEnvelope;
+            DecryptedMessageWithPubKey decryptedMsg;
             try {
-                DecryptedMessageWithPubKey decryptedMsg = encryptionService.decryptAndVerify(sealedMsg.getSealedAndSigned());
-                NetworkEnvelope decryptedPayload = decryptedMsg.getNetworkEnvelope();
-                if (decryptedPayload == null) {
-                    log.error("Decrypted payload must not be null at processing PrefixedSealedAndSignedMessage.");
-                    return;
-                }
-
-                if (!isDirectMessageSenderSignaturePubKeyValid(decryptedMsg)) {
-                    return;
-                }
-
-                NodeAddress senderNodeAddress = getVerifiedDirectMessageSenderNodeAddress(decryptedPayload, sealedMsg,
-                        connection);
-                if (senderNodeAddress == null) {
-                    return;
-                }
-
-                connection.maybeHandleSupportedCapabilitiesMessage(decryptedPayload);
-                decryptedDirectMessageListeners.forEach(e -> e.onDirectMessage(decryptedMsg, senderNodeAddress));
+                decryptedMsg = encryptionService.decryptAndVerify(sealedMsg.getSealedAndSigned());
             } catch (CryptoException e) {
-                log.warn("Decryption of a direct message failed. This is not expected as the " +
-                        "direct message was sent to our node.", e);
-            } catch (ProtobufferException e) {
-                log.error("ProtobufferException at decryptAndVerify", e);
+                log.warn("Could not decrypt a direct message", e);
+                connection.reportInvalidRequest(RuleViolation.DECRYPTION_FAILED);
+                return;
+            } catch (ProtobufferException | RuntimeException e) {
+                // The signature was verified, so the author sent a payload we cannot decode, for example a
+                // message type of another version. Some payload decoders reject invalid fields with an
+                // unchecked exception.
+                log.warn("Could not decode a direct message", e);
+                connection.reportInvalidRequest(RuleViolation.INVALID_DATA_TYPE);
+                return;
             }
+
+            NetworkEnvelope decryptedPayload = decryptedMsg.getNetworkEnvelope();
+            if (decryptedPayload == null) {
+                connection.reportInvalidRequest(RuleViolation.DECRYPTION_FAILED);
+                return;
+            }
+            if (!isDirectMessageSenderSignaturePubKeyValid(decryptedMsg)) {
+                connection.reportInvalidRequest(RuleViolation.SENDER_VERIFICATION_FAILED);
+                return;
+            }
+
+            NodeAddress senderNodeAddress = getVerifiedDirectMessageSenderNodeAddress(decryptedPayload, sealedMsg,
+                    connection);
+            if (senderNodeAddress == null) {
+                connection.reportInvalidRequest(RuleViolation.SENDER_VERIFICATION_FAILED);
+                return;
+            }
+
+            connection.maybeHandleSupportedCapabilitiesMessage(decryptedPayload);
+            connection.getConnectionState().onDirectMessageVerified();
+            decryptedDirectMessageListeners.forEach(e -> e.onDirectMessage(decryptedMsg, senderNodeAddress));
         }
     }
 
@@ -679,10 +690,6 @@ public class P2PService implements SetupListener, MessageListener, ConnectionLis
     }
 
     public Optional<Capabilities> findPeersCapabilities(NodeAddress peer) {
-        return networkNode.getConfirmedConnections().stream()
-                .filter(e -> e.getPeersNodeAddressOptional().isPresent())
-                .filter(e -> e.getPeersNodeAddressOptional().get().equals(peer))
-                .map(Connection::getCapabilities)
-                .findAny();
+        return networkNode.findPeersCapabilities(peer);
     }
 }

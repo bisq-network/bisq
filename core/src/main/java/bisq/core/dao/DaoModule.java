@@ -25,7 +25,6 @@ import bisq.core.dao.governance.ballot.BallotListService;
 import bisq.core.dao.governance.blindvote.BlindVoteListService;
 import bisq.core.dao.governance.blindvote.BlindVoteValidator;
 import bisq.core.dao.governance.blindvote.MyBlindVoteListService;
-import bisq.core.dao.governance.blindvote.network.RepublishGovernanceDataHandler;
 import bisq.core.dao.governance.blindvote.storage.BlindVoteStorageService;
 import bisq.core.dao.governance.blindvote.storage.BlindVoteStore;
 import bisq.core.dao.governance.bond.lockup.LockupTxService;
@@ -201,7 +200,6 @@ public class DaoModule extends AppModule {
         bind(VoteResultPresentation.class).in(Singleton.class);
         bind(MissingDataRequestService.class).in(Singleton.class);
         bind(IssuanceService.class).in(Singleton.class);
-        bind(RepublishGovernanceDataHandler.class).in(Singleton.class);
 
         // Genesis
         bindConstant().annotatedWith(named(Config.GENESIS_TX_ID)).to(config.genesisTxId);

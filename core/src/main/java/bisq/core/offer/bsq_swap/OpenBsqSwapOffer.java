@@ -73,7 +73,6 @@ class OpenBsqSwapOffer {
 
     // Mutable data
     private long txFeePerVbyte;
-    private Coin walletBalance;
     private boolean hasMissingFunds;
 
     public OpenBsqSwapOffer(OpenOffer openOffer,
@@ -112,46 +111,27 @@ class OpenBsqSwapOffer {
 
             Coin bsqAmount = BsqSwapCalculation.getBsqTradeAmount(Objects.requireNonNull(offer.getVolume()));
             requiredBsqInput = BsqSwapCalculation.getBuyersBsqInputValue(bsqAmount.getValue(), tradeFee);
-            walletBalance = bsqWalletService.getVerifiedBalance();
             bsqBalanceListener = (availableBalance,
                                   availableNonBsqBalance,
                                   unverifiedBalance,
                                   unconfirmedChangeBalance,
                                   lockedForVotingBalance,
                                   lockedInBondsBalance,
-                                  unlockingBondsBalance) -> {
-                if (!walletBalance.equals(availableBalance)) {
-                    walletBalance = bsqWalletService.getVerifiedBalance();
-                    evaluateFundedState();
-                    applyFundingState();
-                    log.info("Updated because of BSQ wallet balance change. walletBalance={}, hasMissingFunds={}",
-                            walletBalance, hasMissingFunds);
-                }
-            };
+                                  unlockingBondsBalance) -> updateFundingState();
             bsqWalletService.addBsqBalanceListener(bsqBalanceListener);
             btcWalletChangeEventListener = null;
             daoStateListener = null;
             btcAmount = null;
         } else {
             btcAmount = offer.getAmount();
-            walletBalance = btcWalletService.getSavingWalletBalance();
-            btcWalletChangeEventListener = wallet -> {
-                Coin newBalance = btcWalletService.getSavingWalletBalance();
-                if (!this.walletBalance.equals(newBalance)) {
-                    this.walletBalance = newBalance;
-                    evaluateFundedState();
-                    applyFundingState();
-                    log.info("Updated because of BTC wallet balance change. walletBalance={}, hasMissingFunds={}",
-                            walletBalance, hasMissingFunds);
-                }
-            };
+            // The eligible inputs can change even when the total wallet balance stays the same.
+            btcWalletChangeEventListener = wallet -> updateFundingState();
             btcWalletService.addChangeEventListener(btcWalletChangeEventListener);
             // An output becomes an unspent BSQ output, which the selection skips, when the DAO parses its block
             daoStateListener = new DaoStateListener() {
                 @Override
                 public void onParseBlockCompleteAfterBatchProcessing(Block block) {
-                    evaluateFundedState();
-                    applyFundingState();
+                    updateFundingState();
                 }
             };
             daoFacade.addBsqStateListener(daoStateListener);
@@ -165,8 +145,7 @@ class OpenBsqSwapOffer {
             openBsqSwapOfferService.requestPersistence();
         }
 
-        evaluateFundedState();
-        applyFundingState();
+        updateFundingState();
     }
 
     public void removeListeners() {
@@ -200,9 +179,14 @@ class OpenBsqSwapOffer {
         }
     }
 
+    private void updateFundingState() {
+        evaluateFundedState();
+        applyFundingState();
+    }
+
     private void evaluateFundedState() {
         if (isBuyOffer) {
-            hasMissingFunds = walletBalance.isLessThan(requiredBsqInput);
+            hasMissingFunds = bsqWalletService.getAvailableBalanceForBsqSwap().isLessThan(requiredBsqInput);
         } else {
             try {
                 // tradeFee is 0 at open BSQ offers. This should have been set at constructor to the min fee, but we
@@ -216,7 +200,6 @@ class OpenBsqSwapOffer {
                         btcAmount,
                         txFeePerVbyte,
                         fee);
-                // The selection decides, as the wallet balance also counts BSQ outputs which the seller must not spend
                 hasMissingFunds = false;
             } catch (InsufficientMoneyException e) {
                 hasMissingFunds = true;

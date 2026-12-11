@@ -80,6 +80,7 @@ public class BsqSwapProtocolModel implements ProtocolModel<BsqSwapTradePeer> {
     @Nullable
     @Getter(AccessLevel.NONE)
     private transient ByteString publishedTransaction;
+    private transient boolean sellerSignatureSubmitted;
 
     private final BsqSwapTradePeer tradePeer;
     private final PubKeyRing pubKeyRing;
@@ -198,6 +199,10 @@ public class BsqSwapProtocolModel implements ProtocolModel<BsqSwapTradePeer> {
     public boolean hasTransactionPublication(byte[] transactionBytes) {
         // Include witness bytes: a txid alone does not identify the signatures that would be released.
         return publishedTransaction != null && publishedTransaction.equals(ByteString.copyFrom(transactionBytes));
+    }
+
+    public void markSellerSignatureSubmitted() {
+        sellerSignatureSubmitted = true;
     }
 
     @Nullable

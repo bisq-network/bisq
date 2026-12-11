@@ -147,8 +147,11 @@ public class BlindVoteValidator {
     boolean isOpReturnDataMatchingPayload(BlindVote blindVote, Tx tx) {
         try {
             byte[] opReturnData = tx.getLastTxOutput().getOpReturnData();
-            byte[] hashOfEncryptedVotes = BlindVoteConsensus.getHashOfEncryptedVotes(blindVote.getEncryptedVotes());
-            byte[] expectedOpReturnData = BlindVoteConsensus.getOpReturnData(hashOfEncryptedVotes);
+            // The rule is selected by the result evaluation height of the cycle of the blind vote transaction.
+            int resultEvaluationHeight = periodService.getFirstBlockOfPhase(tx.getBlockHeight(),
+                    DaoPhase.Phase.RESULT);
+            byte[] expectedOpReturnData = BlindVoteConsensus.getExpectedOpReturnData(blindVote,
+                    resultEvaluationHeight);
             boolean opReturnMatchesPayload = Arrays.equals(expectedOpReturnData, opReturnData);
             if (!opReturnMatchesPayload) {
                 log.warn("Blind vote payload does not match the OP_RETURN commitment. blindVoteTxId={}",

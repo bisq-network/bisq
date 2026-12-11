@@ -17,6 +17,8 @@
 
 package bisq.core.dao.governance.voteresult;
 
+import bisq.core.dao.DaoHardFork;
+import bisq.core.dao.governance.blindvote.BlindVoteConsensus;
 import bisq.core.dao.governance.blindvote.VoteWithProposalTxIdList;
 import bisq.core.dao.governance.period.PeriodService;
 import bisq.core.dao.state.DaoStateService;
@@ -137,6 +139,42 @@ public class VoteResultConsensus {
         } catch (Throwable t) {
             throw new VoteResultException.ValidationException(t);
         }
+    }
+
+    /**
+     * Whether the vote reveal of the given blind vote transaction counts for the majority and the result of the cycle
+     * whose RESULT phase starts at the given height. From the blind-vote payload commitment activation only a
+     * transaction with the OP_RETURN version of that rule can have a valid payload. The reveal of a blind vote which a
+     * client without the rule created would otherwise add its stake to the majority computation, where it counts
+     * against the list hash of the voters with the rule. The parser accepts the transaction whatever its version, so
+     * the reveal still unlocks the stake. Before the activation every blind vote transaction counts and its OP_RETURN
+     * is not read.
+     */
+    public static boolean hasOpReturnVersionOfCycle(Tx blindVoteTx, int resultEvaluationHeight) {
+        if (!DaoHardFork.isBlindVotePayloadCommitmentActivated(resultEvaluationHeight)) {
+            return true;
+        }
+        List<TxOutput> txOutputs = blindVoteTx.getTxOutputs();
+        return txOutputs != null &&
+                !txOutputs.isEmpty() &&
+                BlindVoteConsensus.hasPayloadCommitmentVersion(blindVoteTx.getLastTxOutput().getOpReturnData());
+    }
+
+    /**
+     * Whether the vote result of the cycle whose RESULT phase starts at the given height counts the vote reveal of the
+     * given blind vote transaction, as far as chain data decide it: the transaction is in the blind-vote phase of that
+     * cycle and carries the OP_RETURN version of its rule. The reveal of any other blind vote transaction, for example
+     * one of an earlier cycle whose voter missed the vote reveal phase, only unlocks the stake. The vote result and its
+     * presentation both use this rule.
+     */
+    public static boolean isBlindVoteTxOfCycle(String blindVoteTxId,
+                                               DaoStateService daoStateService,
+                                               PeriodService periodService,
+                                               int resultEvaluationHeight) {
+        return periodService.isTxInPhaseAndCycle(blindVoteTxId, DaoPhase.Phase.BLIND_VOTE, resultEvaluationHeight) &&
+                daoStateService.getTx(blindVoteTxId)
+                        .map(blindVoteTx -> hasOpReturnVersionOfCycle(blindVoteTx, resultEvaluationHeight))
+                        .orElse(false);
     }
 
     public static void validateBlindVoteTx(String blindVoteTxId, DaoStateService daoStateService,

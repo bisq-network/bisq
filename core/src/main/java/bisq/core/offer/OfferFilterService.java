@@ -26,6 +26,8 @@ import bisq.core.payment.PaymentAccountUtil;
 import bisq.core.user.Preferences;
 import bisq.core.user.User;
 
+import bisq.network.utils.Utils;
+
 import bisq.common.app.Version;
 import bisq.common.crypto.PubKeyRing;
 import bisq.common.util.Utilities;
@@ -92,6 +94,7 @@ public class OfferFilterService {
         HAS_NO_PAYMENT_ACCOUNT_VALID_FOR_OFFER,
         HAS_NOT_SAME_PROTOCOL_VERSION,
         HAS_INVALID_SECURITY_DEPOSIT,
+        HAS_EXCESSIVE_SECURITY_DEPOSIT,
         IS_IGNORED,
         IS_IGNORED_BY_MAKER,
         IS_OFFER_BANNED,
@@ -114,6 +117,36 @@ public class OfferFilterService {
         Result() {
             this(false);
         }
+    }
+
+    // The offers of the network which the offer book of a node holds, see
+    // docs/specifications/offer/offer-book-admission.md
+    public boolean isAdmittableToOfferBook(Offer offer) {
+        if (!filterPolicyService.isPriceInBounds(offer)) {
+            return false;
+        }
+        Coin amount = offer.getAmount();
+        Coin minAmount = offer.getMinAmount();
+        if (amount == null || !amount.isPositive() ||
+                minAmount == null || !minAmount.isPositive() ||
+                minAmount.isGreaterThan(amount)) {
+            return false;
+        }
+        if (OfferUtil.doesOfferAmountExceedTradeLimit(offer)) {
+            return false;
+        }
+        if (!offer.isUseMarketBasedPrice() && (offer.getVolume() == null || offer.getMinVolume() == null)) {
+            return false;
+        }
+        if (filterPolicyService.isOfferIdBanned(offer.getId()) ||
+                filterPolicyService.isNodeAddressBanned(offer.getMakerNodeAddress())) {
+            return false;
+        }
+        if (OfferRestrictions.requiresNodeAddressUpdate() &&
+                !Utils.isV3Address(offer.getMakerNodeAddress().getHostName())) {
+            return false;
+        }
+        return !offer.isBsqSwapOffer() || filterPolicyService.isProofOfWorkValid(offer);
     }
 
     public Result canTakeOffer(Offer offer, boolean isTakerApiUser) {
@@ -146,6 +179,9 @@ public class OfferFilterService {
         }
         if (hasInsufficientSecurityDeposit(offer)) {
             return Result.HAS_INVALID_SECURITY_DEPOSIT;
+        }
+        if (OfferRestrictions.hasExcessiveSecurityDeposit(offer)) {
+            return Result.HAS_EXCESSIVE_SECURITY_DEPOSIT;
         }
         if (requireUpdateToNewVersion()) {
             return Result.REQUIRE_UPDATE_TO_NEW_VERSION;

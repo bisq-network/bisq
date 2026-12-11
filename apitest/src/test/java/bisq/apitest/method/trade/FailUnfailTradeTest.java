@@ -76,7 +76,7 @@ public class FailUnfailTradeTest extends DockerTradeTest {
                         || bobClient.getOffers("SELL", USD).stream()
                         .anyMatch(o -> o.getId().equals(offer.getId())),
                 60_000, "bob sees offer " + offer.getId());
-        TradeInfo trade = bobClient.takeOffer(offer.getId(), bobsF2F.getId(), BTC, offer.getAmount());
+        TradeInfo trade = bobClient.takeOffer(offer.getId(), offer.getOfferPayloadHash(), bobsF2F.getId(), BTC, offer.getAmount());
         assertNotNull(trade);
         DaoTestUtils.await(() -> !bobClient.getTrade(trade.getTradeId()).getTakerFeeTxId().isEmpty(),
                 30_000, "bob has taker_fee_tx_id");

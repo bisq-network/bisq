@@ -101,6 +101,12 @@ class TxOutputParser {
     @Setter
     @Getter
     private Optional<TxOutput> optionalSpentLockupTxOutput = Optional.empty();
+    // From the activation height of the unlock input rule on, a tx unlocks only the lockup output which its first
+    // input spends, and the BSQ of its other inputs is burnt.
+    @Setter
+    private boolean unlockInputRuleActivated;
+    @Setter
+    private boolean lockupSpentByFirstInput;
 
     // Getters
     @Getter
@@ -222,11 +228,17 @@ class TxOutputParser {
      * @return True if the transaction is an unlock transaction, false otherwise.
      */
     private boolean isUnlockBondTx(long txOutputValue, int index) {
-        // We require that the input value is exact the available value and the output value
+        // We require that the output value is exact the value of the spent lockup output
         return index == 0 &&
-                availableInputValue == txOutputValue &&
+                isLockupSpentAsRequired(txOutputValue) &&
                 optionalSpentLockupTxOutput.isPresent() &&
                 optionalSpentLockupTxOutput.get().getValue() == txOutputValue;
+    }
+
+    // Before the activation height of the unlock input rule, the lockup output must be the only input which carries
+    // BSQ. From that height on, the first input must spend it, and the other inputs can carry BSQ.
+    private boolean isLockupSpentAsRequired(long txOutputValue) {
+        return unlockInputRuleActivated ? lockupSpentByFirstInput : availableInputValue == txOutputValue;
     }
 
     private void handleUnlockBondTx(TempTxOutput txOutput) {

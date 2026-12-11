@@ -36,7 +36,7 @@ public class Version {
     // VERSION = 0.5.0 introduces proto buffer for the P2P network and local DB and is a not backward compatible update
     // Therefore all sub versions start again with 1
     // We use semantic versioning with major, minor and patch
-    public static final String VERSION = "1.10.12";
+    public static final String VERSION = "1.10.13";
 
     /**
      * Holds a list of the tagged resource files for optimizing the getData requests.
@@ -174,6 +174,8 @@ public class Version {
     public static final byte REIMBURSEMENT_REQUEST = (byte) 0x01;
     public static final byte PROPOSAL = (byte) 0x01;
     public static final byte BLIND_VOTE = (byte) 0x01;
+    // Blind vote OP_RETURN which commits to the encrypted votes and the encrypted merit list
+    public static final byte BLIND_VOTE_PAYLOAD_COMMITMENT = (byte) 0x02;
     public static final byte VOTE_REVEAL = (byte) 0x01;
     public static final byte LOCKUP = (byte) 0x01;
     public static final byte ASSET_LISTING_FEE = (byte) 0x01;

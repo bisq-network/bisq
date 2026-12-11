@@ -48,6 +48,10 @@ public abstract class SellerCreatesAndSignsTx extends BsqSwapTask {
     @Override
     protected void run() {
         try {
+            // The buyer can publish a tx which we signed until we spend our inputs otherwise, so a second tx for the
+            // trade could be a second swap. See docs/specifications/trade/bsq-swap-seller-signing.md.
+            checkArgument(protocolModel.getTx() == null, "We have signed a swap tx for this trade already");
+
             BsqSwapTradePeer tradePeer = protocolModel.getTradePeer();
             TradeWalletService tradeWalletService = protocolModel.getTradeWalletService();
 

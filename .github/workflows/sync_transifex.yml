@@ -1,0 +1,70 @@
+name: Sync merged strings to Transifex
+
+on:
+  workflow_call:
+    secrets:
+      TX_TOKEN:
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  changes:
+    if: github.event_name == 'push' && github.repository == 'bisq-network/bisq' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-24.04
+    outputs:
+      sync_needed: ${{ steps.diff.outputs.sync_needed }}
+      replay_8271: ${{ steps.diff.outputs.replay_8271 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: diff
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          git merge-base --is-ancestor "$BEFORE" HEAD
+          changed=$(git diff --name-only "$BEFORE" HEAD -- core/.tx/config .github/workflows/sync_transifex.yml \
+            core/src/main/resources/i18n/displayStrings.properties 'core/src/main/resources/i18n/displayStrings_*.properties')
+          if [[ -n "$changed" ]]; then echo 'sync_needed=true' >> "$GITHUB_OUTPUT"; fi
+          added=$(git diff --no-renames --diff-filter=A --name-only "$BEFORE" HEAD -- .github/transifex/8271.properties)
+          if [[ -n "$added" ]]; then echo 'replay_8271=true' >> "$GITHUB_OUTPUT"; fi
+
+  upload:
+    needs: changes
+    if: needs.changes.outputs.sync_needed == 'true' || needs.changes.outputs.replay_8271 == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: transifex
+    concurrency:
+      group: bisq-desktop-transifex
+      queue: max
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install the verified Transifex CLI
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/transifex/cli/releases/download/v1.6.17/tx-linux-amd64.tar.gz -o tx.tar.gz
+          echo '002dec5b9e71248a7e6a0808118e9da940205828d5a33ce88e04bb57a967164d  tx.tar.gz' | sha256sum -c -
+          mkdir tx-bin
+          tar -xzf tx.tar.gz -C tx-bin tx
+          echo "$PWD/tx-bin" >> "$GITHUB_PATH"
+      - name: Sync English and verify changed translations
+        if: needs.changes.outputs.sync_needed == 'true'
+        env:
+          BEFORE: ${{ github.event.before }}
+          TX_TOKEN: ${{ secrets.TX_TOKEN }}
+        run: bash .github/scripts/sync-transifex.sh "$BEFORE"
+      - name: Recover translations from Bisq PR 8271
+        if: needs.changes.outputs.replay_8271 == 'true'
+        env:
+          TX_TOKEN: ${{ secrets.TX_TOKEN }}
+        run: |
+          bash .github/scripts/sync-transifex.sh --replay-merge \
+            d115fae2b44c0bce0be4b653b879940552884a10 .github/transifex/8271.properties

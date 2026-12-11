@@ -17,9 +17,15 @@
 
 package bisq.core.dao.governance.voteresult;
 
+import bisq.core.dao.DaoHardFork;
+import bisq.core.dao.governance.blindvote.BlindVoteConsensus;
 import bisq.core.dao.governance.period.CycleService;
+import bisq.core.dao.governance.period.PeriodService;
 import bisq.core.dao.state.DaoStateService;
+import bisq.core.dao.state.model.blockchain.Tx;
+import bisq.core.dao.state.model.blockchain.TxInput;
 import bisq.core.dao.state.model.blockchain.TxOutput;
+import bisq.core.dao.state.model.blockchain.TxOutputType;
 import bisq.core.dao.state.model.governance.Ballot;
 import bisq.core.dao.state.model.governance.BallotList;
 import bisq.core.dao.state.model.governance.Cycle;
@@ -34,8 +40,11 @@ import bisq.core.dao.state.model.governance.Vote;
 
 import com.google.common.collect.ImmutableList;
 
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -57,6 +66,8 @@ class VoteResultPresentationTest {
 
     private final DaoStateService daoStateService = mock(DaoStateService.class);
     private final CycleService cycleService = mock(CycleService.class);
+    private final PeriodService periodService = mock(PeriodService.class);
+    private int nextTxIndex;
     private final Proposal votedProposal = proposal("voted");
     private final Proposal proposalWithoutVotes = proposal("withoutVotes");
     private final Proposal proposalOfOtherCycle = proposal("otherCycle");
@@ -75,7 +86,7 @@ class VoteResultPresentationTest {
         when(cycleService.isTxInCycle(any(Cycle.class), anyString()))
                 .thenAnswer(invocation -> cycleOfTx.get(invocation.<String>getArgument(1)) == invocation.getArgument(0));
         when(daoStateService.getEvaluatedProposalList()).thenReturn(List.of(votedResult, resultOfOtherCycle));
-        presentation = new VoteResultPresentation(daoStateService, cycleService);
+        presentation = new VoteResultPresentation(daoStateService, cycleService, periodService);
     }
 
     // No revealed ballot contained the proposal, so it has no EvaluatedProposal in the DAO state
@@ -126,7 +137,7 @@ class VoteResultPresentationTest {
     void withoutTheVoteResultNoProposalIsShownWithoutVotes() {
         when(daoStateService.getEvaluatedProposalList()).thenReturn(List.of());
         when(daoStateService.getDecryptedBallotsWithMeritsList()).thenReturn(List.of());
-        TxOutput voteRevealOutput = voteRevealOutput(106);
+        TxOutput voteRevealOutput = voteRevealOutput(CYCLE, 106);
         when(daoStateService.getVoteRevealOpReturnTxOutputs()).thenReturn(Set.of(voteRevealOutput));
         when(daoStateService.getChainHeight()).thenReturn(FIRST_BLOCK_OF_RESULT_PHASE);
 
@@ -138,11 +149,92 @@ class VoteResultPresentationTest {
     void aVoteRevealAfterTheVoteRevealPhaseDoesNotCount() {
         when(daoStateService.getEvaluatedProposalList()).thenReturn(List.of());
         when(daoStateService.getDecryptedBallotsWithMeritsList()).thenReturn(List.of());
-        TxOutput voteRevealOutput = voteRevealOutput(108);
+        TxOutput voteRevealOutput = voteRevealOutput(CYCLE, 108);
         when(daoStateService.getVoteRevealOpReturnTxOutputs()).thenReturn(Set.of(voteRevealOutput));
         when(daoStateService.getChainHeight()).thenReturn(FIRST_BLOCK_OF_RESULT_PHASE);
 
         assertEquals(2, presentation.getVoteResultsForDisplay(CYCLE, validatedProposalsOfCycle).size());
+    }
+
+    // VoteResultService ignores the vote reveal of a blind vote tx of an earlier cycle, which a voter who missed the
+    // vote reveal phase of that cycle publishes later to unlock the stake, so the cycle had no vote
+    @Test
+    void aVoteRevealOfABlindVoteTxOfAnEarlierCycleDoesNotCount() {
+        when(daoStateService.getEvaluatedProposalList()).thenReturn(List.of());
+        when(daoStateService.getDecryptedBallotsWithMeritsList()).thenReturn(List.of());
+        TxOutput voteRevealOutput = voteRevealOutput(CYCLE, 106, false, payloadCommitmentOpReturnData());
+        when(daoStateService.getVoteRevealOpReturnTxOutputs()).thenReturn(Set.of(voteRevealOutput));
+        when(daoStateService.getChainHeight()).thenReturn(FIRST_BLOCK_OF_RESULT_PHASE);
+
+        assertEquals(2, presentation.getVoteResultsForDisplay(CYCLE, validatedProposalsOfCycle).size());
+    }
+
+    // VoteResultService records an exception for a vote reveal tx which spends no blind vote stake and ignores it, so
+    // the cycle had no vote. Such a tx spends for example the stake output of a blind vote tx published after the
+    // blind vote phase, which the parser made an ordinary BSQ output.
+    @Test
+    void aVoteRevealWhichSpendsNoBlindVoteStakeDoesNotCount() {
+        when(daoStateService.getEvaluatedProposalList()).thenReturn(List.of());
+        when(daoStateService.getDecryptedBallotsWithMeritsList()).thenReturn(List.of());
+        TxOutput voteRevealOutput = voteRevealOutput(CYCLE, 106);
+        TxOutput bsqOutput = mock(TxOutput.class);
+        when(bsqOutput.getTxOutputType()).thenReturn(TxOutputType.BSQ_OUTPUT);
+        when(daoStateService.getConnectedTxOutput(any(TxInput.class))).thenReturn(Optional.of(bsqOutput));
+        when(daoStateService.getVoteRevealOpReturnTxOutputs()).thenReturn(Set.of(voteRevealOutput));
+        when(daoStateService.getChainHeight()).thenReturn(FIRST_BLOCK_OF_RESULT_PHASE);
+
+        assertEquals(2, presentation.getVoteResultsForDisplay(CYCLE, validatedProposalsOfCycle).size());
+    }
+
+    // From the payload commitment activation VoteResultService ignores the vote reveal of a blind vote tx which a
+    // client without the rule created, so a cycle with only such vote reveals had no vote
+    @Test
+    void fromPayloadCommitmentActivationAVoteRevealOfABlindVoteTxOfAnEarlierClientDoesNotCount() throws IOException {
+        Cycle activatedCycle = cycle(DaoHardFork.getBlindVotePayloadCommitmentActivationHeight());
+        int firstBlockOfResultPhase = activatedCycle.getFirstBlockOfPhase(DaoPhase.Phase.RESULT);
+        when(cycleService.isTxInCycle(any(Cycle.class), anyString()))
+                .thenAnswer(invocation -> invocation.getArgument(0) == activatedCycle);
+        when(daoStateService.getEvaluatedProposalList()).thenReturn(List.of());
+        when(daoStateService.getDecryptedBallotsWithMeritsList()).thenReturn(List.of());
+        TxOutput ofEarlierClient = voteRevealOutput(activatedCycle,
+                activatedCycle.getFirstBlockOfPhase(DaoPhase.Phase.VOTE_REVEAL),
+                true,
+                BlindVoteConsensus.getOpReturnData(BlindVoteConsensus.getHashOfEncryptedVotes(new byte[]{0x01})));
+        when(daoStateService.getVoteRevealOpReturnTxOutputs()).thenReturn(Set.of(ofEarlierClient));
+        when(daoStateService.getChainHeight()).thenReturn(firstBlockOfResultPhase);
+
+        assertEquals(2, presentation.getVoteResultsForDisplay(activatedCycle, validatedProposalsOfCycle).size());
+
+        // A vote reveal of a blind vote tx with the rule counts, and the node without the result shows no outcome
+        TxOutput withTheRule = voteRevealOutput(activatedCycle,
+                activatedCycle.getFirstBlockOfPhase(DaoPhase.Phase.VOTE_REVEAL));
+        when(daoStateService.getVoteRevealOpReturnTxOutputs()).thenReturn(Set.of(ofEarlierClient, withTheRule));
+
+        assertEquals(List.of(), presentation.getVoteResultsForDisplay(activatedCycle, validatedProposalsOfCycle));
+    }
+
+    // The view shows a past cycle at a later chain height and evaluates its vote reveals with the rule of its own
+    // RESULT block, as the vote result did: before the payload commitment activation the vote reveal of a blind vote
+    // tx of a client without the rule counts, also once the chain is past the activation
+    @Test
+    void aCycleBeforeThePayloadCommitmentActivationCountsAVoteRevealOfAnEarlierClientAlsoAtALaterChainHeight()
+            throws IOException {
+        int activationHeight = DaoHardFork.getBlindVotePayloadCommitmentActivationHeight();
+        // RESULT from activationHeight - 11
+        Cycle cycleBeforeActivation = cycle(activationHeight - 20);
+        when(cycleService.isTxInCycle(any(Cycle.class), anyString()))
+                .thenAnswer(invocation -> invocation.getArgument(0) == cycleBeforeActivation);
+        when(daoStateService.getEvaluatedProposalList()).thenReturn(List.of());
+        when(daoStateService.getDecryptedBallotsWithMeritsList()).thenReturn(List.of());
+        TxOutput ofEarlierClient = voteRevealOutput(cycleBeforeActivation,
+                cycleBeforeActivation.getFirstBlockOfPhase(DaoPhase.Phase.VOTE_REVEAL),
+                true,
+                BlindVoteConsensus.getOpReturnData(BlindVoteConsensus.getHashOfEncryptedVotes(new byte[]{0x01})));
+        when(daoStateService.getVoteRevealOpReturnTxOutputs()).thenReturn(Set.of(ofEarlierClient));
+        when(daoStateService.getChainHeight()).thenReturn(activationHeight + 100);
+
+        // The vote reveal counts, and the node without the result shows no outcome
+        assertEquals(List.of(), presentation.getVoteResultsForDisplay(cycleBeforeActivation, validatedProposalsOfCycle));
     }
 
     // If the issuance limit was exceeded, the result contains only the proposals that would have been accepted
@@ -152,7 +244,7 @@ class VoteResultPresentationTest {
         DecryptedBallotsWithMerits decryptedBallots = decryptedBallots("voteReveal",
                 new Ballot(votedProposal, new Vote(false)));
         when(daoStateService.getDecryptedBallotsWithMeritsList()).thenReturn(List.of(decryptedBallots));
-        TxOutput voteRevealOutput = voteRevealOutput(106);
+        TxOutput voteRevealOutput = voteRevealOutput(CYCLE, 106);
         when(daoStateService.getVoteRevealOpReturnTxOutputs()).thenReturn(Set.of(voteRevealOutput));
         when(daoStateService.getChainHeight()).thenReturn(FIRST_BLOCK_OF_RESULT_PHASE);
 
@@ -179,7 +271,7 @@ class VoteResultPresentationTest {
         when(daoStateService.getEvaluatedProposalList()).thenReturn(List.of());
         DecryptedBallotsWithMerits decryptedBallots = decryptedBallots("otherVoteReveal");
         when(daoStateService.getDecryptedBallotsWithMeritsList()).thenReturn(List.of(decryptedBallots));
-        TxOutput voteRevealOutput = voteRevealOutput(106);
+        TxOutput voteRevealOutput = voteRevealOutput(CYCLE, 106);
         when(daoStateService.getVoteRevealOpReturnTxOutputs()).thenReturn(Set.of(voteRevealOutput));
         when(daoStateService.getChainHeight()).thenReturn(FIRST_BLOCK_OF_RESULT_PHASE);
 
@@ -191,7 +283,7 @@ class VoteResultPresentationTest {
         when(daoStateService.getEvaluatedProposalList()).thenReturn(List.of());
         DecryptedBallotsWithMerits decryptedBallots = decryptedBallots("otherVoteReveal");
         when(daoStateService.getDecryptedBallotsWithMeritsList()).thenReturn(List.of(decryptedBallots));
-        TxOutput voteRevealOutput = voteRevealOutput(206);
+        TxOutput voteRevealOutput = voteRevealOutput(OTHER_CYCLE, 206);
         when(daoStateService.getVoteRevealOpReturnTxOutputs()).thenReturn(Set.of(voteRevealOutput));
         when(daoStateService.getChainHeight()).thenReturn(FIRST_BLOCK_OF_RESULT_PHASE);
 
@@ -202,7 +294,7 @@ class VoteResultPresentationTest {
         DecryptedBallotsWithMerits decryptedBallots = decryptedBallots("voteReveal",
                 new Ballot(votedProposal, new Vote(true)));
         when(daoStateService.getDecryptedBallotsWithMeritsList()).thenReturn(List.of(decryptedBallots));
-        TxOutput voteRevealOutput = voteRevealOutput(106);
+        TxOutput voteRevealOutput = voteRevealOutput(CYCLE, 106);
         when(daoStateService.getVoteRevealOpReturnTxOutputs()).thenReturn(Set.of(voteRevealOutput));
     }
 
@@ -211,10 +303,52 @@ class VoteResultPresentationTest {
                 new BallotList(List.of(ballots)), new MeritList(List.of()));
     }
 
-    private static TxOutput voteRevealOutput(int blockHeight) {
+    // The vote reveal of a blind vote tx in the blind vote phase of the given cycle, with the OP_RETURN version of the
+    // payload commitment, so that the vote result of that cycle counts it whether the cycle activated the payload
+    // commitment or not
+    private TxOutput voteRevealOutput(Cycle cycle, int blockHeight) {
+        return voteRevealOutput(cycle, blockHeight, true, payloadCommitmentOpReturnData());
+    }
+
+    // The period service answers for the blind vote tx only at the first block of the RESULT phase of the given
+    // cycle, the height at which the vote result of that cycle evaluates it
+    private TxOutput voteRevealOutput(Cycle cycle,
+                                      int blockHeight,
+                                      boolean blindVoteTxInBlindVotePhaseOfCycle,
+                                      byte[] blindVoteOpReturnData) {
+        String voteRevealTxId = "voteRevealTx" + nextTxIndex;
+        String blindVoteTxId = "blindVoteTx" + nextTxIndex++;
         TxOutput txOutput = mock(TxOutput.class);
         when(txOutput.getBlockHeight()).thenReturn(blockHeight);
+        when(txOutput.getTxId()).thenReturn(voteRevealTxId);
+
+        TxInput stakeTxInput = mock(TxInput.class);
+        Tx voteRevealTx = mock(Tx.class);
+        when(voteRevealTx.getTxInputs()).thenReturn(ImmutableList.of(stakeTxInput));
+        when(daoStateService.getTx(voteRevealTxId)).thenReturn(Optional.of(voteRevealTx));
+        TxOutput stakeOutput = mock(TxOutput.class);
+        when(stakeOutput.getTxOutputType()).thenReturn(TxOutputType.BLIND_VOTE_LOCK_STAKE_OUTPUT);
+        when(stakeOutput.getTxId()).thenReturn(blindVoteTxId);
+        when(daoStateService.getConnectedTxOutput(stakeTxInput)).thenReturn(Optional.of(stakeOutput));
+
+        TxOutput opReturnOutput = mock(TxOutput.class);
+        when(opReturnOutput.getOpReturnData()).thenReturn(blindVoteOpReturnData);
+        Tx blindVoteTx = mock(Tx.class);
+        when(blindVoteTx.getTxOutputs()).thenReturn(ImmutableList.of(stakeOutput, opReturnOutput));
+        when(blindVoteTx.getLastTxOutput()).thenReturn(opReturnOutput);
+        when(daoStateService.getTx(blindVoteTxId)).thenReturn(Optional.of(blindVoteTx));
+        when(periodService.isTxInPhaseAndCycle(blindVoteTxId, DaoPhase.Phase.BLIND_VOTE,
+                cycle.getFirstBlockOfPhase(DaoPhase.Phase.RESULT)))
+                .thenReturn(blindVoteTxInBlindVotePhaseOfCycle);
         return txOutput;
+    }
+
+    private static byte[] payloadCommitmentOpReturnData() {
+        try {
+            return BlindVoteConsensus.getPayloadCommitmentOpReturnData(new byte[]{0x01}, new byte[]{0x02});
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     private static Cycle cycle(int heightOfFirstBlock) {

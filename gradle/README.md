@@ -22,7 +22,8 @@ The build info of a release records the exact runtime and Corretto build.
 GitHub Actions requests Java `21` with `distribution: corretto` and `check-latest: true`, so each runner gets the newest
 Corretto build for its platform. `verifyGithubActionsSecurity` requires this for every `actions/setup-java` step.
 The release-builder image pins Ubuntu 24.04 by digest and downloads the Corretto JDK by version and SHA-256 checksum.
-Dependabot updates the base-image digest. Update the archive URL and checksum when upgrading the release-builder JDK;
+Dependabot updates the base-image digest. A newer base image needs an `UBUNTU_APT_SNAPSHOT` that is not older than its
+packages, otherwise the image build stops. Update the archive URL and checksum when upgrading the release-builder JDK;
 `verifyReleaseBuilderImage` checks that its Java version meets the minimum.
 
 Raise `releaseBuild.javaVersion` when a release must not ship without a fix of a newer Java build, for example a
@@ -221,6 +222,10 @@ same value in `docs/release-checklist.md`. `verifyReleaseEnvironment` compares i
 Gradle version that runs the build and fails if they differ. The release builder image needs
 no change, because its Dockerfile runs `./gradlew`.
 
+`gradle.properties` also sets the internal retry properties `org.gradle.internal.repository.max.tentatives`
+and `org.gradle.internal.repository.initial.backoff`. Gradle ignores a property it no longer reads, so
+check in the new version that the dependency resolution still reads both.
+
 Five files are then ready to be committed, plus `gradle.properties` and the checklist.
 
 ### 5. Trust the Develocity plugin of the new Gradle version
@@ -356,9 +361,8 @@ so Gradle writes it with the current result. Do not remove reasons by hand:
 With the key servers turned on, it refreshes the keys from Gradle's key servers and exports
 the armored keyring to `verification-keyring.keys`, which provides the public keys for
 signature verification and the signer names, emails and key creation dates used by the
-report. Some Gradle and Bouncy Castle combinations may write the keyring and then fail while
-finishing key export; the task accepts that case only if `verification-keyring.keys` was
-updated. A binary keyring (`verification-keyring.gpg`) is not used. The project does not
+report. If the wrapped command exits with an error, the task restores the previous keyring and
+fails, so a partial refresh never replaces it. A binary keyring (`verification-keyring.gpg`) is not used. The project does not
 contain one, and the task warns if one appears.
 
 ### Sources and Javadoc requested by the IDE
@@ -437,8 +441,8 @@ Do these steps in the same commit as the version change:
    rationale appear there as `Missing allowlist rationale`; there must be none.
 5. Run `./gradlew verifyDependencySignaturePolicy` again. It must end with `BUILD SUCCESSFUL`.
 
-Commit `libs.versions.toml`, `verification-metadata.xml`, the allowlist and
-`docs/dependency-signature-report.md` together.
+Commit `libs.versions.toml`, `verification-metadata.xml`, `verification-keyring.keys` when the refresh
+changed it, the allowlist and `docs/dependency-signature-report.md` together.
 
 ## A note on the configuration cache
 
@@ -469,5 +473,5 @@ A `--dry-run` does not run the task actions and cannot find these problems.
 | `verifyGradleWrapperSecurity` | wrapper checksums and the pinned distribution address |
 | `verifyReleaseEnvironment` | running Gradle and Java against the pins in `gradle.properties` |
 | `verifyDependencySignaturePolicy` | every checksum-only artifact is in the allowlist |
-| `verifyGithubActionsSecurity` | workflows pin actions by commit hash and use no floating versions |
+| `verifyGithubActionsSecurity` | workflow rules in [the workflow guide](../docs/github-actions-workflows.md#verifygithubactionssecurity), among them actions pinned by commit hash and no floating versions |
 | `verifyReleaseBuild` | runs the full release payload verification and writes the evidence |

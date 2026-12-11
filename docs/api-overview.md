@@ -10,7 +10,14 @@ To run daemon.jar on Mainnet:
 
 `$ java -jar daemon.jar --apiPassword=becareful`
 
-The daemon does not start without `--apiPassword`. The API listens on `127.0.0.1` only. `--apiHost` sets another
+The daemon does not start without `--apiPassword`. It also does not start before you accepted the terms and
+conditions of Bisq: at the first start it prints them and shuts down. Read them, and if you accept them, start once
+with
+
+`$ java -jar daemon.jar --apiPassword=becareful --acceptTerms=true`
+
+The daemon stores the acceptance, so later starts do not need the option. Do not keep the option in a start script,
+or you also accept later versions of the terms without seeing them. The API listens on `127.0.0.1` and `::1` only. `--apiHost` sets another
 address, but the API has no TLS, so the password and all calls then cross the network in clear text. To use the API
 from another host, prefer an SSH tunnel to the loopback address.
 
@@ -26,6 +33,13 @@ offers, and execute trades.
 
 The Bisq API is based on the gRPC framework, and any supported gRPC language binding can be used to call Bisq API
 endpoints.
+
+To take an offer, a client names it by its ID and its payload hash, both from the listing of the offer:
+`--offer-id` and `--offer-hash` of the CLI, the column "Offer Hash" of its offer tables, or the fields
+`offer_id` and `offer_payload_hash` of a request of the gRPC method `Trades.TakeOfferByHash`. The
+daemon refuses the older method `Trades.TakeOffer`, which names the offer by its ID only, with
+`FAILED_PRECONDITION`. A daemon of an older version answers `Trades.TakeOfferByHash` with `UNIMPLEMENTED`,
+so a client and the daemon have to be upgraded together.
 
 You'll find in-depth documentation and examples under following link: https://bisq-network.github.io/slate/#introduction
 

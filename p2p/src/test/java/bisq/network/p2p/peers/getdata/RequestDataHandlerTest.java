@@ -19,6 +19,7 @@ package bisq.network.p2p.peers.getdata;
 
 import bisq.network.p2p.NodeAddress;
 import bisq.network.p2p.network.Connection;
+import bisq.network.p2p.network.InboundConnection;
 import bisq.network.p2p.network.NetworkNode;
 import bisq.network.p2p.network.OutboundConnection;
 import bisq.network.p2p.peers.PeerManager;
@@ -41,6 +42,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.mockito.ArgumentCaptor;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -52,6 +55,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 public class RequestDataHandlerTest {
@@ -73,9 +77,9 @@ public class RequestDataHandlerTest {
 
         SettableFuture<Connection> sendFuture = SettableFuture.create();
         sendFuture.set(mock(Connection.class));
-        when(networkNode.sendMessage(eq(PEER_NODE_ADDRESS), any(NetworkEnvelope.class), eq(false))).thenReturn(sendFuture);
+        when(networkNode.sendMessage(eq(PEER_NODE_ADDRESS), any(NetworkEnvelope.class))).thenReturn(sendFuture);
 
-        RequestDataHandler requestDataHandler = new RequestDataHandler(networkNode, dataStorage, peerManager, listener);
+        RequestDataHandler requestDataHandler = new RequestDataHandler(networkNode, dataStorage, peerManager, listener, new GetDataRequestExclusions());
         requestDataHandler.requestData(PEER_NODE_ADDRESS, true, false);
 
         PersistableNetworkPayload normalPayload = new PersistableNetworkPayloadStub(new byte[]{1});
@@ -86,13 +90,13 @@ public class RequestDataHandlerTest {
                 requestNonce.get(),
                 false,
                 true);
-        Connection connection = mock(Connection.class);
+        Connection connection = mock(OutboundConnection.class);
         when(connection.getPeersNodeAddressOptional()).thenReturn(Optional.of(PEER_NODE_ADDRESS));
 
         requestDataHandler.onMessage(getDataResponse, connection);
 
         ArgumentCaptor<GetDataResponse> getDataResponseCaptor = ArgumentCaptor.forClass(GetDataResponse.class);
-        verify(dataStorage).processGetDataResponse(getDataResponseCaptor.capture(), eq(PEER_NODE_ADDRESS), eq(false));
+        verify(dataStorage).processGetDataResponse(getDataResponseCaptor.capture(), eq(PEER_NODE_ADDRESS), eq(false), any(GetDataRequestExclusions.class));
         GetDataResponse filteredGetDataResponse = getDataResponseCaptor.getValue();
 
         assertEquals(1, filteredGetDataResponse.getPersistableNetworkPayloadSet().size());
@@ -101,8 +105,11 @@ public class RequestDataHandlerTest {
         verify(listener).onComplete(true);
     }
 
-    @Test
-    public void onMessage_seedResponseFromInboundConnectionFailsRequest() {
+    // Any peer can open an inbound connection and claim the address of the requested node. Only the response with the
+    // request nonce on the outbound connection which carries the request completes the request.
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    public void onMessage_responsesOnAnInboundConnectionOrWithAnotherNonceLeaveTheRequestPending(boolean isSeedNode) {
         NetworkNode networkNode = mock(NetworkNode.class);
         P2PDataStorage dataStorage = mock(P2PDataStorage.class);
         PeerManager peerManager = mock(PeerManager.class);
@@ -117,30 +124,34 @@ public class RequestDataHandlerTest {
 
         SettableFuture<Connection> sendFuture = SettableFuture.create();
         sendFuture.set(mock(Connection.class));
-        when(networkNode.sendMessage(eq(PEER_NODE_ADDRESS), any(NetworkEnvelope.class), eq(false))).thenReturn(sendFuture);
+        when(networkNode.sendMessage(eq(PEER_NODE_ADDRESS), any(NetworkEnvelope.class))).thenReturn(sendFuture);
 
-        RequestDataHandler requestDataHandler = new RequestDataHandler(networkNode, dataStorage, peerManager, listener);
-        requestDataHandler.requestData(PEER_NODE_ADDRESS, true, true);
+        RequestDataHandler requestDataHandler = new RequestDataHandler(networkNode, dataStorage, peerManager, listener, new GetDataRequestExclusions());
+        requestDataHandler.requestData(PEER_NODE_ADDRESS, true, isSeedNode);
 
-        PersistableNetworkPayload normalPayload = new PersistableNetworkPayloadStub(new byte[]{1});
-        PersistableNetworkPayload seedNodeOnlyPayload = new SeedNodeOnlyPersistableNetworkPayloadStub(new byte[]{2});
-        GetDataResponse getDataResponse = new GetDataResponse(
-                Collections.emptySet(),
-                Set.of(normalPayload, seedNodeOnlyPayload),
-                requestNonce.get(),
-                false,
-                true);
-        Connection connection = mock(Connection.class);
-        when(connection.getPeersNodeAddressOptional()).thenReturn(Optional.of(PEER_NODE_ADDRESS));
+        Connection inboundConnection = mock(InboundConnection.class);
+        when(inboundConnection.getPeersNodeAddressOptional()).thenReturn(Optional.of(PEER_NODE_ADDRESS));
+        Connection outboundConnection = mock(OutboundConnection.class);
+        when(outboundConnection.getPeersNodeAddressOptional()).thenReturn(Optional.of(PEER_NODE_ADDRESS));
 
-        requestDataHandler.onMessage(getDataResponse, connection);
+        requestDataHandler.onMessage(getDataResponse(requestNonce.get() + 1), inboundConnection);
+        requestDataHandler.onMessage(getDataResponse(requestNonce.get()), inboundConnection);
+        requestDataHandler.onMessage(getDataResponse(requestNonce.get() + 1), outboundConnection);
 
         verify(dataStorage, never()).processGetDataResponse(
                 any(GetDataResponse.class),
                 any(NodeAddress.class),
-                anyBoolean());
-        verify(peerManager).handleConnectionFault(PEER_NODE_ADDRESS);
-        verify(listener).onFault(any(String.class), eq(null));
+                anyBoolean(), any(GetDataRequestExclusions.class));
+        verify(listener, never()).onComplete(anyBoolean());
+        verify(listener, never()).onFault(any(), any());
+        verify(networkNode, never()).removeMessageListener(requestDataHandler);
+
+        requestDataHandler.onMessage(getDataResponse(requestNonce.get()), outboundConnection);
+
+        verify(dataStorage).processGetDataResponse(any(GetDataResponse.class), eq(PEER_NODE_ADDRESS), eq(isSeedNode), any(GetDataRequestExclusions.class));
+        verify(listener).onComplete(false);
+        verify(listener, never()).onFault(any(), any());
+        verifyNoInteractions(peerManager);
     }
 
     @Test
@@ -159,9 +170,9 @@ public class RequestDataHandlerTest {
 
         SettableFuture<Connection> sendFuture = SettableFuture.create();
         sendFuture.set(mock(Connection.class));
-        when(networkNode.sendMessage(eq(PEER_NODE_ADDRESS), any(NetworkEnvelope.class), eq(false))).thenReturn(sendFuture);
+        when(networkNode.sendMessage(eq(PEER_NODE_ADDRESS), any(NetworkEnvelope.class))).thenReturn(sendFuture);
 
-        RequestDataHandler requestDataHandler = new RequestDataHandler(networkNode, dataStorage, peerManager, listener);
+        RequestDataHandler requestDataHandler = new RequestDataHandler(networkNode, dataStorage, peerManager, listener, new GetDataRequestExclusions());
         requestDataHandler.requestData(PEER_NODE_ADDRESS, true, true);
 
         PersistableNetworkPayload normalPayload = new PersistableNetworkPayloadStub(new byte[]{1});
@@ -178,13 +189,17 @@ public class RequestDataHandlerTest {
         requestDataHandler.onMessage(getDataResponse, connection);
 
         ArgumentCaptor<GetDataResponse> getDataResponseCaptor = ArgumentCaptor.forClass(GetDataResponse.class);
-        verify(dataStorage).processGetDataResponse(getDataResponseCaptor.capture(), eq(PEER_NODE_ADDRESS), eq(true));
+        verify(dataStorage).processGetDataResponse(getDataResponseCaptor.capture(), eq(PEER_NODE_ADDRESS), eq(true), any(GetDataRequestExclusions.class));
         GetDataResponse filteredGetDataResponse = getDataResponseCaptor.getValue();
 
         assertEquals(2, filteredGetDataResponse.getPersistableNetworkPayloadSet().size());
         assertTrue(filteredGetDataResponse.getPersistableNetworkPayloadSet().contains(normalPayload));
         assertTrue(filteredGetDataResponse.getPersistableNetworkPayloadSet().contains(seedNodeOnlyPayload));
         verify(listener).onComplete(true);
+    }
+
+    private static GetDataResponse getDataResponse(int requestNonce) {
+        return new GetDataResponse(Collections.emptySet(), Collections.emptySet(), requestNonce, false, false);
     }
 
     static class SeedNodeOnlyPersistableNetworkPayloadStub extends PersistableNetworkPayloadStub

@@ -17,8 +17,14 @@
 
 package bisq.core.dao.governance.blindvote.storage;
 
+import bisq.core.dao.governance.period.PeriodService;
+import bisq.core.dao.state.DaoStateService;
+import bisq.core.dao.state.model.governance.Cycle;
+
+import bisq.network.p2p.peers.getdata.GetDataRequestExclusions;
 import bisq.network.p2p.storage.P2PDataStorage;
 import bisq.network.p2p.storage.payload.PersistableNetworkPayload;
+import bisq.network.p2p.storage.persistence.AppendOnlyDataStoreService.PayloadSource;
 import bisq.network.p2p.storage.persistence.MapStoreService;
 
 import bisq.common.config.Config;
@@ -29,19 +35,20 @@ import javax.inject.Named;
 
 import java.io.File;
 
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
-import lombok.Setter;
-import lombok.extern.slf4j.Slf4j;
-
-@Slf4j
 public class BlindVoteStorageService extends MapStoreService<BlindVoteStore, PersistableNetworkPayload> {
     private static final String FILE_NAME = "BlindVoteStore";
 
-    // At startup it is true, so the data we receive from the seed node are not checked against the phase as we have
-    // not started up the DAO domain at that moment.
-    @Setter
-    private boolean notInVoteRevealPhase = true;
+    // Keep at most 1 MiB of publications that arrive while the node catches up.
+    private static final int MAX_PENDING_BYTES = 1024 * 1024;
+    private final Map<P2PDataStorage.ByteArray, BlindVotePayload> pendingBroadcasts = new LinkedHashMap<>();
+    private int pendingBytes;
+
+    private final DaoStateService daoStateService;
+    private final PeriodService periodService;
 
 
     ///////////////////////////////////////////////////////////////////////////////////////////
@@ -50,8 +57,12 @@ public class BlindVoteStorageService extends MapStoreService<BlindVoteStore, Per
 
     @Inject
     public BlindVoteStorageService(@Named(Config.STORAGE_DIR) File storageDir,
-                                   PersistenceManager<BlindVoteStore> persistenceManager) {
+                                   PersistenceManager<BlindVoteStore> persistenceManager,
+                                   DaoStateService daoStateService,
+                                   PeriodService periodService) {
         super(storageDir, persistenceManager);
+        this.daoStateService = daoStateService;
+        this.periodService = periodService;
     }
 
     ///////////////////////////////////////////////////////////////////////////////////////////
@@ -73,15 +84,62 @@ public class BlindVoteStorageService extends MapStoreService<BlindVoteStore, Per
         return store.getMap();
     }
 
+    public List<BlindVotePayload> drainPendingBroadcasts() {
+        List<BlindVotePayload> pending = List.copyOf(pendingBroadcasts.values());
+        pendingBroadcasts.clear();
+        pendingBytes = 0;
+        return pending;
+    }
+
     @Override
     public boolean canHandle(PersistableNetworkPayload payload) {
-        return payload instanceof BlindVotePayload && notInVoteRevealPhase;
+        return payload instanceof BlindVotePayload;
     }
 
 
     ///////////////////////////////////////////////////////////////////////////////////////////
     // Protected
     ///////////////////////////////////////////////////////////////////////////////////////////
+
+    @Override
+    protected boolean canAddFrom(PersistableNetworkPayload payload, PayloadSource source) {
+        // Bootstrap must import missed votes before the DAO knows their cycle.
+        if (!daoStateService.isParseBlockChainComplete()) {
+            if (source == PayloadSource.BROADCAST)
+                rememberBroadcast((BlindVotePayload) payload);
+            return source == PayloadSource.DATA_RESPONSE;
+        }
+
+        int height = daoStateService.getChainHeight();
+        String txId = ((BlindVotePayload) payload).getBlindVote().getTxId();
+        if (periodService.isTxInPastCycle(txId, height))
+            return source == PayloadSource.DATA_RESPONSE;
+
+        return periodService.isBeforeVoteReveal(height);
+    }
+
+    @Override
+    protected void excludeFromNextPage(PersistableNetworkPayload payload, GetDataRequestExclusions exclusions) {
+        // Only the hash and its refusal window need to survive until the next page.
+        int refusedAt = daoStateService.getChainHeight();
+        int lastHeight = periodService.getCycle(refusedAt).map(Cycle::getHeightOfLastBlock).orElse(refusedAt);
+        exclusions.excludeWhile(payload.getHash(), () -> {
+            int height = daoStateService.getChainHeight();
+            return daoStateService.isParseBlockChainComplete() && height >= refusedAt && height <= lastHeight;
+        });
+    }
+
+    private void rememberBroadcast(BlindVotePayload payload) {
+        P2PDataStorage.ByteArray hash = new P2PDataStorage.ByteArray(payload.getHash());
+        if (pendingBytes < MAX_PENDING_BYTES && !pendingBroadcasts.containsKey(hash)) {
+            // Charge a minimum per entry to bound the map and the work of draining small payloads.
+            int size = Math.max(1024, payload.toProtoMessage().getSerializedSize());
+            if (size <= MAX_PENDING_BYTES - pendingBytes) {
+                pendingBroadcasts.put(hash, payload);
+                pendingBytes += size;
+            }
+        }
+    }
 
     @Override
     protected BlindVoteStore createStore() {

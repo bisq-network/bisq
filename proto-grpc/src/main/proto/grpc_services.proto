@@ -41,16 +41,17 @@ service Help {
 * The Offers service provides rpc methods for creating, editing, listing, and cancelling Bisq offers.
 */
 service Offers {
-    // Get an offer's category, one of  FIAT, ALTCOIN, or BSQ_SWAP.  This information is needed before an offer
-    // can be taken, and is used by a client to determine what kind of offer to take:  a v1 FIAT or ALTCOIN offer,
-    // or a BSQ swap offer.  V1 and BSQ swap trades are handled differently in the API daemon.
+    // Get an offer's category, one of  FIAT, ALTCOIN, or BSQ_SWAP:  a v1 FIAT or ALTCOIN offer, or a BSQ swap offer.
+    // With the offer_payload_hash of the request it is the category of the offer to take with the offer-id and the
+    // offer_payload_hash, else of the offer found by its offer-id only.  The answer does not need the offer's price.
     rpc GetOfferCategory (GetOfferCategoryRequest) returns (GetOfferCategoryReply) {
     }
-    // Get the available BSQ swap offer with offer-id.
+    // Get the available BSQ swap offer with offer-id, and with the offer_payload_hash of the request if it is set.
     rpc GetBsqSwapOffer (GetOfferRequest) returns (GetBsqSwapOfferReply) {
     }
-    // Get the v1 protocol offer with an offer-id.  Your node must have a payment account with the same
-    // payment method as the offer's associated payment method, e,g., ACH_TRANSFER, CASH_DEPOSIT, etc.
+    // Get the v1 or BSQ swap offer with an offer-id, and with the offer_payload_hash of the request if it is set.
+    // Without the offer_payload_hash it is your open offer with the offer-id if you have one.  An offer of another
+    // user is returned only if you can take it, e.g., with a payment account of the offer's payment method.
     rpc GetOffer (GetOfferRequest) returns (GetOfferReply) {
     }
     // Get user's BSQ swap offer with offer-id.
@@ -134,9 +135,15 @@ service Trades {
     // Get currently open, or historical trades (closed or failed).
     rpc GetTrades (GetTradesRequest) returns (GetTradesReply) {
     }
-    // Take an available offer.  Your node must have a payment account with the same payment method as
-    // the offer's payment method, e.g., NATIONAL_BANK, SEPA, SWIFT, etc.
+    // Refused with FAILED_PRECONDITION: a take which names the offer by its ID only. Use TakeOfferByHash.
     rpc TakeOffer (TakeOfferRequest) returns (TakeOfferReply) {
+        option deprecated = true;
+    }
+    // Take the available offer with the ID and the payload hash of the request.  Your node must have a payment
+    // account with the same payment method as the offer's payment method, e.g., NATIONAL_BANK, SEPA, SWIFT, etc.
+    // A daemon older than this method answers UNIMPLEMENTED, so a client does not take an offer by its ID only
+    // without learning it.
+    rpc TakeOfferByHash (TakeOfferRequest) returns (TakeOfferReply) {
     }
     // Send a 'payment started' message to a trading peer (the BTC seller).
     rpc ConfirmPaymentStarted (ConfirmPaymentStartedRequest) returns (ConfirmPaymentStartedReply) {
@@ -224,10 +231,10 @@ service Wallets {
     // Lock an encrypted Bisq wallet before the UnlockWallet rpc method's timeout period has expired.
     rpc LockWallet (LockWalletRequest) returns (LockWalletReply) {
     }
-    // Unlock a Bisq encrypted wallet before calling wallet sensitive rpc methods: CreateOffer, TakeOffer, GetBalances,
-    // etc., for a timeout period in seconds.  An unlocked wallet will automatically lock itself after the timeout
-    // period has expired, or a LockWallet request has been made, whichever is first.  An unlocked wallet's timeout
-    // setting can be overridden by subsequent UnlockWallet calls.
+    // Unlock a Bisq encrypted wallet before calling wallet sensitive rpc methods: CreateOffer, TakeOfferByHash,
+    // GetBalances, etc., for a timeout period in seconds.  An unlocked wallet will automatically lock itself after
+    // the timeout period has expired, or a LockWallet request has been made, whichever is first.  An unlocked
+    // wallet's timeout setting can be overridden by subsequent UnlockWallet calls.
     rpc UnlockWallet (UnlockWalletRequest) returns (UnlockWalletReply) {
     }
 }

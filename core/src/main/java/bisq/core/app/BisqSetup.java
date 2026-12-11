@@ -288,34 +288,41 @@ public class BisqSetup {
     // API
     ///////////////////////////////////////////////////////////////////////////////////////////
 
-    public void displayAlertIfPresent(Alert alert, boolean openNewVersionPopup) {
+    public void displayAlertIfPresent(@Nullable Alert alert, boolean openNewVersionPopup) {
+        boolean newVersionAvailable = isNewVersionAlert(alert);
+        newVersionAvailableProperty.set(newVersionAvailable);
         if (alert == null)
             return;
 
-        if (alert.isSoftwareUpdateNotification()) {
-            // only process if the alert version is "newer" than ours
-            if (alert.isNewVersion(preferences)) {
-                user.setDisplayedAlert(alert);          // save context to compare later
-                newVersionAvailableProperty.set(true);  // shows link in footer bar
-                if ((alert.canShowPopup(preferences) || openNewVersionPopup) && displayUpdateHandler != null) {
-                    // The alert can be delivered again during a session, e.g. re-added
-                    // after its storage entry expired or was removed, or re-published
-                    // with an updated message. The alertMessageProperty listener then
-                    // fires again and would queue another popup for an update we have
-                    // already shown. We show the popup only once per session per
-                    // version, except when the user requests it via the footer link.
-                    boolean alreadyShown = !shownUpdateAlertKeys.add(alert.showAgainKey());
-                    if (openNewVersionPopup || !alreadyShown) {
-                        displayUpdateHandler.accept(alert, alert.showAgainKey());
-                    }
-                }
-            }
-        } else {
-            // it is a normal message alert
-            final Alert displayedAlert = user.getDisplayedAlert();
-            if ((displayedAlert == null || !displayedAlert.equals(alert)) && displayAlertHandler != null)
+        if (!alert.isSoftwareUpdateNotification()) {
+            if (displayAlertHandler != null && !alert.equals(user.getDisplayedAlert())) {
                 displayAlertHandler.accept(alert);
+            }
+            return;
         }
+
+        if (newVersionAvailable && displayUpdateHandler != null &&
+                (openNewVersionPopup || alert.canShowPopup(preferences))) {
+            String key = alert.showAgainKey();
+            // Automatic delivery shows each version once per session. The footer can always reopen it.
+            boolean firstDisplay = shownUpdateAlertKeys.add(key);
+            if (firstDisplay || openNewVersionPopup) {
+                displayUpdateHandler.accept(alert, key);
+            }
+        }
+    }
+
+    // Called by the link in the footer bar. It shows the update alert of the alert manager, not the persisted displayed
+    // alert, which can be one that has ended or been replaced.
+    public void displayShownUpdateAlert() {
+        Alert alert = alertManager.alertMessageProperty().get();
+        if (isNewVersionAlert(alert)) {
+            displayAlertIfPresent(alert, true);
+        }
+    }
+
+    private boolean isNewVersionAlert(@Nullable Alert alert) {
+        return alert != null && alert.isNewVersion(preferences);
     }
 
     public void displayOfferDisabledMessage(String message) {
@@ -405,9 +412,14 @@ public class BisqSetup {
         }
     }
 
-    private void maybeShowTac(Runnable nextStep) {
+    @VisibleForTesting
+    void maybeShowTac(Runnable nextStep) {
         if (!preferences.isTacAcceptedV1_10_1()) {
-            if (displayTacHandler != null)
+            if (config.acceptTerms) {
+                log.info("The terms and conditions were accepted with --{}=true", Config.ACCEPT_TERMS);
+                preferences.setTacAcceptedV1_10_1(true);
+                nextStep.run();
+            } else if (displayTacHandler != null)
                 displayTacHandler.accept(() -> {
                     preferences.setTacAcceptedV1_10_1(true);
                     nextStep.run();

@@ -8,6 +8,9 @@ data on the user thread. This specification defines how often a node does this w
 
 ## Rules
 
+- The monitor accepts an inventory response or a disconnect for the requested address only over an
+  outbound connection to that address.
+
 - A node counts its data objects for an inventory at most once in 10 seconds. A request in between
   gets the last counts, also if it names another version than the request that was counted.
 - The other values of the inventory, such as the connections and the memory, are read for each

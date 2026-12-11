@@ -39,7 +39,7 @@ most of the other files.
 The version must have exactly three parts that are separated by a dot. `Version.getSubVersion`
 rejects any other form.
 
-The task `verifyGithubReleaseReadiness` checks only entries 1, 2 and 5. Check the other eight by
+The task `verifyGithubReleaseReadiness` checks only entries 1, 2, 5 and 7. Check the other seven by
 hand, for example with `grep -rn "<old version>"`.
 
 The version number on the website is changed in a separate repository, in `_config.yml` of
@@ -198,11 +198,12 @@ directly:
 - `core/src/test/java/bisq/core/dao/BundledDaoStateAuditTest.java` checks that the separate BSQ block
   resources are contiguous through the DAO-state height, that their embedded transaction and output
   coordinates are internally consistent, that every DAO state hash checkpoint matches the bundled hash
-  chain, that no historical lockup was spent by anything other than a canonical unlock shape matching
-  its parsed transaction type, and that evaluated role terms still match their role types. It also
+  chain, that no historical lockup was spent by anything other than an unlock transaction which is
+  valid by the rules of its block height and whose first input spends the lockup output which it
+  unlocks, and that evaluated role terms still match their role types. It also
   validates proposal common fields and transaction-ID uniqueness, resolves every stored vote reveal
-  against the bundled block history, decrypts its vote and merit ciphertexts, checks decrypted
-  proposal-ID uniqueness, and checks that the refreshed P2P stores and versioned Burning Man address
+  against the bundled block history, decrypts the vote and merit ciphertexts of the audited entries,
+  checks decrypted proposal-ID uniqueness, and checks that the refreshed P2P stores and versioned Burning Man address
   lists are readable and internally consistent. It is kept out of the regular unit-test suite because
   it scans the full bundled history, so it runs only with `-PrunResourceAudits=true`.
 - `core/src/test/java/bisq/core/dao/governance/merit/BundledMeritDuplicationAuditTest.java` checks
@@ -223,21 +224,22 @@ audit summaries. Read them in the tab "Standard output" of
 `core/build/reports/tests/test/classes/bisq.core.dao.BundledDaoStateAuditTest.html` and
 `core/build/reports/tests/test/classes/bisq.core.dao.governance.merit.BundledMeritDuplicationAuditTest.html`.
 
-`BundledDaoStateAuditTest` pins three values, so that a changed resource fails the audit until a
+`BundledDaoStateAuditTest` pins five values, so that a changed resource fails the audit until a
 person has reviewed the change:
 
 | Constant | Meaning |
 |----------|---------|
 | `EXPECTED_BLIND_VOTE_COUNT` | Number of payloads in `BlindVoteStore_BTC_MAINNET` |
-| `EXPECTED_REVEALED_BLIND_VOTE_COUNT` | Number of those payloads that have a vote reveal transaction in the bundled blocks. The audit decrypts each of them |
+| `EXPECTED_BLIND_VOTE_ENTRIES` | Number of distinct audited entries. From payload commitment activation, equivalent representations of an eligible transaction count once |
+| `EXPECTED_REVEALED_BLIND_VOTE_COUNT` | Number of entries decrypted with an audited reveal. From activation, unlock-only reveals require no payload |
 | `PREVIOUS_BOND_AUDIT_HEIGHT` | DAO-state height of the previous audit. The last line of the summary reports the lockups, unlock spends and evaluated role proposals after this height |
+| `EXPECTED_UNLOCKS_WITH_BURNT_INPUTS` | Number of unlock transactions which burnt BSQ of other inputs or further lockup outputs. The unlock input rule permits them from its activation height on. When the count changes, follow step 6 of [Activation with the seed nodes first](#activation-with-the-seed-nodes-first) |
 
 #### Refresh the audit when the resources changed
 
 After new votes, the audit fails with "bundled blind-vote count changed; refresh the compatibility
-audit" or "revealed blind-vote count changed; refresh the compatibility audit". This is expected and
-is not a reason to weaken or remove an assertion. The count check runs before all other checks, so
-none of them has run when it fails.
+audit", or gives the corresponding message for the entry or revealed count. Review each change
+before updating its pinned value.
 
 1. Set `PREVIOUS_BOND_AUDIT_HEIGHT` to the height of the previous audit. The DAO specifications name
    it as the height of their audited DAO state, for example
@@ -246,26 +248,26 @@ none of them has run when it fails.
    the change as described in the next items, set the constant to the reviewed value and run the audit
    again. Repeat until the audit passes.
 3. Review the blind votes. Compare the summary line
-   `blind-vote payloads=... (revealed and decrypted=..., without reveal=...)` with the values in
+   beginning with `blind-vote payloads=` with the values in
    [specifications/dao/vote-result-validation.md](specifications/dao/vote-result-validation.md#historical-compatibility-audit).
-   - New payloads normally belong to the most recent voting cycle. When the bundled blocks contain the
-     vote reveal phase of that cycle, each new payload also increases the revealed count, and the audit
-     has decrypted it.
-   - A new payload without a reveal is expected while the bundled DAO-state height lies before the end
-     of the vote reveal phase of its cycle. After that phase it means that the voter did not reveal.
-     Such a vote cannot enter the result. Name it in the pull request.
-   - The failure "vote reveal has no bundled blind-vote payload" means that `BlindVoteStore_BTC_MAINNET`
-     lacks a payload whose vote reveal is in the bundled blocks. `copy_dbs.sh` copies that store
-     together with the blocks, so the synced node has not received the payload. Restart the node so
-     that it requests the missing data, run `copy_dbs.sh` again and run the audit again.
+   - New payloads normally belong to the most recent voting cycle. From activation, review equivalent
+     payloads, ignored payloads and unlock-only reveals separately. A counted reveal must have an entry
+     matching the on-chain commitment. An equivalent payload increases only the raw payload count.
+   - An entry can lack an audited reveal while the vote-reveal phase is still open, or if the voter
+     missed that phase. After that phase, identify each such entry in the pull request.
+   - If an audited reveal has no matching bundled payload, obtain a store containing the committed
+     data from a synchronized node, run `copy_dbs.sh` again and repeat the audit.
 4. Review the line `since height ...: lockups=..., unlock spends=..., evaluated role proposals=...`
    and the lockup totals per reason. A new `BONDED_ROLE` lockup or a new evaluated role proposal
    changes the bonded-role evidence and needs a closer review.
 5. Every other check must pass without changing it. A checkpoint that does not match, a gap in the
-   block history, a non-canonical lockup spend, a decryption failure, a duplicate transaction ID or a
+   block history, a non-canonical lockup spend, a decryption failure, a duplicate storage key,
+   a duplicate historical blind-vote transaction ID, a mismatched payload commitment or a
    role-term mismatch stops the release until the cause is understood.
 6. Check that the `BundledMeritDuplicationAuditTest` summary reports 0 issuances claimed by several
-   blind votes of one cycle.
+   blind votes of one cycle. From the blind-vote payload commitment activation, it also reports the
+   blind votes whose first input spends no BSQ output. The wallet does not create them, and the audit
+   compares their claims only without validation, so look at each one it names.
 7. Update the audit evidence in the DAO specifications to the new DAO-state height:
 
    | Specification | Values to update |
@@ -531,10 +533,11 @@ Document: [in-app-update-download.md](in-app-update-download.md)
 
 | File or directory | Required every release | How it is created |
 |-------------------|------------------------|-------------------|
-| `common/src/main/java/bisq/common/app/Version.java` | Yes | By hand or `replace_version_number.sh` |
+| `common/src/main/java/bisq/common/app/Version.java` | Yes | `replace_version_number.sh` |
 | `build-logic/packaging/.../PackagingPlugin.kt` | Yes | `replace_version_number.sh` |
 | `desktop/package/macosx/Info.plist` | Yes | `replace_version_number.sh` |
-| `desktop/package/macosx/{finalize,copy_dbs,insert_snapshot_version,replace_version_number}.sh` | Yes | By hand or `replace_version_number.sh` |
+| `desktop/package/macosx/{finalize,copy_dbs,insert_snapshot_version}.sh` | Yes | `replace_version_number.sh` |
+| `desktop/package/macosx/replace_version_number.sh` | Yes | By hand, before running it |
 | `desktop/src/main/resources/version.txt` | Yes | `replace_version_number.sh` |
 | `reproducible-build/rpm/Dockerfile` (`TAG_NAME` default) | Yes | `replace_version_number.sh` |
 | `p2p/src/main/resources/DaoStateStore_BTC_MAINNET` | Yes | `copy_dbs.sh` |
@@ -606,9 +609,15 @@ File: `core/src/main/java/bisq/core/dao/DaoHardFork.java`
 | Duplicate vote proposal-ID validation | `DUPLICATE_VOTE_PROPOSAL_TX_ID_ACTIVATION_HEIGHT_` | `963_350` | `3_000_000` | `1` | Cycle's RESULT block |
 | Blind-vote merit fallback and equal-ID ordering | `BLIND_VOTE_MERIT_DECRYPTABILITY_ACTIVATION_HEIGHT_` | `963_350` | `3_000_000` | `1` | Cycle's RESULT block |
 | Proposal data-field validation | `PROPOSAL_DATA_FIELD_VALIDATION_ACTIVATION_HEIGHT_` | `963_350` | `3_000_000` | `1` | First RESULT block of the proposal's cycle |
+| Unlock input rule | `UNLOCK_INPUT_RULE_ACTIVATION_HEIGHT_` | `980_500` | `3_000_000` | `1` | Block of the transaction which spends the lockup output |
+| Blind-vote payload commitment | `BLIND_VOTE_PAYLOAD_COMMITMENT_ACTIVATION_HEIGHT_` | `980_500` | `3_000_000` | `1` | RESULT block of the blind vote's cycle |
 
-These are finalized consensus constants for the coordinated rollout. Verify every row during release
-preparation, but do not change one as part of an ordinary release.
+The rows at `963_350` are finalized consensus constants for the coordinated rollout. Verify every row
+during release preparation, but do not change one as part of an ordinary release. The mainnet
+heights of the last two rows are set for the release `1.10.13` to `980_500`, expected about
+2026-12-17. They hold only if the release ships in time; check each again before publication and
+move it otherwise. For the unlock input rule, see
+[Activation with the seed nodes first](#activation-with-the-seed-nodes-first).
 
 Three consensus rules activate together with hard fork 3:
 
@@ -630,6 +639,43 @@ Three additional rules currently use the same network heights but retain indepen
 - Proposal validators apply full proposal data-field validation at consensus consumers, including
   startup replay and persisted ballots. `ProposalService` applies common admission checks and a full
   post-parse recheck. Both select the rule for an entire cycle by its first RESULT block.
+
+The blind-vote payload commitment is not finalized. From its activation a merit claim signs the
+outpoint of the first input of the blind vote transaction, the blind-vote OP_RETURN (version `0x02`)
+commits to the encrypted votes and the encrypted merit list, and the vote reveal commits to the
+blind-vote transaction IDs and the hashes of their ciphertexts instead of the payload bytes.
+The mainnet height is `980_500`. Before the release:
+
+- Check the mainnet height. It must lie after the RESULT block of every cycle evaluated before the
+  release. With the current phase durations, any height from `978_898` to `983_577` makes the cycle
+  starting at `978_907` the first one with the rule; its blind-vote phase starts at `982_657`,
+  expected about 2026-12-31. Voters need time to update before that block. If the release is not
+  out by about 2026-12-23, move the height to the next cycle before publication, to a height from
+  `983_578` to `988_257`. After publication a move needs another release which every node installs.
+- Ship the release before the blind-vote phase of the first cycle with the rule, and ask voters in
+  the release notes to update before it. In that cycle neither the votes of older clients nor their
+  reveals count, so they cannot fail the 80 % majority; their reveals still unlock the stake.
+- The rule does not need the filter field `disableDaoBelowVersion`. If the filter is set for the
+  release, for example so that older clients do not create blind votes which do not count, it also
+  blocks their vote reveals, so it must not take effect between the start of a blind-vote phase and
+  the end of the vote-reveal phase of the same cycle. With the current phase durations, set it
+  between `978_888` and `982_656`. One filter change in this window also serves every other item of
+  the release which does not require the filter earlier. The unlock input rule requires it with the
+  release, see step 4 of
+  [Activation with the seed nodes first](#activation-with-the-seed-nodes-first). If both rules ship
+  in one release, that earlier change serves the payload commitment as well.
+- Update all seed nodes before the vote-reveal phase of the first cycle with the rule, block
+  `983_117` with the current phase durations. The filter does not stop a seed node of an earlier
+  release. From that block the blind-vote state monitor of every node of the release which receives
+  its hashes shows a conflict with it. If the nodes of the release apply a vote result for that
+  cycle, its other DAO state hash from the RESULT block `983_577` blocks the trades of those which
+  compare hashes with it, and a DAO resync does not help while they do. A node without the full mode
+  DAO monitor can store its hashes in the DAO state snapshot and then stays in conflict with the
+  updated seed nodes until a DAO resync.
+- Tell users in the release notes who start the release only after the RESULT block of the first
+  cycle with the rule, `983_577` with the current phase durations, to resync from resources when
+  the warning that the DAO state needs a resync appears. An earlier release which ran past that
+  block may have persisted the result of the earlier rules in its DAO state snapshot.
 
 The independent constants are intentional: each rule can be rescheduled without silently changing
 another consensus rule. Before publication, obtain and record explicit developer approval for every
@@ -655,12 +701,16 @@ Before the release:
      [specifications/dao/merit.md](specifications/dao/merit.md), section 7.2, against a node synced
      past the last completed voting cycle.
    - From a synced mainnet node, audit proposal, blind-vote, and completed RESULT data after the
-     bundled height for invalid proposal fields, duplicate proposal transaction IDs, duplicate
-     blind-vote transaction IDs, and vote or merit decryption failures.
+     bundled height for invalid proposal fields, duplicate proposal transaction IDs, blind-vote
+     entries under the rule of each cycle, and vote or merit decryption failures.
    - Repeat the synced-node audits after every proposal or RESULT phase between release and
      activation. Preserve the command and output used for release review.
-3. On mainnet, the heights in the table lie below the bundled DAO-state height, and the DAO
-   specifications record the audit through that height. The remaining mainnet obligation is the
+3. On mainnet, the `963_350` heights of the table lie below the bundled DAO-state height, and the DAO
+   specifications record the audit through that height. The unlock input rule lies above it. It
+   changes no transaction below its height, so the steps of
+   [Activation with the seed nodes first](#activation-with-the-seed-nodes-first) apply to it
+   instead. The blind-vote payload commitment lies above it as well and changes no cycle whose
+   RESULT block lies below its height. The remaining mainnet obligation is the
    proposal-type-specific validation named in
    [specifications/dao/proposal-validation.md](specifications/dao/proposal-validation.md).
 
@@ -673,6 +723,48 @@ Historical hard fork heights must not be changed. Only check that they are uncha
 | `core/src/main/java/bisq/core/dao/state/model/governance/DaoArithmetics.java` | `DAO_CONSENSUS_V2_ACTIVATION_HEIGHT` | `954_200` |
 | `core/src/main/java/bisq/core/dao/governance/merit/MeritConsensus.java` | `MERIT_CONSENSUS_V2_ACTIVATION_HEIGHT` | `954_200` |
 | `core/src/main/java/bisq/core/dao/governance/bond/role/BondedRolesRepository.java` | `LEGACY_REGISTRATION_CUTOFF_HEIGHT_MAINNET` | `963_350` |
+
+### Activation with the seed nodes first
+
+The unlock input rule (`UNLOCK_INPUT_RULE_ACTIVATION_HEIGHT_`,
+[specifications/dao/bond-lockup-spend.md](specifications/dao/bond-lockup-spend.md)) changes the DAO
+state only for the transactions which its specification names under "Activation and Compatibility".
+All of them spend a lockup output. A node without the rule keeps a consistent DAO state and differs
+from the updated nodes only after such a transaction occurred at or above the activation height. For
+this rule the seed nodes are therefore updated before the release, which deviates from the order
+above, and one release is enough.
+
+Such a transaction can occur in any block from the activation height on. From that block on, the DAO
+state of a node without the rule conflicts with the seed nodes. Such a node starts no trade, BTC
+trades included, until it is updated and its DAO state is resynced.
+
+1. Set the mainnet height
+   - above the height at which the last seed node will run the rule. A node does not parse the
+     blocks below its last DAO state snapshot again after an update: a seed node which parsed such a
+     transaction at or above the activation height with an older version keeps the old result until
+     it is resynced;
+   - and after the planned release date, with the time for users to upgrade which every other
+     activation height gets. A height before the release works as well, as the nodes differ only
+     after such a transaction. But from that height on all nodes of the users run without the rule
+     until the release is out and installed, and a single such transaction stops their trades for
+     that time. Choose it only if that risk is accepted explicitly.
+2. Update all seed nodes and the other providers of DAO data, which are the explorer nodes and the
+   Bisq 1 nodes of the Bisq 2 bridge, before that height.
+3. Publish the commits and the release only after the seed nodes run the rule.
+4. With the release, require it for the DAO with the filter field `disableDaoBelowVersion`, so that
+   a node which is not updated shows the update notice before such a transaction stops its trades.
+   The filter also blocks the vote reveals of older clients, so it must not take effect between the
+   start of a blind-vote phase and the end of the vote-reveal phase of the same cycle.
+5. From the activation height on, check whether a node of the previous release still has the DAO
+   state hash of the updated seed nodes. If not, such a transaction occurred: every node which parsed
+   its block with an older release reports a conflict with the seed nodes and needs the update and a
+   resync of the DAO state. Say so in the release notes of the next release, and take the bundled DAO
+   state from an updated node.
+6. `BundledDaoStateAuditTest` checks every unlock transaction of the bundled history by the rules of
+   its block height. It counts the unlock transactions which burnt BSQ of other inputs or further
+   lockup outputs under this rule, and its expected count changes with the first one, so that the
+   release reports it. Verify that transaction against the specification, then update the expected
+   count and record the transaction in the specification.
 
 ### Consensus fixes without activation height
 
@@ -691,7 +783,9 @@ block. Before the release:
 3. If such a transaction occurred before the release, take the bundled DAO state from a node with
    the fix, and resync every node which parsed that block with an older release: its snapshots keep
    the incomplete block and are not parsed again.
-4. After the release, require it for the DAO with the filter field `disableDaoBelowVersion`.
+4. After the release, require it for the DAO with the filter field `disableDaoBelowVersion`. The
+   filter also blocks the vote reveals of older clients, so it must not take effect between the
+   start of a blind-vote phase and the end of the vote-reveal phase of the same cycle.
 
 The rule is described in `specifications/dao/transactions/parsing.md` (rule `op-return-type-zero`) on
 branch `dao-bsq-transaction-specs`, which is not merged yet.
@@ -742,6 +836,13 @@ delayed payout transaction from them, so a difference breaks the trade.
 
 `core/src/main/java/bisq/core/dao/burningman/accounting/BurningManAccountingService.java`:
 `EARLIEST_BLOCK_HEIGHT` (`656035`).
+
+### Inbound onion address proof
+
+Before releasing the version that requires signed onion address claims, confirm that the deployment schedule
+gives traders time to upgrade before January 7, 2027 at 00:00 UTC. Coordinate the minimum trading version
+in the signed filter with that cutoff. Revisit the activation date if the signing release is delayed.
+[Peer connection activation](specifications/network/peer-connections.md#activation-and-legacy-peers)
 
 ### Protocol and database version numbers
 

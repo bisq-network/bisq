@@ -59,14 +59,9 @@ import java.util.List;
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 
-// TODO Broadcast the winning list at the moment the reveal period is over and have the break
-// interval as time buffer for all nodes to receive that winning list. All nodes which are in sync with the
-// majority data view can broadcast. That way it will become a very unlikely case that a node is missing
-// data.
-
 /**
  * Publishes voteRevealTx with the secret key used for encryption at blind vote and the hash of the list of
- * the blind vote payloads. Republishes also all blindVotes of that cycle to add more resilience.
+ * the blind vote payloads.
  */
 @Slf4j
 public class VoteRevealService implements DaoStateListener, DaoSetupService {
@@ -137,7 +132,7 @@ public class VoteRevealService implements DaoStateListener, DaoSetupService {
         int resultEvaluationHeight = periodService.getFirstBlockOfPhase(chainHeight, DaoPhase.Phase.RESULT);
         List<BlindVote> blindVotes = BlindVoteConsensus.getSortedBlindVoteListOfCycle(blindVoteListService,
                 resultEvaluationHeight);
-        byte[] hashOfBlindVoteList = VoteRevealConsensus.getHashOfBlindVoteList(blindVotes);
+        byte[] hashOfBlindVoteList = VoteRevealConsensus.getHashOfBlindVoteList(blindVotes, resultEvaluationHeight);
         log.debug("blindVoteList for creating hash: {}", blindVotes);
         log.info("Sha256Ripemd160 hash of hashOfBlindVoteList {}", Utilities.bytesAsHexString(hashOfBlindVoteList));
         return hashOfBlindVoteList;
@@ -239,7 +234,7 @@ public class VoteRevealService implements DaoStateListener, DaoSetupService {
                     .orElseThrow(() -> new VoteRevealException("stakeTxOutput is not found for myVote.", myVote));
 
             Transaction voteRevealTx = getVoteRevealTx(stakeTxOutput, opReturnData);
-            log.info("voteRevealTx={}", voteRevealTx);
+            log.info("voteRevealTxId={}", voteRevealTx.getTxId());
             publishTx(voteRevealTx);
 
             // We don't want to wait for a successful broadcast to avoid issues if the broadcast succeeds delayed or at
@@ -274,7 +269,8 @@ public class VoteRevealService implements DaoStateListener, DaoSetupService {
     private Transaction getVoteRevealTx(TxOutput stakeTxOutput, byte[] opReturnData)
             throws InsufficientMoneyException, WalletException, TransactionVerificationException {
         Transaction preparedTx = bsqWalletService.getPreparedVoteRevealTx(stakeTxOutput);
-        Transaction txWithBtcFee = btcWalletService.completePreparedVoteRevealTx(preparedTx, opReturnData);
+        Transaction txWithBtcFee = btcWalletService.completePreparedVoteRevealTx(preparedTx, opReturnData,
+                bsqWalletService::mayCarryBsq);
         return bsqWalletService.signTxAndVerifyNoDustOutputs(txWithBtcFee);
     }
 }

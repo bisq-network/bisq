@@ -29,9 +29,11 @@ import org.bitcoinj.wallet.CoinSelector;
 import java.math.BigInteger;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Predicate;
 
 import lombok.Setter;
 import lombok.extern.slf4j.Slf4j;
@@ -72,15 +74,15 @@ public abstract class BisqDefaultCoinSelector implements CoinSelector {
 
     @Override
     public CoinSelection select(Coin target, List<TransactionOutput> candidates) {
+        return select(target, utxoCandidates != null ? utxoCandidates : candidates, this::isTxOutputSpendable);
+    }
+
+    protected CoinSelection select(Coin target,
+                                   Collection<TransactionOutput> candidates,
+                                   Predicate<TransactionOutput> isSpendable) {
         ArrayList<TransactionOutput> selected = new ArrayList<>();
         // Sort the inputs by age*value so we get the highest "coin days" spent.
-
-        ArrayList<TransactionOutput> sortedOutputs;
-        if (utxoCandidates != null) {
-            sortedOutputs = new ArrayList<>(utxoCandidates);
-        } else {
-            sortedOutputs = new ArrayList<>(candidates);
-        }
+        ArrayList<TransactionOutput> sortedOutputs = new ArrayList<>(candidates);
 
         // If we spend all we don't need to sort
         if (!target.equals(NetworkParameters.MAX_MONEY))
@@ -100,7 +102,7 @@ public abstract class BisqDefaultCoinSelector implements CoinSelector {
 
                 if (output.getParentTransaction() != null &&
                         isTxSpendable(output.getParentTransaction()) &&
-                        isTxOutputSpendable(output)) {
+                        isSpendable.test(output)) {
                     selected.add(output);
                     total += output.getValue().value;
                 }

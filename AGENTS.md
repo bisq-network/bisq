@@ -25,6 +25,32 @@ Most relevant referenced docs:
 - [API overview](docs/api-overview.md)
 
 
+## Agent skills
+
+Task-specific instructions are in `.agents/skills/<name>/SKILL.md`.
+Claude Code discovers the same skills through the `.claude/skills` directory symlink.
+On Windows, enable Developer Mode or use an account with permission to create symlinks.
+For a new checkout, run `git clone -c core.symlinks=true --recurse-submodules https://github.com/bisq-network/bisq`.
+If an existing checkout has a plain file containing `../.agents/skills`, run these commands from the repository root to replace it with the link.
+Removing the file first makes Git recreate it even when `core.fsmonitor` reports the path as unchanged.
+
+```sh
+git config --local core.symlinks true
+rm .claude/skills
+git restore -- .claude/skills
+```
+
+- `root-cause-analysis` for nontrivial defects and competing explanations
+- `write-specification` for domain rules and intended behavior
+- `review-feedback` for evaluating reviewer claims
+- `bisq-pr-reviewer` for pull request review
+- `security-review` for security questions, security-relevant reviews and suspected vulnerabilities
+- `boundary-validation` for field-by-field checks of untrusted input, sibling paths and known land mines
+- `canonical-encoding` for byte-level preimage compatibility
+- `release-notes` for release documents and the in-app update text
+- `gradle-verification` for dependency, plugin and Gradle wrapper changes under dependency verification
+- `github-workflows` for GitHub Actions workflow changes and their security rules
+
 ## Tech and Runtime Context
 
 - Java (JDK 21)
@@ -39,6 +65,7 @@ Most relevant referenced docs:
 - Do not introduce new dependencies without strong justification
 - Prefer existing utilities and established patterns over new implementations
 - Keep changes minimal and consistent with surrounding code
+- Follow the commit-message guidance in [CONTRIBUTING.md](CONTRIBUTING.md) and use `git commit -s -S` for the DCO sign-off and GPG signature. For nontrivial changes, explain the prior behavior, its consequences, and the reason for the change in the commit body.
 
 ### Correctness Over Compliance
 - Do not optimize for agreement with the developer
@@ -62,6 +89,8 @@ Ensure that:
 - No unnecessary complexity or abstraction was introduced
 - No hidden assumptions were made
 - The result would pass a strict code review
+- Every claim that a build, test or check passes rests on a run of it in this session, with its output read; say which checks did not run
+- No failing test, check or verification was deleted, disabled, weakened or skipped to get a green result
 
 ### Failure Handling
 - If the task cannot be completed safely or clearly, **do not proceed with a speculative or partial solution**

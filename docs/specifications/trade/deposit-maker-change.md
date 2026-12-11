@@ -41,5 +41,7 @@ rules refuse only trades that fail anyway, and deposit transactions of a modifie
 ## Compatibility
 
 The take offer screen of the desktop application refuses a trade amount that leaves a dust
-remainder in all versions, so a desktop taker never sends one. An API taker can, and gets no reply
-from a maker of this version. Up to v1.10.11 the taker accepted a dust or non-P2WPKH maker change.
+remainder in all versions, so a desktop taker never sends one. The API refuses such an amount as
+well, see [`../offer/take-offer-preconditions.md`](../offer/take-offer-preconditions.md). An API
+taker of an earlier version can send one, and gets no reply from a maker of this version. Up to
+v1.10.11 the taker accepted a dust or non-P2WPKH maker change.

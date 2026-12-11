@@ -17,15 +17,58 @@
 
 package bisq.desktop.main.overlays;
 
-import java.util.ArrayList;
-import java.util.List;
+import bisq.desktop.main.overlays.popups.Popup;
 
+import bisq.core.locale.GlobalSettings;
+import bisq.core.locale.Res;
+
+import java.text.MessageFormat;
+
+import java.lang.reflect.Field;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class OverlayTest {
+    // The error of a trade for account data which the trade peer revealed with a link tag as payment method ID
+    private static final String TRADE_ERROR = "An error occurred at task: SellerProcessShareBuyerPaymentAccountMessage\n" +
+            "Exception message: peersPaymentMethodId mismatch. current=[HYPERLINK:https://peer.example/v3/7c1d], " +
+            "expected=SEPA";
+    // A reject message of a Bitcoin peer, as the wallet and a failed broadcast report it
+    private static final String REJECT_REASON = "Reject: tx " +
+            "9a8b7c6d5e4f00112233445566778899aabbccddeeff00112233445566778899 for reason " +
+            "'mandatory-script-verify-flag-failed see [HYPERLINK:https://peer.example/v3/r/4b2e]' (16)";
+
+    private Locale previousLocale;
+
+    // The fixtures are English texts and links, so the tests do not depend on the default locale of the JVM. Res
+    // must be loaded before the locale is set, to follow the change.
+    @BeforeEach
+    void setUp() {
+        Res.setup();
+        previousLocale = GlobalSettings.getLocale();
+        GlobalSettings.setLocale(Locale.ENGLISH);
+    }
+
+    @AfterEach
+    void tearDown() {
+        GlobalSettings.setLocale(previousLocale);
+    }
 
     @Test
     public void typeSafeCreation() {
@@ -43,11 +86,127 @@ public class OverlayTest {
     public void hyperlinksAreReplacedByReferences() {
         List<String> hyperlinks = new ArrayList<>();
 
-        String text = Overlay.extractHyperlinks("See [HYPERLINK:https://bisq.wiki] and [HYPERLINK:https://bisq.network].",
-                hyperlinks);
+        String text = Overlay.extractHyperlinks("See [HYPERLINK:https://bisq.wiki/Trading_fees] and " +
+                "[HYPERLINK:https://bisq.network/downloads].", hyperlinks);
 
         assertEquals("See [1] and [2].", text);
-        assertEquals(List.of("https://bisq.wiki", "https://bisq.network"), hyperlinks);
+        assertEquals(List.of("https://bisq.wiki/Trading_fees", "https://bisq.network/downloads"), hyperlinks);
+    }
+
+    // A trade step shows an error which the trade gets later, for example for a rejected deposit transaction, as the
+    // message of an error popup
+    @Test
+    void errorPopupOfATradeStepHasNoLinkOfOthers() throws ReflectiveOperationException {
+        for (String tradeError : List.of(TRADE_ERROR, REJECT_REASON)) {
+            Popup popup = new Popup().error(tradeError);
+
+            assertEquals(tradeError, popup.message);
+            assertHasNoLinks(popup);
+        }
+    }
+
+    // The take offer screen shows the error of the trade of the taker as TakeOfferViewModel and TakeOfferView build it
+    @Test
+    void errorPopupOfTheTakeOfferScreenHasNoLinkOfThePeer() throws ReflectiveOperationException {
+        String errorMessage = TRADE_ERROR + Res.get("takeOffer.error.feePaid");
+        String message = Res.get("takeOffer.error.message", errorMessage) + "\n\n" +
+                Res.get("popup.error.tryRestart");
+
+        Popup popup = new Popup().error(message);
+
+        assertEquals(message, popup.message);
+        assertHasNoLinks(popup);
+    }
+
+    // Popups which put the error of a trade or the reject message of a Bitcoin peer into our text
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "portfolio.pending.step2_buyer.tradeHasError",
+            "takeOffer.error.message",
+            "popup.error.takeOfferRequestFailed",
+            "mainView.walletServiceErrorMsg.rejectedTxException",
+            "dao.wallet.send.broadcastFailed"})
+    void linkTagInTextOfOthersStaysText(String key) {
+        for (String textOfOthers : List.of(TRADE_ERROR, REJECT_REASON)) {
+            String message = Res.get(key, textOfOthers);
+            List<String> hyperlinks = new ArrayList<>();
+
+            String text = Overlay.extractHyperlinks(message, hyperlinks);
+
+            assertEquals(message, text);
+            assertTrue(hyperlinks.isEmpty(), hyperlinks.toString());
+        }
+    }
+
+    // The info about a failed trade has our link after the error of the trade
+    @Test
+    void ourLinkAfterTextOfOthersStaysALink() {
+        String message = Res.get("portfolio.pending.failedTrade.errorMsgSet", TRADE_ERROR);
+        List<String> hyperlinks = new ArrayList<>();
+
+        String text = Overlay.extractHyperlinks(message, hyperlinks);
+
+        assertEquals(List.of("https://github.com/bisq-network/support/issues"), hyperlinks);
+        assertTrue(text.contains("current=[HYPERLINK:https://peer.example/v3/7c1d]"), text);
+        assertTrue(text.endsWith("[1]"), text);
+    }
+
+    // Text of others can repeat a link tag of our texts, also one of a page of others. It becomes a link like the tag
+    // of our text, and our link after it gets the next number (known gap in
+    // docs/specifications/application/popup-links.md).
+    @Test
+    void linkTagOfOurTextsInTextOfOthersBecomesALink() {
+        String message = Res.get("portfolio.pending.failedTrade.errorMsgSet",
+                "peersPaymentMethodId mismatch. current=[HYPERLINK:https://bluedollar.net/]");
+        List<String> hyperlinks = new ArrayList<>();
+
+        String text = Overlay.extractHyperlinks(message, hyperlinks);
+
+        assertEquals(List.of("https://bluedollar.net/", "https://github.com/bisq-network/support/issues"), hyperlinks);
+        assertTrue(text.contains("current=[1]"), text);
+        assertTrue(text.endsWith("[2]"), text);
+    }
+
+    // Our texts write their link tags without placeholders, so a formatted text keeps them and they stay links, also
+    // after the user changed the language
+    @ParameterizedTest
+    @ValueSource(strings = {"en", "de", "es", "ja", "ru"})
+    void everyLinkTagOfOurTextsBecomesALink(String language) {
+        Locale previousLocale = GlobalSettings.getLocale();
+        GlobalSettings.setLocale(Locale.forLanguageTag(language));
+        try {
+            Pattern linkTag = Pattern.compile("\\[HYPERLINK:(.*?)\\]");
+            int numTextsWithLinks = 0;
+            for (String key : Collections.list(Res.getResourceBundle().getKeys())) {
+                String text = Res.get(key);
+                List<String> links = new ArrayList<>();
+                Matcher matcher = linkTag.matcher(text);
+                while (matcher.find()) {
+                    links.add(matcher.group(1));
+                }
+                if (links.isEmpty()) {
+                    continue;
+                }
+                numTextsWithLinks++;
+                assertFalse(links.stream().anyMatch(link -> link.contains("{") || link.contains("'")), key);
+
+                List<String> hyperlinks = new ArrayList<>();
+                Overlay.extractHyperlinks(MessageFormat.format(text, new Object[0]), hyperlinks);
+
+                assertEquals(links, hyperlinks, key);
+            }
+            assertTrue(numTextsWithLinks > 40, String.valueOf(numTextsWithLinks));
+        } finally {
+            GlobalSettings.setLocale(previousLocale);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void assertHasNoLinks(Overlay<?> overlay) throws ReflectiveOperationException {
+        Field field = Overlay.class.getDeclaredField("messageHyperlinks");
+        field.setAccessible(true);
+        List<String> hyperlinks = (List<String>) field.get(overlay);
+        assertTrue(hyperlinks == null || hyperlinks.isEmpty(), String.valueOf(hyperlinks));
     }
 
     private static class A extends Overlay<A> {

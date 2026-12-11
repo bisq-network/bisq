@@ -28,6 +28,7 @@ import bisq.core.payment.HalCashAccount;
 import bisq.core.payment.MoneyBeamAccount;
 import bisq.core.payment.PaymentAccount;
 import bisq.core.payment.payload.PaymentMethod;
+import bisq.core.provider.mempool.MempoolService;
 import bisq.core.trade.ClosedTradableFormatter;
 import bisq.core.trade.ClosedTradableManager;
 import bisq.core.trade.TradeManager;
@@ -55,6 +56,7 @@ class CoreTradesServiceTakeOfferAccountTest {
     private static final long AMOUNT = 100_000;
 
     private CoreTradesService coreTradesService;
+    private MempoolService mempoolService;
     private OfferUtil offerUtil;
     private TakeOfferModel takeOfferModel;
     private TradeManager tradeManager;
@@ -62,20 +64,25 @@ class CoreTradesServiceTakeOfferAccountTest {
 
     @BeforeEach
     void setUp() {
+        mempoolService = mock(MempoolService.class);
         offerUtil = mock(OfferUtil.class);
+        when(offerUtil.maybeSetFeePaymentCurrencyPreference("BTC")).thenReturn(true);
         takeOfferModel = mock(TakeOfferModel.class);
         tradeManager = mock(TradeManager.class);
         user = mock(User.class);
         coreTradesService = new CoreTradesService(new CoreContext(),
                 mock(CoreWalletsService.class),
+                mock(CoreOffersService.class),
                 mock(BtcWalletService.class),
                 offerUtil,
                 mock(BsqSwapTradeManager.class),
                 mock(ClosedTradableManager.class),
                 mock(ClosedTradableFormatter.class),
                 mock(FailedTradesManager.class),
-                takeOfferModel,
-                mock(BsqSwapTakeOfferModel.class),
+                mempoolService,
+                () -> takeOfferModel,
+                () -> mock(BsqSwapTakeOfferModel.class),
+                mock(TakeOfferPreconditions.class),
                 tradeManager,
                 mock(TradeUtil.class),
                 user);
@@ -91,7 +98,7 @@ class CoreTradesServiceTakeOfferAccountTest {
         assertEquals("payment account with id 'accountId' does not match offer with id 'offerId'",
                 exception.getMessage());
         // A refused request does not change the fee currency of the user
-        verifyNoInteractions(offerUtil, takeOfferModel, tradeManager);
+        verifyNoInteractions(offerUtil, takeOfferModel, mempoolService, tradeManager);
     }
 
     @Test
@@ -101,7 +108,7 @@ class CoreTradesServiceTakeOfferAccountTest {
 
         assertThrows(IllegalArgumentException.class, () -> takeOffer(offer));
 
-        verifyNoInteractions(takeOfferModel, tradeManager);
+        verifyNoInteractions(takeOfferModel, mempoolService, tradeManager);
     }
 
     // Shows that the tests above fail for the account: with a matching account the next step is reached, which
@@ -115,14 +122,14 @@ class CoreTradesServiceTakeOfferAccountTest {
         assertThrows(NotAvailableException.class, () -> takeOffer(offer));
 
         verify(offerUtil).maybeSetFeePaymentCurrencyPreference("BTC");
-        verify(takeOfferModel).initModel(offer, account, AMOUNT, true);
+        verify(takeOfferModel).initModel(offer, account, AMOUNT, true, true);
         verifyNoInteractions(tradeManager);
     }
 
     private void takeOffer(Offer offer) {
-        coreTradesService.takeOffer(offer, ACCOUNT_ID, "BTC", AMOUNT, trade -> {
+        coreTradesService.takeOffer(offer, ACCOUNT_ID, "BTC", AMOUNT, () -> true, trade -> {
         }, errorMessage -> {
-        });
+        }, MakerFeeTxCheck::failOnException);
     }
 
     private static Offer offer(String paymentMethodId, String currencyCode) {

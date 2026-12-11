@@ -22,9 +22,16 @@ import bisq.core.trade.model.bsq_swap.BsqSwapSellerTrade;
 
 import lombok.extern.slf4j.Slf4j;
 
+import static bisq.core.trade.model.bsq_swap.BsqSwapTrade.State.PREPARATION;
+
 @Slf4j
 public abstract class BsqSwapSellerProtocol extends BsqSwapProtocol {
     public BsqSwapSellerProtocol(BsqSwapSellerTrade trade) {
         super(trade);
+    }
+
+    protected boolean canProcessFinalizedTxMessage() {
+        return trade.getTradeState() == PREPARATION && !trade.hasFailed() &&
+                trade.getBsqSwapProtocolModel().isSellerSignatureSubmitted();
     }
 }

@@ -22,6 +22,7 @@ public enum PeerType {
     PEER,
     // If connection was used for initial data request/response. Those are marked with the InitialDataExchangeMessage interface
     INITIAL_DATA_EXCHANGE,
-    // If a PrefixedSealedAndSignedMessage was sent (usually a trade message). Expects that node address is known.
+    // If a PrefixedSealedAndSignedMessage was sent, or was received and successfully decrypted and verified
+    // (usually a trade message). Requires an outbound connection or a verified inbound onion proof.
     DIRECT_MSG_PEER
 }

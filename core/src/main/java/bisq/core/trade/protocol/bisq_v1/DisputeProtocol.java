@@ -225,7 +225,11 @@ public class DisputeProtocol extends TradeProtocol {
                 Trade.Phase.FIAT_SENT,
                 Trade.Phase.FIAT_RECEIVED)
                 .with(message)
-                .from(peer))
+                .from(peer)
+                // After a resync of the wallet, the deposit tx is only in the wallet once the wallet has synced its
+                // block, and the peer's signature can only be checked against it. A rejected mailbox message is
+                // applied again at the next start.
+                .preCondition(trade.getDepositTx() != null))
                 .setup(tasks(ProcessMediatedPayoutSignatureMessage.class)
                         .using(new TradeTaskRunner(trade,
                                 () -> {
@@ -244,6 +248,9 @@ public class DisputeProtocol extends TradeProtocol {
                 // example by the refund agent, or the wallet does not know our payout yet, and the message must not
                 // set a payout.
                 .preCondition(trade.getTradePhase() != Trade.Phase.PAYOUT_PUBLISHED || trade.getPayoutTx() != null)
+                // After a resync of the wallet, the deposit tx is only in the wallet once the wallet has synced its
+                // block, and the payout can only be checked against it
+                .preCondition(trade.getPayoutTx() != null || trade.getDepositTx() != null)
                 // During a refund request only a payout that our wallet has as confirmed
                 .preCondition(trade.getDisputeState().acceptsMediatedPayout(
                         () -> isConfirmedInWallet(message.getPayoutTx()))))

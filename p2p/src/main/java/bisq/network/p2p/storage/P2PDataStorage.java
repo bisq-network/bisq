@@ -26,6 +26,7 @@ import bisq.network.p2p.network.NetworkNode;
 import bisq.network.p2p.network.OutboundConnection;
 import bisq.network.p2p.peers.BroadcastHandler;
 import bisq.network.p2p.peers.Broadcaster;
+import bisq.network.p2p.peers.getdata.GetDataRequestExclusions;
 import bisq.network.p2p.peers.getdata.messages.GetDataRequest;
 import bisq.network.p2p.peers.getdata.messages.GetDataResponse;
 import bisq.network.p2p.peers.getdata.messages.GetUpdatedDataRequest;
@@ -50,6 +51,7 @@ import bisq.network.p2p.storage.payload.RequiresOwnerIsOnlinePayload;
 import bisq.network.p2p.storage.payload.SeedNodeOnlyInitialDataResponsePayload;
 import bisq.network.p2p.storage.persistence.AppendOnlyDataStoreListener;
 import bisq.network.p2p.storage.persistence.AppendOnlyDataStoreService;
+import bisq.network.p2p.storage.persistence.AppendOnlyDataStoreService.PayloadSource;
 import bisq.network.p2p.storage.persistence.HistoricalDataStoreService;
 import bisq.network.p2p.storage.persistence.PersistableNetworkPayloadStore;
 import bisq.network.p2p.storage.persistence.ProtectedDataStoreService;
@@ -328,6 +330,30 @@ public class P2PDataStorage implements MessageListener, ConnectionListener, Pers
             AtomicBoolean wasPersistableNetworkPayloadsTruncated,
             AtomicBoolean wasProtectedStorageEntriesTruncated,
             Capabilities peerCapabilities) {
+        return buildGetDataResponse(getDataRequest,
+                maxEntriesPerType,
+                wasPersistableNetworkPayloadsTruncated,
+                wasProtectedStorageEntriesTruncated,
+                peerCapabilities,
+                true);
+    }
+
+    /**
+     * Returns a GetDataResponse object that contains the Payloads known locally, but not remotely.
+     *
+     * @param includeSeedNodeOnlyPayloads false if we are not a seed node. The requester drops the
+     *                                    SeedNodeOnlyInitialDataResponsePayload items of our response then, so we
+     *                                    leave them out. Otherwise, they would take the space of the payloads which
+     *                                    the requester keeps and mark the response as truncated, and the requester
+     *                                    would repeat the request without getting more data.
+     */
+    public GetDataResponse buildGetDataResponse(
+            GetDataRequest getDataRequest,
+            int maxEntriesPerType,
+            AtomicBoolean wasPersistableNetworkPayloadsTruncated,
+            AtomicBoolean wasProtectedStorageEntriesTruncated,
+            Capabilities peerCapabilities,
+            boolean includeSeedNodeOnlyPayloads) {
 
         Set<P2PDataStorage.ByteArray> excludedKeysAsByteArray =
                 P2PDataStorage.ByteArray.convertBytesSetToByteArraySet(getDataRequest.getExcludedKeys());
@@ -337,6 +363,9 @@ public class P2PDataStorage implements MessageListener, ConnectionListener, Pers
         // mapForDataResponse contains the filtered by version data from HistoricalDataStoreService as well as all other
         // maps of the remaining appendOnlyDataStoreServices.
         Map<ByteArray, PersistableNetworkPayload> mapForDataResponse = getMapForDataResponse(getDataRequest.getVersion());
+        if (!includeSeedNodeOnlyPayloads) {
+            mapForDataResponse.values().removeIf(payload -> payload instanceof SeedNodeOnlyInitialDataResponsePayload);
+        }
 
         // Give a bit of tolerance for message overhead
         double maxSize = maxGetDataResponseSize;
@@ -674,6 +703,13 @@ public class P2PDataStorage implements MessageListener, ConnectionListener, Pers
     public void processGetDataResponse(GetDataResponse getDataResponse,
                                        NodeAddress sender,
                                        boolean isSeedNodeResponse) {
+        processGetDataResponse(getDataResponse, sender, isSeedNodeResponse, null);
+    }
+
+    public void processGetDataResponse(GetDataResponse getDataResponse,
+                                       NodeAddress sender,
+                                       boolean isSeedNodeResponse,
+                                       @Nullable GetDataRequestExclusions exclusions) {
         Set<ProtectedStorageEntry> protectedStorageEntries = getDataResponse.getDataSet();
         Set<PersistableNetworkPayload> persistableNetworkPayloadSet = getDataResponse.getPersistableNetworkPayloadSet();
         long ts = System.currentTimeMillis();
@@ -721,8 +757,9 @@ public class P2PDataStorage implements MessageListener, ConnectionListener, Pers
                     seedNodeOnlyPayloadsApplied |= seedNodeOnlyPayload;
                 }
             } else {
-                // We don't broadcast here as we are only connected to the seed node and would be pointless
-                addPersistableNetworkPayload(e, sender, false, false, false);
+                boolean accepted = addPersistableNetworkPayload(e, sender, PayloadSource.DATA_RESPONSE, false);
+                if (!accepted && exclusions != null && getDataResponse.isWasTruncated() && e.verifyHashSize())
+                    appendOnlyDataStoreService.excludeFromNextPage(e, exclusions);
             }
         }
         log.info("Processing {} persistableNetworkPayloads took {} ms.",
@@ -800,8 +837,8 @@ public class P2PDataStorage implements MessageListener, ConnectionListener, Pers
                 } else if (networkEnvelope instanceof RefreshOfferMessage) {
                     refreshTTL((RefreshOfferMessage) networkEnvelope, peersNodeAddress);
                 } else if (networkEnvelope instanceof AddPersistableNetworkPayloadMessage) {
-                    addPersistableNetworkPayload(((AddPersistableNetworkPayloadMessage) networkEnvelope).getPersistableNetworkPayload(),
-                            peersNodeAddress, true, false, true);
+                    addPersistableNetworkPayloadFromBroadcast(((AddPersistableNetworkPayloadMessage) networkEnvelope).getPersistableNetworkPayload(),
+                            peersNodeAddress);
                 }
             });
         }
@@ -876,15 +913,17 @@ public class P2PDataStorage implements MessageListener, ConnectionListener, Pers
     public boolean addPersistableNetworkPayload(PersistableNetworkPayload payload,
                                                 @Nullable NodeAddress sender,
                                                 boolean allowReBroadcast) {
-        return addPersistableNetworkPayload(
-                payload, sender, true, allowReBroadcast, false);
+        return addPersistableNetworkPayload(payload, sender, PayloadSource.LOCAL, allowReBroadcast);
+    }
+
+    public void addPersistableNetworkPayloadFromBroadcast(PersistableNetworkPayload payload, @Nullable NodeAddress sender) {
+        addPersistableNetworkPayload(payload, sender, PayloadSource.BROADCAST, false);
     }
 
     private boolean addPersistableNetworkPayload(PersistableNetworkPayload payload,
                                                  @Nullable NodeAddress sender,
-                                                 boolean allowBroadcast,
-                                                 boolean reBroadcast,
-                                                 boolean checkDate) {
+                                                 PayloadSource source,
+                                                 boolean reBroadcast) {
         log.debug("addPersistableNetworkPayload payload={}", payload);
 
         // Payload hash size does not match expectation for that type of message, or the payload is malformed.
@@ -898,13 +937,12 @@ public class P2PDataStorage implements MessageListener, ConnectionListener, Pers
 
         // Store already knows about this payload. Ignore it unless the caller specifically requests a republish.
         if (payloadHashAlreadyInStore && !reBroadcast) {
-            log.debug("addPersistableNetworkPayload failed due to duplicate payload");
-            return false;
+            log.debug("addPersistableNetworkPayload ignored duplicate payload");
+            return source == PayloadSource.DATA_RESPONSE;
         }
 
-        // DateTolerantPayloads are only checked for tolerance from the onMessage handler (checkDate == true). If not in
-        // tolerance, ignore it.
-        if (checkDate && payload instanceof DateTolerantPayload && !((DateTolerantPayload) payload).isDateInTolerance((clock))) {
+        if (source == PayloadSource.BROADCAST && payload instanceof DateTolerantPayload dated &&
+                !dated.isDateInTolerance(clock)) {
             log.warn("addPersistableNetworkPayload failed due to payload time outside tolerance.\n" +
                     "Payload={}; now={}", payload.toString(), new Date());
             return false;
@@ -913,15 +951,14 @@ public class P2PDataStorage implements MessageListener, ConnectionListener, Pers
         // Add the payload and publish the state update to the appendOnlyDataStoreListeners
         boolean wasAdded = false;
         if (!payloadHashAlreadyInStore) {
-            wasAdded = appendOnlyDataStoreService.put(hashAsByteArray, payload);
+            wasAdded = appendOnlyDataStoreService.put(hashAsByteArray, payload, source);
             if (wasAdded) {
                 notifyListeners(appendOnlyDataStoreListeners,
                         appendOnlyDataStoreListener -> appendOnlyDataStoreListener.onAdded(payload));
             }
         }
 
-        // Broadcast the payload if requested by caller
-        if (allowBroadcast && wasAdded)
+        if (source != PayloadSource.DATA_RESPONSE && wasAdded)
             broadcaster.broadcast(new AddPersistableNetworkPayloadMessage(payload), sender);
 
         return payloadHashAlreadyInStore || wasAdded;
@@ -936,7 +973,7 @@ public class P2PDataStorage implements MessageListener, ConnectionListener, Pers
         byte[] hash = payload.getHash();
         if (payload.verifyHashSize()) {
             ByteArray hashAsByteArray = new ByteArray(hash);
-            appendOnlyDataStoreService.put(hashAsByteArray, payload);
+            appendOnlyDataStoreService.put(hashAsByteArray, payload, PayloadSource.DATA_RESPONSE);
         } else {
             log.warn("We got a payload with an unexpected hash size or malformed fields");
         }
@@ -1016,10 +1053,10 @@ public class P2PDataStorage implements MessageListener, ConnectionListener, Pers
             return false;
         }
 
-        // This is an updated entry. Record it and signal listeners.
+        // This is an updated entry. We complete the add before we signal listeners, as a listener can change the
+        // entry: the receiver of a mailbox entry removes it at once, and its removal must have a higher sequence
+        // number than the add and follow the broadcast of the add.
         map.put(hashOfPayload, protectedStorageEntry);
-        List<ProtectedStorageEntry> addedEntries = Collections.singletonList(protectedStorageEntry);
-        notifyListeners(hashMapChangedListeners, hashMapChangedListener -> hashMapChangedListener.onAdded(addedEntries));
 
         // Record the updated sequence number and persist it. Higher delay so we can batch more items.
         sequenceNumberMap.put(hashOfPayload, new MapValue(protectedStorageEntry.getSequenceNumber(), this.clock.millis()));
@@ -1035,6 +1072,9 @@ public class P2PDataStorage implements MessageListener, ConnectionListener, Pers
         // Persist ProtectedStorageEntries carrying PersistablePayload payloads
         if (protectedStoragePayload instanceof PersistablePayload)
             protectedDataStoreService.put(hashOfPayload, protectedStorageEntry);
+
+        List<ProtectedStorageEntry> addedEntries = Collections.singletonList(protectedStorageEntry);
+        notifyListeners(hashMapChangedListeners, hashMapChangedListener -> hashMapChangedListener.onAdded(addedEntries));
 
         return true;
     }

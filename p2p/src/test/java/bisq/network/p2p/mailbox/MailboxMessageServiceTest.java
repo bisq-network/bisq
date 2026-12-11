@@ -27,6 +27,7 @@ import bisq.network.p2p.mocks.MockMailboxPayload;
 import bisq.network.p2p.mocks.MockSignaturePubKeyProvidingMailboxPayload;
 import bisq.network.p2p.network.Connection;
 import bisq.network.p2p.network.NetworkNode;
+import bisq.network.p2p.peers.BroadcastHandler;
 import bisq.network.p2p.peers.PeerManager;
 import bisq.network.p2p.storage.P2PDataStorage;
 import bisq.network.p2p.storage.payload.MailboxStoragePayload;
@@ -38,6 +39,10 @@ import bisq.common.crypto.PubKeyRing;
 import bisq.common.crypto.SealedAndSigned;
 import bisq.common.persistence.PersistenceManager;
 import bisq.common.proto.network.NetworkEnvelope;
+
+import com.google.common.util.concurrent.SettableFuture;
+
+import java.net.SocketException;
 
 import java.security.KeyPair;
 import java.security.PublicKey;
@@ -60,6 +65,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -69,6 +75,37 @@ public class MailboxMessageServiceTest {
     private static final NodeAddress MY_NODE_ADDRESS = new NodeAddress("my.onion", 9999);
     private static final NodeAddress PEER_NODE_ADDRESS = new NodeAddress("peer.onion", 9999);
     private static final NodeAddress OTHER_SENDER = new NodeAddress("other.onion", 9999);
+
+    @Test
+    public void failedDirectSendAddsTheEncryptedMessageToMailboxStorage() throws Exception {
+        NetworkNode networkNode = mock(NetworkNode.class);
+        when(networkNode.getNodeAddress()).thenReturn(MY_NODE_ADDRESS);
+        when(networkNode.getAllConnections()).thenReturn(Set.of(mock(Connection.class)));
+        SettableFuture<Connection> send = SettableFuture.create();
+        when(networkNode.sendMessage(eq(PEER_NODE_ADDRESS), any(PrefixedSealedAndSignedMessage.class))).thenReturn(send);
+        KeyPair senderKey = TestUtils.generateKeyPair();
+        PublicKey receiverKey = TestUtils.generateKeyPair().getPublic();
+        PubKeyRing receiver = mock(PubKeyRing.class);
+        when(receiver.getSignaturePubKey()).thenReturn(receiverKey);
+        EncryptionService encryption = mock(EncryptionService.class);
+        MockMailboxPayload payload = new MockMailboxPayload("msg", MY_NODE_ADDRESS);
+        when(encryption.encryptAndSign(receiver, payload)).thenReturn(mock(SealedAndSigned.class));
+        P2PDataStorage storage = mock(P2PDataStorage.class);
+        ProtectedMailboxStorageEntry entry = mock(ProtectedMailboxStorageEntry.class);
+        when(storage.getMailboxDataWithSignedSeqNr(any(MailboxStoragePayload.class), eq(senderKey), eq(receiverKey)))
+                .thenReturn(entry);
+        when(storage.addProtectedStorageEntry(eq(entry), eq(MY_NODE_ADDRESS), any(BroadcastHandler.Listener.class)))
+                .thenReturn(true);
+        MailboxMessageService service = newMailboxMessageService(networkNode, storage, encryption, keyRing(senderKey));
+        service.onBootstrapped();
+        SendMailboxMessageListener listener = mock(SendMailboxMessageListener.class);
+
+        service.sendEncryptedMailboxMessage(PEER_NODE_ADDRESS, receiver, payload, listener);
+        send.setException(new SocketException("Connection closed before sending"));
+
+        verify(storage).addProtectedStorageEntry(eq(entry), eq(MY_NODE_ADDRESS), any(BroadcastHandler.Listener.class));
+        verify(listener, never()).onArrived();
+    }
 
     @Test
     public void sendEncryptedMailboxMessageFailsBeforeEncryptionWhenPayloadSenderDoesNotMatchLocalNode()

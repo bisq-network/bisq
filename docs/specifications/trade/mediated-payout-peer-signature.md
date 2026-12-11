@@ -17,6 +17,10 @@ copy of the mediation result.
   (MEDIATION_REQUESTED or MEDIATION_STARTED_BY_PEER).
 - The node keeps one such message per trade. A newer one replaces it. If a signature of the peer
   passes the check before the kept message is handled, the kept message is dropped.
+- After the result is applied, the node does not check the signature while its wallet does not have
+  the deposit transaction, for example during a resync of the wallet, because the signed payout
+  transaction spends it. It sets no error on the trade and does not acknowledge the message. A
+  message from the mailbox is handled again at the next start.
 - The node acknowledges the message after the check, with its outcome. A dropped message is not
   acknowledged.
 
@@ -37,3 +41,10 @@ A kept message is not persisted. One from the mailbox stays in the mailbox until
 succeeds or it is dropped, so it is handled again after a restart. One received directly is lost
 if the node stops before the result arrives; the peer then needs this trader's signature to
 publish the payout.
+
+Known gap: a message that is not checked because the wallet does not have the deposit transaction
+is not kept either. One from the mailbox is handled again at the next start, not when the wallet
+receives the deposit transaction, and one received directly is lost; the peer then needs this
+trader's signature to publish the payout. Keeping the message until the wallet has the deposit
+transaction, as for a signature that arrives before the result, would remove this gap, except for a
+message received directly when the node stops before then.

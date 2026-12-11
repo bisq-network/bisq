@@ -48,20 +48,23 @@ public class TradesServiceRequest {
     }
 
     public TakeOfferReply getTakeOfferReply(String offerId,
+                                            String offerPayloadHash,
                                             String paymentAccountId,
                                             String takerFeeCurrencyCode,
                                             long amount) {
         var request = TakeOfferRequest.newBuilder()
                 .setOfferId(offerId)
+                .setOfferPayloadHash(offerPayloadHash)
                 .setPaymentAccountId(paymentAccountId)
                 .setTakerFeeCurrencyCode(takerFeeCurrencyCode)
                 .setAmount(amount)
                 .build();
-        return grpcStubs.tradesService.takeOffer(request);
+        return grpcStubs.tradesService.takeOfferByHash(request);
     }
 
-    public TradeInfo takeBsqSwapOffer(String offerId, long amount) {
+    public TradeInfo takeBsqSwapOffer(String offerId, String offerPayloadHash, long amount) {
         var reply = getTakeOfferReply(offerId,
+                offerPayloadHash,
                 "",
                 "",
                 amount);
@@ -72,10 +75,12 @@ public class TradesServiceRequest {
     }
 
     public TradeInfo takeOffer(String offerId,
+                               String offerPayloadHash,
                                String paymentAccountId,
                                String takerFeeCurrencyCode,
                                long amount) {
         var reply = getTakeOfferReply(offerId,
+                offerPayloadHash,
                 paymentAccountId,
                 takerFeeCurrencyCode,
                 amount);

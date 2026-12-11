@@ -17,6 +17,7 @@
 
 package bisq.network.p2p.network;
 
+import bisq.network.p2p.SendersNodeAddressAwareEnvelope;
 import bisq.network.p2p.peers.keepalive.messages.KeepAliveMessage;
 
 import bisq.common.proto.network.NetworkEnvelope;
@@ -28,11 +29,14 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.locks.Lock;
 import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Supplier;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import javax.annotation.concurrent.ThreadSafe;
+
+import org.jetbrains.annotations.Nullable;
 
 @ThreadSafe
 class ProtoOutputStream {
@@ -44,7 +48,14 @@ class ProtoOutputStream {
     private final AtomicBoolean isConnectionActive = new AtomicBoolean(true);
     private final Lock lock = new ReentrantLock();
 
-    ProtoOutputStream(OutputStream outputStream, Statistic statistic) {
+    // Only the first sender-address claim on the dialed socket carries a proof. The write lock
+    // orders concurrent sends, so the proof travels with the first claim actually written.
+    @Nullable
+    private Supplier<protobuf.OnionAddressProof> proofSupplier;
+
+    ProtoOutputStream(OutputStream outputStream, Statistic statistic,
+                      @Nullable Supplier<protobuf.OnionAddressProof> proofSupplier) {
+        this.proofSupplier = proofSupplier;
         this.outputStream = outputStream;
         this.statistic = statistic;
     }
@@ -55,12 +66,9 @@ class ProtoOutputStream {
         try {
             writeEnvelopeOrThrow(envelope);
         } catch (IOException e) {
-            if (!isConnectionActive.get()) {
-                // Connection was closed by us.
-                return;
+            if (isConnectionActive.get()) {
+                log.error("Failed to write envelope", e);
             }
-
-            log.error("Failed to write envelope", e);
             throw new BisqRuntimeException("Failed to write envelope", e);
 
         } finally {
@@ -89,6 +97,10 @@ class ProtoOutputStream {
     private void writeEnvelopeOrThrow(NetworkEnvelope envelope) throws IOException {
         long ts = System.currentTimeMillis();
         protobuf.NetworkEnvelope proto = envelope.toProtoNetworkEnvelope();
+        if (proofSupplier != null && envelope instanceof SendersNodeAddressAwareEnvelope) {
+            proto = proto.toBuilder().setOnionAddressProof(proofSupplier.get()).build();
+            proofSupplier = null;
+        }
         proto.writeDelimitedTo(outputStream);
         outputStream.flush();
         long duration = System.currentTimeMillis() - ts;

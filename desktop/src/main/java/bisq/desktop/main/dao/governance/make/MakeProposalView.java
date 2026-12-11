@@ -311,14 +311,11 @@ public class MakeProposalView extends ActivatableView<GridPane, Void> implements
                 new Popup().warning(Res.get("dao.proposal.create.missingBsqFunds",
                         bsqFormatter.formatCoinWithCode(e.missing))).show();
             } else {
-                if (type.equals(ProposalType.COMPENSATION_REQUEST) || type.equals(ProposalType.REIMBURSEMENT_REQUEST)) {
-                    new Popup().warning(Res.get("dao.proposal.create.missingIssuanceFunds",
-                            100,
-                            btcFormatter.formatCoinWithCode(e.missing))).show();
-                } else {
-                    new Popup().warning(Res.get("dao.proposal.create.missingMinerFeeFunds",
-                            btcFormatter.formatCoinWithCode(e.missing))).show();
-                }
+                String missing = btcFormatter.formatCoinWithCode(e.missing);
+                boolean needsIssuanceFunds = type == ProposalType.COMPENSATION_REQUEST || type == ProposalType.REIMBURSEMENT_REQUEST;
+                String message = needsIssuanceFunds ? Res.get("dao.proposal.create.missingIssuanceFunds", 100, missing)
+                        : Res.get("dao.proposal.create.missingMinerFeeFunds", missing);
+                new Popup().warning(message + "\n\n" + Res.get("popup.warning.confirmedBtcForBsqTx")).show();
             }
         } catch (ProposalValidationException e) {
             String message;

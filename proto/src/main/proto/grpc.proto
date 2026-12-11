@@ -42,8 +42,12 @@ message GetMethodHelpReply {
 
 
 message GetOfferCategoryRequest {
-    string id = 1;          // The offer's unique identifier.
+    string id = 1;          // The offer's ID. The maker chooses it, so several offers can have it.
     bool is_my_offer = 2;   // Whether the offer was created by the user or not.
+    // The payload hash of an offer to take, from its OfferInfo. Optional. If set, the answer is the category of
+    // the offer with this ID and this payload, found as a take finds it. The daemon refuses it in a request with
+    // is_my_offer. A daemon of an earlier version ignores the field and answers for an offer with the ID.
+    string offer_payload_hash = 3;
 }
 
 message GetOfferCategoryReply {
@@ -61,7 +65,11 @@ message GetBsqSwapOfferReply {
 }
 
 message GetOfferRequest {
-    string id = 1;  // The offer's unique identifier.
+    string id = 1;  // The offer's ID.
+    // The payload hash of the offer, from its OfferInfo. Optional. If set, the daemon returns only the offer with
+    // this ID and this payload, as an offer to take: it refuses an offer of the user. A daemon of an earlier
+    // version ignores the field, so the client checks the payload hash of the answer.
+    string offer_payload_hash = 2;
 }
 
 message GetOfferReply {
@@ -214,7 +222,8 @@ message CancelOfferReply {
 // OfferInfo describes an offer to a client.  It is derived from the heavier
 // Offer object in the daemon, which holds too much state to be sent to clients.
 message OfferInfo {
-    // The offer's unique identifier.
+    // The offer's ID. The maker chooses it, so several offers can have the same ID. offer_payload_hash
+    // identifies the offer.
     string id = 1;
     // The offer's BUY (BTC) or SELL (BTC) direction.
     string direction = 2;
@@ -283,6 +292,9 @@ message OfferInfo {
     string version_nr = 30;
     // The bitcoin protocol version used to create the offer.
     int32 protocol_version = 31;
+    // The SHA-256 hash of the offer's payload, in lower-case hex. Two offers with different terms have
+    // different hashes. A take names the offer by its ID and this hash.
+    string offer_payload_hash = 32;
 }
 
 // An offer's current availability status.
@@ -376,7 +388,7 @@ message StopReply {
 
 
 message TakeOfferRequest {
-    string offer_id = 1;                    // The unique identifier of the offer being taken.
+    string offer_id = 1;                    // The ID of the offer being taken.
     // The unique identifier of the payment account used to take a Bisq v1 protocol offer.
     // This payment_account_id request param is not used when taking a BSQ Swap offer;
     // all BSQ Swap transactions use the daemon's default BsqSwapAccount.
@@ -389,6 +401,9 @@ message TakeOfferRequest {
     // If set, the takeoffer amount value must be >= offer.min_amount and <= offer.amount.
     // If not set (0 default), the taken offer's (max) amount becomes the intended trade amount.
     uint64 amount = 4;
+    // The payload hash of the offer being taken, from the OfferInfo of the offer which the client has chosen.
+    // TakeOfferByHash requires it and takes only the offer with this ID and this payload.
+    string offer_payload_hash = 5;
 }
 
 message TakeOfferReply {

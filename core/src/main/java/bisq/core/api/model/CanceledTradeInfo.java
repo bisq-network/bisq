@@ -21,6 +21,8 @@ import bisq.core.api.model.builder.TradeInfoV1Builder;
 import bisq.core.offer.Offer;
 import bisq.core.offer.OpenOffer;
 
+import java.util.Locale;
+
 import static bisq.core.api.model.ContractInfo.emptyContract;
 import static bisq.core.api.model.OfferInfo.toMyInactiveOfferInfo;
 import static bisq.core.offer.OpenOffer.State.CANCELED;
@@ -66,7 +68,7 @@ public class CanceledTradeInfo {
                 .withIsCompleted(false)             // Ignored
                 .withContractAsJson("")             // Ignored
                 .withContract(emptyContract.get())  // Ignored
-                .withClosingStatus(capitalize(CANCELED.name().toLowerCase()))
+                .withClosingStatus(capitalize(CANCELED.name().toLowerCase(Locale.ROOT)))
                 .build();
     }
 }

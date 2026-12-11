@@ -17,12 +17,16 @@
 
 package bisq.daemon.grpc.interceptor;
 
+import bisq.proto.grpc.TradesGrpc;
+
 import io.grpc.ServerInterceptor;
 
 import java.nio.file.Paths;
 
 import java.io.File;
 
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
@@ -42,6 +46,7 @@ import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 
@@ -75,7 +80,7 @@ public class GrpcServiceRateMeteringConfigTest {
                 5,
                 MINUTES);
         builder.addCallRateMeter("GrpcTradesService",
-                "takeOffer",
+                TradesGrpc.getTakeOfferMethod().getFullMethodName(),
                 10,
                 DAYS);
         builder.addCallRateMeter("GrpcWalletsService",
@@ -97,6 +102,35 @@ public class GrpcServiceRateMeteringConfigTest {
         assertTrue(configFile.length() > 0);
         String expectedConfigFilePath = Paths.get(getProperty("java.io.tmpdir"), "ratemeters.json").toString();
         assertEquals(expectedConfigFilePath, configFile.getAbsolutePath());
+    }
+
+    // A file which limits TakeOffer was written before takes moved to TakeOfferByHash. Its limit applies to
+    // TakeOfferByHash as well.
+    @Test
+    public void theLimitOfTakeOfferInAFileAppliesToTakeOfferByHash() throws ClassNotFoundException {
+        CallRateMeteringInterceptor tradesServiceInterceptor = (CallRateMeteringInterceptor) GrpcServiceRateMeteringConfig
+                .toServerInterceptor(configFile, Class.forName("bisq.daemon.grpc.GrpcTradesService"))
+                .orElseThrow();
+
+        GrpcCallRateMeter rateMeter = tradesServiceInterceptor.serviceCallRateMeters
+                .get(TradesGrpc.getTakeOfferByHashMethod().getFullMethodName());
+        assertEquals(10, rateMeter.getAllowedCallsPerTimeWindow());
+        assertEquals(DAYS, rateMeter.getTimeUnit());
+        assertEquals(1, rateMeter.getNumTimeUnits());
+    }
+
+    // A file which limits TakeOfferByHash keeps its limit
+    @Test
+    public void aLimitOfTakeOfferByHashInAFileIsKept() {
+        Map<String, GrpcCallRateMeter> serviceCallRateMeters = new HashMap<>();
+        serviceCallRateMeters.put(TradesGrpc.getTakeOfferMethod().getFullMethodName(), new GrpcCallRateMeter(10, DAYS));
+        GrpcCallRateMeter takeOfferByHashRateMeter = new GrpcCallRateMeter(2, MINUTES);
+        serviceCallRateMeters.put(TradesGrpc.getTakeOfferByHashMethod().getFullMethodName(), takeOfferByHashRateMeter);
+
+        GrpcServiceRateMeteringConfig.addLimitOfTakeOfferToTakeOfferByHash(serviceCallRateMeters);
+
+        assertSame(takeOfferByHashRateMeter,
+                serviceCallRateMeters.get(TradesGrpc.getTakeOfferByHashMethod().getFullMethodName()));
     }
 
     @Test

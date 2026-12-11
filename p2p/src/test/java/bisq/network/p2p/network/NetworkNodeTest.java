@@ -18,9 +18,11 @@
 package bisq.network.p2p.network;
 
 import bisq.network.p2p.NodeAddress;
+import bisq.network.p2p.peers.keepalive.messages.Ping;
 
 import bisq.common.Timer;
 import bisq.common.UserThread;
+import bisq.common.app.Capabilities;
 import bisq.common.proto.network.NetworkEnvelope;
 import bisq.common.proto.network.NetworkProtoResolver;
 
@@ -29,7 +31,11 @@ import com.google.common.util.concurrent.SettableFuture;
 
 import java.net.Socket;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.PipedInputStream;
+import java.io.PipedOutputStream;
 
 import java.time.Duration;
 
@@ -38,6 +44,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -50,11 +57,13 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -69,7 +78,7 @@ public class NetworkNodeTest {
     }
 
     @Test
-    public void sendMessageUsesInboundConnectionByDefault() throws Exception {
+    public void sendMessageDoesNotUseInboundConnection() throws Exception {
         TestNetworkNode networkNode = new TestNetworkNode();
 
         try {
@@ -78,25 +87,6 @@ public class NetworkNodeTest {
             NetworkEnvelope networkEnvelope = mock(NetworkEnvelope.class);
 
             SettableFuture<Connection> future = networkNode.sendMessage(PEER_NODE_ADDRESS, networkEnvelope);
-
-            assertSame(inboundConnection, future.get(1, TimeUnit.SECONDS));
-            verify(inboundConnection).sendMessage(networkEnvelope);
-            assertEquals(0, networkNode.createSocketCalls);
-        } finally {
-            shutDownExecutors(networkNode);
-        }
-    }
-
-    @Test
-    public void sendMessageWithInboundDisabledDoesNotUseInboundConnection() throws Exception {
-        TestNetworkNode networkNode = new TestNetworkNode();
-
-        try {
-            InboundConnection inboundConnection = confirmedInboundConnection();
-            addConnection(networkNode, "inBoundConnections", inboundConnection);
-            NetworkEnvelope networkEnvelope = mock(NetworkEnvelope.class);
-
-            SettableFuture<Connection> future = networkNode.sendMessage(PEER_NODE_ADDRESS, networkEnvelope, false);
 
             ExecutionException exception = assertThrows(ExecutionException.class,
                     () -> future.get(1, TimeUnit.SECONDS));
@@ -109,7 +99,32 @@ public class NetworkNodeTest {
     }
 
     @Test
-    public void sendMessageWithInboundDisabledStillUsesOutboundConnection() throws Exception {
+    public void peerCapabilitiesRequireAnOpenOutboundConnection() throws Exception {
+        TestNetworkNode networkNode = new TestNetworkNode();
+        try {
+            InboundConnection inbound = confirmedInboundConnection();
+            Capabilities capabilities = new Capabilities();
+            when(inbound.getCapabilities()).thenReturn(capabilities);
+            addConnection(networkNode, "inBoundConnections", inbound);
+
+            assertTrue(networkNode.findPeersCapabilities(PEER_NODE_ADDRESS).isEmpty());
+
+            when(inbound.hasVerifiedOnionAddressProof()).thenReturn(true);
+            assertTrue(networkNode.findPeersCapabilities(PEER_NODE_ADDRESS).isEmpty());
+
+            OutboundConnection outbound = confirmedOutboundConnection();
+            when(outbound.getCapabilities()).thenReturn(capabilities);
+            addConnection(networkNode, "outBoundConnections", outbound);
+            assertSame(capabilities, networkNode.findPeersCapabilities(PEER_NODE_ADDRESS).orElseThrow());
+            when(outbound.isStopped()).thenReturn(true);
+            assertTrue(networkNode.findPeersCapabilities(PEER_NODE_ADDRESS).isEmpty());
+        } finally {
+            shutDownExecutors(networkNode);
+        }
+    }
+
+    @Test
+    public void sendMessageUsesExistingOutboundConnection() throws Exception {
         TestNetworkNode networkNode = new TestNetworkNode();
 
         try {
@@ -117,13 +132,49 @@ public class NetworkNodeTest {
             addConnection(networkNode, "outBoundConnections", outboundConnection);
             NetworkEnvelope networkEnvelope = mock(NetworkEnvelope.class);
 
-            SettableFuture<Connection> future = networkNode.sendMessage(PEER_NODE_ADDRESS, networkEnvelope, false);
+            SettableFuture<Connection> future = networkNode.sendMessage(PEER_NODE_ADDRESS, networkEnvelope);
 
             assertSame(outboundConnection, future.get(1, TimeUnit.SECONDS));
             verify(outboundConnection).sendMessage(networkEnvelope);
             assertEquals(0, networkNode.createSocketCalls);
         } finally {
             shutDownExecutors(networkNode);
+        }
+    }
+
+    @Test
+    void inboundConnectionArrivingDuringADialLeavesTheSendOnTheNewOutboundSocket() throws Exception {
+        InboundConnection inbound = confirmedInboundConnection();
+        Socket socket = mock(Socket.class);
+        ByteArrayOutputStream written = new ByteArrayOutputStream();
+        try (PipedInputStream input = new PipedInputStream();
+             PipedOutputStream incoming = new PipedOutputStream(input)) {
+            when(socket.getInputStream()).thenReturn(input);
+            when(socket.getOutputStream()).thenReturn(written);
+            TestNetworkNode networkNode = new TestNetworkNode() {
+                @Override
+                protected Socket createSocket(NodeAddress address) {
+                    try {
+                        addConnection(this, "inBoundConnections", inbound);
+                    } catch (ReflectiveOperationException e) {
+                        throw new AssertionError(e);
+                    }
+                    return socket;
+                }
+            };
+
+            try {
+                Ping message = new Ping(42, 0);
+                Connection used = networkNode.sendMessage(PEER_NODE_ADDRESS, message).get(2, TimeUnit.SECONDS);
+
+                assertInstanceOf(OutboundConnection.class, used);
+                assertEquals(message.toProtoNetworkEnvelope(), protobuf.NetworkEnvelope.parseDelimitedFrom(
+                        new ByteArrayInputStream(written.toByteArray())));
+                verify(inbound, never()).sendMessage(any(NetworkEnvelope.class));
+                verify(socket, never()).close();
+            } finally {
+                shutDownExecutors(networkNode);
+            }
         }
     }
 
@@ -250,10 +301,43 @@ public class NetworkNodeTest {
     @SuppressWarnings("unchecked")
     private static <T extends Connection> void addConnection(NetworkNode networkNode,
                                                             String fieldName,
-                                                            T connection) throws Exception {
+                                                            T connection) throws ReflectiveOperationException {
         Field field = NetworkNode.class.getDeclaredField(fieldName);
         field.setAccessible(true);
         ((CopyOnWriteArraySet<T>) field.get(networkNode)).add(connection);
+    }
+
+    @Test
+    void rejectedDialCompletesTheSendFutureWithFailure() throws Exception {
+        TestNetworkNode networkNode = new TestNetworkNode();
+        try {
+            shutDownExecutor(networkNode, "connectionExecutor");
+            SettableFuture<Connection> send = networkNode.sendMessage(PEER_NODE_ADDRESS, mock(NetworkEnvelope.class));
+
+            ExecutionException failure = assertThrows(ExecutionException.class, () -> send.get(1, TimeUnit.SECONDS));
+            assertTrue(failure.getCause() instanceof RejectedExecutionException);
+        } finally {
+            shutDownExecutors(networkNode);
+        }
+    }
+
+    // Peer request handlers test the failure itself, not its causes, for the closed connection.
+    @Test
+    void sendFailingOnAClosedConnectionReportsTheConnection() throws Exception {
+        TestNetworkNode networkNode = new TestNetworkNode();
+        try {
+            OutboundConnection connection = confirmedOutboundConnection();
+            addConnection(networkNode, "outBoundConnections", connection);
+            ConnectionClosedException closed = new ConnectionClosedException(connection, null);
+            doThrow(closed).when(connection).sendMessage(any(NetworkEnvelope.class));
+
+            SettableFuture<Connection> send = networkNode.sendMessage(PEER_NODE_ADDRESS, mock(NetworkEnvelope.class));
+
+            ExecutionException failure = assertThrows(ExecutionException.class, () -> send.get(1, TimeUnit.SECONDS));
+            assertSame(closed, failure.getCause());
+        } finally {
+            shutDownExecutors(networkNode);
+        }
     }
 
     private static void shutDownExecutors(NetworkNode networkNode) throws Exception {

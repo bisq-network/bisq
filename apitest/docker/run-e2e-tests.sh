@@ -25,6 +25,7 @@
 #   POLICY_DENY_LIST_RESOURCE  classpath fixture for policy phases
 #   BITCOIND_RPC_HOST_PORT  host port published for bitcoind RPC (default: 18443)
 #   BITCOIND_P2P_HOST_PORT  host port published for bitcoind P2P (default: 18444)
+#   SEED_BLIND_VOTE_HOST_PORT  loopback port for the seed's blind-vote counts (default: 5124)
 
 set -euo pipefail
 
@@ -145,7 +146,7 @@ trap early_cleanup EXIT INT TERM HUP QUIT
 export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-bisq-e2e-tests}"
 
 # Host ports the stack binds. Keep in sync with dao-compose.yml.
-HOST_PORTS=("${BITCOIND_RPC_HOST_PORT:-18443}" "${BITCOIND_P2P_HOST_PORT:-18444}" 9997 9998 9999)
+HOST_PORTS=("${BITCOIND_RPC_HOST_PORT:-18443}" "${BITCOIND_P2P_HOST_PORT:-18444}" "${SEED_BLIND_VOTE_HOST_PORT:-5124}" 9997 9998 9999)
 BISQ_CONTAINERS=(seednode arb alice bob)
 ALL_CONTAINERS=(bitcoind "${BISQ_CONTAINERS[@]}")
 
@@ -444,6 +445,21 @@ JVM_PROPS=(
   -DbitcoindContainer=bitcoind
 )
 TEST_EXIT=0
+FAILED_PHASES=()
+REPORTS_DIR="${REPO_ROOT}/apitest/build/reports/tests"
+rm -rf "${REPORTS_DIR}/shared" "${REPORTS_DIR}/freshstack" "${REPORTS_DIR}/policy" \
+       "${REPO_ROOT}/apitest/build/reports/policy" \
+       "${LOGS_DIR}/shared" "${LOGS_DIR}/freshstack" "${LOGS_DIR}/policy"
+
+copy_test_report() {
+  local dst="$1"
+  local marker="$2"
+  if [[ -f "${REPORTS_DIR}/test/index.html" && ! "${REPORTS_DIR}/test/index.html" -ot "${marker}" ]]; then
+    mkdir -p "${dst}"
+    cp -r "${REPORTS_DIR}/test/." "${dst}/" || true
+  fi
+}
+
 if [[ "${RUN_LONG_RUNNING_TESTS}" == "true" ]]; then
   # Long-running-only mode: skip the shared-stack phase entirely; only the
   # @Tag("longrunning") classes run, each in its own fresh stack below.
@@ -457,25 +473,30 @@ else
   for p in ${TEST_PATTERN}; do
     TESTS_ARGS+=(--tests "${p}")
   done
+  REPORT_MARKER="$(mktemp)"
   set +e
   "${GRADLE}" --no-daemon :apitest:test \
     "${TESTS_ARGS[@]}" \
     -PexcludeFreshStack \
     "${JVM_PROPS[@]}"
-  TEST_EXIT=$?
+  SHARED_EXIT=$?
   set -e
-fi
-
-# Capture the shared-stack containers' logs NOW if the phase failed. The fresh-stack
-# loop below tears this stack down on its first reset_stack, and the final cleanup()
-# would otherwise only see the last reset's containers — losing the logs for the very
-# failure we care about. Saved aside so cleanup()'s top-level dump doesn't clobber them.
-if [[ ${TEST_EXIT} -ne 0 ]]; then
-  err "shared-stack phase failed (exit ${TEST_EXIT}); capturing its container logs before reset"
-  mkdir -p "${LOGS_DIR}/shared"
-  for c in "${ALL_CONTAINERS[@]}"; do
-    docker logs "$c" > "${LOGS_DIR}/shared/${c}.log" 2>&1 || true
-  done
+  # Copy the shared-stack HTML report aside before later Gradle :apitest:test
+  # runs overwrite apitest/build/reports/tests/test/.
+  copy_test_report "${REPORTS_DIR}/shared" "${REPORT_MARKER}"
+  rm -f "${REPORT_MARKER}"
+  if [[ ${SHARED_EXIT} -ne 0 ]]; then
+    TEST_EXIT=${SHARED_EXIT}
+    FAILED_PHASES+=("shared-stack (${TEST_PATTERN})")
+    # Capture the shared-stack containers' logs NOW if the phase failed. Later
+    # stack resets tear this stack down, and cleanup() would otherwise see only
+    # the last reset's containers.
+    err "shared-stack phase failed (exit ${SHARED_EXIT}); capturing its container logs before reset"
+    mkdir -p "${LOGS_DIR}/shared"
+    for c in "${ALL_CONTAINERS[@]}"; do
+      docker logs "$c" > "${LOGS_DIR}/shared/${c}.log" 2>&1 || true
+    done
+  fi
 fi
 
 # Fresh-stack phase: one stack reset per test class. Any failure here flips TEST_EXIT
@@ -489,9 +510,11 @@ if [[ ${#FRESH_STACK_TESTS_ARR[@]} -gt 0 ]]; then
     if ! ( set -e; reset_stack ); then
       err "stack reset failed before ${cls}; skipping"
       TEST_EXIT=1
+      FAILED_PHASES+=("freshstack:${cls} (stack reset)")
       continue
     fi
     step "Running fresh-stack test: ${cls}"
+    REPORT_MARKER="$(mktemp)"
     set +e
     "${GRADLE}" --no-daemon :apitest:test \
       --tests "${cls}" \
@@ -499,13 +522,9 @@ if [[ ${#FRESH_STACK_TESTS_ARR[@]} -gt 0 ]]; then
     CLS_EXIT=$?
     set -e
     # Copy this invocation's test report aside so the next gradle :apitest:test
-    # call doesn't overwrite it. Without this only the last fresh-stack class's
-    # HTML report would survive in apitest/build/reports/tests/test/.
-    if [[ -d "${REPO_ROOT}/apitest/build/reports/tests/test" ]]; then
-      mkdir -p "${REPO_ROOT}/apitest/build/reports/tests/freshstack/${cls}"
-      cp -r "${REPO_ROOT}/apitest/build/reports/tests/test/." \
-            "${REPO_ROOT}/apitest/build/reports/tests/freshstack/${cls}/" || true
-    fi
+    # call does not overwrite it.
+    copy_test_report "${REPORTS_DIR}/freshstack/${cls}" "${REPORT_MARKER}"
+    rm -f "${REPORT_MARKER}"
     if [[ ${CLS_EXIT} -ne 0 ]]; then
       err "${cls} failed (exit ${CLS_EXIT}); collecting logs"
       mkdir -p "${LOGS_DIR}/freshstack/${cls}"
@@ -513,6 +532,7 @@ if [[ ${#FRESH_STACK_TESTS_ARR[@]} -gt 0 ]]; then
         docker logs "$c" > "${LOGS_DIR}/freshstack/${cls}/${c}.log" 2>&1 || true
       done
       TEST_EXIT=${CLS_EXIT}
+      FAILED_PHASES+=("freshstack:${cls}")
     fi
   done
 fi
@@ -527,14 +547,25 @@ run_policy_tests() {
   local had_extra_args=0
   [[ -n "${BISQ_EXTRA_ARGS+x}" ]] && had_extra_args=1
   export BISQ_EXTRA_ARGS="${extra_args}"
-  reset_stack
+  local reset_ok=1
+  if ! ( set -e; reset_stack ); then
+    reset_ok=0
+  fi
   if [[ "${had_extra_args}" -eq 1 ]]; then
     export BISQ_EXTRA_ARGS="${old_extra_args}"
   else
     unset BISQ_EXTRA_ARGS
   fi
+  if [[ "${reset_ok}" -eq 0 ]]; then
+    err "stack reset failed before ${phase_name}; skipping"
+    TEST_EXIT=1
+    FAILED_PHASES+=("policy:${phase_name} (stack reset)")
+    return 0
+  fi
 
   step "Running ${phase_name}: ${test_pattern}"
+  local report_marker
+  report_marker="$(mktemp)"
   set +e
   "${GRADLE}" --no-daemon :apitest:test \
     --tests "${test_pattern}" \
@@ -542,11 +573,8 @@ run_policy_tests() {
   local phase_exit=$?
   set -e
 
-  if [[ -d "${REPO_ROOT}/apitest/build/reports/tests/test" ]]; then
-    mkdir -p "${REPO_ROOT}/apitest/build/reports/policy/${phase_name}"
-    cp -r "${REPO_ROOT}/apitest/build/reports/tests/test/." \
-      "${REPO_ROOT}/apitest/build/reports/policy/${phase_name}/" || true
-  fi
+  copy_test_report "${REPORTS_DIR}/policy/${phase_name}" "${report_marker}"
+  rm -f "${report_marker}"
   if [[ ${phase_exit} -ne 0 ]]; then
     err "${phase_name} failed (exit ${phase_exit}); collecting logs"
     mkdir -p "${LOGS_DIR}/policy/${phase_name}"
@@ -554,6 +582,7 @@ run_policy_tests() {
       docker logs "$c" > "${LOGS_DIR}/policy/${phase_name}/${c}.log" 2>&1 || true
     done
     TEST_EXIT=${phase_exit}
+    FAILED_PHASES+=("policy:${phase_name} (${test_pattern})")
   fi
 }
 
@@ -570,13 +599,21 @@ if [[ "${RUN_POLICY_E2E_TESTS}" == "true" ]]; then
 fi
 
 if [[ ${TEST_EXIT} -ne 0 ]]; then
-  err "tests failed (exit ${TEST_EXIT}). Inspect:"
-  err "  apitest/build/reports/tests/test/index.html"
+  err "tests failed (exit ${TEST_EXIT}). Failed phases:"
+  if [[ ${#FAILED_PHASES[@]} -gt 0 ]]; then
+    for failed_phase in "${FAILED_PHASES[@]}"; do
+      err "  - ${failed_phase}"
+    done
+  fi
+  err "Inspect:"
+  err "  apitest/build/reports/tests/shared/index.html"
   err "  apitest/build/reports/tests/freshstack/"
-  err "  apitest/build/reports/policy/"
-  err "  ${LOGS_DIR}/{alice,bob,arb,seednode,bitcoind}.log"
+  err "  apitest/build/reports/tests/policy/"
+  err "  apitest/build/reports/tests/test/index.html"
+  err "  ${LOGS_DIR}/shared/"
   err "  ${LOGS_DIR}/freshstack/"
   err "  ${LOGS_DIR}/policy/"
+  err "  ${LOGS_DIR}/{alice,bob,arb,seednode,bitcoind}.log"
 fi
 
 exit ${TEST_EXIT}

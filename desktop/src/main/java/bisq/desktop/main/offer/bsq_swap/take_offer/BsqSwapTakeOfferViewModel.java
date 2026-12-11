@@ -40,6 +40,7 @@ import bisq.network.p2p.P2PService;
 import bisq.network.p2p.network.CloseConnectionReason;
 import bisq.network.p2p.network.Connection;
 import bisq.network.p2p.network.ConnectionListener;
+import bisq.network.p2p.network.OutboundConnection;
 
 import bisq.common.app.DevEnv;
 import bisq.common.handlers.ErrorMessageHandler;
@@ -264,8 +265,8 @@ class BsqSwapTakeOfferViewModel extends BsqSwapOfferViewModel<BsqSwapTakeOfferDa
         connectionListener = new ConnectionListener() {
             @Override
             public void onDisconnect(CloseConnectionReason closeConnectionReason, Connection connection) {
-                if (connection.getPeersNodeAddressOptional().isPresent() &&
-                        connection.getPeersNodeAddressOptional().get().equals(offer.getMakerNodeAddress())) {
+                if (connection instanceof OutboundConnection &&
+                        connection.getPeersNodeAddressOptional().filter(offer.getMakerNodeAddress()::equals).isPresent()) {
                     offerWarning.set(Res.get("takeOffer.warning.connectionToPeerLost"));
                 }
             }
