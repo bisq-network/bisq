@@ -17,13 +17,20 @@
 
 package bisq.core.dao;
 
+import bisq.common.config.BaseCurrencyNetwork;
+import bisq.common.config.Config;
+
 import java.lang.reflect.Field;
 
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
+import static bisq.common.config.BaseCurrencyNetwork.BTC_REGTEST;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mockStatic;
 
 class DaoHardForkTest {
     // Chain height of the bundled mainnet DAO state when the blind-vote payload commitment was added. The cycles up to
@@ -42,6 +49,36 @@ class DaoHardForkTest {
         // filter is decided with the release checklist.
         assertTrue(heightConstant("BLIND_VOTE_PAYLOAD_COMMITMENT_ACTIVATION_HEIGHT_MAINNET") >
                 BUNDLED_MAINNET_DAO_STATE_HEIGHT);
+    }
+
+    @Test
+    void blindVoteActivationOverrideAppliesOnlyToBitcoinRegtest() {
+        String property = "bisq.regtest.blindVotePayloadCommitmentHeight";
+        String previousValue = System.getProperty(property);
+        try (var config = mockStatic(Config.class)) {
+            System.clearProperty(property);
+            config.when(Config::baseCurrencyNetwork).thenReturn(BTC_REGTEST);
+            assertEquals(1, DaoHardFork.getBlindVotePayloadCommitmentActivationHeight());
+
+            for (BaseCurrencyNetwork network : BaseCurrencyNetwork.values()) {
+                config.when(Config::baseCurrencyNetwork).thenReturn(network);
+                int defaultHeight = DaoHardFork.getBlindVotePayloadCommitmentActivationHeight();
+                System.setProperty(property, "500");
+                if (network == BTC_REGTEST) {
+                    assertFalse(DaoHardFork.isBlindVotePayloadCommitmentActivated(499));
+                    assertTrue(DaoHardFork.isBlindVotePayloadCommitmentActivated(500));
+                } else {
+                    assertEquals(defaultHeight, DaoHardFork.getBlindVotePayloadCommitmentActivationHeight(), network.name());
+                }
+                System.clearProperty(property);
+            }
+        } finally {
+            if (previousValue != null) {
+                System.setProperty(property, previousValue);
+            } else {
+                System.clearProperty(property);
+            }
+        }
     }
 
     private static int heightConstant(String name) throws ReflectiveOperationException {

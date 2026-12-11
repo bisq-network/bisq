@@ -218,6 +218,10 @@ other rules in this specification. Their initial schedules are:
 | Blind-vote merit decryptability and equal-ID ordering | `963 350` | `3 000 000` | `1` |
 | Blind-vote payload commitment: merit message, OP_RETURN version `0x02`, list entries of transaction ID and ciphertext hash | `980 500` | `3 000 000` | `1` |
 
+The mixed-version e2e fixture can set the JVM property
+`bisq.regtest.blindVotePayloadCommitmentHeight` on Bitcoin regtest to run cycles before the
+commitment activates. Regular regtest runs use the default height in the table.
+
 The constants remain independent even though the initial schedules are equal. A release must verify
 and approve each rule explicitly; equality with hard fork 3 is not an instruction to couple their
 future schedules. Vote-reveal code must select the ordering rule using the current cycle's future

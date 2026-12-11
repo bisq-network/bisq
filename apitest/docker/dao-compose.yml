@@ -42,6 +42,7 @@ services:
       RPC_BLOCK_NOTIFICATION_PORT: "5120"
       BISQ_P2P_LOCALHOST_NAME: "seednode"
       BISQ_EXTRA_ARGS: "${BISQ_EXTRA_ARGS:-}"
+      JAVA_OPTS: "${BISQ_E2E_JAVA_OPTS:-}"
       SEEDNODE_OPTS: "${SEEDNODE_OPTS:--Xms256M -Xmx1024M}"
     volumes:
       - seednode-data:/bisq/data
@@ -77,6 +78,7 @@ services:
       REGISTER_DISPUTE_AGENT: "true"
       BISQ_P2P_LOCALHOST_NAME: "arb"
       BISQ_EXTRA_ARGS: "${BISQ_EXTRA_ARGS:-}"
+      JAVA_OPTS: "${BISQ_E2E_JAVA_OPTS:-}"
     ports:
       - "9997:9997"
     volumes:
@@ -101,6 +103,7 @@ services:
       RPC_BLOCK_NOTIFICATION_PORT: "5122"
       BISQ_P2P_LOCALHOST_NAME: "alice"
       BISQ_EXTRA_ARGS: "${BISQ_EXTRA_ARGS:-}"
+      JAVA_OPTS: "${BISQ_E2E_JAVA_OPTS:-}"
     ports:
       - "9998:9998"
     volumes:
@@ -125,6 +128,7 @@ services:
       RPC_BLOCK_NOTIFICATION_PORT: "5123"
       BISQ_P2P_LOCALHOST_NAME: "bob"
       BISQ_EXTRA_ARGS: "${BISQ_EXTRA_ARGS:-}"
+      JAVA_OPTS: "${BISQ_E2E_JAVA_OPTS:-}"
     ports:
       - "9999:9999"
     volumes:

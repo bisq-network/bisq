@@ -127,7 +127,9 @@ public final class DaoHardFork {
         return switch (Config.baseCurrencyNetwork()) {
             case BTC_MAINNET -> BLIND_VOTE_PAYLOAD_COMMITMENT_ACTIVATION_HEIGHT_MAINNET;
             case BTC_TESTNET -> BLIND_VOTE_PAYLOAD_COMMITMENT_ACTIVATION_HEIGHT_TESTNET;
-            case BTC_REGTEST, BTC_DAO_TESTNET, BTC_DAO_BETANET, BTC_DAO_REGTEST ->
+            case BTC_REGTEST -> Integer.getInteger("bisq.regtest.blindVotePayloadCommitmentHeight",
+                    BLIND_VOTE_PAYLOAD_COMMITMENT_ACTIVATION_HEIGHT_REGTEST);
+            case BTC_DAO_TESTNET, BTC_DAO_BETANET, BTC_DAO_REGTEST ->
                     BLIND_VOTE_PAYLOAD_COMMITMENT_ACTIVATION_HEIGHT_REGTEST;
         };
     }
