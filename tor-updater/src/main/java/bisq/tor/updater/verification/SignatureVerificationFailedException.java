@@ -1,4 +1,4 @@
-package bisq.tor.updater;
+package bisq.tor.updater.verification;
 
 public class SignatureVerificationFailedException extends Exception {
     public SignatureVerificationFailedException(String message) {

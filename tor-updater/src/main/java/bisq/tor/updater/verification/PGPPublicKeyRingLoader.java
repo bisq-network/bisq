@@ -1,4 +1,4 @@
-package bisq.tor.updater;
+package bisq.tor.updater.verification;
 
 import org.bouncycastle.openpgp.PGPException;
 import org.bouncycastle.openpgp.PGPPublicKey;
@@ -11,6 +11,10 @@ import java.io.IOException;
 import java.io.InputStream;
 
 import java.util.HexFormat;
+
+
+
+import bisq.tor.updater.TorDownloader;
 
 public class PGPPublicKeyRingLoader {
     static final String TOR_DEVELOPERS_KEY_FINGERPRINT = "EF6E286DDA85EA2A4BA7DE684E2C6E8793298290";

@@ -1,4 +1,4 @@
-package bisq.tor.updater;
+package bisq.tor.updater.verification;
 
 import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import org.bouncycastle.openpgp.PGPException;
@@ -16,6 +16,10 @@ import java.io.BufferedInputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
+
+
+
+import bisq.tor.updater.ExpertBundle;
 
 public class TorBundleVerifier {
     static {
