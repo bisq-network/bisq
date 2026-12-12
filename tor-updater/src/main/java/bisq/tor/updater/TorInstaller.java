@@ -46,6 +46,7 @@ public class TorInstaller {
             bundleVerifier.verify(expertBundle);
 
             extractUsingTarCommand(expertBundle.bundle());
+            markInstallationAsSuccess();
         }
     }
 
@@ -54,7 +55,13 @@ public class TorInstaller {
         return installedVersion.compareTo(versionToInstall) < 0;
     }
 
-    private Optional<Version> checkInstalledTorVersion() {
+    private Optional<Version> checkInstalledTorVersion() throws IOException {
+        Path successMarker = installDir.resolve(".success");
+        if (!successMarker.toFile().exists()) {
+            emptyInstallDirectory();
+            return Optional.empty();
+        }
+
         String[] expertBundleFiles = Objects.requireNonNull(installDir.toFile()
                 .list((dir, name) -> name.startsWith("tor-expert-bundle-")));
 
@@ -83,18 +90,6 @@ public class TorInstaller {
                 return FileVisitResult.CONTINUE;
             }
         });
-    }
-
-    private String getVersionFromFileName(String fileName) {
-        // tor-expert-bundle-linux-x86_64-15.0.23.tar.gz
-        String regex = "tor-expert-bundle-[a-z]+-[a-z0-9_]+-([0-9]+(?:\\.[0-9]+)+)";
-        Pattern pattern = Pattern.compile(regex);
-        Matcher matcher = pattern.matcher(fileName);
-
-        if (!matcher.find()) {
-            throw new IllegalArgumentException("Can't read version number from: " + fileName);
-        }
-        return matcher.group(1);
     }
 
     private void extractUsingTarCommand(Path tarArchive) throws IOException, InterruptedException {
@@ -127,5 +122,21 @@ public class TorInstaller {
                 process.destroyForcibly();
             }
         }
+    }
+
+    private void markInstallationAsSuccess() throws IOException {
+        Files.writeString(installDir.resolve(".success"), "success");
+    }
+
+    private String getVersionFromFileName(String fileName) {
+        // tor-expert-bundle-linux-x86_64-15.0.23.tar.gz
+        String regex = "tor-expert-bundle-[a-z]+-[a-z0-9_]+-([0-9]+(?:\\.[0-9]+)+)";
+        Pattern pattern = Pattern.compile(regex);
+        Matcher matcher = pattern.matcher(fileName);
+
+        if (!matcher.find()) {
+            throw new IllegalArgumentException("Can't read version number from: " + fileName);
+        }
+        return matcher.group(1);
     }
 }
