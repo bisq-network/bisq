@@ -15,14 +15,25 @@ import java.io.IOException;
 import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
-public class TorDownloader {
-    private static final String VERSION = "15.0.23";
-    private static final String URL_PREFIX = "https://dist.torproject.org/torbrowser/" + VERSION + "/";
+public class TorDownloader implements AutoCloseable {
+    public static final String VERSION = "15.0.23";
+    private static final String TOR_DIST_DOMAIN_BASE_URL = "https://dist.torproject.org/torbrowser/";
+    private static final String TOR_ARCHIVE_DOMAIN_BASE_URL = "https://archive.torproject.org/tor-package-archive/torbrowser/";
 
     private final Path destinationDir;
+    private final HttpClient httpClient;
 
     public TorDownloader(Path destinationDir) {
         this.destinationDir = destinationDir;
+        httpClient = HttpClient.newBuilder()
+                .followRedirects(HttpClient.Redirect.NORMAL)
+                .connectTimeout(Duration.ofSeconds(10))
+                .build();
+    }
+
+    @Override
+    public void close() {
+        httpClient.close();
     }
 
     public ExpertBundle download() throws IOException, InterruptedException {
@@ -33,44 +44,46 @@ public class TorDownloader {
     }
 
     private Path downloadExpertBundle() throws IOException, InterruptedException {
-        String linuxUrl = "tor-expert-bundle-linux-x86_64-" + VERSION + ".tar.gz";
-        Path targetFile = destinationDir.resolve(linuxUrl);
-        String url = URL_PREFIX + linuxUrl;
-
-        downloadFile(URI.create(url), targetFile);
+        String linuxFileName = "tor-expert-bundle-linux-x86_64-" + VERSION + ".tar.gz";
+        Path targetFile = destinationDir.resolve(linuxFileName);
+        downloadFile(linuxFileName, targetFile);
         return targetFile;
     }
 
     private Path downloadSignatureForFile(String baseFileName) throws IOException, InterruptedException {
         String signatureFileName = baseFileName + ".asc";
-        String signatureUrl = URL_PREFIX + signatureFileName;
         Path targetFile = destinationDir.resolve(signatureFileName);
-
-        downloadFile(URI.create(signatureUrl), targetFile);
+        downloadFile(signatureFileName, targetFile);
         return targetFile;
     }
 
-    public static void downloadFile(URI url, Path destination) throws IOException, InterruptedException {
-        try (HttpClient client = HttpClient.newBuilder()
-                .followRedirects(HttpClient.Redirect.NORMAL)
-                .build()) {
+    public void downloadFile(String fileName, Path destination) throws IOException, InterruptedException {
+        String url = TOR_DIST_DOMAIN_BASE_URL + VERSION + "/" + fileName;
+        HttpResponse<Path> response = downloadFromUrl(url, destination);
 
-            HttpRequest request = HttpRequest.newBuilder()
-                    .uri(url)
-                    .GET()
-                    .timeout(Duration.ofSeconds(30))
-                    .build();
-
-            log.info("Downloading {}", url);
-            HttpResponse.BodyHandler<Path> bodyHandler = HttpResponse.BodyHandlers
-                    .ofFile(destination, StandardOpenOption.CREATE,
-                            StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE);
-
-            HttpResponse<Path> response = client.send(request, bodyHandler);
-            if (response.statusCode() != 200) {
-                log.error("Download failed with status code {}", response.statusCode());
-                throw new IOException("HTTP response code: " + response.statusCode());
-            }
+        if (response.statusCode() == 404) {
+            log.info("Download failed with 404. Only the latest version is hosted at dist.torproject.org. Trying archive.torproject.org...\"");
+            url = TOR_ARCHIVE_DOMAIN_BASE_URL + VERSION + "/" + fileName;
+            response = downloadFromUrl(url, destination);
         }
+
+        if (response.statusCode() != 200) {
+            log.error("Download failed with status code {}", response.statusCode());
+            throw new IOException("HTTP response code: " + response.statusCode());
+        }
+    }
+
+    private HttpResponse<Path> downloadFromUrl(String url, Path destination) throws IOException, InterruptedException {
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(url))
+                .GET()
+                .timeout(Duration.ofSeconds(30))
+                .build();
+
+        log.info("Downloading {}", url);
+        HttpResponse.BodyHandler<Path> bodyHandler = HttpResponse.BodyHandlers
+                .ofFile(destination, StandardOpenOption.CREATE,
+                        StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE);
+        return httpClient.send(request, bodyHandler);
     }
 }
