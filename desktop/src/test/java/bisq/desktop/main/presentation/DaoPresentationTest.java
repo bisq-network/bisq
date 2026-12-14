@@ -73,6 +73,26 @@ public class DaoPresentationTest {
         assertTrue(daoPresentation.isDaoStateInSyncOrShowPopup());
     }
 
+    // The trade fee and the trade limit of an offer come from the DAO state
+    @Test
+    public void offerGateBlocksUntilDaoStateIsParsedAndInSync() {
+        assertTrue(daoPresentation.isDaoStateReadyAndInSyncOrShowPopup());
+        assertEquals(0, daoPresentation.popups.size());
+
+        when(daoStateService.isParseBlockChainComplete()).thenReturn(false);
+        assertFalse(daoPresentation.isDaoStateReadyAndInSyncOrShowPopup());
+        assertEquals(1, daoPresentation.popups.size(), "the user is told why");
+
+        when(daoStateService.isParseBlockChainComplete()).thenReturn(true);
+        when(daoStateMonitoringService.isCheckpointFailed()).thenReturn(true);
+        assertFalse(daoPresentation.isDaoStateReadyAndInSyncOrShowPopup());
+
+        when(daoStateMonitoringService.isCheckpointFailed()).thenReturn(false);
+        when(daoStateMonitoringService.isInConflictWithSeedNode()).thenReturn(true);
+        assertFalse(daoPresentation.isDaoStateReadyAndInSyncOrShowPopup());
+        assertEquals(3, daoPresentation.popups.size(), "one popup for each refusal");
+    }
+
     @Test
     public void reminderIsShownOncePerBlockWhileResyncIsNeeded() {
         when(daoStateMonitoringService.isInConflictWithSeedNode()).thenReturn(true);

@@ -93,7 +93,7 @@ public abstract class BsqSwapOfferDataModel extends ActivatableDataModel {
 
     public boolean canPlaceOrTakeOffer() {
         return GUIUtil.isBootstrappedOrShowPopup(p2PService) &&
-                GUIUtil.isDaoStateInSyncOrShowPopup();
+                GUIUtil.isDaoStateReadyAndInSyncOrShowPopup();
     }
 
     public void calculateAmount() {

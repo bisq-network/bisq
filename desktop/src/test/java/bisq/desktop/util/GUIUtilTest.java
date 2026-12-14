@@ -100,7 +100,7 @@ public class GUIUtilTest {
     }
 
     @Test
-    public void canCreateOrTakeOfferIsBlockedWhileDaoStateNeedsResync() {
+    public void canCreateOrTakeOfferIsBlockedWhileDaoStateIsNotInSync() {
         // A user who passes all other checks
         User user = mock(User.class);
         when(user.hasAcceptedRefundAgents()).thenReturn(true);
@@ -114,6 +114,11 @@ public class GUIUtilTest {
 
         // BSQ offers need no trading account or agents, but they depend on the DAO state most.
         GUIUtil.setDaoPresentation(DaoPresentationTestUtil.daoPresentation(true));
+        assertFalse(GUIUtil.canCreateOrTakeOfferOrShowPopup(user, navigation, GUIUtil.BSQ));
+        assertFalse(GUIUtil.canCreateOrTakeOfferOrShowPopup(user, navigation, euro));
+
+        // Before the DAO blocks are parsed, the trade fee and the trade limit are those of an earlier block
+        GUIUtil.setDaoPresentation(DaoPresentationTestUtil.daoPresentation(false, false));
         assertFalse(GUIUtil.canCreateOrTakeOfferOrShowPopup(user, navigation, GUIUtil.BSQ));
         assertFalse(GUIUtil.canCreateOrTakeOfferOrShowPopup(user, navigation, euro));
     }

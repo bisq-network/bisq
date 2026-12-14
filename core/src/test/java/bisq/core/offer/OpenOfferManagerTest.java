@@ -2,9 +2,12 @@ package bisq.core.offer;
 
 import bisq.core.api.CoreContext;
 import bisq.core.btc.wallet.BtcWalletService;
+import bisq.core.dao.DaoFacade;
+import bisq.core.locale.Res;
 import bisq.core.monetary.Price;
 import bisq.core.offer.availability.AvailabilityResult;
 import bisq.core.offer.availability.messages.OfferAvailabilityRequest;
+import bisq.core.offer.bisq_v1.CreateOfferService;
 import bisq.core.offer.bisq_v1.OfferPayload;
 import bisq.core.provider.price.PriceFeedService;
 import bisq.core.testutil.ManualTimer;
@@ -46,6 +49,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
@@ -596,6 +600,54 @@ public class OpenOfferManagerTest {
             ManualTimer.clear();
             UserThread.setTimerClass(FrameRateTimer.class);
         }
+    }
+
+    // The maker fee comes from the DAO state, so no maker fee transaction may be created from a state which is not in sync
+    @Test
+    public void testPlaceOfferIsRefusedUnlessTheDaoStateIsInSync() {
+        Res.setup();
+        P2PService p2PService = mock(P2PService.class);
+        when(p2PService.getPeerManager()).thenReturn(mock(PeerManager.class));
+        CreateOfferService createOfferService = mock(CreateOfferService.class);
+        DaoFacade daoFacade = mock(DaoFacade.class);
+        OpenOfferManager manager = new OpenOfferManager(coreContext,
+                createOfferService,
+                null,
+                null,
+                p2PService,
+                null,
+                null,
+                null,
+                mock(OfferBookService.class),
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                daoFacade,
+                null,
+                null,
+                null,
+                null,
+                persistenceManager,
+                null
+        );
+        Offer offer = make(btcUsdOffer);
+        AtomicReference<String> errorMessage = new AtomicReference<>();
+
+        when(daoFacade.isDaoStateReadyAndInSync()).thenReturn(false);
+        manager.placeOffer(offer, 0.15, true, false, 0, transaction -> fail("offer was placed"), errorMessage::set);
+
+        String daoStateNotReady = Res.get("popup.warning.daoStateNotReady");
+        assertEquals(daoStateNotReady, errorMessage.get());
+        assertEquals(daoStateNotReady, offer.getErrorMessage(), "the create offer screen shows the error of the offer");
+        verifyNoInteractions(createOfferService);
+
+        when(daoFacade.isDaoStateReadyAndInSync()).thenReturn(true);
+        manager.placeOffer(offer, 0.15, true, false, 0, transaction -> { }, errorMessage::set);
+
+        verify(createOfferService).getReservedFundsForOffer(any(), any(), anyDouble(), anyDouble());
     }
 
     @Test

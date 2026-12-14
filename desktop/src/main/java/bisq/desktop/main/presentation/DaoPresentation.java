@@ -137,8 +137,25 @@ public class DaoPresentation implements DaoStateListener, DaoStateMonitoringServ
     ///////////////////////////////////////////////////////////////////////////////////////////
 
     /**
-     * Gate for actions which create or take an offer or publish a DAO transaction. If the DAO state needs a resync,
-     * the action must not run: the user gets the resync popup and the method returns false.
+     * Gate for actions which create or take an offer. The trade fee and the trade limit come from the DAO state, so it
+     * has to be parsed as well. Otherwise the user gets a popup with the reason and the method returns false.
+     */
+    public boolean isDaoStateReadyAndInSyncOrShowPopup() {
+        if (!isDaoStateInSyncOrShowPopup()) {
+            return false;
+        }
+
+        if (daoStateService.isParseBlockChainComplete() && !daoStateMonitoringService.isCheckpointFailed()) {
+            return true;
+        }
+
+        show(new Popup().information(Res.get("popup.warning.daoStateNotReady")));
+        return false;
+    }
+
+    /**
+     * Gate for actions which publish a DAO transaction. If the DAO state needs a resync, the action must not run: the
+     * user gets the resync popup and the method returns false.
      */
     public boolean isDaoStateInSyncOrShowPopup() {
         if (!isDaoStateResyncNeeded()) {

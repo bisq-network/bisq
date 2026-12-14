@@ -496,6 +496,15 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
         checkNotNull(offer.getMakerFee(), "makerFee must not be null");
         checkArgument(!offer.isBsqSwapOffer());
 
+        // The maker fee and the trade limit of the offer come from the DAO state
+        if (!daoFacade.isDaoStateReadyAndInSync()) {
+            String errorMessage = Res.get("popup.warning.daoStateNotReady");
+            // The create offer screen shows the error of the offer, not the one of the handler
+            offer.setErrorMessage(errorMessage);
+            errorMessageHandler.handleErrorMessage(errorMessage);
+            return;
+        }
+
         int numClones = getOpenOffersByMakerFeeTxId(offer.getOfferFeePaymentTxId()).size();
         if (numClones >= 10) {
             errorMessageHandler.handleErrorMessage("Cannot create offer because maximum number of 10 cloned offers with shared maker fee is reached.");
