@@ -18,7 +18,6 @@
 package bisq.core.fee;
 
 import bisq.core.dao.state.DaoStateService;
-import bisq.core.filter.FilterManager;
 import bisq.core.provider.mempool.FeeValidationStatus;
 import bisq.core.provider.mempool.TxValidator;
 
@@ -44,7 +43,6 @@ import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -52,9 +50,9 @@ public class InvalidFeeBtcAddressTests {
     private TxValidator txValidator;
 
     @BeforeEach
-    void setup(@Mock DaoStateService daoStateService, @Mock FilterManager filterManager) {
+    void setup(@Mock DaoStateService daoStateService) {
         String txId = "e3607e971ead7d03619e3a9eeaa771ed5adba14c448839e0299f857f7bb4ec07";
-        txValidator = new TxValidator(daoStateService, txId, filterManager);
+        txValidator = new TxValidator(daoStateService, txId);
     }
 
     @Test
@@ -93,11 +91,9 @@ public class InvalidFeeBtcAddressTests {
     void btcFeeReceiverMustBeKnownRegardlessOfHeight(boolean isMaker,
                                                     int feePaymentBlockHeight,
                                                     int txBlockHeight,
-                                                    @Mock DaoStateService daoStateService,
-                                                    @Mock FilterManager filterManager) {
+                                                    @Mock DaoStateService daoStateService) {
         when(daoStateService.getChainHeight()).thenReturn(900_000);
         when(daoStateService.getParamValueAsCoin(any(), anyInt())).thenReturn(Coin.valueOf(5000));
-        when(daoStateService.getParamValueAsCoin(any(), anyString())).thenReturn(Coin.valueOf(5000));
 
         JsonObject json = MakerTxValidatorSanityCheckTests.getValidBtcMakerFeeMempoolJsonResponse();
         JsonObject status = json.getAsJsonObject("status");
@@ -109,7 +105,7 @@ public class InvalidFeeBtcAddressTests {
         }
         String jsonContent = new Gson().toJson(json);
         TxValidator validator = new TxValidator(daoStateService, json.get("txid").getAsString(),
-                Coin.valueOf(100000), true, feePaymentBlockHeight, filterManager);
+                Coin.valueOf(100000), true, feePaymentBlockHeight);
 
         for (List<String> receivers : List.of(MakerTxValidatorSanityCheckTests.FEE_RECEIVER_ADDRESSES,
                 List.of("unknown-receiver"), List.<String>of())) {

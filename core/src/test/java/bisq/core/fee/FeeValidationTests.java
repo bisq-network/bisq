@@ -18,7 +18,6 @@
 package bisq.core.fee;
 
 import bisq.core.dao.state.DaoStateService;
-import bisq.core.filter.FilterManager;
 import bisq.core.offer.Offer;
 import bisq.core.offer.OpenOffer;
 import bisq.core.provider.mempool.FeeValidationStatus;
@@ -57,15 +56,14 @@ public class FeeValidationTests {
                 "a_tx_id",
                 mock(Coin.class),
                 true,
-                106,
-                mock(FilterManager.class));
+                106);
 
         assertThat(txValidator.getStatus(), is(equalTo(FeeValidationStatus.NOT_CHECKED_YET)));
     }
 
     @Test
     void txValidatorSecondConstructorInitialStateIsNotCheckedYet() {
-        var txValidator = new TxValidator(mock(DaoStateService.class), "a_tx_id", mock(FilterManager.class));
+        var txValidator = new TxValidator(mock(DaoStateService.class), "a_tx_id");
         assertThat(txValidator.getStatus(), is(equalTo(FeeValidationStatus.NOT_CHECKED_YET)));
     }
 }

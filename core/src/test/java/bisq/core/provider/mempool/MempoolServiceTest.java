@@ -193,8 +193,7 @@ class MempoolServiceTest {
                 TX_ID,
                 Coin.valueOf(1_000_000),
                 false,
-                700_000,
-                mock(FilterPolicyService.class));
+                700_000);
 
         TxValidator result = resultOf(check, service, requestWhichAnswers("{}"), bsqFeeTxValidator);
 
@@ -338,8 +337,7 @@ class MempoolServiceTest {
                 TX_ID,
                 Coin.valueOf(1_000_000),
                 true,
-                700_000,
-                mock(FilterPolicyService.class));
+                700_000);
     }
 
     private static void assertFailedRequest(MempoolService service,

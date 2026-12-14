@@ -29,7 +29,6 @@ import bisq.core.dao.state.DaoStateService;
 import bisq.core.offer.Offer;
 import bisq.core.provider.fee.FeeService;
 import bisq.core.dao.governance.period.PeriodService;
-import bisq.core.filter.FilterManager;
 import bisq.core.trade.TradeManager;
 import bisq.core.trade.model.bsq_swap.BsqSwapTrade;
 import bisq.core.trade.protocol.Provider;
@@ -260,9 +259,7 @@ class BsqSwapSellerDaoStateGuardTest {
     private static void configureFeeService() {
         DaoStateService daoStateService = mock(DaoStateService.class);
         PeriodService periodService = mock(PeriodService.class);
-        FilterManager filterManager = mock(FilterManager.class);
         when(periodService.getChainHeight()).thenReturn(CHAIN_HEIGHT);
-        when(filterManager.getFilter()).thenReturn(null);
         when(daoStateService.getParamValueAsCoin(Param.DEFAULT_MAKER_FEE_BSQ, CHAIN_HEIGHT))
                 .thenReturn(Coin.valueOf(MAKER_FEE));
         when(daoStateService.getParamValueAsCoin(Param.MIN_MAKER_FEE_BSQ, CHAIN_HEIGHT))
@@ -272,7 +269,7 @@ class BsqSwapSellerDaoStateGuardTest {
         when(daoStateService.getParamValueAsCoin(Param.MIN_TAKER_FEE_BSQ, CHAIN_HEIGHT))
                 .thenReturn(Coin.valueOf(TAKER_FEE));
 
-        new FeeService(daoStateService, periodService).onAllServicesInitialized(filterManager);
+        new FeeService(daoStateService, periodService);
     }
 
     @SuppressWarnings({"rawtypes", "unchecked"})

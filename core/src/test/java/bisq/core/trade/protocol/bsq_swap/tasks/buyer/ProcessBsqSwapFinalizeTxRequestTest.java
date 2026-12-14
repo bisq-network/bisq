@@ -28,7 +28,6 @@ import bisq.core.dao.governance.period.PeriodService;
 import bisq.core.dao.state.DaoStateService;
 import bisq.core.dao.state.model.blockchain.TxOutputKey;
 import bisq.core.dao.state.model.blockchain.TxOutputType;
-import bisq.core.filter.FilterManager;
 import bisq.core.offer.Offer;
 import bisq.core.provider.fee.FeeService;
 import bisq.core.trade.TradeManager;
@@ -813,9 +812,7 @@ class ProcessBsqSwapFinalizeTxRequestTest {
     private static void configureFeeService() {
         DaoStateService daoStateService = mock(DaoStateService.class);
         PeriodService periodService = mock(PeriodService.class);
-        FilterManager filterManager = mock(FilterManager.class);
         when(periodService.getChainHeight()).thenReturn(CHAIN_HEIGHT);
-        when(filterManager.getFilter()).thenReturn(null);
         when(daoStateService.getParamValueAsCoin(Param.DEFAULT_MAKER_FEE_BSQ, CHAIN_HEIGHT))
                 .thenReturn(Coin.valueOf(TRADE_FEE));
         when(daoStateService.getParamValueAsCoin(Param.MIN_MAKER_FEE_BSQ, CHAIN_HEIGHT))
@@ -825,7 +822,7 @@ class ProcessBsqSwapFinalizeTxRequestTest {
         when(daoStateService.getParamValueAsCoin(Param.MIN_TAKER_FEE_BSQ, CHAIN_HEIGHT))
                 .thenReturn(Coin.valueOf(TRADE_FEE));
 
-        new FeeService(daoStateService, periodService).onAllServicesInitialized(filterManager);
+        new FeeService(daoStateService, periodService);
     }
 
     private record TaskResult(AtomicBoolean completed,

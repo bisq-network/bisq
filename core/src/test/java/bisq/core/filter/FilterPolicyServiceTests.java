@@ -21,8 +21,6 @@ import bisq.core.payment.payload.PaymentMethod;
 
 import bisq.network.p2p.NodeAddress;
 
-import org.bitcoinj.core.Coin;
-
 import java.util.List;
 import java.util.Properties;
 
@@ -79,24 +77,6 @@ public class FilterPolicyServiceTests {
         when(filterManager.requireUpdateToNewVersionForTrading()).thenReturn(true);
 
         assertTrue(filterPolicyService.requireUpdateToNewVersionForTrading());
-    }
-
-    @Test
-    void readsFeeValuesFromNetworkFilter() {
-        Filter filter = mock(Filter.class);
-        when(filter.getMakerFeeBtc()).thenReturn(1_000L);
-        when(filter.getTakerFeeBtc()).thenReturn(2_000L);
-        when(filter.getMakerFeeBsq()).thenReturn(3_000L);
-        when(filter.getTakerFeeBsq()).thenReturn(4_000L);
-
-        FilterManager filterManager = mock(FilterManager.class);
-        when(filterManager.getFilter()).thenReturn(filter);
-        FilterPolicyService filterPolicyService = new FilterPolicyService(DenyList.empty(), filterManager);
-
-        assertEquals(Coin.valueOf(1_000L), filterPolicyService.getFeeFromFilter(true, true).orElseThrow());
-        assertEquals(Coin.valueOf(2_000L), filterPolicyService.getFeeFromFilter(false, true).orElseThrow());
-        assertEquals(Coin.valueOf(3_000L), filterPolicyService.getFeeFromFilter(true, false).orElseThrow());
-        assertEquals(Coin.valueOf(4_000L), filterPolicyService.getFeeFromFilter(false, false).orElseThrow());
     }
 
     @Test

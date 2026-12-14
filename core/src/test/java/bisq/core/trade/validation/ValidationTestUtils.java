@@ -23,7 +23,6 @@ import bisq.core.dao.burningman.DelayedPayoutTxReceiverService;
 import bisq.core.dao.governance.param.Param;
 import bisq.core.dao.governance.period.PeriodService;
 import bisq.core.dao.state.DaoStateService;
-import bisq.core.filter.FilterManager;
 import bisq.core.offer.Offer;
 import bisq.core.provider.fee.FeeService;
 import bisq.core.provider.price.PriceFeedService;
@@ -92,9 +91,7 @@ class ValidationTestUtils {
         int chainHeight = ValidationTestUtils.GENESIS_HEIGHT;
         DaoStateService daoStateService = mock(DaoStateService.class);
         PeriodService periodService = mock(PeriodService.class);
-        FilterManager filterManager = mock(FilterManager.class);
         when(periodService.getChainHeight()).thenReturn(chainHeight);
-        when(filterManager.getFilter()).thenReturn(null);
         when(daoStateService.getParamValueAsCoin(Param.MIN_MAKER_FEE_BTC, chainHeight)).thenReturn(makerFee);
         when(daoStateService.getParamValueAsCoin(Param.MIN_MAKER_FEE_BSQ, chainHeight)).thenReturn(makerFee);
         when(daoStateService.getParamValueAsCoin(Param.MIN_TAKER_FEE_BTC, chainHeight)).thenReturn(takerFee);
@@ -104,7 +101,6 @@ class ValidationTestUtils {
         when(daoStateService.getParamValueAsCoin(Param.DEFAULT_TAKER_FEE_BTC, chainHeight)).thenReturn(Coin.SATOSHI);
         when(daoStateService.getParamValueAsCoin(Param.DEFAULT_TAKER_FEE_BSQ, chainHeight)).thenReturn(Coin.SATOSHI);
         FeeService feeService = new FeeService(daoStateService, periodService);
-        feeService.onAllServicesInitialized(filterManager);
         feeService.updateFeeInfo(txFeePerVbyte, 1);
         return feeService;
     }

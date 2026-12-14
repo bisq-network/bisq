@@ -20,7 +20,6 @@ package bisq.core.trade;
 import bisq.core.dao.governance.param.Param;
 import bisq.core.dao.governance.period.PeriodService;
 import bisq.core.dao.state.DaoStateService;
-import bisq.core.filter.FilterManager;
 import bisq.core.provider.fee.FeeService;
 
 import org.bitcoinj.core.Coin;
@@ -103,9 +102,7 @@ public class TradeFeeFactoryTest {
                                             Coin minTakerFee) {
         DaoStateService daoStateService = mock(DaoStateService.class);
         PeriodService periodService = mock(PeriodService.class);
-        FilterManager filterManager = mock(FilterManager.class);
         when(periodService.getChainHeight()).thenReturn(CHAIN_HEIGHT);
-        when(filterManager.getFilter()).thenReturn(null);
         when(daoStateService.getParamValueAsCoin(Param.DEFAULT_MAKER_FEE_BTC, CHAIN_HEIGHT)).thenReturn(makerFeePerBtc);
         when(daoStateService.getParamValueAsCoin(Param.DEFAULT_MAKER_FEE_BSQ, CHAIN_HEIGHT)).thenReturn(makerFeePerBtc);
         when(daoStateService.getParamValueAsCoin(Param.MIN_MAKER_FEE_BTC, CHAIN_HEIGHT)).thenReturn(minMakerFee);
@@ -114,6 +111,6 @@ public class TradeFeeFactoryTest {
         when(daoStateService.getParamValueAsCoin(Param.DEFAULT_TAKER_FEE_BSQ, CHAIN_HEIGHT)).thenReturn(takerFeePerBtc);
         when(daoStateService.getParamValueAsCoin(Param.MIN_TAKER_FEE_BTC, CHAIN_HEIGHT)).thenReturn(minTakerFee);
         when(daoStateService.getParamValueAsCoin(Param.MIN_TAKER_FEE_BSQ, CHAIN_HEIGHT)).thenReturn(minTakerFee);
-        new FeeService(daoStateService, periodService).onAllServicesInitialized(filterManager);
+        new FeeService(daoStateService, periodService);
     }
 }

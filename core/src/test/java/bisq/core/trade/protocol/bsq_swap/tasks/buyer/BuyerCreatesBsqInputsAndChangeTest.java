@@ -23,7 +23,6 @@ import bisq.core.btc.wallet.BtcWalletService;
 import bisq.core.dao.governance.param.Param;
 import bisq.core.dao.governance.period.PeriodService;
 import bisq.core.dao.state.DaoStateService;
-import bisq.core.filter.FilterManager;
 import bisq.core.offer.Offer;
 import bisq.core.provider.fee.FeeService;
 import bisq.core.trade.TradeManager;
@@ -158,7 +157,6 @@ class BuyerCreatesBsqInputsAndChangeTest {
     private static void configureFeeService() {
         DaoStateService daoStateService = mock(DaoStateService.class);
         PeriodService periodService = mock(PeriodService.class);
-        FilterManager filterManager = mock(FilterManager.class);
         when(periodService.getChainHeight()).thenReturn(CHAIN_HEIGHT);
         when(daoStateService.getParamValueAsCoin(Param.DEFAULT_MAKER_FEE_BSQ, CHAIN_HEIGHT))
                 .thenReturn(Coin.valueOf(TRADE_FEE));
@@ -169,6 +167,6 @@ class BuyerCreatesBsqInputsAndChangeTest {
         when(daoStateService.getParamValueAsCoin(Param.MIN_TAKER_FEE_BSQ, CHAIN_HEIGHT))
                 .thenReturn(Coin.valueOf(TRADE_FEE));
 
-        new FeeService(daoStateService, periodService).onAllServicesInitialized(filterManager);
+        new FeeService(daoStateService, periodService);
     }
 }

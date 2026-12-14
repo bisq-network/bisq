@@ -19,14 +19,11 @@ package bisq.core.fee;
 
 import bisq.core.dao.state.DaoStateService;
 import bisq.core.dao.state.model.blockchain.Tx;
-import bisq.core.filter.Filter;
-import bisq.core.filter.FilterManager;
 import bisq.core.provider.mempool.FeeValidationStatus;
 import bisq.core.provider.mempool.TxValidator;
 
 import org.bitcoinj.core.Coin;
 
-import java.util.List;
 import java.util.Optional;
 
 import org.mockito.Mock;
@@ -51,33 +48,33 @@ public class TxValidatorMakerBsqFeeTests {
     private static final String FEE_TX_ID = "e3607e971ead7d03619e3a9eeaa771ed5adba14c448839e0299f857f7bb4ec07";
 
     @Test
-    void feeUnconfirmedAfterEightHours(@Mock DaoStateService daoStateService, @Mock FilterManager filterManager) {
+    void feeUnconfirmedAfterEightHours(@Mock DaoStateService daoStateService) {
         doReturn(Optional.empty()).when(daoStateService).getTx(anyString());
 
         int chainHeight = FEE_PAYMENT_HEIGHT + FEE_BLOCK_THRESHOLD + 2;
         doReturn(chainHeight).when(daoStateService).getChainHeight();
 
         TxValidator txValidator = new TxValidator(daoStateService, FEE_TX_ID,
-                Coin.valueOf(100000), true, FEE_PAYMENT_HEIGHT, filterManager);
+                Coin.valueOf(100000), true, FEE_PAYMENT_HEIGHT);
 
         TxValidator txValidator1 = txValidator.validateBsqFeeTx(true);
         assertThat(txValidator1.getStatus(), is(FeeValidationStatus.NACK_BSQ_FEE_NOT_FOUND));
     }
 
     @Test
-    void newBsqTx(@Mock DaoStateService daoStateService, @Mock FilterManager filterManager) {
+    void newBsqTx(@Mock DaoStateService daoStateService) {
         doReturn(Optional.empty()).when(daoStateService).getTx(anyString());
         doReturn(FEE_PAYMENT_HEIGHT).when(daoStateService).getChainHeight();
 
         TxValidator txValidator = new TxValidator(daoStateService, FEE_TX_ID,
-                Coin.valueOf(100000), true, FEE_PAYMENT_HEIGHT, filterManager);
+                Coin.valueOf(100000), true, FEE_PAYMENT_HEIGHT);
 
         TxValidator txValidator1 = txValidator.validateBsqFeeTx(true);
         assertThat(txValidator1.getStatus(), is(FeeValidationStatus.ACK_BSQ_TX_IS_NEW));
     }
 
     @Test
-    void makerFeeAmountExactMatch(@Mock DaoStateService daoStateService, @Mock FilterManager filterManager) {
+    void makerFeeAmountExactMatch(@Mock DaoStateService daoStateService) {
         Tx tx = mock(Tx.class);
         doReturn(5000L).when(tx).getBurntBsq();
         doReturn(Optional.of(tx)).when(daoStateService).getTx(anyString());
@@ -85,17 +82,16 @@ public class TxValidatorMakerBsqFeeTests {
         doReturn(FEE_PAYMENT_HEIGHT).when(daoStateService).getChainHeight();
 
         TxValidator txValidator = new TxValidator(daoStateService, FEE_TX_ID,
-                Coin.valueOf(100000), true, FEE_PAYMENT_HEIGHT, filterManager);
+                Coin.valueOf(100000), true, FEE_PAYMENT_HEIGHT);
 
         doReturn(Coin.valueOf(5000)).when(daoStateService).getParamValueAsCoin(any(), anyInt());
-        doReturn(Coin.valueOf(5000)).when(daoStateService).getParamValueAsCoin(any(), anyString());
 
         TxValidator txValidator1 = txValidator.validateBsqFeeTx(true);
         assertThat(txValidator1.getStatus(), is(FeeValidationStatus.ACK_FEE_OK));
     }
 
     @Test
-    void makerFeeAmountHigherThanExpected(@Mock DaoStateService daoStateService, @Mock FilterManager filterManager) {
+    void makerFeeAmountHigherThanExpected(@Mock DaoStateService daoStateService) {
         Tx tx = mock(Tx.class);
         doReturn(6000L).when(tx).getBurntBsq();
         doReturn(Optional.of(tx)).when(daoStateService).getTx(anyString());
@@ -103,17 +99,16 @@ public class TxValidatorMakerBsqFeeTests {
         doReturn(FEE_PAYMENT_HEIGHT).when(daoStateService).getChainHeight();
 
         TxValidator txValidator = new TxValidator(daoStateService, FEE_TX_ID,
-                Coin.valueOf(100000), true, FEE_PAYMENT_HEIGHT, filterManager);
+                Coin.valueOf(100000), true, FEE_PAYMENT_HEIGHT);
 
         doReturn(Coin.valueOf(5000)).when(daoStateService).getParamValueAsCoin(any(), anyInt());
-        doReturn(Coin.valueOf(5000)).when(daoStateService).getParamValueAsCoin(any(), anyString());
 
         TxValidator txValidator1 = txValidator.validateBsqFeeTx(true);
         assertThat(txValidator1.getStatus(), is(FeeValidationStatus.ACK_FEE_OK));
     }
 
     @Test
-    void makerFeeWithinTolerance(@Mock DaoStateService daoStateService, @Mock FilterManager filterManager) {
+    void makerFeeWithinTolerance(@Mock DaoStateService daoStateService) {
         Tx tx = mock(Tx.class);
         doReturn(4900L).when(tx).getBurntBsq();
         doReturn(Optional.of(tx)).when(daoStateService).getTx(anyString());
@@ -121,17 +116,16 @@ public class TxValidatorMakerBsqFeeTests {
         doReturn(FEE_PAYMENT_HEIGHT).when(daoStateService).getChainHeight();
 
         TxValidator txValidator = new TxValidator(daoStateService, FEE_TX_ID,
-                Coin.valueOf(100000), true, FEE_PAYMENT_HEIGHT, filterManager);
+                Coin.valueOf(100000), true, FEE_PAYMENT_HEIGHT);
 
         doReturn(Coin.valueOf(5000)).when(daoStateService).getParamValueAsCoin(any(), anyInt());
-        doReturn(Coin.valueOf(5000)).when(daoStateService).getParamValueAsCoin(any(), anyString());
 
         TxValidator txValidator1 = txValidator.validateBsqFeeTx(true);
         assertThat(txValidator1.getStatus(), is(FeeValidationStatus.ACK_FEE_OK));
     }
 
     @Test
-    void makerPassFilterFeeCheck(@Mock DaoStateService daoStateService, @Mock FilterManager filterManager) {
+    void makerFeeTooLow(@Mock DaoStateService daoStateService) {
         Tx tx = mock(Tx.class);
         doReturn(4900L).when(tx).getBurntBsq();
         doReturn(Optional.of(tx)).when(daoStateService).getTx(anyString());
@@ -139,78 +133,10 @@ public class TxValidatorMakerBsqFeeTests {
         doReturn(FEE_PAYMENT_HEIGHT).when(daoStateService).getChainHeight();
 
         TxValidator txValidator = new TxValidator(daoStateService, FEE_TX_ID,
-                Coin.valueOf(100000), true, FEE_PAYMENT_HEIGHT, filterManager);
-
-        doReturn(Coin.valueOf(10_000), Coin.valueOf(5_000)).when(daoStateService).getParamValueAsCoin(any(), anyInt());
-        doReturn(Coin.valueOf(10_000), Coin.valueOf(5_000)).when(daoStateService).getParamValueAsCoin(any(), anyString());
-
-        Filter filter = mock(Filter.class);
-        doReturn(5_000_000L).when(filter).getMakerFeeBsq();
-        doReturn(filter).when(filterManager).getFilter();
-
-        TxValidator txValidator1 = txValidator.validateBsqFeeTx(true);
-        assertThat(txValidator1.getStatus(), is(FeeValidationStatus.ACK_FEE_OK));
-    }
-
-    @Test
-    void makerFailFilterFeeCheck(@Mock DaoStateService daoStateService, @Mock FilterManager filterManager) {
-        Tx tx = mock(Tx.class);
-        doReturn(4900L).when(tx).getBurntBsq();
-        doReturn(Optional.of(tx)).when(daoStateService).getTx(anyString());
-
-        doReturn(FEE_PAYMENT_HEIGHT).when(daoStateService).getChainHeight();
-
-        TxValidator txValidator = new TxValidator(daoStateService, FEE_TX_ID,
-                Coin.valueOf(100000), true, FEE_PAYMENT_HEIGHT, filterManager);
+                Coin.valueOf(100000), true, FEE_PAYMENT_HEIGHT);
 
         doReturn(Coin.valueOf(10_000)).when(daoStateService).getParamValueAsCoin(any(), anyInt());
-        doReturn(Coin.valueOf(10_000)).when(daoStateService).getParamValueAsCoin(any(), anyString());
 
-        Filter filter = mock(Filter.class);
-        doReturn(10_000_000L).when(filter).getMakerFeeBsq();
-        doReturn(filter).when(filterManager).getFilter();
-
-        TxValidator txValidator1 = txValidator.validateBsqFeeTx(true);
-        assertThat(txValidator1.getStatus(), is(FeeValidationStatus.NACK_MAKER_FEE_TOO_LOW));
-    }
-
-    @Test
-    void makerNoFilterFeeMatchesDifferentDaoParameter(@Mock DaoStateService daoStateService, @Mock FilterManager filterManager) {
-        Tx tx = mock(Tx.class);
-        doReturn(4900L).when(tx).getBurntBsq();
-        doReturn(Optional.of(tx)).when(daoStateService).getTx(anyString());
-
-        doReturn(FEE_PAYMENT_HEIGHT).when(daoStateService).getChainHeight();
-
-        TxValidator txValidator = new TxValidator(daoStateService, FEE_TX_ID,
-                Coin.valueOf(100000), true, FEE_PAYMENT_HEIGHT, filterManager);
-
-        doReturn(Coin.valueOf(10_000), Coin.valueOf(4900)).when(daoStateService).getParamValueAsCoin(any(), anyInt());
-        doReturn(Coin.valueOf(10_000), Coin.valueOf(4900)).when(daoStateService).getParamValueAsCoin(any(), anyString());
-
-        doReturn(null).when(filterManager).getFilter();
-        doReturn(List.of(Coin.valueOf(4900))).when(daoStateService).getParamChangeList(any());
-
-        TxValidator txValidator1 = txValidator.validateBsqFeeTx(true);
-        assertThat(txValidator1.getStatus(), is(FeeValidationStatus.ACK_FEE_OK));
-    }
-
-    @Test
-    void makerNoFilterFeeTooLow(@Mock DaoStateService daoStateService, @Mock FilterManager filterManager) {
-        Tx tx = mock(Tx.class);
-        doReturn(4900L).when(tx).getBurntBsq();
-        doReturn(Optional.of(tx)).when(daoStateService).getTx(anyString());
-
-        doReturn(FEE_PAYMENT_HEIGHT).when(daoStateService).getChainHeight();
-
-        TxValidator txValidator = new TxValidator(daoStateService, FEE_TX_ID,
-                Coin.valueOf(100000), true, FEE_PAYMENT_HEIGHT, filterManager);
-
-        doReturn(Coin.valueOf(10_000)).when(daoStateService).getParamValueAsCoin(any(), anyInt());
-        doReturn(Coin.valueOf(10_000)).when(daoStateService).getParamValueAsCoin(any(), anyString());
-
-        doReturn(null).when(filterManager).getFilter();
-        doReturn(List.of(Coin.valueOf(5_000))).when(daoStateService).getParamChangeList(any());
 
         TxValidator txValidator1 = txValidator.validateBsqFeeTx(true);
         assertThat(txValidator1.getStatus(), is(FeeValidationStatus.NACK_MAKER_FEE_TOO_LOW));

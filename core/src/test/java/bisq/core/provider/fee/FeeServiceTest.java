@@ -19,7 +19,6 @@ package bisq.core.provider.fee;
 
 import bisq.core.dao.governance.period.PeriodService;
 import bisq.core.dao.state.DaoStateService;
-import bisq.core.filter.FilterManager;
 import bisq.core.trade.TradeFeeFactory;
 import bisq.core.trade.bsq_swap.BsqSwapCalculation;
 import bisq.core.trade.validation.MinerFeeValidation;
@@ -40,7 +39,6 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
-import static org.mockito.Mockito.when;
 
 class FeeServiceTest {
 
@@ -90,19 +88,6 @@ class FeeServiceTest {
         assertTrue(feeService.getTxFeePerVbyte().getValue() >= feeService.getMinFeePerVByte());
     }
 
-    // The price feed is requested once Tor is ready, so fee data can arrive before the domain services are
-    // initialized. Initializing must not reset the delivered min fee rate to the default.
-    @Test
-    void initializingKeepsMinFeeDeliveredBefore() {
-        FeeService feeService = new FeeService(mock(DaoStateService.class), mock(PeriodService.class));
-        feeService.updateFeeInfo(10, 1);
-
-        feeService.onAllServicesInitialized(mock(FilterManager.class));
-
-        assertEquals(10, feeService.getTxFeePerVbyte().getValue());
-        assertEquals(1, feeService.getMinFeePerVByte());
-    }
-
     @Test
     void updateFeeInfoCapsAbsurdProviderRates() {
         FeeService feeService = newFeeService();
@@ -141,11 +126,6 @@ class FeeServiceTest {
     private static FeeService newFeeService() {
         DaoStateService daoStateService = mock(DaoStateService.class);
         PeriodService periodService = mock(PeriodService.class);
-        FilterManager filterManager = mock(FilterManager.class);
-        when(filterManager.getFilter()).thenReturn(null);
-
-        FeeService feeService = new FeeService(daoStateService, periodService);
-        feeService.onAllServicesInitialized(filterManager);
-        return feeService;
+        return new FeeService(daoStateService, periodService);
     }
 }

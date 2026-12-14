@@ -28,7 +28,6 @@ import bisq.core.dao.governance.voteresult.VoteResultException;
 import bisq.core.dao.governance.voteresult.VoteResultService;
 import bisq.core.dao.state.DaoStateSnapshotService;
 import bisq.core.filter.FilterManager;
-import bisq.core.filter.FilterPolicyService;
 import bisq.core.notifications.MobileNotificationService;
 import bisq.core.notifications.alerts.DisputeMsgEvents;
 import bisq.core.notifications.alerts.MyOfferTakenEvents;
@@ -41,7 +40,6 @@ import bisq.core.offer.bsq_swap.OpenBsqSwapOfferService;
 import bisq.core.payment.AmazonGiftCardAccount;
 import bisq.core.payment.RevolutAccount;
 import bisq.core.payment.TradeLimits;
-import bisq.core.provider.fee.FeeService;
 import bisq.core.provider.mempool.MempoolService;
 import bisq.core.provider.price.PriceFeedService;
 import bisq.core.support.dispute.arbitration.ArbitrationManager;
@@ -99,14 +97,12 @@ public class DomainInitialisation {
     private final AlertManager alertManager;
     private final PrivateNotificationManager privateNotificationManager;
     private final P2PService p2PService;
-    private final FeeService feeService;
     private final DaoSetup daoSetup;
     private final TradeStatisticsManager tradeStatisticsManager;
     private final AccountAgeWitnessService accountAgeWitnessService;
     private final SignedWitnessService signedWitnessService;
     private final PriceFeedService priceFeedService;
     private final FilterManager filterManager;
-    private final FilterPolicyService filterPolicyService;
     private final VoteResultService voteResultService;
     private final MobileNotificationService mobileNotificationService;
     private final MyOfferTakenEvents myOfferTakenEvents;
@@ -141,14 +137,12 @@ public class DomainInitialisation {
                                 AlertManager alertManager,
                                 PrivateNotificationManager privateNotificationManager,
                                 P2PService p2PService,
-                                FeeService feeService,
                                 DaoSetup daoSetup,
                                 TradeStatisticsManager tradeStatisticsManager,
                                 AccountAgeWitnessService accountAgeWitnessService,
                                 SignedWitnessService signedWitnessService,
                                 PriceFeedService priceFeedService,
                                 FilterManager filterManager,
-                                FilterPolicyService filterPolicyService,
                                 VoteResultService voteResultService,
                                 MobileNotificationService mobileNotificationService,
                                 MyOfferTakenEvents myOfferTakenEvents,
@@ -181,14 +175,12 @@ public class DomainInitialisation {
         this.alertManager = alertManager;
         this.privateNotificationManager = privateNotificationManager;
         this.p2PService = p2PService;
-        this.feeService = feeService;
         this.daoSetup = daoSetup;
         this.tradeStatisticsManager = tradeStatisticsManager;
         this.accountAgeWitnessService = accountAgeWitnessService;
         this.signedWitnessService = signedWitnessService;
         this.priceFeedService = priceFeedService;
         this.filterManager = filterManager;
-        this.filterPolicyService = filterPolicyService;
         this.voteResultService = voteResultService;
         this.mobileNotificationService = mobileNotificationService;
         this.myOfferTakenEvents = myOfferTakenEvents;
@@ -250,8 +242,6 @@ public class DomainInitialisation {
 
         p2PService.onAllServicesInitialized();
         alertManager.onAllServicesInitialized();
-
-        feeService.onAllServicesInitialized(filterPolicyService);
 
         daoSetup.onAllServicesInitialized(errorMessage -> {
             if (daoErrorMessageHandler != null)
