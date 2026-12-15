@@ -25,7 +25,7 @@ import bisq.desktop.main.overlays.popups.Popup;
 import bisq.desktop.util.FormBuilder;
 import bisq.desktop.util.Layout;
 
-import bisq.core.dao.burningman.BtcFeeReceiverService;
+import bisq.core.dao.burningman.BtcFeeReceiverList;
 import bisq.core.filter.Filter;
 import bisq.core.filter.FilterManager;
 import bisq.core.filter.PaymentAccountFilter;
@@ -74,6 +74,7 @@ import static bisq.desktop.util.FormBuilder.addTitledGroupBg;
 
 public class FilterWindow extends Overlay<FilterWindow> {
     private final FilterManager filterManager;
+    private final BtcFeeReceiverList btcFeeReceiverList;
     private final BsqFormatter bsqFormatter;
     private final CoinFormatter btcFormatter;
     private final boolean useDevPrivilegeKeys;
@@ -81,10 +82,12 @@ public class FilterWindow extends Overlay<FilterWindow> {
 
     @Inject
     public FilterWindow(FilterManager filterManager,
+                        BtcFeeReceiverList btcFeeReceiverList,
                         BsqFormatter bsqFormatter,
                         @Named(FormattingUtils.BTC_FORMATTER_KEY) CoinFormatter btcFormatter,
                         @Named(Config.USE_DEV_PRIVILEGE_KEYS) boolean useDevPrivilegeKeys) {
         this.filterManager = filterManager;
+        this.btcFeeReceiverList = btcFeeReceiverList;
         this.bsqFormatter = bsqFormatter;
         this.btcFormatter = btcFormatter;
         this.useDevPrivilegeKeys = useDevPrivilegeKeys;
@@ -238,10 +241,8 @@ public class FilterWindow extends Overlay<FilterWindow> {
                 Res.get("filterWindow.disablePowMessage"));
 
         // Fees
-        addFilterWindowGroup(5, Res.get("filterWindow.group.fees"));
-        InputTextField btcFeeReceiverAddressesTF = addInputTextField(gridPane, rowIndex,
-                Res.get("filterWindow.btcFeeReceiverAddresses"), Layout.TWICE_FIRST_ROW_DISTANCE).second;
-        InputTextField makerFeeBtcTF = addInputTextField(gridPane, ++rowIndex,
+        addFilterWindowGroup(4, Res.get("filterWindow.group.fees"));
+        InputTextField makerFeeBtcTF = addInputTextField(gridPane, rowIndex,
                 Res.get("filterWindow.makerFeeBtc"), Layout.TWICE_FIRST_ROW_DISTANCE).second;
         InputTextField takerFeeBtcTF = addInputTextField(gridPane, ++rowIndex,
                 Res.get("filterWindow.takerFeeBtc")).second;
@@ -282,7 +283,6 @@ public class FilterWindow extends Overlay<FilterWindow> {
             setupFieldFromList(bannedPrivilegedDevPubKeysTF, filter.getBannedPrivilegedDevPubKeys());
             setupFieldFromList(autoConfExplorersTF, filter.getBannedAutoConfExplorers());
             setupFieldFromList(enabledPowVersionsTF, filter.getEnabledPowVersions());
-            setupFieldFromList(btcFeeReceiverAddressesTF, filter.getBtcFeeReceiverAddresses());
 
             preventPublicBtcNetworkCheckBox.setSelected(filter.isPreventPublicBtcNetwork());
             disableDaoCheckBox.setSelected(filter.isDisableDao());
@@ -321,8 +321,6 @@ public class FilterWindow extends Overlay<FilterWindow> {
                 try {
                     bannedPaymentAccountPreimages = readAsPlainPaymentAccountFiltersList(paymentAccountFilterPlainTF);
                     delayedPayoutPaymentAccountPreimages = readAsPlainPaymentAccountFiltersList(delayedPayoutPlainTF);
-                    List<String> btcFeeReceiverAddresses = readAsList(btcFeeReceiverAddressesTF);
-                    BtcFeeReceiverService.validateBtcFeeReceiverAddresses(btcFeeReceiverAddresses);
                     newFilter = new Filter(
                             readAsList(offerIdsTF),
                             readAsList(bannedFromTradingTF),
@@ -339,7 +337,8 @@ public class FilterWindow extends Overlay<FilterWindow> {
                             readAsList(mediatorsTF),
                             readAsList(refundAgentsTF),
                             readAsList(bannedAccountWitnessSignerPubKeysTF),
-                            btcFeeReceiverAddresses,
+                            // The receivers of the release, so that older versions pay and accept the same ones
+                            btcFeeReceiverList.getReceivers(),
                             filterManager.getOwnerPubKey(),
                             signerPubKeyAsHex,
                             readAsList(bannedPrivilegedDevPubKeysTF),

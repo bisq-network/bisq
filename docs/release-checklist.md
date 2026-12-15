@@ -179,9 +179,17 @@ Update these only when a change is needed.
 | File | Content |
 |------|---------|
 | `core/src/main/resources/denylist/btc_mainnet.denylist` | Bans that apply from the start, before a network filter arrives. See [filter-and-deny-list.md](filter-and-deny-list.md) |
+| `core/src/main/resources/btcfeereceivers/btc_mainnet.btcfeereceivers` | Who receives trade fees in BTC besides the Burning Men, and with which share. See [btc-fee-receiver-routing.md](burningman/btc-fee-receiver-routing.md) |
 | `core/src/main/resources/btc_mainnet.trusted_bsq_block_providers` | Trusted BSQ block providers with their public keys |
 | `core/src/main/resources/btc_mainnet.seednodes` | Seed nodes |
 | `p2p/src/main/resources/bitcoin_core_nodes_main.txt` | Bitcoin Core nodes used for peer discovery |
+
+Before the first release which ignores the filter field `btcFeeReceiverAddresses`, compare `receivers`
+with that field of the live filter. Earlier versions accept only the receivers of the filter, so a
+difference makes old and new nodes refuse the offers of each other. If they differ, publish the filter
+again from the new release right after it: such a filter carries the receivers of the release. When a
+receiver is removed, move its address to `formerReceivers`, as the fee transaction of an open offer may
+have paid it.
 
 `core/src/main/java/bisq/core/dao/node/full/RpcService.java` holds
 `SUPPORTED_NODE_VERSION_RANGE`. Change it if a newer Bitcoin Core version should be supported.
@@ -554,6 +562,7 @@ Document: [in-app-update-download.md](in-app-update-download.md)
 | `docs/specifications/dao/*.md`, audit evidence | When the bundled DAO state changes | Step 2.7, from the audit summaries |
 | `core/src/main/resources/i18n/` | Yes | `core/update_translations.sh` |
 | `core/src/main/resources/denylist/btc_mainnet.denylist` | Only when needed | By hand |
+| `core/src/main/resources/btcfeereceivers/btc_mainnet.btcfeereceivers` | When the receivers or their shares change | By hand |
 | `core/src/main/resources/btc_mainnet.trusted_bsq_block_providers` | Only when needed | By hand |
 | `core/src/main/resources/btc_mainnet.seednodes` | Only when needed | By hand |
 | `p2p/src/main/resources/bitcoin_core_nodes_main.txt` | Only when needed | By hand |

@@ -21,7 +21,6 @@ import bisq.core.dao.burningman.model.BurningManCandidate;
 import bisq.core.dao.state.DaoStateListener;
 import bisq.core.dao.state.DaoStateService;
 import bisq.core.dao.state.model.blockchain.Block;
-import bisq.core.filter.FilterPolicyService;
 
 import bisq.common.config.Config;
 
@@ -57,7 +56,7 @@ public class BtcFeeReceiverService implements DaoStateListener {
 
     private final BurningManService burningManService;
     private final BurningManAddressListService burningManAddressListService;
-    private final FilterPolicyService filterPolicyService;
+    private final FeeReceiverConfig feeReceiverConfig;
 
     private volatile int currentChainHeight;
 
@@ -65,10 +64,10 @@ public class BtcFeeReceiverService implements DaoStateListener {
     public BtcFeeReceiverService(DaoStateService daoStateService,
                                  BurningManService burningManService,
                                  BurningManAddressListService burningManAddressListService,
-                                 FilterPolicyService filterPolicyService) {
+                                 BtcFeeReceiverList btcFeeReceiverList) {
         this.burningManService = burningManService;
         this.burningManAddressListService = burningManAddressListService;
-        this.filterPolicyService = filterPolicyService;
+        feeReceiverConfig = parseBtcFeeReceiverAddresses(btcFeeReceiverList.getReceivers());
 
         daoStateService.addDaoStateListener(this);
         daoStateService.getLastBlock().ifPresent(this::applyBlock);
@@ -100,7 +99,6 @@ public class BtcFeeReceiverService implements DaoStateListener {
     @VisibleForTesting
     String getAddress(RandomGenerator random) {
         int chainHeight = currentChainHeight;
-        FeeReceiverConfig feeReceiverConfig = getFeeReceiverConfig();
 
         List<String> receiverAddresses = new ArrayList<>(feeReceiverConfig.getReceiverAddresses());
         List<Long> receiverWeights = new ArrayList<>(feeReceiverConfig.getReceiverWeights());
@@ -116,26 +114,8 @@ public class BtcFeeReceiverService implements DaoStateListener {
         return receiverAddresses.get(winnerIndex);
     }
 
-    public static void validateBtcFeeReceiverAddresses(List<String> btcFeeReceiverAddresses) {
-        parseBtcFeeReceiverAddresses(btcFeeReceiverAddresses);
-    }
-
-    public static List<String> getConfiguredReceiverAddresses(List<String> btcFeeReceiverAddresses) {
-        try {
-            return parseBtcFeeReceiverAddresses(btcFeeReceiverAddresses).getReceiverAddresses();
-        } catch (IllegalArgumentException exception) {
-            log.warn("Ignoring invalid BTC fee receiver filter configuration: {}", exception.getMessage());
-            return List.of();
-        }
-    }
-
-    private FeeReceiverConfig getFeeReceiverConfig() {
-        try {
-            return parseBtcFeeReceiverAddresses(filterPolicyService.getBtcFeeReceiverAddresses());
-        } catch (IllegalArgumentException exception) {
-            log.warn("Ignoring invalid BTC fee receiver filter configuration: {}", exception.getMessage());
-            return FeeReceiverConfig.forBurningManOnly();
-        }
+    static List<String> getReceiverAddresses(List<String> btcFeeReceiverAddresses) {
+        return parseBtcFeeReceiverAddresses(btcFeeReceiverAddresses).getReceiverAddresses();
     }
 
     private void addBurningManFeeReceivers(List<String> receiverAddresses,

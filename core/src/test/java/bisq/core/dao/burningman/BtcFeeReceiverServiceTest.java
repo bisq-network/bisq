@@ -19,7 +19,6 @@ package bisq.core.dao.burningman;
 
 import bisq.core.dao.burningman.model.BurningManCandidate;
 import bisq.core.dao.state.DaoStateService;
-import bisq.core.filter.FilterPolicyService;
 
 import bisq.common.config.Config;
 
@@ -36,6 +35,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -110,7 +110,7 @@ public class BtcFeeReceiverServiceTest {
     }
 
     @Test
-    public void parseWeightedFilterReceiversKeepsRemainderForBurningMan() {
+    public void parseWeightedReceiversKeepsRemainderForBurningMan() {
         BtcFeeReceiverService.FeeReceiverConfig config = BtcFeeReceiverService.parseBtcFeeReceiverAddresses(
                 List.of(ADDRESS_1 + "#0.2;" + ADDRESS_2 + "#0.3"));
 
@@ -120,7 +120,7 @@ public class BtcFeeReceiverServiceTest {
     }
 
     @Test
-    public void parsePlainFilterReceiversUsesLegacyUniformSelection() {
+    public void parsePlainReceiversUsesLegacyUniformSelection() {
         BtcFeeReceiverService.FeeReceiverConfig config = BtcFeeReceiverService.parseBtcFeeReceiverAddresses(
                 List.of("address1", "address2"));
 
@@ -130,7 +130,7 @@ public class BtcFeeReceiverServiceTest {
     }
 
     @Test
-    public void parseEmptyFilterReceiversUsesBurningManOnly() {
+    public void parseEmptyReceiversUsesBurningManOnly() {
         BtcFeeReceiverService.FeeReceiverConfig config = BtcFeeReceiverService.parseBtcFeeReceiverAddresses(List.of());
 
         assertEquals(List.of(), config.getReceiverAddresses());
@@ -139,33 +139,59 @@ public class BtcFeeReceiverServiceTest {
     }
 
     @Test
-    public void rejectsMixedPlainAndWeightedFilterReceivers() {
+    public void rejectsMixedPlainAndWeightedReceivers() {
         assertThrows(IllegalArgumentException.class,
                 () -> BtcFeeReceiverService.parseBtcFeeReceiverAddresses(List.of("address1#0.2", "address2")));
     }
 
     @Test
-    public void rejectsWeightedFilterReceiversOverOneHundredPercent() {
+    public void rejectsWeightedReceiversOverOneHundredPercent() {
         assertThrows(IllegalArgumentException.class,
                 () -> BtcFeeReceiverService.parseBtcFeeReceiverAddresses(List.of(ADDRESS_1 + "#0.8;" + ADDRESS_2 + "#0.3")));
     }
 
     @Test
-    public void rejectsWeightedFilterReceiversWithInvalidAddress() {
+    public void rejectsWeightedReceiversWithInvalidAddress() {
         assertThrows(IllegalArgumentException.class,
                 () -> BtcFeeReceiverService.parseBtcFeeReceiverAddresses(List.of("not-an-address#0.2")));
     }
 
     @Test
-    public void rejectsWeightedFilterReceiversWithTooFineFraction() {
+    public void rejectsWeightedReceiversWithTooFineFraction() {
         assertThrows(IllegalArgumentException.class,
                 () -> BtcFeeReceiverService.parseBtcFeeReceiverAddresses(List.of(ADDRESS_1 + "#0.00011")));
     }
 
     @Test
-    public void extractsConfiguredReceiverAddressesForMempoolValidation() {
+    public void extractsReceiverAddressesForMempoolValidation() {
         assertEquals(List.of(ADDRESS_1, ADDRESS_2),
-                BtcFeeReceiverService.getConfiguredReceiverAddresses(List.of(ADDRESS_1 + "#0.2;" + ADDRESS_2 + "#0.3")));
+                BtcFeeReceiverService.getReceiverAddresses(List.of(ADDRESS_1 + "#0.2;" + ADDRESS_2 + "#0.3")));
+    }
+
+    // The list is part of the release, so an error in it must not go unnoticed
+    @Test
+    public void failsAtStartupWithAnInvalidReceiverList() {
+        assertThrows(IllegalArgumentException.class, () -> newService(List.of(ADDRESS_1 + "#2"), List.of()));
+    }
+
+    // A change of who receives the trade fees of all users has to change this test as well
+    @Test
+    public void theReceiverListOfMainnetLeavesAQuarterToTheBurningMen() {
+        assertTrue(Config.baseCurrencyNetwork().isMainnet());
+        BtcFeeReceiverList btcFeeReceiverList = new BtcFeeReceiverList();
+        BtcFeeReceiverService.FeeReceiverConfig config =
+                BtcFeeReceiverService.parseBtcFeeReceiverAddresses(btcFeeReceiverList.getReceivers());
+
+        assertEquals(List.of("bc1q2dgz3rw9xn2h3retkxup5cy9w0qlf78fsddhly",
+                        "bc1qednn4ngkj5ft0grlxun8zvp64fp5tsrd4l577t",
+                        "bc1qeps4z32wtv7qu5x5a4u2ypd4rpgjckq7qvahzq",
+                        "bc1q3twxd5hl3xekwr2d7vea5rvcja44ht0qadhrkd",
+                        "bc1qps3r5vcsm6yl48rh5pzlvv38mg9pcu3ug3amy7"),
+                config.getReceiverAddresses());
+        assertEquals(List.of(5903L, 350L, 350L, 653L, 244L), config.getReceiverWeights());
+        assertEquals(7500, config.getReceiverWeights().stream().mapToLong(Long::longValue).sum());
+        assertEquals(2500, config.getBurningManReceiverWeight());
+        assertEquals(List.of(), btcFeeReceiverList.getFormerReceivers());
     }
 
     @Test
@@ -279,7 +305,7 @@ public class BtcFeeReceiverServiceTest {
     }
 
     @Test
-    public void weightedFilterRemainderUsesAddressListLegacyWhenBurningManCandidatesAreFiltered() {
+    public void weightedRemainderUsesAddressListLegacyWhenBurningManCandidatesAreFiltered() {
         BtcFeeReceiverService service = newService(
                 List.of(ADDRESS_1 + "#0.5"),
                 addressList(Config.baseCurrencyNetwork().name(), List.of(entry(1))),
@@ -290,14 +316,14 @@ public class BtcFeeReceiverServiceTest {
         assertEquals(BtcFeeReceiverService.RECEIVER_SELECTION_CEILING, random.getLastBound());
     }
 
-    private static BtcFeeReceiverService newService(List<String> filterReceivers,
+    private static BtcFeeReceiverService newService(List<String> receivers,
                                                     List<BurningManCandidate> candidates) {
-        return newService(filterReceivers,
+        return newService(receivers,
                 addressList(Config.baseCurrencyNetwork().name(), LEGACY_ADDRESS, entriesForCandidates(candidates)),
                 candidates);
     }
 
-    private static BtcFeeReceiverService newService(List<String> filterReceivers,
+    private static BtcFeeReceiverService newService(List<String> receivers,
                                                     BurningManAddressList addressList,
                                                     List<BurningManCandidate> candidates) {
         DaoStateService daoStateService = mock(DaoStateService.class);
@@ -308,12 +334,10 @@ public class BtcFeeReceiverServiceTest {
         BurningManAddressListService burningManAddressListService = mock(BurningManAddressListService.class);
         when(burningManAddressListService.getLatestVersion()).thenReturn(LIST_VERSION);
         when(burningManAddressListService.getAddressList(LIST_VERSION)).thenReturn(addressList);
-        FilterPolicyService filterPolicyService = mock(FilterPolicyService.class);
-        when(filterPolicyService.getBtcFeeReceiverAddresses()).thenReturn(filterReceivers);
         return new BtcFeeReceiverService(daoStateService,
                 burningManService,
                 burningManAddressListService,
-                filterPolicyService);
+                new BtcFeeReceiverList(receivers, List.of()));
     }
 
     private static BurningManAddressList addressList(String network,
