@@ -20,7 +20,6 @@ package bisq.core.filter;
 import bisq.core.payment.payload.PaymentMethod;
 import bisq.core.provider.PriceFeedNodeAddressProvider;
 import bisq.core.provider.price.PriceFeedService;
-import bisq.core.user.Preferences;
 import bisq.core.user.User;
 
 import bisq.network.p2p.P2PService;
@@ -71,7 +70,6 @@ public class FilterManagerLegacyFieldsTests {
     private final ECKey signerKey = ECKey.fromPrivate(new BigInteger(1, HEX.decode(DevEnv.getDEV_PRIVILEGE_PRIV_KEY())));
     private final P2PService p2PService = mock(P2PService.class);
     private final P2PDataStorage p2pDataStorage = mock(P2PDataStorage.class);
-    private final Preferences preferences = mock(Preferences.class);
 
     @TempDir
     Path tmpDir;
@@ -95,7 +93,6 @@ public class FilterManagerLegacyFieldsTests {
             FilterManager filterManager = new FilterManager(p2PService,
                     mock(KeyRing.class),
                     mock(User.class),
-                    preferences,
                     DenyList.empty(),
                     config,
                     mock(PriceFeedNodeAddressProvider.class),
@@ -122,6 +119,7 @@ public class FilterManagerLegacyFieldsTests {
     private Filter createLegacyFilter(String signerPubKeyAsHex) {
         List<String> bannedCurrencies = List.of("USD");
         List<String> bannedPaymentMethods = List.of(PaymentMethod.SEPA_ID);
+        boolean preventPublicBtcNetwork = true;
         boolean disableMempoolValidation = true;
         return new Filter(List.of(),
                 List.of(),
@@ -130,7 +128,7 @@ public class FilterManagerLegacyFieldsTests {
                 bannedPaymentMethods,
                 List.of(),
                 List.of(),
-                false,
+                preventPublicBtcNetwork,
                 List.of(),
                 false,
                 "",

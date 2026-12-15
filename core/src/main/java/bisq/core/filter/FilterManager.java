@@ -17,7 +17,6 @@
 
 package bisq.core.filter;
 
-import bisq.core.btc.nodes.BtcNodes;
 import bisq.core.crypto.LowRSigningKey;
 import bisq.core.locale.Res;
 import bisq.core.offer.Offer;
@@ -25,7 +24,6 @@ import bisq.core.offer.OfferValidation;
 import bisq.core.payment.payload.PaymentAccountPayload;
 import bisq.core.provider.PriceFeedNodeAddressProvider;
 import bisq.core.provider.price.PriceFeedService;
-import bisq.core.user.Preferences;
 import bisq.core.user.User;
 
 import bisq.network.p2p.NodeAddress;
@@ -101,7 +99,6 @@ public class FilterManager {
     private final P2PService p2PService;
     private final KeyRing keyRing;
     private final User user;
-    private final Preferences preferences;
     private final DenyList denyList;
     private final ConfigFileEditor configFileEditor;
     private final PriceFeedNodeAddressProvider priceFeedNodeAddressProvider;
@@ -124,7 +121,6 @@ public class FilterManager {
     public FilterManager(P2PService p2PService,
                          KeyRing keyRing,
                          User user,
-                         Preferences preferences,
                          DenyList denyList,
                          Config config,
                          PriceFeedNodeAddressProvider priceFeedNodeAddressProvider,
@@ -135,7 +131,6 @@ public class FilterManager {
         this.p2PService = p2PService;
         this.keyRing = keyRing;
         this.user = user;
-        this.preferences = preferences;
         this.denyList = denyList;
         this.configFileEditor = new ConfigFileEditor(config.getConfigFile());
         this.priceFeedNodeAddressProvider = priceFeedNodeAddressProvider;
@@ -627,12 +622,6 @@ public class FilterManager {
 
         //TODO should be moved to client with listening on onFilterAdded
         priceFeedNodeAddressProvider.applyBannedNodes(priceRelayNodes);
-
-        //TODO should be moved to client with listening on onFilterAdded
-        if (filterFromNetwork.isPreventPublicBtcNetwork() &&
-                preferences.getBitcoinNodesOptionOrdinal() == BtcNodes.BitcoinNodesOption.PUBLIC.ordinal()) {
-            preferences.setBitcoinNodesOptionOrdinal(BtcNodes.BitcoinNodesOption.PROVIDED.ordinal());
-        }
 
         listeners.forEach(e -> e.onFilterAdded(filterFromNetwork));
     }

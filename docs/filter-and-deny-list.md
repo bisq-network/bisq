@@ -27,6 +27,8 @@ data directory if there is no active filter. Older versions continue to apply th
 
 * `bannedCurrencies` and `bannedPaymentMethods`: which currencies and payment methods can be traded is decided by a
   release and is no reaction to an incident, so these bans come from the deny-list only.
+* `preventPublicBtcNetwork`: the filter does not move a node from public to provided Bitcoin nodes. The desktop
+  application does not offer public Bitcoin nodes in any case.
 * `disableMempoolValidation`: only the local option `--bypassMempoolValidation` turns the check of trade fee
   transactions with a block explorer off, see [take-offer-preconditions.md](specifications/offer/take-offer-preconditions.md).
 

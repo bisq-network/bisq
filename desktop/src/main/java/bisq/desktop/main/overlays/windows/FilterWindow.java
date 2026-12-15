@@ -193,7 +193,7 @@ public class FilterWindow extends Overlay<FilterWindow> {
                 Res.get("filterWindow.addedBtcNodes")).second;
 
         // Features
-        addFilterWindowGroup(10, Res.get("filterWindow.group.features"));
+        addFilterWindowGroup(9, Res.get("filterWindow.group.features"));
         InputTextField disableTradeBelowVersionTF = addInputTextField(gridPane, rowIndex,
                 Res.get("filterWindow.disableTradeBelowVersion"), Layout.TWICE_FIRST_ROW_DISTANCE).second;
         InputTextField disableDaoBelowVersionTF = addInputTextField(gridPane, ++rowIndex,
@@ -207,8 +207,6 @@ public class FilterWindow extends Overlay<FilterWindow> {
 
         CheckBox disableDaoCheckBox = addLabelCheckBox(gridPane, ++rowIndex,
                 Res.get("filterWindow.disableDao"), 15);
-        CheckBox preventPublicBtcNetworkCheckBox = addLabelCheckBox(gridPane, ++rowIndex,
-                Res.get("filterWindow.preventPublicBtcNetwork"));
         CheckBox disableAutoConfCheckBox = addLabelCheckBox(gridPane, ++rowIndex,
                 Res.get("filterWindow.disableAutoConf"));
         CheckBox disableApiCheckBox = addLabelCheckBox(gridPane, ++rowIndex,
@@ -248,7 +246,6 @@ public class FilterWindow extends Overlay<FilterWindow> {
             setupFieldFromList(autoConfExplorersTF, filter.getBannedAutoConfExplorers());
             setupFieldFromList(enabledPowVersionsTF, filter.getEnabledPowVersions());
 
-            preventPublicBtcNetworkCheckBox.setSelected(filter.isPreventPublicBtcNetwork());
             disableDaoCheckBox.setSelected(filter.isDisableDao());
             disableAutoConfCheckBox.setSelected(filter.isDisableAutoConf());
             disableDaoBelowVersionTF.setText(filter.getDisableDaoBelowVersion());
@@ -292,7 +289,7 @@ public class FilterWindow extends Overlay<FilterWindow> {
                             activeFilter != null ? activeFilter.getBannedPaymentMethods() : List.of(),
                             readAsList(seedNodesTF),
                             readAsList(priceRelayNodesTF),
-                            preventPublicBtcNetworkCheckBox.isSelected(),
+                            activeFilter != null && activeFilter.isPreventPublicBtcNetwork(),
                             readAsList(btcNodesTF),
                             disableDaoCheckBox.isSelected(),
                             disableDaoBelowVersionTF.getText(),
