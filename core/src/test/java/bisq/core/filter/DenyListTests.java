@@ -156,6 +156,18 @@ public class DenyListTests {
 
     @ParameterizedTest
     @MethodSource("bundledResources")
+    void bundledResourceBansOnlyExistingPaymentAccountData(String resource) {
+        // PaymentAccountFilterMatcher skips an entry with an unknown payment method or getter, so it would ban nobody.
+        List<PaymentAccountFilter> bansNobody = new DenyList(new Config("--denyListResource=" + resource))
+                .getBannedPaymentAccounts().stream()
+                .filter(ban -> !PaymentAccountBanTool.canMatch(ban.getPaymentMethodId(), ban.getGetMethodName()))
+                .toList();
+
+        assertTrue(bansNobody.isEmpty(), resource + " has payment account bans which match no account: " + bansNobody);
+    }
+
+    @ParameterizedTest
+    @MethodSource("bundledResources")
     void bundledResourceListsContainNoDuplicates(String resource) {
         // DenyList removes duplicates while parsing, so they must be checked in the raw values.
         Properties properties = loadProperties(resource);
