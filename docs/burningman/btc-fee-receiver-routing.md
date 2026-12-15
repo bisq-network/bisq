@@ -158,3 +158,5 @@ of the release, so that earlier versions pay and accept the same receivers as la
 Each version accepts only its own receivers in the check of fee transactions. Until such a filter is published, or the
 update is enforced for trading, the list of the release must therefore name the same receivers as the filter: otherwise
 nodes of earlier and later versions refuse the offers of each other which paid a receiver that only one of them knows.
+For the same reason, the versions before a later release which adds a receiver refuse the offers which paid it, until
+that update is enforced for trading.

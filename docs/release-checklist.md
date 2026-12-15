@@ -184,12 +184,18 @@ Update these only when a change is needed.
 | `core/src/main/resources/btc_mainnet.seednodes` | Seed nodes |
 | `p2p/src/main/resources/bitcoin_core_nodes_main.txt` | Bitcoin Core nodes used for peer discovery |
 
-Before the first release which ignores the filter field `btcFeeReceiverAddresses`, compare `receivers`
-with that field of the live filter. Earlier versions accept only the receivers of the filter, so a
-difference makes old and new nodes refuse the offers of each other. If they differ, publish the filter
-again from the new release right after it: such a filter carries the receivers of the release. When a
-receiver is removed, move its address to `formerReceivers`, as the fee transaction of an open offer may
-have paid it.
+Before the first release which ignores the filter field `btcFeeReceiverAddresses`, compare the addresses
+of `receivers` with that field of the live filter. For a later release, compare them with the previous
+release. A change of the shares alone needs no further step.
+
+- Removed address: move it to `formerReceivers`, without the fraction. The fee transaction of an open
+  offer may have paid it, and the offer stays open after the update.
+- Added address: earlier versions do not know it and refuse the offers which paid it, until the update is
+  enforced for trading with the filter field `disableTradeBelowVersion`.
+
+Versions up to v1.10.13 know only the addresses of the filter. A filter published from the new release
+carries `receivers`, but not `formerReceivers`. If an address was removed, the first such filter has to
+enforce the update for trading as well.
 
 `core/src/main/java/bisq/core/dao/node/full/RpcService.java` holds
 `SUPPORTED_NODE_VERSION_RANGE`. Change it if a newer Bitcoin Core version should be supported.
