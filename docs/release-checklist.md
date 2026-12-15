@@ -528,10 +528,12 @@ Document: [in-app-update-download.md](in-app-update-download.md)
    backup of its data directory.
 
 3. Once, after the first release which takes the trade fees from the DAO alone: publish the filter again from
-   the new release with the filter window (`Cmd + F`). It keeps the values of the active filter, but sets no
-   trade fees, so that earlier versions use the trade fees of the DAO as the new release does. Every version
-   then refuses an open offer whose fee was paid at a rate of the filter of half the DAO rate or less (see
-   `docs/specifications/trade/trade-fee-rate.md`).
+   the new release with the filter window (`Cmd + F`). Use the data directory which published the active
+   filter: the window starts with the filter saved there, not with the active one. From another data directory,
+   enter all values of the active filter first. Otherwise the new filter drops or reverts its bans and the
+   versions which it requires. The new filter sets no trade fees, so that earlier versions use the trade fees
+   of the DAO as the new release does. The new release refuses an open offer whose fee was paid at a rate of
+   the filter of half the DAO rate or less (see `docs/specifications/trade/trade-fee-rate.md`).
 
 4. Sign the source code archive for Arch Linux. GitHub creates the archive, so this is only possible
    after the tag exists:
