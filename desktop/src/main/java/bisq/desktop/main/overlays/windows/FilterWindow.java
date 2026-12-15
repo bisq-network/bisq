@@ -168,13 +168,11 @@ public class FilterWindow extends Overlay<FilterWindow> {
 
 
         // Bisq scope
-        addFilterWindowGroup(7, Res.get("filterWindow.group.infrastructure"));
+        addFilterWindowGroup(6, Res.get("filterWindow.group.infrastructure"));
         InputTextField mediatorsTF = addInputTextField(gridPane, rowIndex,
                 Res.get("filterWindow.mediators"), Layout.TWICE_FIRST_ROW_DISTANCE).second;
         InputTextField refundAgentsTF = addInputTextField(gridPane, ++rowIndex,
                 Res.get("filterWindow.refundAgents")).second;
-        InputTextField bannedPrivilegedDevPubKeysTF = addInputTextField(gridPane, ++rowIndex,
-                Res.get("filterWindow.bannedPrivilegedDevPubKeys")).second;
 
         InputTextField btcNodesTF = addInputTextField(gridPane, ++rowIndex,
                 Res.get("filterWindow.btcNode")).second;
@@ -242,7 +240,6 @@ public class FilterWindow extends Overlay<FilterWindow> {
             setupFieldFromList(priceRelayNodesTF, filter.getPriceRelayNodes());
             setupFieldFromList(btcNodesTF, filter.getBtcNodes());
             setupFieldFromList(addedBtcNodesTF, filter.getAddedBtcNodes());
-            setupFieldFromList(bannedPrivilegedDevPubKeysTF, filter.getBannedPrivilegedDevPubKeys());
             setupFieldFromList(autoConfExplorersTF, filter.getBannedAutoConfExplorers());
             setupFieldFromList(enabledPowVersionsTF, filter.getEnabledPowVersions());
 
@@ -301,7 +298,7 @@ public class FilterWindow extends Overlay<FilterWindow> {
                             btcFeeReceiverList.getReceivers(),
                             filterManager.getOwnerPubKey(),
                             signerPubKeyAsHex,
-                            readAsList(bannedPrivilegedDevPubKeysTF),
+                            activeFilter != null ? activeFilter.getBannedPrivilegedDevPubKeys() : List.of(),
                             disableAutoConfCheckBox.isSelected(),
                             readAsList(autoConfExplorersTF),
                             readAsList(bannedFromNetworkTF),

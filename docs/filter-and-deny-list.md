@@ -29,10 +29,12 @@ data directory if there is no active filter. Older versions continue to apply th
   release and is no reaction to an incident, so these bans come from the deny-list only.
 * `preventPublicBtcNetwork`: the filter does not move a node from public to provided Bitcoin nodes. The desktop
   application does not offer public Bitcoin nodes in any case.
+* `bannedPrivilegedDevPubKeys`: a filter cannot ban the key of a filter signer. The keys which may sign a filter
+  are listed in the code, and only a release removes one of them.
 * `disableMempoolValidation`: only the local option `--bypassMempoolValidation` turns the check of trade fee
   transactions with a block explorer off, see [take-offer-preconditions.md](specifications/offer/take-offer-preconditions.md).
 
-Only one active network filter is used. `FilterManager` accepts signed filters from trusted developer keys, rejects signatures that do not verify, rejects filters too far in the future, and prefers the newest valid filter by creation date.
+Only one active network filter is used. `FilterManager` accepts signed filters from trusted developer keys, rejects signatures that do not verify, rejects filters too far in the future, and prefers the newest valid filter by creation date, whichever trusted key signed it.
 
 Some filter node settings are persisted into the local options file because they must be available before the next P2P or wallet startup:
 

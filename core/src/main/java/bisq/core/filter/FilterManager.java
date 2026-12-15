@@ -266,28 +266,12 @@ public class FilterManager {
         });
     }
 
-    public boolean isPrivilegedDevPubKeyBanned(String pubKeyAsHex) {
-        Filter filter = getFilter();
-        if (filter == null) {
-            return false;
-        }
-
-        return filter.getBannedPrivilegedDevPubKeys().contains(pubKeyAsHex);
-    }
-
     public boolean canAddDevFilter(String privKeyString) {
         if (privKeyString == null || privKeyString.isEmpty()) {
             return false;
         }
         if (!isValidDevPrivilegeKey(privKeyString)) {
             log.warn("Key in invalid");
-            return false;
-        }
-
-        ECKey ecKeyFromPrivate = toECKey(privKeyString);
-        String pubKeyAsHex = getPubKeyAsHex(ecKeyFromPrivate);
-        if (isPrivilegedDevPubKeyBanned(pubKeyAsHex)) {
-            log.warn("Pub key is banned.");
             return false;
         }
         return true;
@@ -381,11 +365,6 @@ public class FilterManager {
             log.warn("pubKeyAsHex derived from private key does not match filterSignerPubKey. " +
                             "filterSignerPubKey={}, pubKeyAsHex derived from private key={}",
                     developersFilter.getSignerPubKeyAsHex(), pubKeyAsHex);
-            return false;
-        }
-
-        if (isPrivilegedDevPubKeyBanned(pubKeyAsHex)) {
-            log.warn("Pub key is banned.");
             return false;
         }
 
@@ -591,15 +570,8 @@ public class FilterManager {
                 return;
             }
 
-            if (isPrivilegedDevPubKeyBanned(filterFromNetwork.getSignerPubKeyAsHex())) {
-                log.warn("Pub key of filter is banned. currentFilter={}, filterFromNetwork={}", currentFilter, filterFromNetwork);
-                return;
-            } else {
-                log.info("We received a new filter with a newer creation date and the signer is not banned. " +
-                        "We ignore the current (older) filter.");
-                addToInvalidFilters(currentFilter);
-            }
-
+            log.info("We received a new filter with a newer creation date. We ignore the current (older) filter.");
+            addToInvalidFilters(currentFilter);
         }
 
         // Our new filter is newer so we apply it.
@@ -635,8 +607,6 @@ public class FilterManager {
             log.warn("verifySignature failed. Filter={}", filter);
             return;
         }
-
-        // We don't check for banned filter as we want to remove a banned filter anyway.
 
         if (filterProperty.get() != null && !filterProperty.get().equals(filter)) {
             return;

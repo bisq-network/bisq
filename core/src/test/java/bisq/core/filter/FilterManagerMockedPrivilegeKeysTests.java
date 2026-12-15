@@ -83,8 +83,9 @@ public class FilterManagerMockedPrivilegeKeysTests {
         secondPrivilegedDevEcKey = new ECKey();
     }
 
+    // A filter cannot ban the key of a filter signer: only a release removes a key from the list
     @Test
-    void testBannedPrivilegedDevKey(@TempDir Path tmpDir,
+    void aNewerFilterReplacesTheFilterWhichBansItsKey(@TempDir Path tmpDir,
                                     @Mock P2PService p2PService,
                                     @Mock P2PDataStorage p2pDataStorage) {
         try (MockedStatic<DevEnv> devEnv = Mockito.mockStatic(DevEnv.class)) {
@@ -151,10 +152,9 @@ public class FilterManagerMockedPrivilegeKeysTests {
 
             filterManager.onAllServicesInitialized();
 
-            // Our filter got set
             currentFilter = filterManager.getFilter();
             assertNotNull(currentFilter);
-            assertEquals(firstFilterWithSig, currentFilter);
+            assertEquals(secondFilterWithSig, currentFilter);
         }
     }
 }
