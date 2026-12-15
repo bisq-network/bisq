@@ -1,0 +1,115 @@
+/*
+ * This file is part of Bisq.
+ *
+ * Bisq is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Affero General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or (at
+ * your option) any later version.
+ *
+ * Bisq is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with Bisq. If not, see <http://www.gnu.org/licenses/>.
+ */
+
+package bisq.core.filter;
+
+import bisq.core.payment.PaymentAccount;
+import bisq.core.payment.PaymentAccountFactory;
+import bisq.core.payment.payload.PaymentMethod;
+
+import bisq.common.app.Log;
+
+import java.nio.charset.StandardCharsets;
+
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import ch.qos.logback.classic.Level;
+
+/**
+ * Converts payment account bans from plain text into entries of the deny list, which has only the hashes. Started by
+ * scripts/hash_payment_account_bans, see docs/filter-and-deny-list.md.
+ */
+public final class PaymentAccountBanTool {
+    private static final String FORMAT = "PAYMENT_METHOD_ID|getMethodName|plain value";
+
+    private PaymentAccountBanTool() {
+    }
+
+    // Reads the bans from the standard input, as arguments would stay in the shell history and the process list.
+    public static void main(String[] args) {
+        // Log messages go to the standard output as well and would end up between the entries
+        Log.setCustomLogLevel("bisq", Level.OFF);
+
+        List<String> lines = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8))
+                .lines()
+                .toList();
+        try {
+            toDenyListEntries(lines).forEach(entry -> System.out.println(entry + ",\\"));
+        } catch (IllegalArgumentException e) {
+            System.err.println("error: " + e.getMessage());
+            System.exit(1);
+        }
+    }
+
+    // The error messages name the line only, as its content is account data
+    static List<String> toDenyListEntries(List<String> lines) {
+        List<String> entries = new ArrayList<>();
+        for (int i = 0; i < lines.size(); i++) {
+            if (lines.get(i).isBlank()) {
+                continue;
+            }
+            try {
+                entries.add(toDenyListEntry(lines.get(i)));
+            } catch (IllegalArgumentException e) {
+                throw new IllegalArgumentException("line " + (i + 1) + ": " + e.getMessage(), e);
+            }
+        }
+        return entries;
+    }
+
+    private static String toDenyListEntry(String line) {
+        String[] parts = line.split("\\|", 3);
+        if (parts.length != 3 || parts[2].isBlank()) {
+            throw new IllegalArgumentException("expected " + FORMAT);
+        }
+        String paymentMethodId = parts[0].trim();
+        String getMethodName = parts[1].trim();
+        String value = parts[2].trim();
+        if (value.startsWith(PaymentAccountFilterMatcher.HASH_PREFIX)) {
+            throw new IllegalArgumentException("the value is a hash already, a hash of it would match no account");
+        }
+        if (!canMatch(paymentMethodId, getMethodName)) {
+            throw new IllegalArgumentException("no payment method with this ID has account data with this getter, " +
+                    "the ban would match no account");
+        }
+        return paymentMethodId + "|" + getMethodName + "|" +
+                PaymentAccountFilterMatcher.hashValue(paymentMethodId, getMethodName, value);
+    }
+
+    // PaymentAccountFilterMatcher skips an entry with an unknown payment method or getter, so it would ban nobody
+    static boolean canMatch(String paymentMethodId, String getMethodName) {
+        PaymentAccount paymentAccount;
+        try {
+            paymentAccount = PaymentAccountFactory.getPaymentAccount(PaymentMethod.getDummyPaymentMethod(paymentMethodId));
+        } catch (RuntimeException e) {
+            return false;
+        }
+        paymentAccount.init();
+        try {
+            return paymentAccount.getPaymentAccountPayload().getClass()
+                    .getMethod(getMethodName)
+                    .getReturnType()
+                    .equals(String.class);
+        } catch (NoSuchMethodException e) {
+            return false;
+        }
+    }
+}

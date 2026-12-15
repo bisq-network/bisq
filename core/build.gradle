@@ -85,3 +85,10 @@ tasks.register('hashMapOrderToolClasspath') {
         println sourceSets.test.runtimeClasspath.asPath
     }
 }
+
+tasks.register('hashPaymentAccountBans', JavaExec) {
+    description = 'Converts payment account bans of the standard input into entries of the deny list.'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'bisq.core.filter.PaymentAccountBanTool'
+    standardInput = System.in
+}

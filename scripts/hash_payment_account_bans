@@ -1,0 +1,12 @@
+#!/bin/bash
+set -euo pipefail
+
+absolute_script_path=$(realpath "$0")
+scripts_dir_path=$(dirname "$absolute_script_path")
+
+if [[ -t 0 ]]; then
+    echo "Enter one ban per line as PAYMENT_METHOD_ID|getMethodName|plain value, then press Ctrl+D:" >&2
+fi
+
+cd "${scripts_dir_path}/.."
+./gradlew --quiet :core:hashPaymentAccountBans

@@ -1,0 +1,91 @@
+/*
+ * This file is part of Bisq.
+ *
+ * Bisq is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Affero General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or (at
+ * your option) any later version.
+ *
+ * Bisq is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with Bisq. If not, see <http://www.gnu.org/licenses/>.
+ */
+
+package bisq.core.filter;
+
+import bisq.core.payment.payload.PerfectMoneyAccountPayload;
+
+import java.util.List;
+import java.util.Properties;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+public class PaymentAccountBanToolTests {
+    @Test
+    void denyListBansTheAccountOfAConvertedEntry() {
+        List<String> entries = PaymentAccountBanTool.toDenyListEntries(List.of(
+                "PERFECT_MONEY|getAccountNr|U12345",
+                "",
+                " SEPA | getHolderName | Doe, Jörg|jun. "));
+        Properties properties = new Properties();
+        properties.setProperty("bannedPaymentAccounts", String.join(",", entries));
+        List<PaymentAccountFilter> bans = DenyList.fromProperties(properties).getBannedPaymentAccounts();
+
+        assertEquals(2, bans.size());
+        PerfectMoneyAccountPayload payload = new PerfectMoneyAccountPayload("PERFECT_MONEY", "id");
+        payload.setAccountNr("u12345");
+        assertTrue(PaymentAccountFilterMatcher.matches(payload, bans.get(0)));
+        payload.setAccountNr("u12346");
+        assertFalse(PaymentAccountFilterMatcher.matches(payload, bans.get(0)));
+        assertEquals(new PaymentAccountFilter("SEPA", "getHolderName",
+                        PaymentAccountFilterMatcher.hashValue("SEPA", "getHolderName", "doe, jörg|jun.")),
+                bans.get(1));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "PERFECT_MONEY|getAccountNr",
+            "PERFECT_MONEY|getAccountNr| ",
+            // A hash, as copied from the network filter
+            "PERFECT_MONEY|getAccountNr|sha256-v1:12c7200122855bdd8f10789109c175b41497cc56bb19c96dd52da0c48ef71a5b",
+            // The name of the constant in PaymentMethod instead of the ID
+            "PERFECT_MONEY_ID|getAccountNr|12345",
+            "PERFECT_MONEY|getIban|12345"})
+    void rejectsAnEntryWhichWouldBanNobody(String line) {
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> PaymentAccountBanTool.toDenyListEntries(List.of("SEPA|getIban|DE00", line)));
+
+        assertTrue(exception.getMessage().startsWith("line 2: "), exception.getMessage());
+        assertFalse(exception.getMessage().contains("12345"), exception.getMessage());
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "SEPA, getIban, true",
+            // Inherited from BankAccountPayload
+            "NATIONAL_BANK, getAccountNr, true",
+            // Not offered any more, but still in old offers and trades
+            "VENMO, getVenmoUserName, true",
+            "BLOCK_CHAINS, getAddress, true",
+            // All account data has a holder name
+            "FASTER_PAYMENTS, getHolderName, true",
+            "FASTER_PAYMENTS, getIban, false",
+            // Not a String
+            "SEPA, getAcceptedCountryCodes, false",
+            "UNKNOWN, getAccountNr, false"})
+    void canMatchOnlyTheAccountDataOfAPaymentMethod(String paymentMethodId, String getMethodName, boolean expected) {
+        assertEquals(expected, PaymentAccountBanTool.canMatch(paymentMethodId, getMethodName));
+    }
+}

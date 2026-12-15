@@ -121,6 +121,25 @@ Only the account value is canonicalized by trimming and lowercasing. The payment
 
 The filter window stores plaintext preimages only in local `UserPayload` fields so developers can edit filters later. Those preimages are not included in the signed network `Filter`; the network filter receives only hash values. Plaintext filter values remain supported by the matcher only as transitional compatibility for already-published filters.
 
+### Adding a payment account ban to the deny-list
+
+The filter managers keep the plain account data of all bans. The deny-list has only the hashes; plain account data
+must not get into the repository, an issue or a pull request. To add a ban:
+
+1. Run `scripts/hash_payment_account_bans` in a checkout of the repository. Enter one ban per line with the plain
+   value, for example `PERFECT_MONEY|getAccountNr|12345`, or read them from a file with
+   `scripts/hash_payment_account_bans < bans.txt`.
+2. Paste the output below the line `bannedPaymentAccounts=\` in
+   `core/src/main/resources/denylist/btc_mainnet.denylist`.
+
+Enter the value as it is in the account of the trader. The payment method is part of the hash, so the same IBAN
+needs one entry for `SEPA` and one for `SEPA_INSTANT`. The script refuses an entry which would ban nobody: an
+unknown payment method ID or getter, and a value which is a hash already.
+
+A ban of the deny-list applies from the release which carries it, and only a later release lifts it. Earlier
+versions do not read payment account bans from the deny-list, so the network filter has to keep them until these
+versions can no longer trade.
+
 ## Dispute agent filters
 
 Mediator and refund-agent filters are applied by their dispute-agent services before managers refresh their observable maps. On each refresh, managers rebuild the user's accepted dispute-agent lists from the filtered maps. This keeps offer payload creation and later trade validation from using agents that were removed only by policy and not by P2P storage removal.
