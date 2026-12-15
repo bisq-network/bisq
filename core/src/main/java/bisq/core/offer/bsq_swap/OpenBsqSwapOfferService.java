@@ -22,9 +22,6 @@ import bisq.core.btc.wallet.BtcWalletService;
 import bisq.core.dao.DaoFacade;
 import bisq.core.dao.state.DaoStateListener;
 import bisq.core.dao.state.model.blockchain.Block;
-import bisq.core.filter.Filter;
-import bisq.core.filter.FilterManager;
-import bisq.core.filter.FilterPolicyService;
 import bisq.core.locale.Res;
 import bisq.core.monetary.Price;
 import bisq.core.offer.Offer;
@@ -55,15 +52,12 @@ import org.bitcoinj.core.Coin;
 import javax.inject.Inject;
 import javax.inject.Singleton;
 
-import javafx.beans.value.ChangeListener;
-
 import javafx.collections.ListChangeListener;
 
 import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
@@ -75,6 +69,11 @@ import static com.google.common.base.Preconditions.checkArgument;
 @Slf4j
 @Singleton
 public class OpenBsqSwapOfferService {
+    // Nodes do not check the proof of work of BSQ swap offers. The payload of an offer still requires one, so it is
+    // minted without difficulty. Older versions accept it once a filter without proof of work settings is published.
+    private static final ProofOfWorkService PROOF_OF_WORK_SERVICE = ProofOfWorkService.forVersion(0).orElseThrow();
+    private static final double PROOF_OF_WORK_DIFFICULTY = 0;
+
     private final OpenOfferManager openOfferManager;
     private final BtcWalletService btcWalletService;
     private final BsqWalletService bsqWalletService;
@@ -83,13 +82,10 @@ public class OpenBsqSwapOfferService {
     private final DaoFacade daoFacade;
     private final OfferBookService offerBookService;
     private final OfferUtil offerUtil;
-    private final FilterManager filterManager;
-    private final FilterPolicyService filterPolicyService;
     private final PubKeyRing pubKeyRing;
 
     private final Map<String, OpenBsqSwapOffer> openBsqSwapOffersById = new HashMap<>();
     private final ListChangeListener<OpenOffer> offerListChangeListener;
-    private final ChangeListener<Filter> filterChangeListener;
     private final DaoStateListener daoStateListener;
     private final BootstrapListener bootstrapListener;
 
@@ -102,8 +98,6 @@ public class OpenBsqSwapOfferService {
                                    DaoFacade daoFacade,
                                    OfferBookService offerBookService,
                                    OfferUtil offerUtil,
-                                   FilterManager filterManager,
-                                   FilterPolicyService filterPolicyService,
                                    PubKeyRing pubKeyRing) {
         this.openOfferManager = openOfferManager;
         this.btcWalletService = btcWalletService;
@@ -113,8 +107,6 @@ public class OpenBsqSwapOfferService {
         this.daoFacade = daoFacade;
         this.offerBookService = offerBookService;
         this.offerUtil = offerUtil;
-        this.filterManager = filterManager;
-        this.filterPolicyService = filterPolicyService;
         this.pubKeyRing = pubKeyRing;
 
         offerListChangeListener = c -> {
@@ -143,11 +135,6 @@ public class OpenBsqSwapOfferService {
                 }, 100, TimeUnit.MILLISECONDS);
             }
         };
-        filterChangeListener = (observable, oldValue, newValue) -> {
-            if (newValue != null) {
-                onProofOfWorkDifficultyChanged();
-            }
-        };
     }
 
 
@@ -172,7 +159,6 @@ public class OpenBsqSwapOfferService {
     }
 
     private void onDaoReady() {
-        filterManager.filterProperty().addListener(filterChangeListener);
         openOfferManager.getObservableList().addListener(offerListChangeListener);
         onOpenOffersAdded(openOfferManager.getObservableList());
     }
@@ -181,7 +167,6 @@ public class OpenBsqSwapOfferService {
         openOfferManager.getObservableList().removeListener(offerListChangeListener);
         p2PService.removeP2PServiceListener(bootstrapListener);
         daoFacade.removeBsqStateListener(daoStateListener);
-        filterManager.filterProperty().removeListener(filterChangeListener);
     }
 
     public void requestNewOffer(String offerId,
@@ -205,8 +190,7 @@ public class OpenBsqSwapOfferService {
         NodeAddress makerAddress = Objects.requireNonNull(p2PService.getAddress());
         offerUtil.validateBasicOfferData(PaymentMethod.BSQ_SWAP, "BSQ");
 
-        double difficulty = getPowDifficulty();
-        getPowService().mint(offerId, makerAddress.getFullAddress(), difficulty)
+        PROOF_OF_WORK_SERVICE.mint(offerId, makerAddress.getFullAddress(), PROOF_OF_WORK_DIFFICULTY)
                 .whenComplete((proofOfWork, throwable) -> {
                     // We got called from a non user thread...
                     UserThread.execute(() -> {
@@ -317,11 +301,6 @@ public class OpenBsqSwapOfferService {
     public void activateOpenOffer(OpenOffer openOffer,
                                   ResultHandler resultHandler,
                                   ErrorMessageHandler errorMessageHandler) {
-        if (isProofOfWorkInvalid(openOffer.getOffer())) {
-            redoProofOfWorkAndRepublish(openOffer);
-            return;
-        }
-
         openOfferManager.activateOpenOffer(openOffer, resultHandler, errorMessageHandler);
     }
 
@@ -335,11 +314,6 @@ public class OpenBsqSwapOfferService {
     }
 
     void enableBsqSwapOffer(OpenOffer openOffer) {
-        if (isProofOfWorkInvalid(openOffer.getOffer())) {
-            redoProofOfWorkAndRepublish(openOffer);
-            return;
-        }
-
         offerBookService.addOffer(openOffer.getOffer(),
                 () -> {
                     openOffer.setState(OpenOffer.State.AVAILABLE);
@@ -366,11 +340,6 @@ public class OpenBsqSwapOfferService {
                 .filter(openOffer -> openOffer.getOffer().isBsqSwapOffer())
                 .filter(openOffer -> !openOffer.isDeactivated())
                 .forEach(openOffer -> {
-                    if (isProofOfWorkInvalid(openOffer.getOffer())) {
-                        // Avoiding ConcurrentModificationException
-                        UserThread.execute(() -> redoProofOfWorkAndRepublish(openOffer));
-                        return;
-                    }
                     if (openBsqSwapOffersById.containsKey(openOffer.getId())) {
                         // Already tracked by placeBsqSwapOffer's synchronous path; skip
                         // to avoid re-running the ctor + leaking wallet listeners.
@@ -393,91 +362,5 @@ public class OpenBsqSwapOfferService {
                         openBsqSwapOffersById.remove(offerId);
                     }
                 });
-    }
-
-    private void onProofOfWorkDifficultyChanged() {
-        openBsqSwapOffersById.values().stream()
-                .filter(openBsqSwapOffer -> !openBsqSwapOffer.isDeactivated())
-                .filter(openBsqSwapOffer -> !openBsqSwapOffer.isBsqSwapOfferHasMissingFunds())
-                .filter(openBsqSwapOffer -> isProofOfWorkInvalid(openBsqSwapOffer.getOffer()))
-                .forEach(openBsqSwapOffer -> {
-                    // Avoiding ConcurrentModificationException
-                    UserThread.execute(() -> redoProofOfWorkAndRepublish(openBsqSwapOffer.getOpenOffer()));
-                });
-    }
-
-
-    ///////////////////////////////////////////////////////////////////////////////////////////
-    // Proof of work
-    ///////////////////////////////////////////////////////////////////////////////////////////
-
-    private void redoProofOfWorkAndRepublish(OpenOffer openOffer) {
-        // The removal triggers our onOpenOffersRemoved handler, so we don't handle it here. The
-        // replacement is only minted once the removal succeeded; otherwise the old offer stays
-        // alive next to a mutated-id replacement, as a duplicate on the network. On failure the
-        // offer stays in our list and the next trigger retries the redo.
-        openOfferManager.removeOpenOffer(openOffer,
-                () -> mintAndPublishReplacement(openOffer),
-                errorMessage -> log.warn("Not republishing offer {} as removing it failed: {}",
-                        openOffer.getId(), errorMessage));
-    }
-
-    private void mintAndPublishReplacement(OpenOffer openOffer) {
-        String newOfferId = OfferUtil.getOfferIdWithMutationCounter(openOffer.getId());
-        NodeAddress nodeAddress = Objects.requireNonNull(openOffer.getOffer().getMakerNodeAddress());
-        double difficulty = getPowDifficulty();
-        getPowService().mint(newOfferId, nodeAddress.getFullAddress(), difficulty)
-                .whenComplete((proofOfWork, throwable) -> {
-                    // We got called from a non user thread...
-                    UserThread.execute(() -> {
-                        if (throwable != null) {
-                            log.error(throwable.toString());
-                            return;
-                        }
-                        // We mutate the offerId with a postfix counting the mutations to get a new unique id.
-                        // This helps to avoid issues with getting added/removed at some delayed moment the offer
-
-                        BsqSwapOfferPayload newPayload = BsqSwapOfferPayload.from(openOffer.getBsqSwapOfferPayload(),
-                                newOfferId,
-                                proofOfWork);
-                        Offer newOffer = new Offer(newPayload);
-                        newOffer.setState(Offer.State.AVAILABLE);
-
-                        checkArgument(!openOffer.isDeactivated(),
-                                "We must not get called at mintAndPublishReplacement if offer was deactivated");
-                        OpenOffer newOpenOffer = new OpenOffer(newOffer);
-                        if (!newOpenOffer.isDeactivated()) {
-                            openOfferManager.maybeRepublishOffer(newOpenOffer);
-                        }
-                        // This triggers our onOpenOffersAdded handler so we don't handle adding to our list here
-                        openOfferManager.addOpenBsqSwapOffer(newOpenOffer);
-                    });
-                });
-    }
-
-
-    ///////////////////////////////////////////////////////////////////////////////////////////
-    // Utils
-    ///////////////////////////////////////////////////////////////////////////////////////////
-
-    private boolean isProofOfWorkInvalid(Offer offer) {
-        return !filterPolicyService.isProofOfWorkValid(offer);
-    }
-
-
-    private double getPowDifficulty() {
-        return filterPolicyService.getPowDifficulty();
-    }
-
-    private ProofOfWorkService getPowService() {
-        var service = filterPolicyService.getEnabledPowVersions().stream()
-                .flatMap(v -> ProofOfWorkService.forVersion(v).stream())
-                .findFirst();
-        if (!service.isPresent()) {
-            // We cannot exit normally, else we get caught in an infinite loop generating invalid PoWs.
-            throw new NoSuchElementException("Could not find a suitable PoW version to use.");
-        }
-        log.info("Selected PoW version {}, service instance {}", service.get().getVersion(), service.get());
-        return service.get();
     }
 }

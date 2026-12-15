@@ -135,25 +135,6 @@ public class OfferUtil {
         return Version.VERSION.replace(".", "");
     }
 
-    // We add a counter at the end of the offer id signalling the number of times that offer has
-    // been mutated ether due edit or due pow adjustments.
-    public static String getOfferIdWithMutationCounter(String id) {
-        String[] split = id.split("-");
-        String base = id;
-        int counter = 0;
-        if (split.length > 7) {
-            String counterString = split[7];
-            int endIndex = id.length() - counterString.length() - 1;
-            base = id.substring(0, endIndex);
-            try {
-                counter = Integer.parseInt(counterString);
-            } catch (Exception ignore) {
-            }
-        }
-        counter++;
-        return base + "-" + counter;
-    }
-
     public static String getVersionFromId(String id) {
         String[] split = id.split("-");
         return split[6];

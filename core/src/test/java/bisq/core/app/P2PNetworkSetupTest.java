@@ -18,7 +18,6 @@
 package bisq.core.app;
 
 import bisq.core.btc.setup.WalletsSetup;
-import bisq.core.filter.FilterPolicyService;
 import bisq.core.locale.Res;
 import bisq.core.provider.price.PriceFeedService;
 import bisq.core.user.Preferences;
@@ -29,7 +28,6 @@ import bisq.network.p2p.network.BridgesCanHelpException;
 import bisq.network.p2p.network.ExplainedStartFailureException;
 import bisq.network.p2p.network.TorSandboxUnavailableException;
 import bisq.network.p2p.network.TorNetworkNode;
-import bisq.network.p2p.storage.P2PDataStorage;
 import bisq.network.tor.TorSandboxStatus;
 import bisq.network.tor.controller.exceptions.TorBootstrapFailedException;
 
@@ -51,10 +49,12 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class P2PNetworkSetupTest {
+    private P2PService p2PService;
     private P2PNetworkSetup p2PNetworkSetup;
     private P2PServiceListener listener;
     private TorNetworkNode torNetworkNode;
@@ -63,15 +63,14 @@ class P2PNetworkSetupTest {
     @BeforeEach
     void setUp() {
         Res.setup();
-        P2PService p2PService = mock(P2PService.class);
-        when(p2PService.getP2PDataStorage()).thenReturn(mock(P2PDataStorage.class));
+        p2PService = mock(P2PService.class);
         torNetworkNode = mock(TorNetworkNode.class);
         when(p2PService.getNetworkNode()).thenReturn(torNetworkNode);
         when(p2PService.getNumConnectedPeers()).thenReturn(new SimpleIntegerProperty());
         WalletsSetup walletsSetup = mock(WalletsSetup.class);
         when(walletsSetup.numPeersProperty()).thenReturn(new SimpleIntegerProperty());
         p2PNetworkSetup = new P2PNetworkSetup(mock(PriceFeedService.class), p2PService, walletsSetup,
-                mock(Preferences.class), mock(FilterPolicyService.class));
+                mock(Preferences.class));
 
         p2PNetworkSetup.init(() -> {
         }, torSandboxNotices::add);
@@ -79,6 +78,12 @@ class P2PNetworkSetupTest {
         ArgumentCaptor<P2PServiceListener> listenerCaptor = ArgumentCaptor.forClass(P2PServiceListener.class);
         verify(p2PService).start(listenerCaptor.capture());
         listener = listenerCaptor.getValue();
+    }
+
+    // The filter switch which dropped the BSQ swap offers from the storage of the network is not read any more
+    @Test
+    void doesNotFilterTheStorageOfTheNetwork() {
+        verify(p2PService, never()).getP2PDataStorage();
     }
 
     @Test

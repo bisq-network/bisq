@@ -37,19 +37,6 @@ import static org.mockito.Mockito.when;
 public class OfferUtilTest {
 
     @Test
-    public void testGetOfferIdWithMutationCounter() {
-        assertEquals(
-                OfferUtil.getOfferIdWithMutationCounter("R2WLX85L-0a7709f1-7857-4136-9a96-2ffdf377abe6-199"),
-                "R2WLX85L-0a7709f1-7857-4136-9a96-2ffdf377abe6-199-1"
-        );
-
-        assertEquals(
-                OfferUtil.getOfferIdWithMutationCounter("R2WLX85L-0a7709f1-7857-4136-9a96-2ffdf377abe6-199-4"),
-                "R2WLX85L-0a7709f1-7857-4136-9a96-2ffdf377abe6-199-5"
-        );
-    }
-
-    @Test
     public void testGetTxFeeByVsizeAveragesWithDepositTxVsize() {
         OfferUtil offerUtil = createOfferUtil();
 
