@@ -22,8 +22,8 @@ application. If the hash of a seed node is wrong, the DAO state of the node can 
 resync does not help as long as that seed node answers: the operator of the seed node fixes it, and
 the blocked actions become available again with the next restart of the application. Before initial
 parsing is complete the node does not know whether its state is in sync, and this specification does
-not apply. Creating, cloning or taking an offer is blocked then as well, with a text which asks the user
-to wait, see [`../offer/create-offer-preconditions.md`](../offer/create-offer-preconditions.md).
+not apply. Creating, duplicating, cloning or taking an offer is blocked then as well, with a text which
+asks the user to wait, see [`../offer/create-offer-preconditions.md`](../offer/create-offer-preconditions.md).
 
 ## Warning
 
@@ -44,7 +44,7 @@ hard to use while the actions that depend on the DAO state stayed available.
 
 While the condition holds, the following actions do not start. The user gets the warning instead:
 
-- creating, cloning or taking an offer, including BSQ swap offers;
+- creating, duplicating, cloning or taking an offer, including BSQ swap offers;
 - publishing a DAO transaction: a proposal, a blind vote, a bond lockup or unlock, a proof of burn,
   a Burning Man burn, or an asset listing fee;
 - sending BSQ or BTC from the BSQ wallet.

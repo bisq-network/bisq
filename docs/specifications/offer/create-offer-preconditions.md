@@ -17,8 +17,8 @@ the amount is above the trade limit of the payment method, see
    [`take-offer-preconditions.md`](take-offer-preconditions.md).
 2. The node checks rule 1 before it creates the maker fee transaction and before it publishes the offer. A
    refused offer costs no fee and leaves nothing behind.
-3. The desktop application checks rule 1 also when the user opens the screen to create or to clone an offer,
-   and tells the user to wait until the DAO state is synchronized.
+3. The desktop application checks rule 1 also when the user opens the screen to create, to duplicate or to
+   clone an offer, and tells the user to wait until the DAO state is synchronized.
 4. The API answers a request which fails rule 1 with the status `UNAVAILABLE` and names the condition, as the
    client can try again later.
 
