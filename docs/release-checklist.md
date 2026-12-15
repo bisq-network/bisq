@@ -527,7 +527,13 @@ Document: [in-app-update-download.md](in-app-update-download.md)
    application running for about one minute so that the message spreads well, then make a
    backup of its data directory.
 
-3. Sign the source code archive for Arch Linux. GitHub creates the archive, so this is only possible
+3. Once, after the first release which takes the trade fees from the DAO alone: publish the filter again from
+   the new release with the filter window (`Cmd + F`). It keeps the values of the active filter, but sets no
+   trade fees, so that earlier versions use the trade fees of the DAO as the new release does. Every version
+   then refuses an open offer whose fee was paid at a rate of the filter of half the DAO rate or less (see
+   `docs/specifications/trade/trade-fee-rate.md`).
+
+4. Sign the source code archive for Arch Linux. GitHub creates the archive, so this is only possible
    after the tag exists:
 
    ```
@@ -535,10 +541,10 @@ Document: [in-app-update-download.md](in-app-update-download.md)
      --detach-sig --armor bisq-${NEW_VERSION}.tar.gz
    ```
 
-4. Set the version back to a snapshot version. Set the version in
+5. Set the version back to a snapshot version. Set the version in
    `desktop/package/macosx/insert_snapshot_version.sh`, run it and commit the result.
 
-5. Announce the release in the forum, in the Matrix space (General room), on Twitter and optionally
+6. Announce the release in the forum, in the Matrix space (General room), on Twitter and optionally
    on Reddit.
 
 ---

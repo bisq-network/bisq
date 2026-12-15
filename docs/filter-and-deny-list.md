@@ -18,6 +18,10 @@ no input for them:
   [btc-fee-receiver-routing.md](burningman/btc-fee-receiver-routing.md). A filter published with the filter window
   carries the receivers of the release, so that older versions pay and accept the same receivers.
 
+* `makerFeeBtc`, `takerFeeBtc`, `makerFeeBsq` and `takerFeeBsq`: the trade fees are DAO parameters only, see
+  [trade-fee-rate.md](specifications/trade/trade-fee-rate.md). A filter published with the filter window sets no
+  trade fees, so that older versions use the ones of the DAO as well.
+
 Only one active network filter is used. `FilterManager` accepts signed filters from trusted developer keys, rejects signatures that do not verify, rejects filters too far in the future, and prefers the newest valid filter by creation date.
 
 Some filter node settings are persisted into the local options file because they must be available before the next P2P or wallet startup:

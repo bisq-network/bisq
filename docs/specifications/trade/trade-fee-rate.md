@@ -10,7 +10,7 @@ v1 trade. Not covered:
   transaction", and [`../offer/own-offer-fee-check.md`](../offer/own-offer-fee-check.md).
 - The outputs of a fee transaction in BSQ, see [`bsq-trade-fee-tx.md`](bsq-trade-fee-tx.md).
 - Who receives a trade fee in BTC, see
-  [`../../burningman/filter-controlled-btc-fee-receiver-routing.md`](../../burningman/filter-controlled-btc-fee-receiver-routing.md).
+  [`../../burningman/btc-fee-receiver-routing.md`](../../burningman/btc-fee-receiver-routing.md).
 
 ## Rules
 
@@ -42,8 +42,10 @@ v1 trade. Not covered:
 
 ## Compatibility
 
-Earlier versions use the rates of the filter if it has any. Each node compares the fees of the other one with
-its own rates, so two nodes can trade only while these rates are close to the ones of the DAO:
+Earlier versions use the rates of the filter if it has any. A filter which the filter window of this version
+publishes has no rates, so earlier versions then use the ones of the DAO as well. Until then each node compares
+the fees of the other one with its own rates, so two nodes can trade only while these rates are close to the
+ones of the DAO:
 
 - A fee transaction has to pay more than 50% of the fee, see rule 5. This also holds for the fee of an open offer
   which an earlier version paid at a rate of the filter.
