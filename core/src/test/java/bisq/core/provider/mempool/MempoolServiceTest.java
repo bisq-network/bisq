@@ -23,14 +23,20 @@ import bisq.core.dao.burningman.BurningManAddressList;
 import bisq.core.dao.burningman.BurningManAddressListService;
 import bisq.core.dao.burningman.BurningManPresentationService;
 import bisq.core.dao.state.DaoStateService;
+import bisq.core.filter.DenyList;
+import bisq.core.filter.Filter;
+import bisq.core.filter.FilterManager;
 import bisq.core.filter.FilterPolicyService;
 import bisq.core.offer.bisq_v1.OfferPayload;
+import bisq.core.testutil.ManualTimer;
 import bisq.core.user.Preferences;
 
 import bisq.network.Socks5ProxyProvider;
 import bisq.network.http.HttpException;
 import bisq.network.http.UrlSafetyChecker;
 
+import bisq.common.FrameRateTimer;
+import bisq.common.UserThread;
 import bisq.common.config.Config;
 
 import org.bitcoinj.core.Coin;
@@ -248,6 +254,38 @@ class MempoolServiceTest {
             verify(request, times(2)).getTxStatus(any(), eq(TX_ID));
             assertEquals(0, service.getOutstandingRequests());
         }
+    }
+
+    // The filter switch which turned the check off is not read any more
+    @Test
+    void aFilterDoesNotTurnTheCheckOff() {
+        assertTrue(Config.baseCurrencyNetwork().isMainnet(), "The check runs on mainnet only");
+        Filter filter = mock(Filter.class);
+        when(filter.isDisableMempoolValidation()).thenReturn(true);
+        FilterManager filterManager = mock(FilterManager.class);
+        when(filterManager.getFilter()).thenReturn(filter);
+        DaoStateService daoStateService = mock(DaoStateService.class);
+        MempoolService service = new MempoolService(mock(Socks5ProxyProvider.class),
+                mock(Config.class),
+                mock(Preferences.class),
+                new FilterPolicyService(DenyList.empty(), filterManager),
+                mock(DaoFacade.class),
+                daoStateService,
+                mock(BurningManAddressListService.class),
+                mock(BtcFeeReceiverList.class),
+                mock(BurningManPresentationService.class));
+        ManualTimer.clear();
+        UserThread.setTimerClass(ManualTimer.class);
+        try {
+            service.checkTxIsConfirmed("txId", txValidator -> {
+            });
+        } finally {
+            UserThread.setTimerClass(FrameRateTimer.class);
+            ManualTimer.clear();
+        }
+
+        // The node only skips the check because it has not parsed the DAO blocks, the condition after the switch
+        verify(daoStateService).isParseBlockChainComplete();
     }
 
     @Test

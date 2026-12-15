@@ -96,11 +96,6 @@ public class FilterPolicyService {
         return filter != null && filter.isDisableApi();
     }
 
-    public boolean isMempoolValidationDisabled() {
-        Filter filter = filterManager.getFilter();
-        return filter != null && filter.isDisableMempoolValidation();
-    }
-
     public boolean isPowMessageDisabled() {
         Filter filter = filterManager.getFilter();
         return filter != null && filter.isDisablePowMessage();

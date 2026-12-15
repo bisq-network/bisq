@@ -9,7 +9,7 @@ Use `FilterPolicyService` for policy decisions in application code. It merges th
 
 ## Signed network filter
 
-The signed network filter is mutable operational policy. Privileged developers publish it through the filter window. It can ban offers, trading peers, network peers, payment account data, witness signer keys, mediators, refund agents, infrastructure nodes, PoW settings, API or mempool validation, BSQ swaps, auto-confirm, and DAO/trading versions.
+The signed network filter is mutable operational policy. Privileged developers publish it through the filter window. It can ban offers, trading peers, network peers, payment account data, witness signer keys, mediators, refund agents, infrastructure nodes, PoW settings, the API, BSQ swaps, auto-confirm, and DAO/trading versions.
 
 Some fields of the filter are kept for older versions and have no effect in this version. The filter window has
 no input for them:
@@ -27,6 +27,8 @@ data directory if there is no active filter. Older versions continue to apply th
 
 * `bannedCurrencies` and `bannedPaymentMethods`: which currencies and payment methods can be traded is decided by a
   release and is no reaction to an incident, so these bans come from the deny-list only.
+* `disableMempoolValidation`: only the local option `--bypassMempoolValidation` turns the check of trade fee
+  transactions with a block explorer off, see [take-offer-preconditions.md](specifications/offer/take-offer-preconditions.md).
 
 Only one active network filter is used. `FilterManager` accepts signed filters from trusted developer keys, rejects signatures that do not verify, rejects filters too far in the future, and prefers the newest valid filter by creation date.
 

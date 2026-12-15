@@ -118,12 +118,16 @@ public class FilterManagerLegacyFieldsTests {
         }
     }
 
+    // Sets the fields which this version does not read
     private Filter createLegacyFilter(String signerPubKeyAsHex) {
+        List<String> bannedCurrencies = List.of("USD");
+        List<String> bannedPaymentMethods = List.of(PaymentMethod.SEPA_ID);
+        boolean disableMempoolValidation = true;
         return new Filter(List.of(),
                 List.of(),
                 List.of(),
-                List.of("USD"),
-                List.of(PaymentMethod.SEPA_ID),
+                bannedCurrencies,
+                bannedPaymentMethods,
                 List.of(),
                 List.of(),
                 false,
@@ -141,7 +145,7 @@ public class FilterManagerLegacyFieldsTests {
                 false,
                 List.of(),
                 List.of(),
-                false,
+                disableMempoolValidation,
                 false,
                 false,
                 0,

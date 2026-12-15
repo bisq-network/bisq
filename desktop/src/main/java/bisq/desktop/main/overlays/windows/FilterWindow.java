@@ -193,7 +193,7 @@ public class FilterWindow extends Overlay<FilterWindow> {
                 Res.get("filterWindow.addedBtcNodes")).second;
 
         // Features
-        addFilterWindowGroup(11, Res.get("filterWindow.group.features"));
+        addFilterWindowGroup(10, Res.get("filterWindow.group.features"));
         InputTextField disableTradeBelowVersionTF = addInputTextField(gridPane, rowIndex,
                 Res.get("filterWindow.disableTradeBelowVersion"), Layout.TWICE_FIRST_ROW_DISTANCE).second;
         InputTextField disableDaoBelowVersionTF = addInputTextField(gridPane, ++rowIndex,
@@ -211,8 +211,6 @@ public class FilterWindow extends Overlay<FilterWindow> {
                 Res.get("filterWindow.preventPublicBtcNetwork"));
         CheckBox disableAutoConfCheckBox = addLabelCheckBox(gridPane, ++rowIndex,
                 Res.get("filterWindow.disableAutoConf"));
-        CheckBox disableMempoolValidationCheckBox = addLabelCheckBox(gridPane, ++rowIndex,
-                Res.get("filterWindow.disableMempoolValidation"));
         CheckBox disableApiCheckBox = addLabelCheckBox(gridPane, ++rowIndex,
                 Res.get("filterWindow.disableApi"));
         CheckBox disableBsqSwapCheckBox = addLabelCheckBox(gridPane, ++rowIndex,
@@ -255,7 +253,6 @@ public class FilterWindow extends Overlay<FilterWindow> {
             disableAutoConfCheckBox.setSelected(filter.isDisableAutoConf());
             disableDaoBelowVersionTF.setText(filter.getDisableDaoBelowVersion());
             disableTradeBelowVersionTF.setText(filter.getDisableTradeBelowVersion());
-            disableMempoolValidationCheckBox.setSelected(filter.isDisableMempoolValidation());
             disableApiCheckBox.setSelected(filter.isDisableApi());
             disableBsqSwapCheckBox.setSelected(filter.isDisableBsqSwap());
             disablePowMessage.setSelected(filter.isDisablePowMessage());
@@ -283,7 +280,7 @@ public class FilterWindow extends Overlay<FilterWindow> {
                 try {
                     bannedPaymentAccountPreimages = readAsPlainPaymentAccountFiltersList(paymentAccountFilterPlainTF);
                     delayedPayoutPaymentAccountPreimages = readAsPlainPaymentAccountFiltersList(delayedPayoutPlainTF);
-                    // Copy the legacy currency and payment method bans from the active filter or the last local filter.
+                    // Source for the legacy fields copied below. Fall back to the last filter published locally.
                     Filter activeFilter = filterManager.getFilter() != null ?
                             filterManager.getFilter() :
                             filterManager.getDevFilter();
@@ -311,7 +308,7 @@ public class FilterWindow extends Overlay<FilterWindow> {
                             disableAutoConfCheckBox.isSelected(),
                             readAsList(autoConfExplorersTF),
                             readAsList(bannedFromNetworkTF),
-                            disableMempoolValidationCheckBox.isSelected(),
+                            activeFilter != null && activeFilter.isDisableMempoolValidation(),
                             disableApiCheckBox.isSelected(),
                             disablePowMessage.isSelected(),
                             Double.parseDouble(powDifficultyTF.getText()),
