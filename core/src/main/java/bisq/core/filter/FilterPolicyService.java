@@ -47,15 +47,14 @@ public class FilterPolicyService {
         return filterManager.isOfferIdBanned(offerId);
     }
 
+    // Which currencies and payment methods can be traded is decided by a release, so the bans come from the deny list
+    // only. The fields of the network filter are kept for older versions.
     public boolean isCurrencyBanned(String currencyCode) {
-        return denyList.getBannedCurrencies().contains(currencyCode) ||
-                filterManager.isCurrencyBanned(currencyCode);
+        return denyList.getBannedCurrencies().contains(currencyCode);
     }
 
     public boolean isPaymentMethodBanned(PaymentMethod paymentMethod) {
-        return paymentMethod != null &&
-                (denyList.getBannedPaymentMethods().contains(paymentMethod.getId()) ||
-                        filterManager.isPaymentMethodBanned(paymentMethod));
+        return paymentMethod != null && denyList.getBannedPaymentMethods().contains(paymentMethod.getId());
     }
 
     public boolean isNodeAddressBanned(NodeAddress nodeAddress) {

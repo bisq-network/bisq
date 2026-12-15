@@ -168,14 +168,6 @@ public class FilterWindow extends Overlay<FilterWindow> {
 
 
         // Bisq scope
-        addFilterWindowGroup(2, Res.get("filterWindow.group.payment"));
-        InputTextField bannedCurrenciesTF = addInputTextField(gridPane, rowIndex,
-                Res.get("filterWindow.bannedCurrencies"), Layout.TWICE_FIRST_ROW_DISTANCE).second;
-        InputTextField bannedPaymentMethodsTF = addInputTextField(gridPane, ++rowIndex,
-                Res.get("filterWindow.bannedPaymentMethods")).second;
-        bannedPaymentMethodsTF.setPromptText("E.g. PERFECT_MONEY");
-
-
         addFilterWindowGroup(7, Res.get("filterWindow.group.infrastructure"));
         InputTextField mediatorsTF = addInputTextField(gridPane, rowIndex,
                 Res.get("filterWindow.mediators"), Layout.TWICE_FIRST_ROW_DISTANCE).second;
@@ -246,8 +238,6 @@ public class FilterWindow extends Overlay<FilterWindow> {
                     paymentAccountFilterTF,
                     filterManager.getDevFilterBannedPaymentAccountPreimages(),
                     filter.getBannedPaymentAccounts());
-            setupFieldFromList(bannedCurrenciesTF, filter.getBannedCurrencies());
-            setupFieldFromList(bannedPaymentMethodsTF, filter.getBannedPaymentMethods());
             setupFieldFromList(bannedAccountWitnessSignerPubKeysTF, filter.getBannedAccountWitnessSignerPubKeys());
             setupFieldFromList(mediatorsTF, filter.getMediators());
             setupFieldFromList(refundAgentsTF, filter.getRefundAgents());
@@ -293,12 +283,16 @@ public class FilterWindow extends Overlay<FilterWindow> {
                 try {
                     bannedPaymentAccountPreimages = readAsPlainPaymentAccountFiltersList(paymentAccountFilterPlainTF);
                     delayedPayoutPaymentAccountPreimages = readAsPlainPaymentAccountFiltersList(delayedPayoutPlainTF);
+                    // Copy the legacy currency and payment method bans from the active filter or the last local filter.
+                    Filter activeFilter = filterManager.getFilter() != null ?
+                            filterManager.getFilter() :
+                            filterManager.getDevFilter();
                     newFilter = new Filter(
                             readAsList(offerIdsTF),
                             readAsList(bannedFromTradingTF),
                             readAsHashedPaymentAccountFiltersList(paymentAccountFilterTF),
-                            readAsList(bannedCurrenciesTF),
-                            readAsList(bannedPaymentMethodsTF),
+                            activeFilter != null ? activeFilter.getBannedCurrencies() : List.of(),
+                            activeFilter != null ? activeFilter.getBannedPaymentMethods() : List.of(),
                             readAsList(seedNodesTF),
                             readAsList(priceRelayNodesTF),
                             preventPublicBtcNetworkCheckBox.isSelected(),
