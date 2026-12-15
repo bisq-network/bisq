@@ -44,7 +44,8 @@ public class FilterPolicyService {
     }
 
     public boolean isOfferIdBanned(String offerId) {
-        return filterManager.isOfferIdBanned(offerId);
+        return denyList.getBannedOfferIds().contains(offerId) ||
+                filterManager.isOfferIdBanned(offerId);
     }
 
     // Which currencies and payment methods can be traded is decided by a release, so the bans come from the deny list
@@ -80,7 +81,10 @@ public class FilterPolicyService {
     }
 
     public boolean arePeersPaymentAccountDataBanned(@Nullable PaymentAccountPayload paymentAccountPayload) {
-        return filterManager.arePeersPaymentAccountDataBanned(paymentAccountPayload);
+        return paymentAccountPayload != null &&
+                (denyList.getBannedPaymentAccounts().stream()
+                        .anyMatch(bannedAccount -> PaymentAccountFilterMatcher.matches(paymentAccountPayload, bannedAccount)) ||
+                        filterManager.arePeersPaymentAccountDataBanned(paymentAccountPayload));
     }
 
     public boolean isDelayedPayoutPaymentAccount(PaymentAccountPayload paymentAccountPayload) {

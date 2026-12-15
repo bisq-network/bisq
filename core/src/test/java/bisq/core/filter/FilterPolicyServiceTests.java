@@ -18,6 +18,7 @@
 package bisq.core.filter;
 
 import bisq.core.payment.payload.PaymentMethod;
+import bisq.core.payment.payload.PerfectMoneyAccountPayload;
 
 import bisq.network.p2p.NodeAddress;
 
@@ -47,6 +48,26 @@ public class FilterPolicyServiceTests {
         assertTrue(filterPolicyService.isCurrencyBanned("KYD"));
         assertTrue(filterPolicyService.isPaymentMethodBanned(PaymentMethod.VENMO));
         assertTrue(filterPolicyService.isNodeAddressBanned(new NodeAddress("peer.onion:9999")));
+    }
+
+    @Test
+    void bansOfferIdsAndPaymentAccountsOfTheDenyList() {
+        Properties properties = new Properties();
+        properties.setProperty("bannedOfferIds", "offer-id");
+        properties.setProperty("bannedPaymentAccounts", "PERFECT_MONEY|getAccountNr|" +
+                PaymentAccountFilterMatcher.hashValue("PERFECT_MONEY", "getAccountNr", "12345"));
+        FilterPolicyService filterPolicyService = new FilterPolicyService(DenyList.fromProperties(properties),
+                mock(FilterManager.class));
+        PerfectMoneyAccountPayload payload = new PerfectMoneyAccountPayload("PERFECT_MONEY", "id");
+        payload.setAccountNr("12345");
+
+        assertTrue(filterPolicyService.isOfferIdBanned("offer-id"));
+        assertFalse(filterPolicyService.isOfferIdBanned("other-offer-id"));
+        assertTrue(filterPolicyService.arePeersPaymentAccountDataBanned(payload));
+
+        payload.setAccountNr("54321");
+
+        assertFalse(filterPolicyService.arePeersPaymentAccountDataBanned(payload));
     }
 
     @Test

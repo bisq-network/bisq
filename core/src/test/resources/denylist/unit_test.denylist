@@ -1,7 +1,9 @@
 # Deny-list fixture for DenyListTests. Tests load it explicitly with --denyListResource. Its name
 # differs from every bundled resource, so it cannot replace a bundled deny list on the test classpath.
 
+bannedOfferIds=bannedofferid
 nodeAddressesBannedFromTrading=tradingpeer.onion:9999
+bannedPaymentAccounts=PERFECT_MONEY|getAccountNr|sha256-v1:12c7200122855bdd8f10789109c175b41497cc56bb19c96dd52da0c48ef71a5b
 nodeAddressesBannedFromNetwork=networkpeer.onion:9999
 bannedCurrencies=KYD
 bannedPaymentMethods=VENMO

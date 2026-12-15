@@ -59,7 +59,12 @@ The deny-list is release-bundled policy for startup or fallback cases where wait
 
 The deny-list currently supports:
 
+* banned offer IDs
 * trading node bans
+* banned payment accounts, as `PAYMENT_METHOD|getMethod|sha256-v1:<64 hex chars>` entries in the format of the
+  network filter. The deny-list rejects an entry with a value in plain text, so that a release carries no account
+  data. A hash of a value with few possible inputs, such as a short account number, can still be found by trying
+  them; the network filter publishes the same hashes.
 * network peer bans
 * banned currencies (not in the network filter)
 * banned payment methods (not in the network filter)
