@@ -27,10 +27,13 @@ Each network has its own resource, for mainnet `core/src/main/resources/btcfeere
 has two entries, both comma-separated lists:
 
 - `receivers`: who receives trade fees, with the share of each. Without an entry the Burning Men receive all trade fees.
-- `formerReceivers`: addresses which received trade fees before. They get no fees any more, but remain known to the check
-  of fee transactions. An offer can stay open for months, and its fee transaction stays valid.
+- `formerReceivers`: plain addresses which received trade fees before. They get no fees any more, but remain known to the
+  check of fee transactions. An offer can stay open for months, and its fee transaction stays valid.
 
-When a receiver is removed from `receivers`, add its address to `formerReceivers`.
+When a receiver is removed from `receivers`, add its address without the fraction to `formerReceivers`.
+
+Each address of both lists must be valid for the network and spelled as block explorers report it, thus Bech32 addresses
+in lower case: the check of fee transactions compares strings.
 
 ## Entry Format
 
@@ -52,13 +55,14 @@ Weighted fractions are decimal probabilities.
 
 Requirements:
 
-- `0.0001 <= fraction <= 1`
+- `0.0001 <= fraction <= 1`, in steps of `0.0001`
 - total weighted fraction sum must be `<= 1.0`
 - address part must not be empty
 - fraction part must be a decimal value
 
 The lower bound comes from the existing 10,000-point receiver-selection ceiling. One selection point is 0.01%, so a
-fraction below `0.0001` would round down to zero probability and is rejected.
+fraction below `0.0001` would round down to zero probability and is rejected. A finer fraction such as `0.12345` is
+rejected as well, not rounded.
 
 ## Selection Algorithm
 
@@ -67,7 +71,7 @@ Selection uses `10_000` total weight points.
 For weighted receivers:
 
 ```text
-receiverWeight = floor(fraction * 10000)
+receiverWeight = fraction * 10000
 remainingBurningManWeight = 10000 - sum(receiverWeights)
 ```
 

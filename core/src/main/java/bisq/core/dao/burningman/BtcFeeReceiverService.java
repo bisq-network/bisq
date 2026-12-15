@@ -220,6 +220,7 @@ public class BtcFeeReceiverService implements DaoStateListener {
         }
 
         if (hasPlainReceivers) {
+            receiverEntries.forEach(BtcFeeReceiverService::validateAddress);
             return FeeReceiverConfig.forPlainReceivers(receiverEntries);
         }
 
@@ -283,11 +284,16 @@ public class BtcFeeReceiverService implements DaoStateListener {
         return new FeeReceiverConfig(receiverAddresses, receiverWeights, RECEIVER_SELECTION_CEILING - totalWeight);
     }
 
-    private static void validateAddress(String address) {
+    static void validateAddress(String address) {
+        String canonicalAddress;
         try {
-            Address.fromString(Config.baseCurrencyNetworkParameters(), address);
+            canonicalAddress = Address.fromString(Config.baseCurrencyNetworkParameters(), address).toString();
         } catch (IllegalArgumentException exception) {
             throw new IllegalArgumentException("Invalid BTC fee receiver configuration. Address is invalid: " + address, exception);
+        }
+        // The check of fee transactions compares strings, so an upper case Bech32 address would never match
+        if (!canonicalAddress.equals(address)) {
+            throw new IllegalArgumentException("Invalid BTC fee receiver configuration. Use " + canonicalAddress + " instead of " + address);
         }
     }
 

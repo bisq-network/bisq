@@ -37,7 +37,7 @@ import lombok.Getter;
 public class BtcFeeReceiverList {
     // Entries of the form address#fraction
     private final List<String> receivers;
-    // Receive no fees anymore, but the fee tx of an open offer may have paid them
+    // Plain addresses. Receive no fees anymore, but the fee tx of an open offer may have paid them
     private final List<String> formerReceivers;
 
     @Inject
@@ -53,6 +53,7 @@ public class BtcFeeReceiverList {
     public BtcFeeReceiverList(List<String> receivers, List<String> formerReceivers) {
         this.receivers = List.copyOf(receivers);
         this.formerReceivers = List.copyOf(formerReceivers);
+        this.formerReceivers.forEach(BtcFeeReceiverService::validateAddress);
     }
 
     public List<String> getKnownAddresses() {

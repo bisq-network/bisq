@@ -25,6 +25,7 @@ import bisq.common.config.Config;
 import com.google.common.primitives.Longs;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Random;
 import java.util.random.RandomGenerator;
@@ -48,6 +49,8 @@ public class BtcFeeReceiverServiceTest {
     private static final String UNLISTED_ADDRESS = "unlistedAddress";
     private static final String ADDRESS_1 = "1BoatSLRHtKNngkdXEeobR76b53LETtpyT";
     private static final String ADDRESS_2 = "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa";
+    private static final String BECH32_ADDRESS = "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4";
+    private static final String TESTNET_ADDRESS = "mipcBbFg9gMiCh81Kj8tqqdgoZub1ZJRfn";
 
     @Test
     public void testGetRandomIndex() {
@@ -122,9 +125,9 @@ public class BtcFeeReceiverServiceTest {
     @Test
     public void parsePlainReceiversUsesLegacyUniformSelection() {
         BtcFeeReceiverService.FeeReceiverConfig config = BtcFeeReceiverService.parseBtcFeeReceiverAddresses(
-                List.of("address1", "address2"));
+                List.of(ADDRESS_1, ADDRESS_2));
 
-        assertEquals(List.of("address1", "address2"), config.getReceiverAddresses());
+        assertEquals(List.of(ADDRESS_1, ADDRESS_2), config.getReceiverAddresses());
         assertEquals(List.of(1L, 1L), config.getReceiverWeights());
         assertEquals(0L, config.getBurningManReceiverWeight());
     }
@@ -172,6 +175,27 @@ public class BtcFeeReceiverServiceTest {
     @Test
     public void failsAtStartupWithAnInvalidReceiverList() {
         assertThrows(IllegalArgumentException.class, () -> newService(List.of(ADDRESS_1 + "#2"), List.of()));
+        assertThrows(IllegalArgumentException.class, () -> newService(List.of("not-an-address"), List.of()));
+        assertThrows(IllegalArgumentException.class, () -> newService(List.of(TESTNET_ADDRESS), List.of()));
+    }
+
+    @Test
+    public void failsAtStartupWithAnInvalidFormerReceiver() {
+        assertThrows(IllegalArgumentException.class, () -> new BtcFeeReceiverList(List.of(), List.of("not-an-address")));
+        assertThrows(IllegalArgumentException.class, () -> new BtcFeeReceiverList(List.of(), List.of(TESTNET_ADDRESS)));
+        // Moved from the receivers without removing the fraction
+        assertThrows(IllegalArgumentException.class, () -> new BtcFeeReceiverList(List.of(), List.of(ADDRESS_1 + "#0.2")));
+    }
+
+    // Block explorers report Bech32 addresses in lower case, and the check of fee transactions compares strings
+    @Test
+    public void failsAtStartupWithAnUpperCaseBech32Address() {
+        String upperCaseAddress = BECH32_ADDRESS.toUpperCase(Locale.ENGLISH);
+
+        assertEquals(List.of(BECH32_ADDRESS), new BtcFeeReceiverList(List.of(), List.of(BECH32_ADDRESS)).getKnownAddresses());
+        assertThrows(IllegalArgumentException.class, () -> newService(List.of(upperCaseAddress), List.of()));
+        assertThrows(IllegalArgumentException.class, () -> newService(List.of(upperCaseAddress + "#0.2"), List.of()));
+        assertThrows(IllegalArgumentException.class, () -> new BtcFeeReceiverList(List.of(), List.of(upperCaseAddress)));
     }
 
     // A change of who receives the trade fees of all users has to change this test as well
