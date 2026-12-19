@@ -77,7 +77,7 @@ gradle.properties @HenrikJannsen @alvasw
 
 # Installer packaging, signing keys and update verification.
 /desktop/package/ @HenrikJannsen @alvasw
-/desktop/src/main/resources/keys/ @HenrikJannsen @alvasw
+/core/src/main/resources/keys/ @HenrikJannsen @alvasw
 /desktop/src/main/resources/version.txt @HenrikJannsen @alvasw
 /desktop/src/test/resources/downloadUpdate/ @HenrikJannsen @alvasw
 /reproducible-build/ @HenrikJannsen @alvasw

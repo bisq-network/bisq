@@ -481,7 +481,7 @@ workflow for it in this repository.
 
 `desktop/package/signingkey.asc` holds the identifier of the key that was used. The public keys are
 stored twice and must be identical in both places: `desktop/package/<id>.asc` and
-`desktop/src/main/resources/keys/<id>.asc`.
+`core/src/main/resources/keys/<id>.asc`.
 
 ---
 
