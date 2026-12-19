@@ -181,6 +181,11 @@ the first notice is published.
   only the network filter and the ban list of the next release can add such bans.
 - The text which a PGP key signs contains only the hash of the notice. The signer relies on the
   window for which entries the hash stands.
+- A node notice can name every node of a kind, as the network filter can. The window lists the
+  addresses, but it does not say that no other node of the kind is left. Without a Bitcoin node of the
+  release, the wallet connects to the public Bitcoin network from the next start on. A limit belongs to
+  the selection of the nodes, where it counts for every source of a ban. The maintainers have not
+  decided about one.
 - Nodes store and relay a notice which they do not accept, as they do with alerts and filters. The P2P
   network limits only the size of an entry and how many entries a node returns to a request.
 - A peer that is the only source of a node can withhold a notice. The node then keeps the older one.

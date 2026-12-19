@@ -208,7 +208,8 @@ Before the first notice is published, the seed nodes must run a release with not
 gets the stored notices from the seed nodes, and a seed node of an earlier version has none.
 
 A release which turns off the network filter needs at least one key for each type of notice. Without a key
-for trade notices, a trader can be banned only with the next release.
+for trade notices, a trader can be banned only with the next release. The steps before such a release are in
+[filter-and-deny-list.md](filter-and-deny-list.md#signed-network-filter).
 
 ### 2.7 Audit the bundled resources
 

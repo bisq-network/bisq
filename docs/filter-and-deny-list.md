@@ -55,6 +55,14 @@ The node then treats every filter as with `--ignoreNetworkFilter=true` (see belo
 relays filters, so older versions keep applying them until they are updated. The filter stays on until the
 maintainers decide otherwise; publishing an empty filter is the other way to end its effect, also for older versions.
 
+Before a release turns the filter off:
+
+* Publish a software notice with the stops of the active filter which are still needed, for example of the API or of
+  the auto-confirmation. They end for the nodes of this release unless their users accept such a notice.
+* Keep the minimum version for trading (`disableTradeBelowVersion`) in the published filter, also if it is otherwise
+  empty. It keeps versions out of trades which do not know notices, see the reasons for rule 7 in
+  [notice-effects.md](specifications/application/notice-effects.md).
+
 Only one active network filter is used. `FilterManager` accepts signed filters from trusted developer keys, rejects signatures that do not verify, rejects filters too far in the future, and prefers the newest valid filter by creation date, whichever trusted key signed it.
 
 Some filter node settings are persisted into the local options file because they must be available before the next P2P or wallet startup:
@@ -127,8 +135,8 @@ own keys in `NoticeSigners`, and one signature of one of them is enough. The rul
 * Every newer software notice, also one with the same entries, asks the users again who have rejected a stop without a
   version. Their new trades pause until they answer, unless they have chosen to carry on.
 * Before a release removes a key from `NoticeSigners`, publish every current notice which that key has signed again
-  with another key of its type. A node of the new release drops a stored notice whose signer is no longer listed, and would then
-  accept an older notice of a remaining signer which is still in the P2P network.
+  with another key of its type. A node of the new release drops a stored notice whose signer is no longer listed,
+  and would then accept an older notice of a remaining signer which is still in the P2P network.
 
 ## Startup behavior
 
