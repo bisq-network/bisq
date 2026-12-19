@@ -488,14 +488,6 @@ public class FilterManager {
                                 PaymentAccountFilterMatcher.matches(paymentAccountPayload, paymentAccountFilter));
     }
 
-    public boolean isDelayedPayoutPaymentAccount(PaymentAccountPayload paymentAccountPayload) {
-        return getFilter() != null &&
-                paymentAccountPayload != null &&
-                getFilter().getDelayedPayoutPaymentAccounts().stream()
-                        .anyMatch(paymentAccountFilter ->
-                                PaymentAccountFilterMatcher.matches(paymentAccountPayload, paymentAccountFilter));
-    }
-
     public boolean isWitnessSignerPubKeyBanned(String witnessSignerPubKeyAsHex) {
         return getFilter() != null &&
                 getFilter().getBannedAccountWitnessSignerPubKeys() != null &&
