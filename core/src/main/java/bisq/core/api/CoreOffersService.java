@@ -376,6 +376,7 @@ class CoreOffersService {
                                     Consumer<String> errorHandler) {
         coreWalletsService.verifyWalletsAreAvailable();
         coreWalletsService.verifyEncryptedWalletIsUnlocked();
+        coreWalletsService.verifyDaoStateIsReadyAndInSync();
 
         String currencyCode = "BSQ";
         String offerId = getRandomOfferId();
@@ -409,6 +410,7 @@ class CoreOffersService {
                              Consumer<String> errorHandler) {
         coreWalletsService.verifyWalletsAreAvailable();
         coreWalletsService.verifyEncryptedWalletIsUnlocked();
+        coreWalletsService.verifyDaoStateIsReadyAndInSync();
         offerUtil.maybeSetFeePaymentCurrencyPreference(makerFeeCurrencyCode);
 
         PaymentAccount paymentAccount = user.getPaymentAccount(paymentAccountId);

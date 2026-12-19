@@ -22,7 +22,8 @@ application. If the hash of a seed node is wrong, the DAO state of the node can 
 resync does not help as long as that seed node answers: the operator of the seed node fixes it, and
 the blocked actions become available again with the next restart of the application. Before initial
 parsing is complete the node does not know whether its state is in sync, and this specification does
-not apply.
+not apply. Creating, duplicating, cloning or taking an offer is blocked then as well, with a text which
+asks the user to wait, see [`../offer/create-offer-preconditions.md`](../offer/create-offer-preconditions.md).
 
 ## Warning
 
@@ -43,7 +44,7 @@ hard to use while the actions that depend on the DAO state stayed available.
 
 While the condition holds, the following actions do not start. The user gets the warning instead:
 
-- creating, cloning or taking an offer, including BSQ swap offers;
+- creating, duplicating, cloning or taking an offer, including BSQ swap offers;
 - publishing a DAO transaction: a proposal, a blind vote, a bond lockup or unlock, a proof of burn,
   a Burning Man burn, or an asset listing fee;
 - sending BSQ or BTC from the BSQ wallet.
@@ -64,11 +65,11 @@ moving BTC or from acting on running trades.
 
 ## Not covered
 
-- The API does not use this gate. Before it takes an offer it checks the DAO state by a rule of its
-  own, see [`../offer/take-offer-preconditions.md`](../offer/take-offer-preconditions.md). For its other
-  actions only the checks of the trade protocol apply.
+- The API does not use this gate. Before it creates or takes an offer it checks the DAO state by rules of
+  its own, see [`../offer/create-offer-preconditions.md`](../offer/create-offer-preconditions.md) and
+  [`../offer/take-offer-preconditions.md`](../offer/take-offer-preconditions.md). For its other actions
+  only the checks of the trade protocol apply.
 - The automatic vote reveal is not blocked: blocking it would lose the vote of the user.
 - Editing an offer and activating a deactivated offer are not blocked. A maker whose DAO state is
   not in sync rejects the takers of the offer.
-- This gate blocks nothing while initial DAO parsing is not complete. The trade protocol still does
-  not start a trade then.
+- This gate blocks no DAO transaction while initial DAO parsing is not complete.

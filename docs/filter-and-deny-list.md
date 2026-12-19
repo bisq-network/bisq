@@ -9,7 +9,7 @@ Use `FilterPolicyService` for policy decisions in application code. It merges th
 
 ## Signed network filter
 
-The signed network filter is mutable operational policy. Privileged developers publish it through the filter window. It can ban offers, trading peers, network peers, currencies, payment methods, payment account data, witness signer keys, mediators, refund agents, infrastructure nodes, minimum fees, PoW settings, API or mempool validation, BSQ swaps, auto-confirm, and DAO/trading versions.
+The signed network filter is mutable operational policy. Privileged developers publish it through the filter window. It can ban offers, trading peers, network peers, currencies, payment methods, payment account data, witness signer keys, mediators, refund agents, infrastructure nodes, PoW settings, API or mempool validation, BSQ swaps, auto-confirm, and DAO/trading versions.
 
 Some fields of the filter are kept for older versions and have no effect in this version. The filter window has
 no input for them:
@@ -17,6 +17,10 @@ no input for them:
 * `btcFeeReceiverAddresses`: who receives trade fees in BTC besides the Burning Men is part of the release, see
   [btc-fee-receiver-routing.md](burningman/btc-fee-receiver-routing.md). A filter published with the filter window
   carries the receivers of the release, so that older versions pay and accept the same receivers.
+
+* `makerFeeBtc`, `takerFeeBtc`, `makerFeeBsq` and `takerFeeBsq`: the trade fees are DAO parameters only, see
+  [trade-fee-rate.md](specifications/trade/trade-fee-rate.md). A filter published with the filter window sets no
+  trade fees, so that older versions use the ones of the DAO as well.
 
 Only one active network filter is used. `FilterManager` accepts signed filters from trusted developer keys, rejects signatures that do not verify, rejects filters too far in the future, and prefers the newest valid filter by creation date.
 

@@ -25,6 +25,7 @@ import bisq.core.dao.state.model.blockchain.Block;
 import bisq.core.filter.Filter;
 import bisq.core.filter.FilterManager;
 import bisq.core.filter.FilterPolicyService;
+import bisq.core.locale.Res;
 import bisq.core.monetary.Price;
 import bisq.core.offer.Offer;
 import bisq.core.offer.OfferBookService;
@@ -238,6 +239,16 @@ public class OpenBsqSwapOfferService {
                                   Runnable resultHandler,
                                   ErrorMessageHandler errorMessageHandler) {
         checkArgument(offer.isBsqSwapOffer());
+
+        // The trade fee and the trade limit of the offer come from the DAO state
+        if (!daoFacade.isDaoStateReadyAndInSync()) {
+            String errorMessage = Res.get("popup.warning.daoStateNotReady");
+            // The create offer screen shows the error of the offer, not the one of the handler
+            offer.setErrorMessage(errorMessage);
+            errorMessageHandler.handleErrorMessage(errorMessage);
+            return;
+        }
+
         PlaceBsqSwapOfferModel model = new PlaceBsqSwapOfferModel(offer, offerBookService);
         PlaceBsqSwapOfferProtocol protocol = new PlaceBsqSwapOfferProtocol(model,
                 () -> {

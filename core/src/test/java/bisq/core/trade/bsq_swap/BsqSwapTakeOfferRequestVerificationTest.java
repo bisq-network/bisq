@@ -20,7 +20,6 @@ package bisq.core.trade.bsq_swap;
 import bisq.core.dao.governance.param.Param;
 import bisq.core.dao.governance.period.PeriodService;
 import bisq.core.dao.state.DaoStateService;
-import bisq.core.filter.FilterManager;
 import bisq.core.offer.Offer;
 import bisq.core.offer.OfferDirection;
 import bisq.core.offer.OfferMaker;
@@ -349,9 +348,7 @@ class BsqSwapTakeOfferRequestVerificationTest {
     private static FeeService configureFeeService(long txFeePerVbyte) {
         DaoStateService daoStateService = mock(DaoStateService.class);
         PeriodService periodService = mock(PeriodService.class);
-        FilterManager filterManager = mock(FilterManager.class);
         when(periodService.getChainHeight()).thenReturn(CHAIN_HEIGHT);
-        when(filterManager.getFilter()).thenReturn(null);
 
         when(daoStateService.getParamValueAsCoin(Param.DEFAULT_MAKER_FEE_BSQ, CHAIN_HEIGHT))
                 .thenReturn(Coin.valueOf(MAKER_FEE));
@@ -363,7 +360,6 @@ class BsqSwapTakeOfferRequestVerificationTest {
                 .thenReturn(Coin.valueOf(TAKER_FEE));
 
         FeeService feeService = new FeeService(daoStateService, periodService);
-        feeService.onAllServicesInitialized(filterManager);
         feeService.updateFeeInfo(txFeePerVbyte, txFeePerVbyte);
         return feeService;
     }

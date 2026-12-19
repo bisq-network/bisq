@@ -18,8 +18,6 @@
 package bisq.core.fee;
 
 import bisq.core.dao.state.DaoStateService;
-import bisq.core.filter.Filter;
-import bisq.core.filter.FilterManager;
 import bisq.core.provider.mempool.FeeValidationStatus;
 import bisq.core.provider.mempool.TxValidator;
 
@@ -39,9 +37,7 @@ import static org.hamcrest.CoreMatchers.is;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.doReturn;
-import static org.mockito.Mockito.mock;
 
 @ExtendWith(MockitoExtension.class)
 public class MakerFeeBtcValidationTests {
@@ -50,15 +46,13 @@ public class MakerFeeBtcValidationTests {
 
     @Mock
     private DaoStateService daoStateService;
-    @Mock
-    private FilterManager filterManager;
     private TxValidator txValidator;
 
     @BeforeEach
     void setup() {
         String txId = "e3607e971ead7d03619e3a9eeaa771ed5adba14c448839e0299f857f7bb4ec07";
         txValidator = new TxValidator(daoStateService, txId,
-                Coin.valueOf(100000), true, 143, filterManager);
+                Coin.valueOf(100000), true, 143);
     }
 
     @Test
@@ -70,7 +64,6 @@ public class MakerFeeBtcValidationTests {
     @Test
     void makerExactFeeMatchBtcTest() {
         doReturn(Coin.valueOf(5000)).when(daoStateService).getParamValueAsCoin(any(), anyInt());
-        doReturn(Coin.valueOf(5000)).when(daoStateService).getParamValueAsCoin(any(), anyString());
 
         TxValidator txValidator1 = txValidator.parseJsonValidateMakerFeeTx(VALID_MAKER_FEE_JSON_RESPONSE, BTC_FEE_RECEIVERS);
         assertThat(txValidator1.getStatus(), is(FeeValidationStatus.ACK_FEE_OK));
@@ -79,7 +72,6 @@ public class MakerFeeBtcValidationTests {
     @Test
     void makerHigherBtcFeeThanExpected() {
         doReturn(Coin.valueOf(4000)).when(daoStateService).getParamValueAsCoin(any(), anyInt());
-        doReturn(Coin.valueOf(4000)).when(daoStateService).getParamValueAsCoin(any(), anyString());
 
         TxValidator txValidator1 = txValidator.parseJsonValidateMakerFeeTx(VALID_MAKER_FEE_JSON_RESPONSE, BTC_FEE_RECEIVERS);
         assertThat(txValidator1.getStatus(), is(FeeValidationStatus.ACK_FEE_OK));
@@ -88,57 +80,15 @@ public class MakerFeeBtcValidationTests {
     @Test
     void makerLowerButWithinToleranceBtcFee() {
         doReturn(Coin.valueOf(5001)).when(daoStateService).getParamValueAsCoin(any(), anyInt());
-        doReturn(Coin.valueOf(5001)).when(daoStateService).getParamValueAsCoin(any(), anyString());
 
         TxValidator txValidator1 = txValidator.parseJsonValidateMakerFeeTx(VALID_MAKER_FEE_JSON_RESPONSE, BTC_FEE_RECEIVERS);
         assertThat(txValidator1.getStatus(), is(FeeValidationStatus.ACK_FEE_OK));
     }
 
     @Test
-    void makerPassFilterFeeCheck() {
-        doReturn(Coin.valueOf(10_000), Coin.valueOf(5_000)).when(daoStateService).getParamValueAsCoin(any(), anyInt());
-        doReturn(Coin.valueOf(10_000), Coin.valueOf(5_000)).when(daoStateService).getParamValueAsCoin(any(), anyString());
-
-        Filter filter = mock(Filter.class);
-        doReturn(5_000_000L).when(filter).getMakerFeeBtc();
-        doReturn(filter).when(filterManager).getFilter();
-
-        TxValidator txValidator1 = txValidator.parseJsonValidateMakerFeeTx(VALID_MAKER_FEE_JSON_RESPONSE, BTC_FEE_RECEIVERS);
-        assertThat(txValidator1.getStatus(), is(FeeValidationStatus.ACK_FEE_OK));
-    }
-
-    @Test
-    void makerFailFilterFeeCheck() {
+    void makerFeeTooLow() {
         doReturn(Coin.valueOf(10_000)).when(daoStateService).getParamValueAsCoin(any(), anyInt());
-        doReturn(Coin.valueOf(10_000)).when(daoStateService).getParamValueAsCoin(any(), anyString());
 
-        Filter filter = mock(Filter.class);
-        doReturn(10_000_000L).when(filter).getMakerFeeBtc();
-        doReturn(filter).when(filterManager).getFilter();
-
-        TxValidator txValidator1 = txValidator.parseJsonValidateMakerFeeTx(VALID_MAKER_FEE_JSON_RESPONSE, BTC_FEE_RECEIVERS);
-        assertThat(txValidator1.getStatus(), is(FeeValidationStatus.NACK_MAKER_FEE_TOO_LOW));
-    }
-
-    @Test
-    void makerNoFilterFeeMatchesDifferentDaoParameter() {
-        doReturn(Coin.valueOf(10_000), Coin.valueOf(5_000)).when(daoStateService).getParamValueAsCoin(any(), anyInt());
-        doReturn(Coin.valueOf(10_000), Coin.valueOf(5_000)).when(daoStateService).getParamValueAsCoin(any(), anyString());
-
-        doReturn(null).when(filterManager).getFilter();
-        doReturn(List.of(Coin.valueOf(5_000))).when(daoStateService).getParamChangeList(any());
-
-        TxValidator txValidator1 = txValidator.parseJsonValidateMakerFeeTx(VALID_MAKER_FEE_JSON_RESPONSE, BTC_FEE_RECEIVERS);
-        assertThat(txValidator1.getStatus(), is(FeeValidationStatus.ACK_FEE_OK));
-    }
-
-    @Test
-    void makerNoFilterFeeTooLow() {
-        doReturn(Coin.valueOf(10_000)).when(daoStateService).getParamValueAsCoin(any(), anyInt());
-        doReturn(Coin.valueOf(10_000)).when(daoStateService).getParamValueAsCoin(any(), anyString());
-
-        doReturn(null).when(filterManager).getFilter();
-        doReturn(List.of(Coin.valueOf(5_000))).when(daoStateService).getParamChangeList(any());
 
         TxValidator txValidator1 = txValidator.parseJsonValidateMakerFeeTx(VALID_MAKER_FEE_JSON_RESPONSE, BTC_FEE_RECEIVERS);
         assertThat(txValidator1.getStatus(), is(FeeValidationStatus.NACK_MAKER_FEE_TOO_LOW));

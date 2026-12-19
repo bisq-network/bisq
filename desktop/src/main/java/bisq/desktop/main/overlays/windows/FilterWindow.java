@@ -31,17 +31,11 @@ import bisq.core.filter.FilterManager;
 import bisq.core.filter.PaymentAccountFilter;
 import bisq.core.filter.PaymentAccountFilterMatcher;
 import bisq.core.locale.Res;
-import bisq.core.util.FormattingUtils;
-import bisq.core.util.ParsingUtils;
-import bisq.core.util.coin.BsqFormatter;
-import bisq.core.util.coin.CoinFormatter;
 
 import bisq.common.UserThread;
 import bisq.common.app.DevEnv;
 import bisq.common.config.Config;
 import bisq.common.util.Tuple2;
-
-import org.bitcoinj.core.Coin;
 
 import com.google.inject.Inject;
 
@@ -75,21 +69,15 @@ import static bisq.desktop.util.FormBuilder.addTitledGroupBg;
 public class FilterWindow extends Overlay<FilterWindow> {
     private final FilterManager filterManager;
     private final BtcFeeReceiverList btcFeeReceiverList;
-    private final BsqFormatter bsqFormatter;
-    private final CoinFormatter btcFormatter;
     private final boolean useDevPrivilegeKeys;
     private ScrollPane scrollPane;
 
     @Inject
     public FilterWindow(FilterManager filterManager,
                         BtcFeeReceiverList btcFeeReceiverList,
-                        BsqFormatter bsqFormatter,
-                        @Named(FormattingUtils.BTC_FORMATTER_KEY) CoinFormatter btcFormatter,
                         @Named(Config.USE_DEV_PRIVILEGE_KEYS) boolean useDevPrivilegeKeys) {
         this.filterManager = filterManager;
         this.btcFeeReceiverList = btcFeeReceiverList;
-        this.bsqFormatter = bsqFormatter;
-        this.btcFormatter = btcFormatter;
         this.useDevPrivilegeKeys = useDevPrivilegeKeys;
         type = Type.Attention;
     }
@@ -240,18 +228,6 @@ public class FilterWindow extends Overlay<FilterWindow> {
         CheckBox disablePowMessage = addLabelCheckBox(gridPane, ++rowIndex,
                 Res.get("filterWindow.disablePowMessage"));
 
-        // Fees
-        addFilterWindowGroup(4, Res.get("filterWindow.group.fees"));
-        InputTextField makerFeeBtcTF = addInputTextField(gridPane, rowIndex,
-                Res.get("filterWindow.makerFeeBtc"), Layout.TWICE_FIRST_ROW_DISTANCE).second;
-        InputTextField takerFeeBtcTF = addInputTextField(gridPane, ++rowIndex,
-                Res.get("filterWindow.takerFeeBtc")).second;
-        InputTextField makerFeeBsqTF = addInputTextField(gridPane, ++rowIndex,
-                Res.get("filterWindow.makerFeeBsq")).second;
-        InputTextField takerFeeBsqTF = addInputTextField(gridPane, ++rowIndex,
-                Res.get("filterWindow.takerFeeBsq")).second;
-
-
         addFilterWindowGroup(1, Res.get("filterWindow.group.auth"));
         InputTextField keyTF = addInputTextField(gridPane, rowIndex,
                 Res.get("shared.unlock"), Layout.TWICE_FIRST_ROW_DISTANCE).second;
@@ -295,10 +271,6 @@ public class FilterWindow extends Overlay<FilterWindow> {
             disablePowMessage.setSelected(filter.isDisablePowMessage());
             powDifficultyTF.setText(String.valueOf(filter.getPowDifficulty()));
 
-            makerFeeBtcTF.setText(btcFormatter.formatCoin(Coin.valueOf(filter.getMakerFeeBtc())));
-            takerFeeBtcTF.setText(btcFormatter.formatCoin(Coin.valueOf(filter.getTakerFeeBtc())));
-            makerFeeBsqTF.setText(bsqFormatter.formatBSQSatoshis(filter.getMakerFeeBsq()));
-            takerFeeBsqTF.setText(bsqFormatter.formatBSQSatoshis(filter.getTakerFeeBsq()));
             setupPaymentAccountFilterFields(delayedPayoutPlainTF,
                     delayedPayoutTF,
                     filterManager.getDevFilterDelayedPayoutPaymentAccountPreimages(),
@@ -350,10 +322,11 @@ public class FilterWindow extends Overlay<FilterWindow> {
                             disablePowMessage.isSelected(),
                             Double.parseDouble(powDifficultyTF.getText()),
                             readAsList(enabledPowVersionsTF).stream().map(Integer::parseInt).collect(Collectors.toList()),
-                            ParsingUtils.parseToCoin(makerFeeBtcTF.getText(), btcFormatter).value,
-                            ParsingUtils.parseToCoin(takerFeeBtcTF.getText(), btcFormatter).value,
-                            ParsingUtils.parseToCoin(makerFeeBsqTF.getText(), bsqFormatter).value,
-                            ParsingUtils.parseToCoin(takerFeeBsqTF.getText(), bsqFormatter).value,
+                            // No trade fees, so that older versions use the ones of the DAO as this version does
+                            0,
+                            0,
+                            0,
+                            0,
                             readAsHashedPaymentAccountFiltersList(delayedPayoutTF),
                             readAsList(addedBtcNodesTF),
                             readAsList(addedSeedNodesTF),

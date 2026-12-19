@@ -1005,7 +1005,12 @@ public class GUIUtil {
         return true;
     }
 
-    // Gate for actions which create or take an offer or publish a DAO transaction
+    // Gate for actions which create or take an offer
+    public static boolean isDaoStateReadyAndInSyncOrShowPopup() {
+        return checkNotNull(daoPresentation, "daoPresentation must be set").isDaoStateReadyAndInSyncOrShowPopup();
+    }
+
+    // Gate for actions which publish a DAO transaction
     public static boolean isDaoStateInSyncOrShowPopup() {
         return checkNotNull(daoPresentation, "daoPresentation must be set").isDaoStateInSyncOrShowPopup();
     }
@@ -1013,7 +1018,7 @@ public class GUIUtil {
     public static boolean canCreateOrTakeOfferOrShowPopup(User user,
                                                           Navigation navigation,
                                                           @Nullable TradeCurrency currency) {
-        if (!isDaoStateInSyncOrShowPopup()) {
+        if (!isDaoStateReadyAndInSyncOrShowPopup()) {
             return false;
         }
 

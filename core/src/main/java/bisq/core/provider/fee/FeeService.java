@@ -20,16 +20,12 @@ package bisq.core.provider.fee;
 import bisq.core.dao.governance.param.Param;
 import bisq.core.dao.governance.period.PeriodService;
 import bisq.core.dao.state.DaoStateService;
-import bisq.core.filter.DenyList;
-import bisq.core.filter.FilterManager;
-import bisq.core.filter.FilterPolicyService;
 import bisq.core.util.Validator;
 
 import bisq.common.config.Config;
 
 import org.bitcoinj.core.Coin;
 
-import com.google.common.annotations.VisibleForTesting;
 import com.google.inject.Inject;
 
 import javafx.beans.property.IntegerProperty;
@@ -57,31 +53,9 @@ public class FeeService {
     public static final long MIN_TRADE_TX_FEE_RATE = 2;
     private static DaoStateService daoStateService;
     private static PeriodService periodService;
-    private static FilterPolicyService filterPolicyService = null;
 
     private static Coin getFeeFromParamAsCoin(Param param) {
-        // if specified, filter values take precedence
-        Coin fromFilter = getFilterFromParamAsCoin(param);
-        if (fromFilter.isGreaterThan(Coin.ZERO)) {
-            return fromFilter;
-        }
         return daoStateService != null && periodService != null ? daoStateService.getParamValueAsCoin(param, periodService.getChainHeight()) : Coin.ZERO;
-    }
-
-    private static Coin getFilterFromParamAsCoin(Param param) {
-        if (filterPolicyService == null) {
-            return Coin.ZERO;
-        }
-        if (param == Param.DEFAULT_MAKER_FEE_BTC) {
-            return filterPolicyService.getFeeFromFilter(true, true).orElse(Coin.ZERO);
-        } else if (param == Param.DEFAULT_TAKER_FEE_BTC) {
-            return filterPolicyService.getFeeFromFilter(false, true).orElse(Coin.ZERO);
-        } else if (param == Param.DEFAULT_MAKER_FEE_BSQ) {
-            return filterPolicyService.getFeeFromFilter(true, false).orElse(Coin.ZERO);
-        } else if (param == Param.DEFAULT_TAKER_FEE_BSQ) {
-            return filterPolicyService.getFeeFromFilter(false, false).orElse(Coin.ZERO);
-        }
-        return Coin.ZERO;
     }
 
     public static Coin getMakerFeePerBtc(boolean currencyForFeeIsBtc) {
@@ -127,19 +101,6 @@ public class FeeService {
     ///////////////////////////////////////////////////////////////////////////////////////////
     // API
     ///////////////////////////////////////////////////////////////////////////////////////////
-
-    public void onAllServicesInitialized(FilterPolicyService providedFilterPolicyService) {
-        filterPolicyService = providedFilterPolicyService;
-    }
-
-    // Test-only: wraps a FilterManager in a FilterPolicyService backed by an empty DenyList so existing
-    // tests can pass a mock without constructing the full policy graph. Production code uses the
-    // FilterPolicyService overload above.
-    @VisibleForTesting
-    public void onAllServicesInitialized(FilterManager providedFilterManager) {
-        filterPolicyService = new FilterPolicyService(DenyList.empty(), providedFilterManager);
-    }
-
 
     public Coin getTxFee(int vsizeInVbytes) {
         return getTxFeePerVbyte().multiply(vsizeInVbytes);

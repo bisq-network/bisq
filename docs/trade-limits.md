@@ -61,8 +61,8 @@ reaches the hard cap of `0.500 BTC` only after a DAO vote sets
 A node reads the DAO value at its own DAO chain height. While its DAO state is
 below block 950827, for example during a resync from genesis, it reads an
 earlier value (`2 BTC`, `1 BTC` or `0.5 BTC`), which the hard cap clamps to
-`0.500 BTC`. Taking an offer and answering a take request need a DAO state in
-sync with the seed nodes; creating an offer does not.
+`0.500 BTC`. Creating an offer, taking an offer and answering a take request
+need a DAO state in sync with the seed nodes.
 
 ## Calculation Flow
 

@@ -20,10 +20,7 @@ package bisq.core.provider.mempool;
 import bisq.core.dao.governance.param.Param;
 import bisq.core.dao.state.DaoStateService;
 import bisq.core.dao.state.model.blockchain.Tx;
-import bisq.core.filter.Filter;
-import bisq.core.filter.FilterManager;
 import bisq.core.trade.DelayedPayoutAddressProvider;
-import bisq.core.util.ParsingUtils;
 import bisq.core.util.coin.BsqFormatter;
 
 import org.bitcoinj.core.Coin;
@@ -153,8 +150,7 @@ public class TxValidatorTest {
         assertFalse(createTxValidator(offerData).validateBsqFeeTx(false).getResult());
 
         log.info("========== test case for UNDERPAID: Expected fee: 1029000 sats BTC, actual fee paid: 441000 sats BTC because they used the default rate of 0.003 should have been 0.007 per BTC");
-        // after 1.6.0 we introduce additional leniency to allow the default rate (which is not stored in the DAO param change list)
-        // after 1.8.0 we use fee values obtained from filter => result=false meaning the user did not pay enough
+        // The default rate of the code counts only until the DAO changes the rate => result=false meaning the user did not pay enough
         offerData = "AKA,6779b7571f21a5a1af01d675bf032b8a3c571416d05345491018cbc2d016e888,147000000,441000,1,676543";
         mempoolData = "{'txid':'6779b7571f21a5a1af01d675bf032b8a3c571416d05345491018cbc2d016e888','version':1,'locktime':0,'vin':[{'txid':'94c36c0a9c5c99844ddfe17ef05a3ebbe94b14d76ee4bed7b00c7d45e681b441','vout':0,'prevout':{'scriptpubkey_address':'bc1qt5uprdzeh9g4el0k9cttn40qzagvpca9q0q6vl','value':177920825},'sequence':4294967295}],'vout':[{'scriptpubkey_address':'19BNi5EpZhgBBWAt5ka7xWpJpX2ZWJEYyq','value':441000},{'scriptpubkey_address':'bc1qxxcl9dz6usrx4z456g6fg8n3u9327hl458d6mx','value':177008388},{'scriptpubkey_address':'bc1qdq0894p2nmg04ceyqgapln6addfl80zy7z36jd','value':467243}],'size':256,'weight':697,'fee':4194,'status':{'confirmed':true,'block_height':676543}}";
         assertFalse(createTxValidator(offerData).parseJsonValidateTakerFeeTx(mempoolData, btcFeeReceivers).getResult());
@@ -251,28 +247,15 @@ public class TxValidatorTest {
 
         Answer<Coin> mockGetFeeRate = invocation ->
                 mockedLookupFeeRate(invocation.getArgument(0), invocation.getArgument(1));
-        Answer<Coin> mockGetParamValueAsCoin = invocation ->
-                mockedGetParamValueAsCoin(invocation.getArgument(0), invocation.getArgument(1));
-        Answer<List<Coin>> mockGetParamChangeList = invocation ->
-                mockedGetParamChangeList(invocation.getArgument(0));
         Answer<Optional<Tx>> mockGetBsqTx = invocation ->
                 Optional.of(mockedTx);
         Answer<Long> mockGetBurntBsq = invocation ->
                 feePaid;
         when(mockedDaoStateService.getParamValueAsCoin(Mockito.any(Param.class), Mockito.anyInt())).thenAnswer(mockGetFeeRate);
-        when(mockedDaoStateService.getParamValueAsCoin(Mockito.any(Param.class), Mockito.anyString())).thenAnswer(mockGetParamValueAsCoin);
-        when(mockedDaoStateService.getParamChangeList(Mockito.any())).thenAnswer(mockGetParamChangeList);
         when(mockedDaoStateService.getTx(Mockito.any())).thenAnswer(mockGetBsqTx);
         when(mockedTx.getBurntBsq()).thenAnswer(mockGetBurntBsq);
-
-        Filter mockedFilter = mock(Filter.class);
-        when(mockedFilter.getMakerFeeBsq()).thenReturn(1514L);
-        when(mockedFilter.getTakerFeeBsq()).thenReturn(10597L);
-        when(mockedFilter.getMakerFeeBtc()).thenReturn(100000L);
-        when(mockedFilter.getTakerFeeBtc()).thenReturn(700000L);
-        FilterManager filterManager = mock(FilterManager.class);
-        when(filterManager.getFilter()).thenReturn(mockedFilter);
-        return new TxValidator(mockedDaoStateService, txId, Coin.valueOf(amount), isCurrencyForMakerFeeBtc, feePaymentBlockHeight, filterManager);
+        when(mockedTx.getBlockHeight()).thenReturn((int) feePaymentBlockHeight);
+        return new TxValidator(mockedDaoStateService, txId, Coin.valueOf(amount), isCurrencyForMakerFeeBtc, feePaymentBlockHeight);
     }
 
     private Coin mockedLookupFeeRate(Param param, int blockHeight) {
@@ -280,16 +263,10 @@ public class TxValidatorTest {
         LinkedHashMap<Long, String> feeMap = mockedGetFeeRateMap(param);
         for (Map.Entry<Long, String> entry : feeMap.entrySet()) {
             if (blockHeight >= entry.getKey()) {
-                if (param == Param.DEFAULT_MAKER_FEE_BTC || param == Param.DEFAULT_TAKER_FEE_BTC)
-                    return bsqFormatter.parseToBTC(entry.getValue());
-                else
-                    return ParsingUtils.parseToCoin(entry.getValue(), bsqFormatter);
+                return bsqFormatter.parseParamValueToCoin(param, entry.getValue());
             }
         }
-        if (param == Param.DEFAULT_MAKER_FEE_BTC || param == Param.DEFAULT_TAKER_FEE_BTC)
-            return bsqFormatter.parseToBTC(param.getDefaultValue());
-        else
-            return ParsingUtils.parseToCoin(param.getDefaultValue(), bsqFormatter);
+        return bsqFormatter.parseParamValueToCoin(param, param.getDefaultValue());
     }
 
     private LinkedHashMap<Long, String> mockedGetFeeRateMap(Param param) {
@@ -340,20 +317,5 @@ public class TxValidatorTest {
             feeMap.put(585787L, "0.0060");
         }
         return feeMap;
-    }
-
-    private Coin mockedGetParamValueAsCoin(Param param, String paramValue) {
-        BsqFormatter bsqFormatter = new BsqFormatter();
-        return bsqFormatter.parseParamValueToCoin(param, paramValue);
-    }
-
-    private List<Coin> mockedGetParamChangeList(Param param) {
-        BsqFormatter bsqFormatter = new BsqFormatter();
-        List<Coin> retVal = new ArrayList<>();
-        Map<Long, String> feeMap = mockedGetFeeRateMap(param);
-        for (Map.Entry<Long, String> entry : feeMap.entrySet()) {
-            retVal.add(ParsingUtils.parseToCoin(entry.getValue(), bsqFormatter));
-        }
-        return retVal;
     }
 }

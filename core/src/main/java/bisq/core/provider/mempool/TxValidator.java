@@ -20,9 +20,6 @@ package bisq.core.provider.mempool;
 import bisq.core.dao.governance.param.Param;
 import bisq.core.dao.state.DaoStateService;
 import bisq.core.dao.state.model.blockchain.Tx;
-import bisq.core.filter.DenyList;
-import bisq.core.filter.FilterManager;
-import bisq.core.filter.FilterPolicyService;
 
 import bisq.common.util.Tuple2;
 
@@ -34,8 +31,6 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonSyntaxException;
 
-import com.google.common.annotations.VisibleForTesting;
-
 import java.util.List;
 import java.util.Optional;
 
@@ -46,14 +41,17 @@ import lombok.extern.slf4j.Slf4j;
 import org.jetbrains.annotations.Nullable;
 
 import static bisq.core.util.coin.CoinUtil.maxCoin;
+import static bisq.core.util.coin.CoinUtil.minCoin;
 
 @Slf4j
 @Getter
 public class TxValidator {
     private final static double FEE_TOLERANCE = 0.5;     // we expect fees to be at least 50% of target
+    // The payer uses the fee of the time when it creates the fee tx. The tx can get confirmed after the DAO has changed the
+    // fee. Bitcoin nodes drop a tx which stays unconfirmed for 2 weeks.
+    private static final int MAX_BLOCKS_TO_CONFIRM = 2016;
 
     private final DaoStateService daoStateService;
-    private final FilterPolicyService filterPolicyService;
     private long feePaymentBlockHeight; // applicable to maker and taker fees
     private FeeValidationStatus status;
     private final String txId;
@@ -64,46 +62,25 @@ public class TxValidator {
     @Setter
     private String jsonTxt;
 
-    // Test-only constructor. Production code should pass FilterPolicyService directly so deny-list policy applies.
-    @VisibleForTesting
     public TxValidator(DaoStateService daoStateService,
                        String txId,
                        Coin amount,
                        boolean isFeeCurrencyBtc,
-                       long feePaymentBlockHeight,
-                       FilterManager filterManager) {
-        this(daoStateService, txId, amount, isFeeCurrencyBtc, feePaymentBlockHeight,
-                new FilterPolicyService(DenyList.empty(), filterManager));
-    }
-
-    public TxValidator(DaoStateService daoStateService,
-                       String txId,
-                       Coin amount,
-                       boolean isFeeCurrencyBtc,
-                       long feePaymentBlockHeight,
-                       FilterPolicyService filterPolicyService) {
+                       long feePaymentBlockHeight) {
         this.daoStateService = daoStateService;
         this.txId = txId;
         this.amount = amount;
         this.isFeeCurrencyBtc = isFeeCurrencyBtc;
         this.feePaymentBlockHeight = feePaymentBlockHeight;
         this.chainHeight = (long) daoStateService.getChainHeight();
-        this.filterPolicyService = filterPolicyService;
         this.jsonTxt = "";
         this.status = FeeValidationStatus.NOT_CHECKED_YET;
     }
 
-    // Test-only constructor. Production code should pass FilterPolicyService directly so deny-list policy applies.
-    @VisibleForTesting
-    public TxValidator(DaoStateService daoStateService, String txId, FilterManager filterManager) {
-        this(daoStateService, txId, new FilterPolicyService(DenyList.empty(), filterManager));
-    }
-
-    public TxValidator(DaoStateService daoStateService, String txId, FilterPolicyService filterPolicyService) {
+    public TxValidator(DaoStateService daoStateService, String txId) {
         this.daoStateService = daoStateService;
         this.txId = txId;
         this.chainHeight = (long) daoStateService.getChainHeight();
-        this.filterPolicyService = filterPolicyService;
         this.jsonTxt = "";
         this.status = FeeValidationStatus.NOT_CHECKED_YET;
     }
@@ -121,7 +98,7 @@ public class TxValidator {
             if (status.pass()) {
                 status = checkFeeAddressBTC(jsonTxt, btcFeeReceivers);
                 if (status.pass()) {
-                    status = checkFeeAmountBTC(jsonTxt, amount, true, getBlockHeightForFeeCalculation(jsonTxt));
+                    status = checkFeeAmountBTC(jsonTxt, amount, true, getFeePaymentHeight(jsonTxt));
                 }
             }
         } catch (JsonSyntaxException e) {
@@ -147,7 +124,7 @@ public class TxValidator {
                 return endResult(statusStr, FeeValidationStatus.ACK_BSQ_TX_IS_NEW);
             }
         } else {
-            return endResult(statusStr, checkFeeAmountBSQ(tx.get(), amount, isMaker, feePaymentBlockHeight));
+            return endResult(statusStr, checkFeeAmountBSQ(tx.get(), amount, isMaker));
         }
     }
 
@@ -159,7 +136,7 @@ public class TxValidator {
             if (status.pass()) {
                 status = checkFeeAddressBTC(jsonTxt, btcFeeReceivers);
                 if (status.pass()) {
-                    status = checkFeeAmountBTC(jsonTxt, amount, false, getBlockHeightForFeeCalculation(jsonTxt));
+                    status = checkFeeAmountBTC(jsonTxt, amount, false, getFeePaymentHeight(jsonTxt));
                 }
             }
         } catch (JsonSyntaxException e) {
@@ -222,10 +199,10 @@ public class TxValidator {
         long feeValue = jsonFeeValue.getAsLong();
         log.debug("BTC fee: {}", feeValue);
 
-        Param minFeeParam = isMaker ? Param.MIN_MAKER_FEE_BTC : Param.MIN_TAKER_FEE_BTC;
-        Coin expectedFee = calculateFee(tradeAmount,
-                isMaker ? getMakerFeeRateBtc(blockHeight) : getTakerFeeRateBtc(blockHeight),
-                minFeeParam);
+        Coin expectedFee = getExpectedFee(tradeAmount,
+                isMaker ? Param.DEFAULT_MAKER_FEE_BTC : Param.DEFAULT_TAKER_FEE_BTC,
+                isMaker ? Param.MIN_MAKER_FEE_BTC : Param.MIN_TAKER_FEE_BTC,
+                blockHeight);
 
         Coin feeValueAsCoin = Coin.valueOf(feeValue);
         long expectedFeeAsLong = expectedFee.getValue();
@@ -248,33 +225,16 @@ public class TxValidator {
             return FeeValidationStatus.ACK_FEE_OK;
         }
 
-        Optional<Boolean> result = maybeCheckAgainstFeeFromFilter(tradeAmount,
-                isMaker,
-                feeValueAsCoin,
-                minFeeParam,
-                true,
-                description);
-        if (result.isPresent()) {
-            return result.get() ? FeeValidationStatus.ACK_FEE_OK :
-                    isMaker ? FeeValidationStatus.NACK_MAKER_FEE_TOO_LOW : FeeValidationStatus.NACK_TAKER_FEE_TOO_LOW;
-        }
-
-        Param defaultFeeParam = isMaker ? Param.DEFAULT_MAKER_FEE_BTC : Param.DEFAULT_TAKER_FEE_BTC;
-        if (feeExistsUsingDifferentDaoParam(tradeAmount, feeValueAsCoin, defaultFeeParam, minFeeParam)) {
-            log.info("Leniency rule: the fee matches a different DAO parameter {}", description);
-            return FeeValidationStatus.ACK_FEE_OK;
-        }
-
         String feeUnderpaidMessage = "UNDERPAID. " + description;
         log.info(feeUnderpaidMessage);
         return isMaker ? FeeValidationStatus.NACK_MAKER_FEE_TOO_LOW : FeeValidationStatus.NACK_TAKER_FEE_TOO_LOW;
     }
 
-    private FeeValidationStatus checkFeeAmountBSQ(Tx bsqTx, Coin tradeAmount, boolean isMaker, long blockHeight) {
-        Param minFeeParam = isMaker ? Param.MIN_MAKER_FEE_BSQ : Param.MIN_TAKER_FEE_BSQ;
-        long expectedFeeAsLong = calculateFee(tradeAmount,
-                isMaker ? getMakerFeeRateBsq(blockHeight) : getTakerFeeRateBsq(blockHeight),
-                minFeeParam).getValue();
+    private FeeValidationStatus checkFeeAmountBSQ(Tx bsqTx, Coin tradeAmount, boolean isMaker) {
+        long expectedFeeAsLong = getExpectedFee(tradeAmount,
+                isMaker ? Param.DEFAULT_MAKER_FEE_BSQ : Param.DEFAULT_TAKER_FEE_BSQ,
+                isMaker ? Param.MIN_MAKER_FEE_BSQ : Param.MIN_TAKER_FEE_BSQ,
+                bsqTx.getBlockHeight()).getValue();
 
         long feeValue = bsqTx.getBurntBsq();
         log.debug("BURNT BSQ maker fee: {} BSQ ({} sats)", (double) feeValue / 100.0, feeValue);
@@ -294,24 +254,6 @@ public class TxValidator {
         double leniencyCalc = feeValue / (double) expectedFeeAsLong;
         if (leniencyCalc > FEE_TOLERANCE) {
             log.info("Leniency rule: the fee was low, but above {} of what was expected {} {}", FEE_TOLERANCE, leniencyCalc, description);
-            return FeeValidationStatus.ACK_FEE_OK;
-        }
-        Coin feeValueAsCoin = Coin.valueOf(feeValue);
-
-        Optional<Boolean> maybeTestFeeFromFilter = maybeCheckAgainstFeeFromFilter(tradeAmount,
-                isMaker,
-                feeValueAsCoin,
-                minFeeParam,
-                false,
-                description);
-        if (maybeTestFeeFromFilter.isPresent()) {
-            return maybeTestFeeFromFilter.get() ? FeeValidationStatus.ACK_FEE_OK :
-                    isMaker ? FeeValidationStatus.NACK_MAKER_FEE_TOO_LOW : FeeValidationStatus.NACK_TAKER_FEE_TOO_LOW;
-        }
-
-        Param defaultFeeParam = isMaker ? Param.DEFAULT_MAKER_FEE_BSQ : Param.DEFAULT_TAKER_FEE_BSQ;
-        if (feeExistsUsingDifferentDaoParam(tradeAmount, Coin.valueOf(feeValue), defaultFeeParam, minFeeParam)) {
-            log.info("Leniency rule: the fee matches a different DAO parameter {}", description);
             return FeeValidationStatus.ACK_FEE_OK;
         }
 
@@ -371,14 +313,9 @@ public class TxValidator {
         return 0;  // 0 indicates unconfirmed
     }
 
-    // we want the block height applicable for calculating the appropriate expected trading fees
-    // if the tx is not yet confirmed, use current block tip, if tx is confirmed use the block it was confirmed at.
-    private long getBlockHeightForFeeCalculation(String jsonTxt) {
-        // For the maker we set the blockHeightAtOfferCreation from the offer
-        if (feePaymentBlockHeight > 0) {
-            return feePaymentBlockHeight;
-        }
-
+    // The block in which the fee tx is confirmed, or the current block tip if it is not confirmed yet. The block height
+    // in an offer is a statement of the maker, and the maker fee tx of a cloned offer is older than the offer.
+    private long getFeePaymentHeight(String jsonTxt) {
         long txBlockHeight = getTxBlockHeight(jsonTxt);
         if (txBlockHeight > 0) {
             return txBlockHeight;
@@ -410,78 +347,23 @@ public class TxValidator {
         return 0L;  // in mempool, not confirmed yet
     }
 
-    private Coin calculateFee(Coin amount, Coin feeRatePerBtc, Param minFeeParam) {
-        double feePerBtcAsDouble = (double) feeRatePerBtc.value;
+    // The fee at the block of the payment, or the fee before if it rose shortly before. A DAO cycle is longer than
+    // MAX_BLOCKS_TO_CONFIRM, so the fee changes at most once in that time.
+    private Coin getExpectedFee(Coin tradeAmount, Param feeRateParam, Param minFeeParam, long feePaymentHeight) {
+        int height = (int) feePaymentHeight;
+        int earliestHeight = Math.max(0, height - MAX_BLOCKS_TO_CONFIRM);
+        return minCoin(calculateFee(tradeAmount, feeRateParam, minFeeParam, height),
+                calculateFee(tradeAmount, feeRateParam, minFeeParam, earliestHeight));
+    }
+
+    private Coin calculateFee(Coin amount, Param feeRateParam, Param minFeeParam, int height) {
+        double feePerBtcAsDouble = (double) daoStateService.getParamValueAsCoin(feeRateParam, height).value;
         double amountAsDouble = amount != null ? (double) amount.value : 0;
         double btcAsDouble = (double) Coin.COIN.value;
         double fact = amountAsDouble / btcAsDouble;
         Coin feePerBtc = Coin.valueOf(Math.round(feePerBtcAsDouble * fact));
-        Coin minFee = daoStateService.getParamValueAsCoin(minFeeParam, minFeeParam.getDefaultValue());
+        Coin minFee = daoStateService.getParamValueAsCoin(minFeeParam, height);
         return maxCoin(feePerBtc, minFee);
-    }
-
-    private Coin getMakerFeeRateBsq(long blockHeight) {
-        return daoStateService.getParamValueAsCoin(Param.DEFAULT_MAKER_FEE_BSQ, (int) blockHeight);
-    }
-
-    private Coin getTakerFeeRateBsq(long blockHeight) {
-        return daoStateService.getParamValueAsCoin(Param.DEFAULT_TAKER_FEE_BSQ, (int) blockHeight);
-    }
-
-    private Coin getMakerFeeRateBtc(long blockHeight) {
-        return daoStateService.getParamValueAsCoin(Param.DEFAULT_MAKER_FEE_BTC, (int) blockHeight);
-    }
-
-    private Coin getTakerFeeRateBtc(long blockHeight) {
-        return daoStateService.getParamValueAsCoin(Param.DEFAULT_TAKER_FEE_BTC, (int) blockHeight);
-    }
-
-    private Optional<Boolean> maybeCheckAgainstFeeFromFilter(Coin tradeAmount,
-                                                             boolean isMaker,
-                                                             Coin feeValueAsCoin,
-                                                             Param minFeeParam,
-                                                             boolean isBtcFee,
-                                                             String description) {
-        return getFeeFromFilter(isMaker, isBtcFee)
-                .map(feeFromFilter -> {
-                    boolean isValid = testWithFeeFromFilter(tradeAmount, feeValueAsCoin, feeFromFilter, minFeeParam);
-                    if (!isValid) {
-                        log.warn("Fee does not match fee from filter. Fee from filter={}. {}", feeFromFilter, description);
-                    }
-                    return isValid;
-                });
-    }
-
-    private Optional<Coin> getFeeFromFilter(boolean isMaker, boolean isBtcFee) {
-        return filterPolicyService.getFeeFromFilter(isMaker, isBtcFee);
-    }
-
-    private boolean testWithFeeFromFilter(Coin tradeAmount,
-                                          Coin actualFeeValue,
-                                          Coin feeFromFilter,
-                                          Param minFeeParam) {
-        long actualFeeAsLong = actualFeeValue.value;
-        long feeFromFilterAsLong = calculateFee(tradeAmount, feeFromFilter, minFeeParam).value;
-        double deviation = actualFeeAsLong / (double) feeFromFilterAsLong;
-        // It can be that the filter has not been updated immediately after DAO param change, so we need a tolerance
-        // Common change rate is 15-20%
-        return deviation > 0.7;
-    }
-
-    // implements leniency rule of accepting old DAO rate parameters: https://github.com/bisq-network/bisq/issues/5329#issuecomment-803223859
-    // We iterate over all past dao param values and if one of those matches we consider it valid. That covers the non-in-sync cases.
-    private boolean feeExistsUsingDifferentDaoParam(Coin tradeAmount,
-                                                    Coin actualFeeValue,
-                                                    Param defaultFeeParam,
-                                                    Param minFeeParam) {
-        for (Coin daoHistoricalRate : daoStateService.getParamChangeList(defaultFeeParam)) {
-            if (actualFeeValue.equals(calculateFee(tradeAmount, daoHistoricalRate, minFeeParam))) {
-                return true;
-            }
-        }
-        // Finally, check the default rate used when we ask for the fee rate at genesis block height (it is hard coded in the Param enum)
-        Coin defaultRate = daoStateService.getParamValueAsCoin(defaultFeeParam, daoStateService.getGenesisBlockHeight());
-        return actualFeeValue.equals(calculateFee(tradeAmount, defaultRate, minFeeParam));
     }
 
     public TxValidator endResult(FeeValidationStatus status) {

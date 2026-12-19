@@ -41,8 +41,12 @@ public class DaoPresentationTestUtil {
     // A DaoPresentation of a node which has parsed the DAO blockchain and whose DAO state either needs a resync
     // because of a conflict with a seed node or does not.
     public static TestDaoPresentation daoPresentation(boolean inConflictWithSeedNode) {
+        return daoPresentation(true, inConflictWithSeedNode);
+    }
+
+    public static TestDaoPresentation daoPresentation(boolean parseBlockChainComplete, boolean inConflictWithSeedNode) {
         DaoStateService daoStateService = mock(DaoStateService.class);
-        when(daoStateService.isParseBlockChainComplete()).thenReturn(true);
+        when(daoStateService.isParseBlockChainComplete()).thenReturn(parseBlockChainComplete);
         DaoStateMonitoringService daoStateMonitoringService = mock(DaoStateMonitoringService.class);
         when(daoStateMonitoringService.isInConflictWithSeedNode()).thenReturn(inConflictWithSeedNode);
         return daoPresentation(daoStateService, daoStateMonitoringService, mock(BsqWalletService.class));

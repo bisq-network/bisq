@@ -142,7 +142,8 @@ know the offer yet.
    offer names the transaction and the currency of the fee. The node asks a block explorer for the
    transaction, through Tor. For a fee in BTC it compares the fee which the transaction pays with the fee
    for the amount of the offer, and it checks the receiver of the fee. For a fee in BSQ it reads the fee
-   from the DAO state of the node. The details of the comparison are not specified here.
+   from the DAO state of the node. The fee which the node expects is specified in
+   [`../trade/trade-fee-rate.md`](../trade/trade-fee-rate.md).
 2. A node refuses to take the offer if the check does not pass. This includes that no block explorer
    delivers the transaction, and that the node cannot evaluate the answer of the block explorer.
 3. A node takes the offer without the check if the filter turns the check off, if the node runs with

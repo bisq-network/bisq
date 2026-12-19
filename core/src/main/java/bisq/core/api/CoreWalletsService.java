@@ -539,6 +539,12 @@ class CoreWalletsService {
             throw new FailedPreconditionException("wallet is locked");
     }
 
+    // Throws a RuntimeException if the DAO state is not parsed or not in sync.
+    void verifyDaoStateIsReadyAndInSync() {
+        if (!isDaoStateReadyAndInSync())
+            throw new NotAvailableException("dao state is not ready or not in sync");
+    }
+
     // Throws a RuntimeException if wallets and network are not ready.
     void verifyWalletAndNetworkIsReady() {
         if (!appStartupState.isWalletAndNetworkReady())

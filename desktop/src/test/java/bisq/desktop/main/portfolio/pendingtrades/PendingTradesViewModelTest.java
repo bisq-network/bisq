@@ -22,7 +22,6 @@ import bisq.desktop.main.portfolio.pendingtrades.PendingTradesViewModel.DeadDepo
 
 import bisq.core.account.witness.AccountAgeWitnessService;
 import bisq.core.dao.state.DaoStateService;
-import bisq.core.filter.FilterPolicyService;
 import bisq.core.monetary.Volume;
 import bisq.core.network.MessageState;
 import bisq.core.offer.Offer;
@@ -366,6 +365,6 @@ class PendingTradesViewModelTest {
     }
 
     private static TxValidator newTxValidator() {
-        return new TxValidator(mock(DaoStateService.class), DEPOSIT_TX_ID, mock(FilterPolicyService.class));
+        return new TxValidator(mock(DaoStateService.class), DEPOSIT_TX_ID);
     }
 }

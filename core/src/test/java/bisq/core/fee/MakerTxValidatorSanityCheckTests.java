@@ -18,7 +18,6 @@
 package bisq.core.fee;
 
 import bisq.core.dao.state.DaoStateService;
-import bisq.core.filter.FilterManager;
 import bisq.core.provider.mempool.FeeValidationStatus;
 import bisq.core.provider.mempool.TxValidator;
 
@@ -57,9 +56,9 @@ public class MakerTxValidatorSanityCheckTests {
     private TxValidator txValidator;
 
     @BeforeEach
-    void setup(@Mock DaoStateService daoStateService, @Mock FilterManager filterManager) {
+    void setup(@Mock DaoStateService daoStateService) {
         String txId = "e3607e971ead7d03619e3a9eeaa771ed5adba14c448839e0299f857f7bb4ec07";
-        txValidator = new TxValidator(daoStateService, txId, filterManager);
+        txValidator = new TxValidator(daoStateService, txId);
     }
 
     @ParameterizedTest

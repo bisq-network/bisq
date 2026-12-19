@@ -23,6 +23,7 @@ import bisq.core.btc.wallet.BtcWalletService;
 import bisq.core.dao.DaoFacade;
 import bisq.core.filter.FilterManager;
 import bisq.core.filter.FilterPolicyService;
+import bisq.core.locale.Res;
 import bisq.core.monetary.Volume;
 import bisq.core.offer.Offer;
 import bisq.core.offer.OfferBookService;
@@ -41,17 +42,24 @@ import org.bitcoinj.core.Coin;
 
 import javafx.beans.property.SimpleIntegerProperty;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class OpenBsqSwapOfferServiceTest {
@@ -124,5 +132,43 @@ class OpenBsqSwapOfferServiceTest {
         verify(openOfferManager).removeOpenOffer(eq(openOffer), any(ResultHandler.class), any(ErrorMessageHandler.class));
         verify(openOfferManager, never()).maybeRepublishOffer(any());
         verify(openOfferManager, never()).addOpenBsqSwapOffer(any());
+    }
+
+    // The trade fee comes from the DAO state, so no offer may be created from a state which is not in sync
+    @Test
+    void placeOfferIsRefusedUnlessTheDaoStateIsInSync() {
+        Res.setup();
+        DaoFacade daoFacade = mock(DaoFacade.class);
+        OfferBookService offerBookService = mock(OfferBookService.class);
+        OpenBsqSwapOfferService service = new OpenBsqSwapOfferService(mock(OpenOfferManager.class),
+                mock(BtcWalletService.class),
+                mock(BsqWalletService.class),
+                mock(FeeService.class),
+                mock(P2PService.class),
+                daoFacade,
+                offerBookService,
+                mock(OfferUtil.class),
+                mock(FilterManager.class),
+                mock(FilterPolicyService.class),
+                mock(PubKeyRing.class));
+        Offer offer = mock(Offer.class);
+        when(offer.isBsqSwapOffer()).thenReturn(true);
+        List<String> errorMessages = new ArrayList<>();
+        String daoStateNotReady = Res.get("popup.warning.daoStateNotReady");
+
+        when(daoFacade.isDaoStateReadyAndInSync()).thenReturn(false);
+        service.placeBsqSwapOffer(offer, () -> fail("offer was placed"), errorMessages::add);
+
+        assertEquals(List.of(daoStateNotReady), errorMessages);
+        // The create offer screen shows the error of the offer
+        verify(offer).setErrorMessage(daoStateNotReady);
+        verifyNoInteractions(offerBookService);
+
+        // With a DAO state in sync the offer itself is validated, and this one has no amount
+        when(daoFacade.isDaoStateReadyAndInSync()).thenReturn(true);
+        service.placeBsqSwapOffer(offer, () -> fail("offer was placed"), errorMessages::add);
+
+        assertEquals(2, errorMessages.size());
+        assertNotEquals(daoStateNotReady, errorMessages.get(1));
     }
 }
