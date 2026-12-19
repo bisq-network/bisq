@@ -44,5 +44,6 @@ public enum Capability {
     NO_ADDRESS_PRE_FIX,                 // At 1.4.0 we removed the prefix filter for mailbox messages. If a peer has that capability we do not sent the prefix.
     TRADE_STATISTICS_3,                 // We used a new reduced trade statistics model from v1.4.0 on
     BSQ_SWAP_OFFER,                     // Supports new message type BsqSwapOffer
-    SIGNED_DAO_BLOCK                    // Supports signed DAO block responses
+    SIGNED_DAO_BLOCK,                   // Supports signed DAO block responses
+    SIGNED_NOTICE                       // Supports notices signed by a key of the release
 }

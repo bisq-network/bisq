@@ -634,6 +634,7 @@ message StoragePayload {
         TempProposalPayload temp_proposal_payload = 8;
         RefundAgent refund_agent = 9;
         BsqSwapOfferPayload bsq_swap_offer_payload = 10;
+        NoticePayload notice_payload = 11;
     }
 }
 
@@ -796,6 +797,56 @@ message Filter {
     repeated string addedSeedNodes = 38;
     string uid = 39;
     bool disable_bsq_swap = 40;
+}
+
+// A notice with which the maintainers inform users about a risk. The user decides whether the node follows it.
+message NoticePayload {
+    SignedNotice signed_notice = 1;
+    // The key with which the publishing node signs the storage entry. It has no say over the notice.
+    bytes owner_pub_key_bytes = 2;
+}
+
+message SignedNotice {
+    // The serialized Notice. The signature covers these bytes together with a domain, so that a later version can
+    // add fields which this version still verifies and relays. Never remove or reserve a field of Notice or of the
+    // messages in it: signers would take it for a field of a later version and could not replace the notice.
+    bytes notice_bytes = 1;
+    // Of a key which can sign notices of this type: one binary PGP signature packet, or the 65 bytes of a Bitcoin signed
+    // message. Nodes find the key with the signature.
+    bytes signature = 2;
+}
+
+message Notice {
+    string network = 1; // name of BaseCurrencyNetwork enum
+    int64 date = 2;
+    oneof content {
+        SoftwareNotice software_notice = 3;
+        TradeNotice trade_notice = 4;
+        NodeNotice node_notice = 5;
+    }
+}
+
+message SoftwareNotice {
+    string disable_trade_below_version = 1;
+    string disable_dao_below_version = 2;
+    bool disable_dao = 3;
+    bool disable_bsq_swap = 4;
+    bool disable_api = 5;
+    bool disable_auto_conf = 6;
+}
+
+message TradeNotice {
+    repeated string node_addresses_banned_from_trading = 1;
+    repeated PaymentAccountFilter banned_payment_accounts = 2; // Hashed values only
+}
+
+// All entries are nodes to avoid
+message NodeNotice {
+    repeated string mediators = 1;
+    repeated string refund_agents = 2;
+    repeated string seed_nodes = 3;
+    repeated string btc_nodes = 4;
+    repeated string price_relay_nodes = 5;
 }
 
 /* Deprecated. Java class removed in 1.10.3; kept to reserve the old wire format. */
@@ -1561,6 +1612,7 @@ message PersistableEnvelope {
         RemovedPayloadsMap removed_payloads_map = 34;
         BsqBlockStore bsq_block_store = 35;
         BurningManAccountingStore burning_man_accounting_store = 36;
+        NoticeStore notice_store = 37;
     }
 }
 
@@ -2104,6 +2156,10 @@ message AccountingBlock {
 
 message BurningManAccountingStore {
     repeated AccountingBlock blocks = 1;
+}
+
+message NoticeStore {
+    repeated SignedNotice signed_notices = 1; // The newest accepted notice of each type
 }
 
 message GetAccountingBlocksRequest {

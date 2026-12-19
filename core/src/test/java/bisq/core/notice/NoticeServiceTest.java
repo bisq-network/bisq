@@ -1,0 +1,603 @@
+/*
+ * This file is part of Bisq.
+ *
+ * Bisq is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Affero General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or (at
+ * your option) any later version.
+ *
+ * Bisq is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with Bisq. If not, see <http://www.gnu.org/licenses/>.
+ */
+
+package bisq.core.notice;
+
+import bisq.network.p2p.NetworkNotReadyException;
+import bisq.network.p2p.P2PService;
+import bisq.network.p2p.storage.HashMapChangedListener;
+import bisq.network.p2p.storage.P2PDataStorage;
+import bisq.network.p2p.storage.payload.ProtectedStorageEntry;
+
+import bisq.common.UserThread;
+import bisq.common.config.Config;
+import bisq.common.crypto.KeyRing;
+import bisq.common.crypto.Sig;
+import bisq.common.persistence.PersistenceManager;
+
+import org.bitcoinj.core.ECKey;
+
+import com.google.protobuf.InvalidProtocolBufferException;
+
+import java.security.KeyPair;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Queue;
+import java.util.concurrent.Executor;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
+
+import org.mockito.ArgumentCaptor;
+
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import static bisq.core.notice.NoticeFixtures.NODE_NOTICE;
+import static bisq.core.notice.NoticeFixtures.SIGNERS;
+import static bisq.core.notice.NoticeFixtures.SOFTWARE_NOTICE;
+import static bisq.core.notice.NoticeFixtures.TRADE_NOTICE;
+import static bisq.core.notice.NoticeFixtures.UNKNOWN_FIELD;
+import static bisq.core.notice.NoticeFixtures.notice;
+import static bisq.core.notice.NoticeFixtures.otherSignerKey;
+import static bisq.core.notice.NoticeFixtures.signBytes;
+import static bisq.core.notice.NoticeFixtures.signedNotice;
+import static bisq.core.notice.NoticeFixtures.signerKey;
+import static bisq.core.notice.NoticeFixtures.toSigner;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.atLeast;
+import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.atMost;
+import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@SuppressWarnings("unchecked")
+public class NoticeServiceTest {
+    private static final long NOW = TimeUnit.DAYS.toMillis(20_000);
+    private static final long HOUR = TimeUnit.HOURS.toMillis(1);
+    private static final KeyPair MY_KEY_PAIR = Sig.generateKeyPair();
+
+    private final Map<P2PDataStorage.ByteArray, ProtectedStorageEntry> dataMap = new LinkedHashMap<>();
+    private final P2PService p2PService = mock(P2PService.class);
+    private PersistenceManager<NoticeStore> persistenceManager;
+    private final List<Notice> changes = new ArrayList<>();
+    private NoticeService noticeService;
+
+    private Executor previousExecutor;
+
+    @BeforeEach
+    void setUp() {
+        // The notices which arrive within a task of the user thread apply after it
+        previousExecutor = UserThread.getExecutor();
+        UserThread.setExecutor(Runnable::run);
+        when(p2PService.getDataMap()).thenReturn(dataMap);
+        when(p2PService.addProtectedStorageEntry(any())).thenReturn(true);
+        noticeService = createService(SIGNERS);
+    }
+
+    @AfterEach
+    void tearDown() {
+        UserThread.setExecutor(previousExecutor);
+    }
+
+    @Test
+    void holdsTheNewestNoticeOfEachType() {
+        start();
+
+        receive(signedNotice(TRADE_NOTICE, NOW - 2));
+        receive(signedNotice(SOFTWARE_NOTICE, NOW - 3));
+        receive(signedNotice(NODE_NOTICE, NOW - 1));
+        receive(signedNotice(new TradeNotice(List.of(), List.of()), NOW - 3));
+
+        assertEquals(Optional.of(notice(TRADE_NOTICE, NOW - 2)), noticeService.getNotice(NoticeType.TRADE));
+        assertEquals(Optional.of(notice(SOFTWARE_NOTICE, NOW - 3)), noticeService.getNotice(NoticeType.SOFTWARE));
+        assertEquals(Optional.of(notice(NODE_NOTICE, NOW - 1)), noticeService.getNotice(NoticeType.NODE));
+        assertEquals(3, changes.size());
+    }
+
+    @Test
+    void aNewerNoticeReplacesTheOlderOneEntirely() {
+        start();
+        receive(signedNotice(TRADE_NOTICE, NOW - 2));
+
+        TradeNotice empty = new TradeNotice(List.of(), List.of());
+        receive(signedNotice(empty, NOW - 1));
+
+        assertEquals(Optional.of(notice(empty, NOW - 1)), noticeService.getNotice(NoticeType.TRADE));
+        assertEquals(List.of(notice(TRADE_NOTICE, NOW - 2), notice(empty, NOW - 1)), changes);
+    }
+
+    @Test
+    void readsTheNoticesReceivedBeforeTheStart() {
+        add(signedNotice(TRADE_NOTICE, NOW));
+
+        start();
+
+        assertEquals(Optional.of(notice(TRADE_NOTICE, NOW)), noticeService.getNotice(NoticeType.TRADE));
+    }
+
+    @Test
+    void choosesTheSameOfTwoNoticesWithTheSameDateInAnyOrder() throws Exception {
+        SignedNotice first = signedNotice(software("1.0.0"), NOW);
+        SignedNotice second = signedNotice(software("2.0.0"), NOW);
+        start();
+        receive(first);
+        receive(second);
+        Optional<Notice> chosen = noticeService.getNotice(NoticeType.SOFTWARE);
+
+        noticeService = createService(SIGNERS);
+        start();
+        receive(second);
+        receive(first);
+
+        assertEquals(chosen, noticeService.getNotice(NoticeType.SOFTWARE));
+        SignedNotice last = Arrays.compareUnsigned(first.getNoticeBytes(), second.getNoticeBytes()) > 0 ? first : second;
+        assertEquals(last.getNotice(), chosen.orElseThrow());
+    }
+
+    @Test
+    void ignoresNoticesWhichAreNotValid() {
+        start();
+
+        receive(signedNotice(TRADE_NOTICE, NOW, new ECKey()));
+        receive(signedNotice(TRADE_NOTICE, NOW, signerKey(NoticeType.NODE)));
+        String otherNetwork = Config.baseCurrencyNetwork().isMainnet() ? "BTC_REGTEST" : "BTC_MAINNET";
+        receive(NoticeSigners.sign(new Notice(otherNetwork, NOW, TRADE_NOTICE),
+                signerKey(NoticeType.TRADE).getPrivateKeyAsHex()));
+        receive(signedNotice(new TradeNotice(List.of("Trader.onion:9999"), List.of()), NOW));
+        receive(signBytes(protobuf.Notice.newBuilder().setNetwork("BTC_MAINNET").setDate(NOW).build().toByteArray(),
+                signerKey(NoticeType.TRADE)));
+        receive(signBytes(new byte[]{1, 2, 3}, signerKey(NoticeType.TRADE)));
+        receive(SignedNotice.fromProto(protobuf.SignedNotice.getDefaultInstance()));
+
+        assertTrue(changes.isEmpty());
+        assertTrue(noticeService.getNotice(NoticeType.TRADE).isEmpty());
+    }
+
+    @Test
+    void aNoticeFromTheNetworkHasAValidDate() {
+        start();
+
+        receive(signedNotice(TRADE_NOTICE, NOW - NoticePayload.TTL - 1));
+        receive(signedNotice(TRADE_NOTICE, NOW + 2 * HOUR + 1));
+        receive(signedNotice(TRADE_NOTICE, Long.MIN_VALUE));
+        receive(signedNotice(TRADE_NOTICE, Long.MAX_VALUE));
+        assertTrue(changes.isEmpty());
+
+        receive(signedNotice(TRADE_NOTICE, NOW - NoticePayload.TTL));
+        receive(signedNotice(TRADE_NOTICE, NOW + 2 * HOUR));
+        assertEquals(2, changes.size());
+    }
+
+    @Test
+    void aNoticeStaysWhenItLeavesTheNetwork() {
+        start();
+        SignedNotice signedNotice = signedNotice(TRADE_NOTICE, NOW);
+        receive(signedNotice);
+
+        getNetworkListener().onRemoved(List.of(toEntry(signedNotice)));
+
+        assertEquals(Optional.of(notice(TRADE_NOTICE, NOW)), noticeService.getNotice(NoticeType.TRADE));
+    }
+
+    // A peer can remove the newer notice and offer the older one again
+    @Test
+    void anOlderNoticeDoesNotComeBackAlsoAfterARestart() {
+        SignedNotice older = signedNotice(TRADE_NOTICE, NOW - 2);
+        TradeNotice lifted = new TradeNotice(List.of(), List.of());
+        SignedNotice newer = signedNotice(lifted, NOW - 1);
+        start();
+        receive(newer);
+        getNetworkListener().onRemoved(List.of(toEntry(newer)));
+        receive(older);
+        assertEquals(Optional.of(notice(lifted, NOW - 1)), noticeService.getNotice(NoticeType.TRADE));
+
+        NoticeStore persisted = getNoticeStore();
+        add(older);
+        restart(SIGNERS, persisted.getSignedNotices());
+        noticeService.onAllServicesInitialized();
+        receive(older);
+
+        assertEquals(Optional.of(notice(lifted, NOW - 1)), noticeService.getNotice(NoticeType.TRADE));
+    }
+
+    @Test
+    void keepsAnOldNoticeAfterARestart() {
+        SignedNotice old = signedNotice(TRADE_NOTICE, NOW - 2 * NoticePayload.TTL);
+
+        restart(SIGNERS, List.of(old));
+
+        assertEquals(Optional.of(notice(TRADE_NOTICE, NOW - 2 * NoticePayload.TTL)),
+                noticeService.getNotice(NoticeType.TRADE));
+    }
+
+    @Test
+    void dropsAStoredNoticeWhoseSignerIsNotInTheReleaseAnymore() {
+        SignedNotice signedNotice = signedNotice(TRADE_NOTICE, NOW);
+        SignedNotice ofOtherType = signedNotice(NODE_NOTICE, NOW);
+        NoticeSigners newSigners = new NoticeSigners(Map.of(NoticeType.TRADE, List.of(toSigner(new ECKey())),
+                NoticeType.NODE, List.of(toSigner(new ECKey()), toSigner(signerKey(NoticeType.TRADE)))));
+
+        NoticeStore noticeStore = restart(newSigners, List.of(signedNotice, ofOtherType));
+
+        assertTrue(noticeService.getNotice(NoticeType.TRADE).isEmpty());
+        assertTrue(noticeService.getNotice(NoticeType.NODE).isEmpty());
+        assertTrue(noticeStore.getSignedNotices().isEmpty());
+    }
+
+    // Each type has several signers, and the newest notice counts whoever of them has signed it
+    @Test
+    void holdsTheNewestNoticeOfSeveralSignersAndItsSignerAlsoAfterARestart() {
+        SignedNotice older = signedNotice(software("1.0.0"), NOW - 2, signerKey(NoticeType.SOFTWARE));
+        SignedNotice newer = signedNotice(software("2.0.0"), NOW - 1, otherSignerKey(NoticeType.SOFTWARE));
+        Optional<NoticeSigner> newerSigner = Optional.of(toSigner(otherSignerKey(NoticeType.SOFTWARE)));
+        for (List<SignedNotice> arrivals : List.of(List.of(older, newer), List.of(newer, older))) {
+            noticeService = createService(SIGNERS);
+            start();
+            assertEquals(Optional.empty(), noticeService.getSigner(NoticeType.SOFTWARE));
+            arrivals.forEach(this::receive);
+
+            assertEquals(Optional.of(notice(software("2.0.0"), NOW - 1)), noticeService.getNotice(NoticeType.SOFTWARE));
+            assertEquals(newerSigner, noticeService.getSigner(NoticeType.SOFTWARE));
+
+            restart(SIGNERS, List.copyOf(getNoticeStore().getSignedNotices()));
+            assertEquals(Optional.of(notice(software("2.0.0"), NOW - 1)), noticeService.getNotice(NoticeType.SOFTWARE));
+            assertEquals(newerSigner, noticeService.getSigner(NoticeType.SOFTWARE));
+        }
+    }
+
+    // Two stored notices of one type can only come from an edited file
+    @Test
+    void keepsTheNewestStoredNoticeOfEachType() throws Exception {
+        SignedNotice older = signedNotice(TRADE_NOTICE, NOW - 2);
+        SignedNotice newer = signedNotice(new TradeNotice(List.of(), List.of()), NOW - 1);
+
+        NoticeStore noticeStore = restart(SIGNERS, List.of(newer, older));
+
+        assertEquals(List.of(newer), noticeStore.getSignedNotices());
+        assertEquals(Optional.of(newer.getNotice()), noticeService.getNotice(NoticeType.TRADE));
+    }
+
+    @Test
+    void persistsTheNotices() {
+        start();
+        SignedNotice trade = signedNotice(TRADE_NOTICE, NOW);
+        SignedNotice node = signedNotice(NODE_NOTICE, NOW);
+        receive(trade);
+        receive(node);
+        verify(persistenceManager, times(2)).requestPersistence();
+
+        protobuf.PersistableEnvelope proto = (protobuf.PersistableEnvelope) getNoticeStore().toProtoMessage();
+        NoticeStore restored = NoticeStore.fromProto(proto.getNoticeStore());
+
+        assertEquals(List.of(trade, node), restored.getSignedNotices());
+    }
+
+    // Other nodes would ignore it, while its signers rely on it
+    @Test
+    void refusesToPublishANoticeWhichIsOlderThanTheCurrentOne() {
+        start();
+        SignedNotice current = signedNotice(TRADE_NOTICE, NOW - 1);
+        receive(current);
+
+        assertThrows(IllegalArgumentException.class, () -> publish(signedNotice(TRADE_NOTICE, NOW - 2)));
+        verify(p2PService, never()).addProtectedStorageEntry(any());
+
+        publish(current);
+        publish(signedNotice(TRADE_NOTICE, NOW));
+        verify(p2PService, times(2)).addProtectedStorageEntry(any());
+    }
+
+    @Test
+    void publishesOnlyWhatOtherNodesAccept() {
+        assertThrows(IllegalArgumentException.class, () -> publish(
+                signedNotice(TRADE_NOTICE, NOW, new ECKey())));
+        assertThrows(IllegalArgumentException.class, () -> publish(
+                signedNotice(TRADE_NOTICE, NOW + 3 * HOUR)));
+        assertThrows(IllegalArgumentException.class, () -> publish(
+                signedNotice(new TradeNotice(List.of("trader"), List.of()), NOW)));
+        verify(p2PService, never()).addProtectedStorageEntry(any());
+
+        publish(signedNotice(TRADE_NOTICE, NOW));
+        verify(p2PService).addProtectedStorageEntry(any());
+    }
+
+    @Test
+    void removesMyOlderNoticesOfTheSameTypeWhenPublishing() {
+        NoticePayload myOld = new NoticePayload(signedNotice(TRADE_NOTICE, NOW - 1), MY_KEY_PAIR.getPublic());
+        NoticePayload myOther = new NoticePayload(signedNotice(NODE_NOTICE, NOW - 1), MY_KEY_PAIR.getPublic());
+        NoticePayload ofOtherNode = new NoticePayload(signedNotice(TRADE_NOTICE, NOW - 1),
+                Sig.generateKeyPair().getPublic());
+        List.of(myOld, myOther, ofOtherNode).forEach(this::add);
+
+        publish(signedNotice(TRADE_NOTICE, NOW));
+
+        verify(p2PService).removeData(myOld);
+        verify(p2PService, never()).removeData(myOther);
+        verify(p2PService, never()).removeData(ofOtherNode);
+    }
+
+    // The decisions drop the answers of the entries which a notice no longer has
+    @Test
+    void appliesOnlyTheNewestNoticeOfATypeFromABatch() {
+        // The bytes of the older notice are last in unsigned order, so only its date makes it older
+        long newerDate = (NOW - HOUR) / 128 * 128;
+        SignedNotice older = signedNotice(new TradeNotice(List.of("other.onion:9999"), List.of()), newerDate - 1);
+        SignedNotice newer = signedNotice(TRADE_NOTICE, newerDate);
+        assertTrue(Arrays.compareUnsigned(older.getNoticeBytes(), newer.getNoticeBytes()) > 0);
+        add(older);
+        add(newer);
+        start();
+
+        assertEquals(List.of(notice(TRADE_NOTICE, newerDate)), changes);
+
+        getNetworkListener().onAdded(List.of(toEntry(signedNotice(NODE_NOTICE, NOW - 2)),
+                toEntry(signedNotice(NODE_NOTICE, NOW - 1)),
+                toEntry(signedNotice(NODE_NOTICE, NOW, new ECKey()))));
+
+        assertEquals(List.of(notice(TRADE_NOTICE, newerDate), notice(NODE_NOTICE, NOW - 1)), changes);
+    }
+
+    // The notices of a batch are independent, and the P2P storage does not deliver them again
+    @Test
+    void aFailingListenerDoesNotKeepTheOtherNoticesOfABatchOut() {
+        start();
+        noticeService.addListener(notice -> {
+            if (notice.getType() == NoticeType.TRADE) {
+                throw new IllegalStateException("A listener failed");
+            }
+        });
+
+        getNetworkListener().onAdded(List.of(toEntry(signedNotice(TRADE_NOTICE, NOW - 1)),
+                toEntry(signedNotice(NODE_NOTICE, NOW - 2))));
+
+        assertEquals(List.of(notice(TRADE_NOTICE, NOW - 1), notice(NODE_NOTICE, NOW - 2)), changes);
+        assertEquals(Optional.of(notice(NODE_NOTICE, NOW - 2)), noticeService.getNotice(NoticeType.NODE));
+    }
+
+    // Notices with the same date are ordered by their bytes, which are copied when read
+    @Test
+    void readsTheBytesOfEachNoticeOfABatchOnceForSorting() {
+        List<SignedNotice> signedNotices = new ArrayList<>();
+        for (int i = 0; i < 16; i++) {
+            signedNotices.add(spy(signedNotice(new TradeNotice(List.of(i + ".onion:9999"), List.of()), NOW - 100)));
+        }
+        SignedNotice newest = signedNotices.stream()
+                .max(Comparator.comparing(SignedNotice::getNoticeBytes, Arrays::compareUnsigned))
+                .orElseThrow();
+        signedNotices.forEach(this::add);
+        clearInvocations(signedNotices.toArray());
+
+        start();
+
+        assertEquals(1, changes.size());
+        for (SignedNotice signedNotice : signedNotices) {
+            if (signedNotice != newest) {
+                // For sorting, and to compare it with the held notice
+                verify(signedNotice, atMost(2)).getNoticeBytes();
+            }
+        }
+    }
+
+    // A data response adds its entries one by one within one task of the user thread
+    @Test
+    void appliesOnlyTheNewestNoticeOfATypeWhichArrivesWithinOneTask() {
+        start();
+        Queue<Runnable> tasks = new ArrayDeque<>();
+        UserThread.setExecutor(tasks::add);
+
+        receive(signedNotice(new TradeNotice(List.of("other.onion:9999"), List.of()), NOW - 2));
+        receive(signedNotice(TRADE_NOTICE, NOW - 1));
+        assertEquals(List.of(), changes);
+        runAll(tasks);
+
+        assertEquals(List.of(notice(TRADE_NOTICE, NOW - 1)), changes);
+
+        receive(signedNotice(TRADE_NOTICE, NOW));
+        assertEquals(1, changes.size());
+        runAll(tasks);
+
+        assertEquals(List.of(notice(TRADE_NOTICE, NOW - 1), notice(TRADE_NOTICE, NOW)), changes);
+    }
+
+    private static void runAll(Queue<Runnable> tasks) {
+        while (!tasks.isEmpty()) {
+            tasks.remove().run();
+        }
+    }
+
+    // Any node can add notices, so sorting must not read them for each comparison. A read notice takes much more memory
+    // than its bytes, so it is not kept after the sorting but read again.
+    @Test
+    void readsEachNoticeOfABatchOnceForSortingAndKeepsNone() throws Exception {
+        List<SignedNotice> signedNotices = new ArrayList<>();
+        for (int i = 0; i < 16; i++) {
+            // Distinct dates in a shuffled order
+            long date = NOW - 100 + i * 7 % 16;
+            SignedNotice signedNotice = spy(signedNotice(new TradeNotice(List.of(i + ".onion:9999"), List.of()), date));
+            signedNotices.add(signedNotice);
+            add(signedNotice);
+        }
+
+        start();
+
+        for (SignedNotice signedNotice : signedNotices) {
+            // For sorting, to apply it and to find its signer
+            verify(signedNotice, atLeast(2)).getNotice();
+            verify(signedNotice, atMost(3)).getNotice();
+        }
+    }
+
+    // Otherwise one stolen key could sign a notice which the other signers cannot lift with their version
+    @Test
+    void publishesOverANoticeWithAFieldOfALaterVersion() {
+        start();
+        protobuf.Notice proto = notice(TRADE_NOTICE, NOW - 2).toProtoMessage();
+        receive(signBytes(proto.toBuilder()
+                .setTradeNotice(proto.getTradeNotice().toBuilder().setUnknownFields(UNKNOWN_FIELD))
+                .build()
+                .toByteArray(), signerKey(NoticeType.TRADE)));
+
+        assertEquals(List.of(notice(TRADE_NOTICE, NOW - 2)), changes);
+        assertTrue(noticeService.hasFieldsUnknownToThisVersion(NoticeType.TRADE));
+        assertFalse(noticeService.hasFieldsUnknownToThisVersion(NoticeType.NODE));
+
+        noticeService.publish(signedNotice(TRADE_NOTICE, NOW), noticeService.getNoticeId(NoticeType.TRADE));
+
+        verify(p2PService).addProtectedStorageEntry(any());
+        receive(signedNotice(TRADE_NOTICE, NOW));
+        assertFalse(noticeService.hasFieldsUnknownToThisVersion(NoticeType.TRADE));
+    }
+
+    @Test
+    void findsAFieldOfALaterVersionAlsoOutsideTheContentAndInAnEntry() {
+        start();
+        receive(signBytes(notice(SOFTWARE_NOTICE, NOW - 2).toProtoMessage().toBuilder()
+                .setUnknownFields(UNKNOWN_FIELD)
+                .build()
+                .toByteArray(), signerKey(NoticeType.SOFTWARE)));
+        protobuf.Notice proto = notice(TRADE_NOTICE, NOW - 2).toProtoMessage();
+        protobuf.TradeNotice.Builder tradeNotice = proto.getTradeNotice().toBuilder();
+        tradeNotice.setBannedPaymentAccounts(0, tradeNotice.getBannedPaymentAccounts(0).toBuilder()
+                .setUnknownFields(UNKNOWN_FIELD));
+        receive(signBytes(proto.toBuilder().setTradeNotice(tradeNotice).build().toByteArray(),
+                signerKey(NoticeType.TRADE)));
+
+        assertEquals(List.of(notice(SOFTWARE_NOTICE, NOW - 2), notice(TRADE_NOTICE, NOW - 2)), changes);
+        assertTrue(noticeService.hasFieldsUnknownToThisVersion(NoticeType.SOFTWARE));
+        assertTrue(noticeService.hasFieldsUnknownToThisVersion(NoticeType.TRADE));
+    }
+
+    // A newer notice replaces the current one with all its entries
+    @Test
+    void refusesToPublishIfTheNoticeOfItsTypeChangedSinceTheSignerStarted() {
+        start();
+        receive(signedNotice(TRADE_NOTICE, NOW - 2));
+        Optional<String> base = noticeService.getNoticeId(NoticeType.TRADE);
+        receive(signedNotice(new TradeNotice(List.of("other.onion:9999"), List.of()), NOW - 1));
+
+        assertThrows(IllegalArgumentException.class,
+                () -> noticeService.publish(signedNotice(TRADE_NOTICE, NOW), base));
+        assertThrows(IllegalArgumentException.class,
+                () -> noticeService.publish(signedNotice(TRADE_NOTICE, NOW), Optional.empty()));
+        verify(p2PService, never()).addProtectedStorageEntry(any());
+
+        noticeService.publish(signedNotice(TRADE_NOTICE, NOW), noticeService.getNoticeId(NoticeType.TRADE));
+        noticeService.publish(signedNotice(NODE_NOTICE, NOW), Optional.empty());
+        verify(p2PService, times(2)).addProtectedStorageEntry(any());
+    }
+
+    @Test
+    void tellsTheSignerIfTheNodeIsNotConnectedYet() {
+        when(p2PService.addProtectedStorageEntry(any())).thenThrow(new NetworkNotReadyException());
+
+        assertThrows(IllegalArgumentException.class, () -> publish(signedNotice(TRADE_NOTICE, NOW)));
+    }
+
+    private void publish(SignedNotice signedNotice) {
+        try {
+            noticeService.publish(signedNotice, noticeService.getNoticeId(signedNotice.getNotice().getType()));
+        } catch (InvalidProtocolBufferException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static SoftwareNotice software(String disableTradeBelowVersion) {
+        return new SoftwareNotice(disableTradeBelowVersion, "", false, false, false, false);
+    }
+
+    private NoticeService createService(NoticeSigners signers) {
+        persistenceManager = mock(PersistenceManager.class);
+        KeyRing keyRing = mock(KeyRing.class);
+        when(keyRing.getSignatureKeyPair()).thenReturn(MY_KEY_PAIR);
+        return new NoticeService(p2PService, keyRing, signers, persistenceManager,
+                Clock.fixed(Instant.ofEpochMilli(NOW), ZoneOffset.UTC));
+    }
+
+    private void start() {
+        noticeService.addListener(changes::add);
+        noticeService.onAllServicesInitialized();
+    }
+
+    private NoticeStore restart(NoticeSigners signers, List<SignedNotice> persisted) {
+        noticeService = createService(signers);
+        NoticeStore persistedStore = new NoticeStore();
+        persistedStore.setAll(persisted);
+        doAnswer(invocation -> {
+            invocation.getArgument(0, Consumer.class).accept(persistedStore);
+            return null;
+        }).when(persistenceManager).readPersisted(any(Consumer.class), any());
+        noticeService.readPersisted(() -> {
+        });
+        return getNoticeStore();
+    }
+
+    private NoticeStore getNoticeStore() {
+        ArgumentCaptor<NoticeStore> captor = ArgumentCaptor.forClass(NoticeStore.class);
+        verify(persistenceManager, atLeastOnce()).initialize(captor.capture(), any());
+        return captor.getValue();
+    }
+
+    private void receive(SignedNotice signedNotice) {
+        getNetworkListener().onAdded(List.of(toEntry(signedNotice)));
+    }
+
+    private HashMapChangedListener getNetworkListener() {
+        ArgumentCaptor<HashMapChangedListener> captor = ArgumentCaptor.forClass(HashMapChangedListener.class);
+        verify(p2PService, atLeastOnce()).addHashSetChangedListener(captor.capture());
+        return captor.getValue();
+    }
+
+    private void add(SignedNotice signedNotice) {
+        add(new NoticePayload(signedNotice, Sig.generateKeyPair().getPublic()));
+    }
+
+    private void add(NoticePayload payload) {
+        dataMap.put(new P2PDataStorage.ByteArray(new byte[]{(byte) dataMap.size()}), toEntry(payload));
+    }
+
+    private static ProtectedStorageEntry toEntry(SignedNotice signedNotice) {
+        return toEntry(new NoticePayload(signedNotice, Sig.generateKeyPair().getPublic()));
+    }
+
+    private static ProtectedStorageEntry toEntry(NoticePayload payload) {
+        ProtectedStorageEntry entry = mock(ProtectedStorageEntry.class);
+        when(entry.getProtectedStoragePayload()).thenReturn(payload);
+        return entry;
+    }
+}
