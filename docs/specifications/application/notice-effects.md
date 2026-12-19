@@ -88,7 +88,8 @@ are accepted is defined in [notice-decisions.md](notice-decisions.md).
    - The node knows it when it holds a filter, or when it has received the initial data of another node
      which contains none. If it has already given up on the seed nodes when that data arrives, it knows
      it from the next start at which a seed node answers. A node whose bans cover every seed node
-     requests no data at its start and usually does not learn it.
+     requests no data at its start and usually does not learn it, see the known gaps of
+     [`signed-notices.md`](signed-notices.md).
 
 ## Reasons
 

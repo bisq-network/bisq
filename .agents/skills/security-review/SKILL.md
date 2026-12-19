@@ -40,7 +40,7 @@ For a systematic check of what a boundary admits, field by field and across sibl
 
 **DAO consensus.** Any divergence in parsing, validation or state hashing between nodes splits consensus. Changes to DAO rules or hashed bytes need an activation; use the `canonical-encoding` skill for preimages.
 
-**Privileged messages and dev options.** Filter, alert, dispute agent and bonded role messages must be signed by the right key for the right role (`FilterManager`, `AlertManager`, `docs/specifications/application/alert-admission.md`). Options such as `useDevPrivilegeKeys` and `ignoreDevMsg` must not weaken checks on mainnet.
+**Privileged messages and dev options.** Filter, alert, dispute agent and bonded role messages must be signed by the right key for the right role (`FilterManager`, `AlertManager`, `docs/specifications/application/alert-admission.md`). A notice must be signed by a key which the release lists for its type (`NoticeSigners`, `docs/specifications/application/signed-notices.md`). A node applies only the entries of a notice which its user has accepted, and a notice without an answer can at most pause new trades (`docs/specifications/application/notice-decisions.md`). Options such as `useDevPrivilegeKeys` and `ignoreDevMsg` must not weaken checks on mainnet.
 
 **Local APIs.** The daemon gRPC API requires its password (`PasswordAuthInterceptor`, `docs/specifications/api/daemon-api-access.md`) and the default bind address must stay on loopback. Check the bind address and authentication of the `restapi` module before exposing new endpoints.
 

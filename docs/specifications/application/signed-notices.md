@@ -179,7 +179,9 @@ node encodes it again. A notice has at most 150 KB and its signature at most 10,
 
 Notices are a new type of entry in the P2P network. Nodes send them only to nodes which announce the
 capability for it (`SIGNED_NOTICE`), so earlier versions do not receive them. The network filter is
-still published for these versions.
+still published for these versions. A node which starts gets the stored notices from the seed nodes,
+and a seed node of an earlier version has none, so the seed nodes need a version with notices before
+the first notice is published.
 
 ## Known gaps
 
@@ -187,16 +189,44 @@ still published for these versions.
   stays valid until a release removes it from all three lists.
 - The text which a PGP key signs contains only the hash of the notice. The signer relies on the
   window for which entries the hash stands.
+- A node notice can name every node of a kind, as the network filter can. The window lists the
+  addresses, but it does not say that no other node of the kind is left. Without a Bitcoin node of
+  the release, the wallet connects to the public Bitcoin network from the next start on. Without a
+  seed node of the release, the node requests no data when it starts, from the next start on. It then
+  usually does not learn whether there is a network filter, so these bans stay in its config file,
+  also after the user has withdrawn the answers (rule 9 of
+  [`notice-effects.md`](notice-effects.md)). The user ends this by removing the option
+  `bannedSeedNodes` from that file. A limit belongs to the selection of the nodes, where it counts
+  for every source of a ban. The maintainers have not decided about one.
 - Nodes store and relay a notice which they do not accept, as they do with alerts and filters. The
   P2P network limits the size of an entry. Like alerts and filters, the entries of notices have the
   priority HIGH, which the size limit of a response to a request for data does not count, see the
   known gaps of
   [`../network/get-data-response-size-limit.md`](../network/get-data-response-size-limit.md).
+- A node refuses a notice whose date is more than 2 hours ahead of its clock (rule 7) and does not
+  check it again when that time has come. It accepts the notice at its next start after that, or a
+  newer one. A signer whose clock is ahead therefore reaches the nodes late. Until that date is at
+  most 2 hours ahead, the node of that signer can publish no notice of that type which others
+  accept (rule 14). A notice which another signer publishes meanwhile has the earlier date, so each
+  node replaces it with the refused notice at its next start after that. The guide for signers asks
+  to check the notice on a second node and says what to do then.
+- A node keeps the notice which it holds until it receives a newer one (rule 8). A node which was
+  offline while the notice which lifted it was in the P2P network keeps the lifted notice, and its
+  accepted entries apply. The signers therefore keep also a notice without entries published (rule
+  12). An age limit for a held notice would end this, but also the protection of rule 8. The
+  maintainers have not decided about one.
+- After rule 9 has dropped a stored notice, the node accepts the newest notice of the remaining
+  signers which it receives. That can be an older one which is still in the P2P network, or which
+  any node publishes again while it is not older than 180 days (rule 11). Before a release removes a
+  key, the signers therefore publish every current notice of that key again with another key, see
+  the guide for signers.
 - A peer that is the only source of a node can withhold a notice. The node then keeps the older one.
 - A node does not tell its user that a notice contains fields which it does not know.
 - The entry of a notice in the P2P network carries the public key of the node which published it, as
   the entries of alerts and of the network filter do. The offers of that node carry the same key. A
-  signer who publishes with the node they trade with therefore shows which offers are theirs.
+  signer who publishes with the node they trade with therefore shows which offers are theirs. The
+  guide for signers asks for a separate data directory
+  ([`../../filter-and-deny-list.md`](../../filter-and-deny-list.md)).
 - The node of a signer which has not received the newest notice of a type starts from an older one.
   Rule 16 cannot detect this, as the node does not know the newer notice. The window shows the date
   of the current notice.
