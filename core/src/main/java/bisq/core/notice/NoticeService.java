@@ -183,6 +183,12 @@ public class NoticeService implements PersistedDataHost {
         persistenceManager.requestPersistence();
     }
 
+    // Nodes ignore a notice which is not newer than the one they hold, also if the clock of its signer was ahead
+    public Notice newNotice(NoticeContent content) {
+        long heldNoticeDate = getNotice(content.getType()).map(Notice::getDate).orElse(0L);
+        return new Notice(Config.baseCurrencyNetwork().name(), Math.max(clock.millis(), heldNoticeDate + 1), content);
+    }
+
     /**
      * @param baseNoticeId the ID of the notice of the type which the signer started from, empty if there was none
      * @throws IllegalArgumentException with a message for the signer if other nodes would not accept the notice, if
