@@ -242,6 +242,8 @@ public class NoticeDecisionService implements NoticePolicy {
                 .map(notice -> ((TradeNotice) notice.getContent()).bannedPaymentAccounts())
                 .orElse(List.of())
                 .stream()
+                // An answer of another version can be stored for an account which this version does not ask about
+                .filter(TradeNotice::identifiesAccount)
                 .filter(account -> getAnswer(NoticeEntry.of(account)).orElse(false))
                 .toList();
     }

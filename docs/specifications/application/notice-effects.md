@@ -38,7 +38,8 @@ are accepted is defined in [notice-decisions.md](notice-decisions.md).
    | Auto-confirmation | The auto-confirmation of XMR trades stops, also for open trades |
 
 4. An accepted trader or payment account of a trade notice is banned from trading, as the traders
-   and payment accounts of the network filter are. For trades which are running, see rule 7.
+   and payment accounts of the network filter are. A ban of any source matches no account which has
+   no value in the field of the ban. For trades which are running, see rule 7.
 5. An accepted mediator or refund agent of a node notice is not selected for new trades. An accepted
    seed node or Bitcoin node is avoided from the next start, as the node selects them before it
    receives notices, unless the command line of that start sets the ban option, see rule 8. An
@@ -96,6 +97,7 @@ are accepted is defined in [notice-decisions.md](notice-decisions.md).
 - Rule 2: the bans of network peers, agents, signers and nodes protect the network or values which
   both traders need to be the same. A node which ignored them would fail trades with others or put
   other users at risk.
+- Rule 4: a ban names one account or its holder, and an empty field names none.
 - Rule 5: the node selects seed and Bitcoin nodes at the start, before notices arrive.
 - Rule 7: a trade which stops after the deposit leaves the funds to a dispute. The user decides
   once whether a ban which arrives during a trade does that. Before the deposit, a stop costs at most

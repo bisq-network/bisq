@@ -13,7 +13,9 @@ which entries of the notices their node follows.
    - a software notice has one entry for each stop. A stop below a version is an entry only if the
      version of the node is lower than that version, and the same stop with another version is
      another entry,
-   - a trade notice has one entry for each trader and one for each payment account,
+   - a trade notice has one entry for each trader and one for each payment account which it names by a
+     field that identifies the account or its holder, such as the account number, the e-mail address
+     or the name of the holder. An account named by another field is no entry, so it has no effect,
    - a node notice has one entry for each node in its role, for example a mediator.
 2. The user accepts or rejects each entry once. A newer notice which contains an answered entry again
    does not ask about it again, unless rule 4 or 16 has ended the answer.
@@ -92,6 +94,8 @@ which entries of the notices their node follows.
 
 - Rule 1, versions: a stop which does not concern the version of the node would ask the user about
   nothing.
+- Rule 1, accounts: the window shows no details of the entries (rule 14), so the user must be able to
+  rely on each entry concerning one account or its holder.
 - Rule 2: the signers sign the same entries again before a notice leaves the P2P network.
 - Rule 3: a newer notice can arrive while the user reads the older one.
 - Rule 4: the signers can add an entry again for another reason. A stop without a version does not
