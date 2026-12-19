@@ -200,6 +200,19 @@ Versions up to v1.10.13 know only the addresses of the filter. A filter publishe
 carries `receivers`, but not `formerReceivers`. If an address was removed, the first such filter has to
 enforce the update for trading as well.
 
+Before the first release which ignores the filter fields `bannedAutoConfExplorers`, `addedSeedNodes`,
+`addedBtcNodes` and `delayedPayoutPaymentAccounts`, read them in the live filter:
+
+- Banned explorers: add them to `bannedAutoConfExplorers` of the deny list. The release takes these bans
+  from the deny list only.
+- Added seed and Bitcoin nodes: the release connects only to its own nodes and to the ones the user
+  configured. Add a node which is still needed to the nodes of the release.
+- Accounts with a delayed payout: the release does not delay the payout for them. Decide for each one
+  whether it becomes a ban of the deny list.
+
+The release also has no options `--filterProvidedSeedNodes` and `--filterProvidedBtcNodes` any more. A start
+with one of them on the command line ends with an error, so the release notes name their removal.
+
 `core/src/main/java/bisq/core/dao/node/full/RpcService.java` holds
 `SUPPORTED_NODE_VERSION_RANGE`. Change it if a newer Bitcoin Core version should be supported.
 

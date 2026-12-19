@@ -40,6 +40,9 @@ data directory if there is no active filter. Older versions continue to apply th
   transactions with a block explorer off, see [take-offer-preconditions.md](specifications/offer/take-offer-preconditions.md).
 * `delayedPayoutPaymentAccounts`: the seller's application no longer delays the release of the bitcoin for buyers
   whose account is on this list.
+* `bannedAutoConfExplorers`: which block explorers the auto-confirmation of XMR trades does not use is decided by
+  a release, so these bans come from the deny-list only. If an explorer misbehaves, the filter can still turn
+  auto-confirm off (`disableAutoConf`) until a release bans the explorer.
 * `addedSeedNodes` and `addedBtcNodes`: the node connects only to the seed nodes and Bitcoin nodes of the release
   and to the ones the user configured. Older versions wrote these nodes to the options `filterProvidedSeedNodes`
   and `filterProvidedBtcNodes` and used them after the next start. This version removes both options at every
