@@ -4,10 +4,24 @@ set -euo pipefail
 absolute_script_path=$(realpath "$0")
 scripts_dir_path=$(dirname "$absolute_script_path")
 
+cd "${scripts_dir_path}/.."
+
+# Gradle builds the tool and must not read the standard input, which has the bans. On Windows it ends lines with CR LF.
+tool_command=$(./gradlew --quiet :core:paymentAccountBanToolCommand </dev/null | tr -d '\r')
+# The last two lines. A pipeline of tail and head could end with SIGPIPE.
+java_executable=
+classpath=
+while IFS= read -r line; do
+    java_executable=$classpath
+    classpath=$line
+done <<< "$tool_command"
+if [[ ! -x "$java_executable" ]]; then
+    echo "error: Gradle did not print the Java executable of the tool" >&2
+    exit 1
+fi
+
 if [[ -t 0 ]]; then
     echo "Enter the bans as PAYMENT_METHOD_ID|getMethodName|plain value, separated by commas or line breaks," \
         "then press Ctrl+D:" >&2
 fi
-
-cd "${scripts_dir_path}/.."
-./gradlew --quiet :core:hashPaymentAccountBans
+exec "$java_executable" -cp "$classpath" bisq.core.filter.PaymentAccountBanTool
