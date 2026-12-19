@@ -109,6 +109,16 @@ public class PaymentAccountBanToolTests {
         assertFalse(exception.getMessage().contains("12345"), exception.getMessage());
     }
 
+    // A value of control characters is not blank, but trim() removes them
+    @Test
+    void rejectsAValueWhichTrimsToNothing() {
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> PaymentAccountBanTool.toDenyListEntries(List.of("SEPA|getIban|\u0001")));
+
+        assertEquals("line 1, entry 1: the payment method ID, the getter and the value must not be empty",
+                exception.getMessage());
+    }
+
     @ParameterizedTest
     @CsvSource({
             "SEPA, getIban, true",

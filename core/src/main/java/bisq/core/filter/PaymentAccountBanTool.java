@@ -99,13 +99,18 @@ public final class PaymentAccountBanTool {
 
     private static String toDenyListEntry(String entry) {
         String[] parts = entry.split("\\|", 3);
-        if (parts.length != 3 || parts[0].isBlank() || parts[1].isBlank() || parts[2].isBlank()) {
+        if (parts.length != 3) {
             throw new IllegalArgumentException("expected " + FORMAT +
                     ". A comma separates two bans, so a value cannot contain one");
         }
         String paymentMethodId = parts[0].trim();
         String getMethodName = parts[1].trim();
         String value = parts[2].trim();
+        // Checked after trim(), as the filter window checks them and as they are hashed. trim() also removes control
+        // characters, which isBlank() keeps.
+        if (paymentMethodId.isEmpty() || getMethodName.isEmpty() || value.isEmpty()) {
+            throw new IllegalArgumentException("the payment method ID, the getter and the value must not be empty");
+        }
         if (value.startsWith(PaymentAccountFilterMatcher.HASH_PREFIX)) {
             throw new IllegalArgumentException("the value is a hash already, a hash of it would match no account");
         }

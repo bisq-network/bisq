@@ -168,6 +168,20 @@ public class DenyListTests {
 
     @ParameterizedTest
     @MethodSource("bundledResources")
+    void bundledResourceBansNoEmptyValue(String resource) {
+        // Hashes taken over from the network filter do not go through PaymentAccountBanTool, which refuses an empty
+        // value
+        List<PaymentAccountFilter> bansOfEmptyValues = new DenyList(new Config("--denyListResource=" + resource))
+                .getBannedPaymentAccounts().stream()
+                .filter(ban -> ban.getValue().equals(PaymentAccountFilterMatcher.hashValue(ban.getPaymentMethodId(),
+                        ban.getGetMethodName(), "")))
+                .toList();
+
+        assertTrue(bansOfEmptyValues.isEmpty(), resource + " bans the empty value: " + bansOfEmptyValues);
+    }
+
+    @ParameterizedTest
+    @MethodSource("bundledResources")
     void bundledResourceListsContainNoDuplicates(String resource) {
         // DenyList removes duplicates while parsing, so they must be checked in the raw values.
         Properties properties = loadProperties(resource);

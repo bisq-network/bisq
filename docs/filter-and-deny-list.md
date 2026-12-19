@@ -135,12 +135,13 @@ must not get into the repository, an issue or a pull request. To add a ban:
 
 Enter the value as it is in the account of the trader. The payment method is part of the hash, so the same IBAN
 needs one entry for `SEPA` and one for `SEPA_INSTANT`. The script refuses an entry which would ban nobody: an
-unknown payment method ID or getter, and a value which is a hash already. As in the filter window, a comma separates
-two bans, so a value which contains a comma cannot be banned.
+unknown payment method ID or getter, and a value which is a hash already. It also refuses an empty value. As in
+the filter window, a comma separates two bans, so a value which contains a comma cannot be banned.
 
 The network filter has its account bans as hashes already, in the format of the deny-list. To take them over, add
 them unchanged, one per line ending with `,\`. They do not go through the script, which refuses a hash. The test of
-the bundled list refuses an entry with an unknown payment method ID or getter, as it would ban nobody.
+the bundled list refuses an entry with an unknown payment method ID or getter, as it would ban nobody, and the hash
+of an empty value.
 
 Take the hashes from the filter which is active in the network. The filter window does not always show all of
 them: it shows the filter which its own data directory published last, and while that data directory has plain
