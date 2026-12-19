@@ -324,13 +324,13 @@ class TakeOfferDataModel extends OfferDataModel implements BsqBalanceListener {
             fundsNeededForTrade = fundsNeededForTrade.add(amount.get());
 
         if (filterPolicyService.isCurrencyBanned(offer.getCurrencyCode())) {
-            errorMessageHandler.handleErrorMessage(Res.get("offerbook.warning.currencyBanned"));
+            errorMessageHandler.handleErrorMessage(Res.get("offerbook.warning.bannedCurrency"));
         } else if (filterPolicyService.isPaymentMethodBanned(offer.getPaymentMethod())) {
-            errorMessageHandler.handleErrorMessage(Res.get("offerbook.warning.paymentMethodBanned"));
+            errorMessageHandler.handleErrorMessage(Res.get("offerbook.warning.bannedPaymentMethod"));
         } else if (filterPolicyService.isOfferIdBanned(offer.getId())) {
-            errorMessageHandler.handleErrorMessage(Res.get("offerbook.warning.offerBlocked"));
+            errorMessageHandler.handleErrorMessage(Res.get("offerbook.warning.offerBanned"));
         } else if (filterPolicyService.isNodeAddressBanned(offer.getMakerNodeAddress())) {
-            errorMessageHandler.handleErrorMessage(Res.get("offerbook.warning.nodeBlocked"));
+            errorMessageHandler.handleErrorMessage(Res.get("offerbook.warning.traderBanned"));
         } else if (filterPolicyService.requireUpdateToNewVersionForTrading()) {
             errorMessageHandler.handleErrorMessage(Res.get("offerbook.warning.requireUpdateToNewVersion"));
         } else if (filterPolicyService.isNewTradePaused()) {

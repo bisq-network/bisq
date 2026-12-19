@@ -184,7 +184,7 @@ public class XmrTxProofService implements AssetTxProofService {
             if (isAutoConfDisabledByFilter()) {
                 servicesByTradeId.values().stream().map(XmrTxProofRequestsPerTrade::getTrade).forEach(trade ->
                         trade.setAssetTxProofResult(AssetTxProofResult.FEATURE_DISABLED
-                                .details(Res.get("portfolio.pending.autoConf.state.filterDisabledFeature"))));
+                                .details(Res.get("portfolio.pending.autoConf.state.stopped"))));
                 tradeManager.requestPersistence();
                 shutDown();
             }
@@ -254,7 +254,7 @@ public class XmrTxProofService implements AssetTxProofService {
 
         if (isAutoConfDisabledByFilter()) {
             trade.setAssetTxProofResult(AssetTxProofResult.FEATURE_DISABLED
-                    .details(Res.get("portfolio.pending.autoConf.state.filterDisabledFeature")));
+                    .details(Res.get("portfolio.pending.autoConf.state.stopped")));
             tradeManager.requestPersistence();
             return;
         }

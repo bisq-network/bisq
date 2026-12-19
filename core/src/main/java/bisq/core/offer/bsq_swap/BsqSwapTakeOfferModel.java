@@ -164,15 +164,15 @@ public class BsqSwapTakeOfferModel extends BsqSwapOfferModel {
         }
 
         if (filterPolicyService.isCurrencyBanned(offer.getCurrencyCode())) {
-            warningHandler.handleErrorMessage(Res.get("offerbook.warning.currencyBanned"));
+            warningHandler.handleErrorMessage(Res.get("offerbook.warning.bannedCurrency"));
         } else if (filterPolicyService.isPaymentMethodBanned(offer.getPaymentMethod())) {
-            warningHandler.handleErrorMessage(Res.get("offerbook.warning.paymentMethodBanned"));
+            warningHandler.handleErrorMessage(Res.get("offerbook.warning.bannedPaymentMethod"));
         } else if (filterPolicyService.isOfferIdBanned(offer.getId())) {
-            warningHandler.handleErrorMessage(Res.get("offerbook.warning.offerBlocked"));
+            warningHandler.handleErrorMessage(Res.get("offerbook.warning.offerBanned"));
         } else if (filterPolicyService.isNodeAddressBanned(offer.getMakerNodeAddress())) {
-            warningHandler.handleErrorMessage(Res.get("offerbook.warning.nodeBlocked"));
+            warningHandler.handleErrorMessage(Res.get("offerbook.warning.traderBanned"));
         } else if (filterPolicyService.isBsqSwapDisabled()) {
-            warningHandler.handleErrorMessage(Res.get("offerbook.warning.bsqSwapDisabled"));
+            warningHandler.handleErrorMessage(Res.get("offerbook.warning.bsqSwapsStopped"));
         } else if (filterPolicyService.requireUpdateToNewVersionForTrading()) {
             warningHandler.handleErrorMessage(Res.get("offerbook.warning.requireUpdateToNewVersion"));
         } else if (filterPolicyService.isNewTradePaused()) {
