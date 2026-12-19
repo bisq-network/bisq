@@ -42,7 +42,8 @@ which entries of the notices their node follows.
 8. The ban list choice says whether the node refuses trades with the traders, offers and payment
    accounts on the ban list of the release. Until the user has chosen, it does.
 9. The halt choice says whether the node halts its open trades with a trader who is banned. Until the
-   user has chosen, it does.
+   user has chosen, it does. Which trades it concerns is defined in
+   [`notice-effects.md`](notice-effects.md).
 10. The node stores the choices and answers together with the notices, so that both are loaded before
     the node connects to other nodes.
 

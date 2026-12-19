@@ -133,6 +133,29 @@ public class FilterPolicyService {
                         filterManager.arePeersPaymentAccountDataBanned(paymentAccountPayload));
     }
 
+    // A ban halts a trade whose funds are locked until a dispute. Only the bans of the network filter do so without the
+    // consent of the user, see docs/specifications/application/notice-effects.md
+    public boolean isNodeAddressBanned(NodeAddress nodeAddress, boolean fundsLocked) {
+        return haltsOnlyByFilter(fundsLocked) ?
+                nodeAddress != null && filterManager.isNodeAddressBanned(nodeAddress) :
+                isNodeAddressBanned(nodeAddress);
+    }
+
+    public boolean isOfferIdBanned(String offerId, boolean fundsLocked) {
+        return haltsOnlyByFilter(fundsLocked) ? filterManager.isOfferIdBanned(offerId) : isOfferIdBanned(offerId);
+    }
+
+    public boolean arePeersPaymentAccountDataBanned(@Nullable PaymentAccountPayload paymentAccountPayload,
+                                                    boolean fundsLocked) {
+        return haltsOnlyByFilter(fundsLocked) ?
+                paymentAccountPayload != null && filterManager.arePeersPaymentAccountDataBanned(paymentAccountPayload) :
+                arePeersPaymentAccountDataBanned(paymentAccountPayload);
+    }
+
+    private boolean haltsOnlyByFilter(boolean fundsLocked) {
+        return fundsLocked && !noticePolicy.isHaltApplied();
+    }
+
     private static boolean matchesAny(PaymentAccountPayload paymentAccountPayload,
                                       List<PaymentAccountFilter> bannedAccounts) {
         return bannedAccounts.stream()
@@ -168,10 +191,6 @@ public class FilterPolicyService {
     // While a notice waits for an answer, if the user has chosen to pause until then
     public boolean isNewTradePaused() {
         return noticePolicy.isNewTradePaused();
-    }
-
-    public boolean isHaltApplied() {
-        return noticePolicy.isHaltApplied();
     }
 
     public boolean isPriceInBounds(Offer offer) {

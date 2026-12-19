@@ -34,6 +34,8 @@ import bisq.common.handlers.ResultHandler;
 import bisq.common.util.Tuple2;
 import bisq.common.util.Utilities;
 
+import com.google.common.annotations.VisibleForTesting;
+
 import javax.inject.Inject;
 import javax.inject.Singleton;
 
@@ -247,10 +249,13 @@ public class TradeUtil {
                                    ResultHandler complete,
                                    ErrorMessageHandler failed) {
         Offer offer = tradeModel.getOffer();
-        if (filterPolicyService.isNodeAddressBanned(nodeAddress)) {
+        boolean fundsLocked = tradeModel instanceof Trade trade &&
+                areFundsLocked(trade.getTradeState(), trade.getProcessModel().isDepositTxBroadcastPending(),
+                        offer != null && offer.isFiatOffer());
+        if (filterPolicyService.isNodeAddressBanned(nodeAddress, fundsLocked)) {
             failed.handleErrorMessage("Other trader is banned by their node address.\n" +
                     "tradingPeerNodeAddress=" + nodeAddress);
-        } else if (filterPolicyService.isOfferIdBanned(tradeModel.getId())) {
+        } else if (filterPolicyService.isOfferIdBanned(tradeModel.getId(), fundsLocked)) {
             failed.handleErrorMessage("Offer ID is banned.\n" + "Offer ID=" + tradeModel.getId());
         } else if (offer == null) {
             failed.handleErrorMessage("Offer is missing.\n" + "Offer ID=" + tradeModel.getId());
@@ -260,12 +265,28 @@ public class TradeUtil {
         } else if (filterPolicyService.isPaymentMethodBanned(offer.getPaymentMethod())) {
             failed.handleErrorMessage("Payment method is banned.\n" +
                     "Payment method=" + offer.getPaymentMethod().getId());
-        } else if (paymentAccountPayload != null && filterPolicyService.arePeersPaymentAccountDataBanned(paymentAccountPayload)) {
+        } else if (paymentAccountPayload != null &&
+                filterPolicyService.arePeersPaymentAccountDataBanned(paymentAccountPayload, fundsLocked)) {
             failed.handleErrorMessage("Other trader is banned by their trading account data.\n" +
                     "paymentAccountPayload=" + paymentAccountPayload.getPaymentDetails());
         } else {
             complete.handleResult();
         }
+    }
+
+    // The deposit locks the funds of both traders until the trade completes or a dispute ends, see notice-effects.md.
+    // The phase does not tell when: the buyer enters it when it receives the deposit, which the seller of a fiat offer
+    // publishes only after the buyer has checked the seller and the seller of another offer when it sends it. The
+    // seller enters the phase only when its broadcast has ended.
+    @VisibleForTesting
+    static boolean areFundsLocked(Trade.State state, boolean depositTxBroadcastPending, boolean fiatOffer) {
+        if (depositTxBroadcastPending) {
+            return true;
+        }
+        if (state == Trade.State.BUYER_RECEIVED_DEPOSIT_TX_PUBLISHED_MSG) {
+            return !fiatOffer;
+        }
+        return state.getTradePhase().ordinal() >= Trade.Phase.DEPOSIT_PUBLISHED.ordinal();
     }
 
     public static void enforceFilterVersion(FilterPolicyService filterPolicyService,

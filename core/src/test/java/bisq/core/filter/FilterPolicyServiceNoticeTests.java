@@ -126,16 +126,48 @@ public class FilterPolicyServiceNoticeTests {
     }
 
     @Test
-    void passesOnThePauseAndTheHalt() {
+    void passesOnThePause() {
         FilterPolicyService policy = new FilterPolicyService(DenyList.empty(), filterManager, noticePolicy);
         assertFalse(policy.isNewTradePaused());
-        assertTrue(policy.isHaltApplied());
 
         noticePolicy.newTradePaused = true;
-        noticePolicy.haltApplied = false;
 
         assertTrue(policy.isNewTradePaused());
-        assertFalse(policy.isHaltApplied());
+    }
+
+    @Test
+    void withLockedFundsOnlyTheFilterBansUnlessTheUserAgreedToHalt() {
+        Properties properties = new Properties();
+        properties.setProperty("nodeAddressesBannedFromTrading", "bundled.onion:9999");
+        properties.setProperty("bannedOfferIds", "bundled-offer");
+        FilterPolicyService policy = new FilterPolicyService(DenyList.fromProperties(properties), filterManager,
+                noticePolicy);
+        noticePolicy.apply(NoticeEntry.Kind.TRADER, "notice.onion:9999");
+        noticePolicy.bannedPaymentAccounts.add(new PaymentAccountFilter("PERFECT_MONEY", "getAccountNr", ACCOUNT_HASH));
+        when(filterManager.isNodeAddressBanned(new NodeAddress("filter.onion:9999"))).thenReturn(true);
+        when(filterManager.isOfferIdBanned("filter-offer")).thenReturn(true);
+        PerfectMoneyAccountPayload filterAccount = account("99999");
+        when(filterManager.arePeersPaymentAccountDataBanned(filterAccount)).thenReturn(true);
+
+        for (boolean fundsLocked : new boolean[]{false, true}) {
+            assertTrue(policy.isNodeAddressBanned(new NodeAddress("bundled.onion:9999"), fundsLocked));
+            assertTrue(policy.isNodeAddressBanned(new NodeAddress("notice.onion:9999"), fundsLocked));
+            assertTrue(policy.isOfferIdBanned("bundled-offer", fundsLocked));
+            assertTrue(policy.arePeersPaymentAccountDataBanned(account("12345"), fundsLocked));
+        }
+
+        noticePolicy.haltApplied = false;
+
+        assertTrue(policy.isNodeAddressBanned(new NodeAddress("notice.onion:9999"), false));
+        assertTrue(policy.isOfferIdBanned("bundled-offer", false));
+        assertTrue(policy.arePeersPaymentAccountDataBanned(account("12345"), false));
+        assertFalse(policy.isNodeAddressBanned(new NodeAddress("bundled.onion:9999"), true));
+        assertFalse(policy.isNodeAddressBanned(new NodeAddress("notice.onion:9999"), true));
+        assertFalse(policy.isOfferIdBanned("bundled-offer", true));
+        assertFalse(policy.arePeersPaymentAccountDataBanned(account("12345"), true));
+        assertTrue(policy.isNodeAddressBanned(new NodeAddress("filter.onion:9999"), true));
+        assertTrue(policy.isOfferIdBanned("filter-offer", true));
+        assertTrue(policy.arePeersPaymentAccountDataBanned(filterAccount, true));
     }
 
     @Test
