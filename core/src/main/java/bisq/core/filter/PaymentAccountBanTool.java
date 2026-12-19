@@ -33,6 +33,7 @@ import java.nio.charset.StandardCharsets;
 import java.io.BufferedReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.PrintStream;
 import java.io.UncheckedIOException;
 
 import java.util.ArrayList;
@@ -58,12 +59,30 @@ public final class PaymentAccountBanTool {
         // Log messages go to the standard output as well and would end up between the entries
         Log.setCustomLogLevel("bisq", Level.OFF);
 
-        try {
-            toDenyListEntries(readLines(System.in)).forEach(entry -> System.out.println(entry + ",\\"));
-        } catch (IllegalArgumentException e) {
-            System.err.println("error: " + e.getMessage());
-            System.exit(1);
+        int status = run(System.in, System.out, System.err);
+        if (status != 0) {
+            System.exit(status);
         }
+    }
+
+    static int run(InputStream input, PrintStream output, PrintStream errors) {
+        List<String> entries;
+        try {
+            entries = toDenyListEntries(readLines(input));
+        } catch (IllegalArgumentException e) {
+            errors.println("error: " + e.getMessage());
+            return 1;
+        }
+        entries.forEach(entry -> output.println(entry + ",\\"));
+        // PrintStream keeps write errors to itself, and the number after lost entries would look like a complete run
+        if (output.checkError()) {
+            errors.println("error: the entries could not be written");
+            return 1;
+        }
+        // A terminal cuts a long line without an error, also on its way into a file, and the cut line looks complete
+        errors.println(entries.size() + (entries.size() == 1 ? " ban" : " bans") +
+                " hashed. Check that this is the number of bans in your input.");
+        return 0;
     }
 
     // A decoder which replaced the bytes of another encoding would hash another value, which bans nobody

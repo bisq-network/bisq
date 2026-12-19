@@ -135,8 +135,9 @@ must not get into the repository, an issue or a pull request. To add a ban:
    for example `~/bans.txt`, run `scripts/hash_payment_account_bans < ~/bans.txt` and
    delete the file afterwards. Do not paste the bans into a terminal, not even for a command such as
    `cat > ~/bans.txt`: a terminal cuts a long line without an error. The script refuses a terminal as its input, but
-   it cannot see whether its input passed through one before.
-2. Paste the output below the line `bannedPaymentAccounts=\` in
+   it cannot see whether its input passed through one before. So it prints how many bans it hashed: check that this
+   is the number of bans in your input.
+2. Paste the entries, the lines which end with `,\`, below the line `bannedPaymentAccounts=\` in
    `core/src/main/resources/denylist/btc_mainnet.denylist`.
 
 Enter the value as it is in the account of the trader. The payment method is part of the hash, so the same IBAN

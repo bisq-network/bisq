@@ -23,6 +23,10 @@ import bisq.core.payment.payload.PerfectMoneyAccountPayload;
 import java.nio.charset.StandardCharsets;
 
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.io.PrintStream;
 
 import java.util.List;
 import java.util.Properties;
@@ -77,6 +81,63 @@ public class PaymentAccountBanToolTests {
 
         assertTrue(exception.getMessage().startsWith("line 1, entry 2: "), exception.getMessage());
         assertFalse(exception.getMessage().contains("John"), exception.getMessage());
+    }
+
+    @Test
+    void printsTheNumberOfHashedBans() {
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        ByteArrayOutputStream errors = new ByteArrayOutputStream();
+
+        int status = PaymentAccountBanTool.run(
+                new ByteArrayInputStream("PERFECT_MONEY|getAccountNr|U12345, SEPA|getIban|DE00\n"
+                        .getBytes(StandardCharsets.UTF_8)),
+                new PrintStream(output, true, StandardCharsets.UTF_8),
+                new PrintStream(errors, true, StandardCharsets.UTF_8));
+
+        assertEquals(0, status);
+        assertEquals(PaymentAccountBanTool.toDenyListEntries(List.of("PERFECT_MONEY|getAccountNr|U12345",
+                        "SEPA|getIban|DE00")).stream().map(entry -> entry + ",\\").toList(),
+                output.toString(StandardCharsets.UTF_8).lines().toList());
+        assertEquals("2 bans hashed. Check that this is the number of bans in your input.",
+                errors.toString(StandardCharsets.UTF_8).strip());
+    }
+
+    @Test
+    void printsNoEntryWhenABanIsRefused() {
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        ByteArrayOutputStream errors = new ByteArrayOutputStream();
+
+        int status = PaymentAccountBanTool.run(
+                new ByteArrayInputStream("SEPA|getIban|DE00\nSEPA|getIban\n".getBytes(StandardCharsets.UTF_8)),
+                new PrintStream(output, true, StandardCharsets.UTF_8),
+                new PrintStream(errors, true, StandardCharsets.UTF_8));
+
+        assertEquals(1, status);
+        assertEquals("", output.toString(StandardCharsets.UTF_8));
+        assertEquals(List.of("error: line 2, entry 1: expected PAYMENT_METHOD_ID|getMethodName|plain value. " +
+                        "A comma separates two bans, so a value cannot contain one"),
+                errors.toString(StandardCharsets.UTF_8).lines().toList());
+    }
+
+    // For example a full disk, where the standard output goes into a file
+    @Test
+    void failsWhenTheEntriesCannotBeWritten() {
+        OutputStream failingOutput = new OutputStream() {
+            @Override
+            public void write(int b) throws IOException {
+                throw new IOException("no space left on device");
+            }
+        };
+        ByteArrayOutputStream errors = new ByteArrayOutputStream();
+
+        int status = PaymentAccountBanTool.run(
+                new ByteArrayInputStream("SEPA|getIban|DE00\n".getBytes(StandardCharsets.UTF_8)),
+                new PrintStream(failingOutput, true, StandardCharsets.UTF_8),
+                new PrintStream(errors, true, StandardCharsets.UTF_8));
+
+        assertEquals(1, status);
+        assertEquals(List.of("error: the entries could not be written"),
+                errors.toString(StandardCharsets.UTF_8).lines().toList());
     }
 
     // A file in another encoding, here ISO 8859-1, must not give the hash of another value
