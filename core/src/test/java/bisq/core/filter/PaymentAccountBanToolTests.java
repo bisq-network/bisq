@@ -17,6 +17,7 @@
 
 package bisq.core.filter;
 
+import bisq.core.payment.payload.PaymentMethod;
 import bisq.core.payment.payload.PerfectMoneyAccountPayload;
 
 import java.nio.charset.StandardCharsets;
@@ -25,6 +26,7 @@ import java.io.ByteArrayInputStream;
 
 import java.util.List;
 import java.util.Properties;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -114,6 +116,7 @@ public class PaymentAccountBanToolTests {
             "NATIONAL_BANK, getAccountNr, true",
             // Not offered any more, but still in old offers and trades
             "VENMO, getVenmoUserName, true",
+            "CHASE_QUICK_PAY, getEmail, true",
             "BLOCK_CHAINS, getAddress, true",
             // All account data has a holder name
             "FASTER_PAYMENTS, getHolderName, true",
@@ -123,5 +126,14 @@ public class PaymentAccountBanToolTests {
             "UNKNOWN, getAccountNr, false"})
     void canMatchOnlyTheAccountDataOfAPaymentMethod(String paymentMethodId, String getMethodName, boolean expected) {
         assertEquals(expected, PaymentAccountBanTool.canMatch(paymentMethodId, getMethodName));
+    }
+
+    // The tool can check a ban only if it can create an account of the payment method. Every account data has a
+    // holder name.
+    @Test
+    void canCheckBansOfEveryPaymentMethod() {
+        Stream.concat(PaymentMethod.getPaymentMethods().stream().map(PaymentMethod::getId),
+                        PaymentMethod.REMOVED_PAYMENT_METHOD_IDS.stream())
+                .forEach(id -> assertTrue(PaymentAccountBanTool.canMatch(id, "getHolderName"), id));
     }
 }

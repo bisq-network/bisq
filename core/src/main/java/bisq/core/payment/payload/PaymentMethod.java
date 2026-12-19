@@ -174,7 +174,6 @@ public final class PaymentMethod implements PersistablePayload, Comparable<Payme
     public static PaymentMethod ALI_PAY;
     public static PaymentMethod WECHAT_PAY;
     public static PaymentMethod CLEAR_X_CHANGE;
-    public static PaymentMethod CHASE_QUICK_PAY;
     public static PaymentMethod INTERAC_E_TRANSFER;
     public static PaymentMethod US_POSTAL_MONEY_ORDER;
     public static PaymentMethod CASH_DEPOSIT;
@@ -224,6 +223,8 @@ public final class PaymentMethod implements PersistablePayload, Comparable<Payme
     public static PaymentMethod CASH_APP = getDummyPaymentMethod(CASH_APP_ID); // Removed due too high chargeback risk
     @Deprecated
     public static PaymentMethod VENMO = getDummyPaymentMethod(VENMO_ID); // Removed due too high chargeback risk
+    @Deprecated
+    public static PaymentMethod CHASE_QUICK_PAY = getDummyPaymentMethod(CHASE_QUICK_PAY_ID);
 
     // The limit and duration assignment must not be changed as that could break old offers (if amount would be higher
     // than new trade limit) and violate the maker expectation when he created the offer (duration).
