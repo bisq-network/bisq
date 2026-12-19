@@ -136,7 +136,7 @@ public class FilterWindow extends Overlay<FilterWindow> {
 
 
         // Accounts
-        addFilterWindowGroup(6, Res.get("filterWindow.group.bannedUserAccounts"));
+        addFilterWindowGroup(4, Res.get("filterWindow.group.bannedUserAccounts"));
         InputTextField paymentAccountFilterPlainTF = addInputTextField(gridPane, rowIndex,
                 Res.get("filterWindow.accountsPlain"), Layout.TWICE_FIRST_ROW_DISTANCE).second;
         GridPane.setHalignment(paymentAccountFilterPlainTF, HPos.RIGHT);
@@ -146,18 +146,7 @@ public class FilterWindow extends Overlay<FilterWindow> {
         GridPane.setHalignment(paymentAccountFilterTF, HPos.RIGHT);
         paymentAccountFilterTF.setEditable(false);
         paymentAccountFilterTF.setPromptText("E.g. PERFECT_MONEY|getAccountNr|sha256-v1:<64 hex chars>");
-
-        InputTextField delayedPayoutPlainTF = addInputTextField(gridPane, ++rowIndex,
-                Res.get("filterWindow.delayedPayoutPlain")).second;
-        GridPane.setHalignment(delayedPayoutPlainTF, HPos.RIGHT);
-        delayedPayoutPlainTF.setPromptText("E.g. SEPA|getBic|COBADEH077X");
-        InputTextField delayedPayoutTF = addInputTextField(gridPane, ++rowIndex,
-                Res.get("filterWindow.delayedPayout")).second;
-        GridPane.setHalignment(delayedPayoutTF, HPos.RIGHT);
-        delayedPayoutTF.setEditable(false);
-        delayedPayoutTF.setPromptText("E.g. SEPA|getBic|sha256-v1:<64 hex chars>");
         bindPaymentAccountFilterHashField(paymentAccountFilterPlainTF, paymentAccountFilterTF);
-        bindPaymentAccountFilterHashField(delayedPayoutPlainTF, delayedPayoutTF);
 
         InputTextField bannedAccountWitnessSignerPubKeysTF = addInputTextField(gridPane, ++rowIndex,
                 Res.get("filterWindow.bannedAccountWitnessSignerPubKeys")).second;
@@ -240,11 +229,6 @@ public class FilterWindow extends Overlay<FilterWindow> {
             disableTradeBelowVersionTF.setText(filter.getDisableTradeBelowVersion());
             disableApiCheckBox.setSelected(filter.isDisableApi());
             disableBsqSwapCheckBox.setSelected(filter.isDisableBsqSwap());
-
-            setupPaymentAccountFilterFields(delayedPayoutPlainTF,
-                    delayedPayoutTF,
-                    filterManager.getDevFilterDelayedPayoutPaymentAccountPreimages(),
-                    filter.getDelayedPayoutPaymentAccounts());
         } else {
             uid = UUID.randomUUID().toString();
         }
@@ -259,10 +243,11 @@ public class FilterWindow extends Overlay<FilterWindow> {
                 String signerPubKeyAsHex = filterManager.getSignerPubKeyAsHex(privKeyString);
                 Filter newFilter;
                 List<PaymentAccountFilter> bannedPaymentAccountPreimages;
-                List<PaymentAccountFilter> delayedPayoutPaymentAccountPreimages;
+                // The field has no input any more, so the own preimages stay as they are
+                List<PaymentAccountFilter> delayedPayoutPaymentAccountPreimages =
+                        filterManager.getDevFilterDelayedPayoutPaymentAccountPreimages();
                 try {
                     bannedPaymentAccountPreimages = readAsPlainPaymentAccountFiltersList(paymentAccountFilterPlainTF);
-                    delayedPayoutPaymentAccountPreimages = readAsPlainPaymentAccountFiltersList(delayedPayoutPlainTF);
                     // Source for the legacy fields copied below. Fall back to the last filter published locally.
                     Filter activeFilter = filterManager.getFilter() != null ?
                             filterManager.getFilter() :
@@ -302,7 +287,7 @@ public class FilterWindow extends Overlay<FilterWindow> {
                             0,
                             0,
                             0,
-                            readAsHashedPaymentAccountFiltersList(delayedPayoutTF),
+                            activeFilter != null ? activeFilter.getDelayedPayoutPaymentAccounts() : List.of(),
                             readAsList(addedBtcNodesTF),
                             readAsList(addedSeedNodesTF),
                             uid,

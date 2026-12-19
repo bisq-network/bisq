@@ -87,10 +87,6 @@ public class FilterPolicyService {
                         filterManager.arePeersPaymentAccountDataBanned(paymentAccountPayload));
     }
 
-    public boolean isDelayedPayoutPaymentAccount(PaymentAccountPayload paymentAccountPayload) {
-        return filterManager.isDelayedPayoutPaymentAccount(paymentAccountPayload);
-    }
-
     public boolean isBsqSwapDisabled() {
         return filterManager.isBsqSwapDisabled();
     }
