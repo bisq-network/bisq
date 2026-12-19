@@ -704,7 +704,7 @@ public class OpenOfferManagerTest {
         assertEquals(Optional.empty(), manager.getNewTradeStopReason(true));
 
         when(filterPolicyService.isBsqSwapDisabled()).thenReturn(true);
-        assertEquals(Optional.of(Res.get("offerbook.warning.bsqSwapDisabled")), manager.getNewTradeStopReason(true));
+        assertEquals(Optional.of(Res.get("offerbook.warning.bsqSwapsStopped")), manager.getNewTradeStopReason(true));
         assertEquals(Optional.empty(), manager.getNewTradeStopReason(false));
 
         when(filterPolicyService.isNewTradePaused()).thenReturn(true);

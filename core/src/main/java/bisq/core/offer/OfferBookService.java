@@ -148,7 +148,7 @@ public class OfferBookService {
             return;
         }
         if (offer.isBsqSwapOffer() && filterPolicyService.isBsqSwapDisabled()) {
-            errorMessageHandler.handleErrorMessage(Res.get("offerbook.warning.bsqSwapDisabled"));
+            errorMessageHandler.handleErrorMessage(Res.get("offerbook.warning.bsqSwapsStopped"));
             return;
         }
 
@@ -188,7 +188,7 @@ public class OfferBookService {
             return;
         }
         if (offerPayloadBase instanceof BsqSwapOfferPayload && filterPolicyService.isBsqSwapDisabled()) {
-            errorMessageHandler.handleErrorMessage(Res.get("offerbook.warning.bsqSwapDisabled"));
+            errorMessageHandler.handleErrorMessage(Res.get("offerbook.warning.bsqSwapsStopped"));
             return;
         }
 

@@ -61,8 +61,8 @@ public class OfferBookServiceTest {
         service.addOffer(bsqSwapOffer, () -> fail("offer was added"), addError::set);
         service.refreshTTL(bsqSwapOffer.getOfferPayloadBase(), () -> fail("offer was refreshed"), refreshError::set);
 
-        assertEquals(Res.get("offerbook.warning.bsqSwapDisabled"), addError.get());
-        assertEquals(Res.get("offerbook.warning.bsqSwapDisabled"), refreshError.get());
+        assertEquals(Res.get("offerbook.warning.bsqSwapsStopped"), addError.get());
+        assertEquals(Res.get("offerbook.warning.bsqSwapsStopped"), refreshError.get());
         verify(p2PService, never()).addProtectedStorageEntry(any());
         verify(p2PService, never()).refreshTTL(any());
 

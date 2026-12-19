@@ -311,7 +311,7 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
             return Optional.of("popup.warning.newTradesPaused");
         }
         if (isBsqSwap && filterPolicyService.isBsqSwapDisabled()) {
-            return Optional.of("offerbook.warning.bsqSwapDisabled");
+            return Optional.of("offerbook.warning.bsqSwapsStopped");
         }
         return Optional.empty();
     }

@@ -694,16 +694,16 @@ abstract public class OfferBookView<R extends GridPane, M extends OfferBookViewM
                         TimeUnit.MILLISECONDS.toMinutes(OfferFilterService.MAKER_IGNORES_US_TTL_MS))).show();
                 break;
             case IS_OFFER_BANNED:
-                new Popup().warning(Res.get("offerbook.warning.offerBlocked")).show();
+                new Popup().warning(Res.get("offerbook.warning.offerBanned")).show();
                 break;
             case IS_CURRENCY_BANNED:
-                new Popup().warning(Res.get("offerbook.warning.currencyBanned")).show();
+                new Popup().warning(Res.get("offerbook.warning.bannedCurrency")).show();
                 break;
             case IS_PAYMENT_METHOD_BANNED:
-                new Popup().warning(Res.get("offerbook.warning.paymentMethodBanned")).show();
+                new Popup().warning(Res.get("offerbook.warning.bannedPaymentMethod")).show();
                 break;
             case IS_NODE_ADDRESS_BANNED:
-                new Popup().warning(Res.get("offerbook.warning.nodeBlocked")).show();
+                new Popup().warning(Res.get("offerbook.warning.traderBanned")).show();
                 break;
             case HAS_INVALID_SECURITY_DEPOSIT:
                 new Popup().warning(Res.get("offerbook.warning.invalidSecurityDeposit")).show();
@@ -736,7 +736,7 @@ abstract public class OfferBookView<R extends GridPane, M extends OfferBookViewM
                 }
                 break;
             case IS_BSQ_SWAP_DISABLED:
-                new Popup().warning(Res.get("offerbook.warning.bsqSwapDisabled")).show();
+                new Popup().warning(Res.get("offerbook.warning.bsqSwapsStopped")).show();
                 break;
             case HIDE_BSQ_SWAPS_DUE_DAO_DEACTIVATED:
                 new Popup().warning(Res.get("offerbook.warning.hideBsqSwapsDueDaoDeactivated")).show();
