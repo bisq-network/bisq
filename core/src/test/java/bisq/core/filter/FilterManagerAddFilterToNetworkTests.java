@@ -19,7 +19,6 @@ package bisq.core.filter;
 
 import bisq.core.provider.PriceFeedNodeAddressProvider;
 import bisq.core.provider.price.PriceFeedService;
-import bisq.core.user.Preferences;
 import bisq.core.user.User;
 
 import bisq.network.p2p.P2PService;
@@ -113,7 +112,6 @@ public class FilterManagerAddFilterToNetworkTests {
                 p2PService,
                 mock(KeyRing.class),
                 user,
-                mock(Preferences.class),
                 DenyList.empty(),
                 config,
                 mock(PriceFeedNodeAddressProvider.class),

@@ -153,9 +153,9 @@ Bisq knows nothing about that.
 ## Rationale
 
 - **One payment method, the name as data.** A payment method ID is a key in closed sets: the
-  display strings, the payment method list of the trade statistics, the bans of the filter, the
-  list of payment methods with chargeback risk and the comparison of both payment methods in the
-  contract. A free text as ID would have to be handled in each of them.
+  display strings, the payment method list of the trade statistics, the bans of the deny list and
+  of the filter, the list of payment methods with chargeback risk and the comparison of both
+  payment methods in the contract. A free text as ID would have to be handled in each of them.
 - **The reserved key.** A client since v1.10.4 refuses an offer whose extra data has a key it does
   not know. `reserved0` is one of the keys which were reserved for later use, so such a client
   accepts and relays the offer.
@@ -239,9 +239,9 @@ Bisq knows nothing about that.
   their chargeback risk, and it lets a buyer use a payment method of the chargeback list under
   another name without the signing rule (see the rationale of the trade limit). Only the warnings
   and the trade limit stand against that.
-- The filter can ban the custom payment method as a whole. It can ban a revealed account by its
-  exact name or its exact account data, which one changed character in the free text evades. It
-  cannot ban an offer by its name.
+- The deny list which the application ships can ban the custom payment method as a whole. A ban
+  of a revealed account matches only its exact name or its exact account data, which one changed
+  character in the free text evades. No ban matches an offer by its name.
 - The name is a free text in the offer book. It can carry up to 20 characters of advertising. The
   extra info of face to face and cash by mail offers can carry more.
 - The protocol carries no proof of payment, and nothing tells a mediator which rules a custom

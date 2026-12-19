@@ -438,10 +438,6 @@ public class MempoolService {
     }
 
     private boolean isServiceSupported() {
-        if (filterPolicyService.isMempoolValidationDisabled()) {
-            log.info("MempoolService bypassed by filter setting disableMempoolValidation=true");
-            return false;
-        }
         if (config.bypassMempoolValidation) {
             log.info("MempoolService bypassed by config setting bypassMempoolValidation=true");
             return false;

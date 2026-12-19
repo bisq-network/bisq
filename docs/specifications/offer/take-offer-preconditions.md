@@ -146,9 +146,9 @@ know the offer yet.
    [`../trade/trade-fee-rate.md`](../trade/trade-fee-rate.md).
 2. A node refuses to take the offer if the check does not pass. This includes that no block explorer
    delivers the transaction, and that the node cannot evaluate the answer of the block explorer.
-3. A node takes the offer without the check if the filter turns the check off, if the node runs with
-   `--bypassMempoolValidation`, if the node has not parsed the DAO blocks yet, or if 5 lookups are on
-   their way already.
+3. A node takes the offer without the check if the node runs with `--bypassMempoolValidation`, if the
+   node has not parsed the DAO blocks yet, or if 5 lookups are on their way already. The filter cannot
+   turn the check off.
 4. The desktop application starts the check when the take offer screen opens. The user cannot continue
    before the check has answered. If the check does not pass, a popup names the result and the screen
    closes.

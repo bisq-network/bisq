@@ -9,7 +9,7 @@ Use `FilterPolicyService` for policy decisions in application code. It merges th
 
 ## Signed network filter
 
-The signed network filter is mutable operational policy. Privileged developers publish it through the filter window. It can ban offers, trading peers, network peers, currencies, payment methods, payment account data, witness signer keys, mediators, refund agents, infrastructure nodes, PoW settings, API or mempool validation, BSQ swaps, auto-confirm, and DAO/trading versions.
+The signed network filter is mutable operational policy. Privileged developers publish it through the filter window. It can ban offers, trading peers, network peers, payment account data, witness signer keys, mediators, refund agents, infrastructure nodes, PoW settings, the API, BSQ swaps, auto-confirm, and DAO/trading versions.
 
 Some fields of the filter are kept for older versions and have no effect in this version. The filter window has
 no input for them:
@@ -22,7 +22,19 @@ no input for them:
   [trade-fee-rate.md](specifications/trade/trade-fee-rate.md). A filter published with the filter window sets no
   trade fees, so that older versions use the ones of the DAO as well.
 
-Only one active network filter is used. `FilterManager` accepts signed filters from trusted developer keys, rejects signatures that do not verify, rejects filters too far in the future, and prefers the newest valid filter by creation date.
+The window copies the following legacy fields from the active filter, or from the last filter published from this
+data directory if there is no active filter. Older versions continue to apply the copied values.
+
+* `bannedCurrencies` and `bannedPaymentMethods`: which currencies and payment methods can be traded is decided by a
+  release and is no reaction to an incident, so these bans come from the deny-list only.
+* `preventPublicBtcNetwork`: the filter does not move a node from public to provided Bitcoin nodes. The desktop
+  application does not offer public Bitcoin nodes in any case.
+* `bannedPrivilegedDevPubKeys`: a filter cannot ban the key of a filter signer. The keys which may sign a filter
+  are listed in the code, and only a release removes one of them.
+* `disableMempoolValidation`: only the local option `--bypassMempoolValidation` turns the check of trade fee
+  transactions with a block explorer off, see [take-offer-preconditions.md](specifications/offer/take-offer-preconditions.md).
+
+Only one active network filter is used. `FilterManager` accepts signed filters from trusted developer keys, rejects signatures that do not verify, rejects filters too far in the future, and prefers the newest valid filter by creation date, whichever trusted key signed it.
 
 Some filter node settings are persisted into the local options file because they must be available before the next P2P or wallet startup:
 
@@ -44,8 +56,8 @@ The deny-list currently supports:
 
 * trading node bans
 * network peer bans
-* banned currencies
-* banned payment methods
+* banned currencies (not in the network filter)
+* banned payment methods (not in the network filter)
 * banned account witness signer pub keys
 * banned mediators and refund agents
 * banned seed nodes

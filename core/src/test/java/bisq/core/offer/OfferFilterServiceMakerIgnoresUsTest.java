@@ -159,7 +159,7 @@ public class OfferFilterServiceMakerIgnoresUsTest {
         assertEquals(OfferFilterService.Result.IS_IGNORED, service.canTakeOffer(offerOfMaker, false));
     }
 
-    // The reasons from the filter apply to every user, so they are shown instead of the maker's ignore
+    // A ban or a required update applies to every user, so it is shown instead of the maker's ignore
     @ParameterizedTest
     @EnumSource(value = OfferFilterService.Result.class, names = {"IS_OFFER_BANNED", "IS_CURRENCY_BANNED",
             "IS_PAYMENT_METHOD_BANNED", "IS_NODE_ADDRESS_BANNED", "REQUIRE_UPDATE_TO_NEW_VERSION"})

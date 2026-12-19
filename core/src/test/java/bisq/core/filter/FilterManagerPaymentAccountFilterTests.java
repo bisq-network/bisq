@@ -21,7 +21,6 @@ import bisq.core.payment.payload.PaymentMethod;
 import bisq.core.payment.payload.PerfectMoneyAccountPayload;
 import bisq.core.provider.PriceFeedNodeAddressProvider;
 import bisq.core.provider.price.PriceFeedService;
-import bisq.core.user.Preferences;
 import bisq.core.user.User;
 
 import bisq.network.p2p.P2PService;
@@ -63,7 +62,6 @@ public class FilterManagerPaymentAccountFilterTests {
                 mock(P2PService.class),
                 mock(KeyRing.class),
                 mock(User.class),
-                mock(Preferences.class),
                 DenyList.empty(),
                 config,
                 mock(PriceFeedNodeAddressProvider.class),

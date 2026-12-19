@@ -17,16 +17,13 @@
 
 package bisq.core.filter;
 
-import bisq.core.btc.nodes.BtcNodes;
 import bisq.core.crypto.LowRSigningKey;
 import bisq.core.locale.Res;
 import bisq.core.offer.Offer;
 import bisq.core.offer.OfferValidation;
 import bisq.core.payment.payload.PaymentAccountPayload;
-import bisq.core.payment.payload.PaymentMethod;
 import bisq.core.provider.PriceFeedNodeAddressProvider;
 import bisq.core.provider.price.PriceFeedService;
-import bisq.core.user.Preferences;
 import bisq.core.user.User;
 
 import bisq.network.p2p.NodeAddress;
@@ -102,7 +99,6 @@ public class FilterManager {
     private final P2PService p2PService;
     private final KeyRing keyRing;
     private final User user;
-    private final Preferences preferences;
     private final DenyList denyList;
     private final ConfigFileEditor configFileEditor;
     private final PriceFeedNodeAddressProvider priceFeedNodeAddressProvider;
@@ -125,7 +121,6 @@ public class FilterManager {
     public FilterManager(P2PService p2PService,
                          KeyRing keyRing,
                          User user,
-                         Preferences preferences,
                          DenyList denyList,
                          Config config,
                          PriceFeedNodeAddressProvider priceFeedNodeAddressProvider,
@@ -136,7 +131,6 @@ public class FilterManager {
         this.p2PService = p2PService;
         this.keyRing = keyRing;
         this.user = user;
-        this.preferences = preferences;
         this.denyList = denyList;
         this.configFileEditor = new ConfigFileEditor(config.getConfigFile());
         this.priceFeedNodeAddressProvider = priceFeedNodeAddressProvider;
@@ -272,28 +266,12 @@ public class FilterManager {
         });
     }
 
-    public boolean isPrivilegedDevPubKeyBanned(String pubKeyAsHex) {
-        Filter filter = getFilter();
-        if (filter == null) {
-            return false;
-        }
-
-        return filter.getBannedPrivilegedDevPubKeys().contains(pubKeyAsHex);
-    }
-
     public boolean canAddDevFilter(String privKeyString) {
         if (privKeyString == null || privKeyString.isEmpty()) {
             return false;
         }
         if (!isValidDevPrivilegeKey(privKeyString)) {
             log.warn("Key in invalid");
-            return false;
-        }
-
-        ECKey ecKeyFromPrivate = toECKey(privKeyString);
-        String pubKeyAsHex = getPubKeyAsHex(ecKeyFromPrivate);
-        if (isPrivilegedDevPubKeyBanned(pubKeyAsHex)) {
-            log.warn("Pub key is banned.");
             return false;
         }
         return true;
@@ -390,11 +368,6 @@ public class FilterManager {
             return false;
         }
 
-        if (isPrivilegedDevPubKeyBanned(pubKeyAsHex)) {
-            log.warn("Pub key is banned.");
-            return false;
-        }
-
         return true;
     }
 
@@ -441,20 +414,6 @@ public class FilterManager {
 
     public PublicKey getOwnerPubKey() {
         return keyRing.getSignatureKeyPair().getPublic();
-    }
-
-    public boolean isCurrencyBanned(String currencyCode) {
-        return getFilter() != null &&
-                getFilter().getBannedCurrencies() != null &&
-                getFilter().getBannedCurrencies().stream()
-                        .anyMatch(e -> e.equals(currencyCode));
-    }
-
-    public boolean isPaymentMethodBanned(PaymentMethod paymentMethod) {
-        return getFilter() != null &&
-                getFilter().getBannedPaymentMethods() != null &&
-                getFilter().getBannedPaymentMethods().stream()
-                        .anyMatch(e -> e.equals(paymentMethod.getId()));
     }
 
     public boolean isOfferIdBanned(String offerId) {
@@ -611,15 +570,8 @@ public class FilterManager {
                 return;
             }
 
-            if (isPrivilegedDevPubKeyBanned(filterFromNetwork.getSignerPubKeyAsHex())) {
-                log.warn("Pub key of filter is banned. currentFilter={}, filterFromNetwork={}", currentFilter, filterFromNetwork);
-                return;
-            } else {
-                log.info("We received a new filter with a newer creation date and the signer is not banned. " +
-                        "We ignore the current (older) filter.");
-                addToInvalidFilters(currentFilter);
-            }
-
+            log.info("We received a new filter with a newer creation date. We ignore the current (older) filter.");
+            addToInvalidFilters(currentFilter);
         }
 
         // Our new filter is newer so we apply it.
@@ -643,12 +595,6 @@ public class FilterManager {
         //TODO should be moved to client with listening on onFilterAdded
         priceFeedNodeAddressProvider.applyBannedNodes(priceRelayNodes);
 
-        //TODO should be moved to client with listening on onFilterAdded
-        if (filterFromNetwork.isPreventPublicBtcNetwork() &&
-                preferences.getBitcoinNodesOptionOrdinal() == BtcNodes.BitcoinNodesOption.PUBLIC.ordinal()) {
-            preferences.setBitcoinNodesOptionOrdinal(BtcNodes.BitcoinNodesOption.PROVIDED.ordinal());
-        }
-
         listeners.forEach(e -> e.onFilterAdded(filterFromNetwork));
     }
 
@@ -661,8 +607,6 @@ public class FilterManager {
             log.warn("verifySignature failed. Filter={}", filter);
             return;
         }
-
-        // We don't check for banned filter as we want to remove a banned filter anyway.
 
         if (filterProperty.get() != null && !filterProperty.get().equals(filter)) {
             return;

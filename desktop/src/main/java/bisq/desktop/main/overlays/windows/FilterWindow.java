@@ -168,21 +168,11 @@ public class FilterWindow extends Overlay<FilterWindow> {
 
 
         // Bisq scope
-        addFilterWindowGroup(2, Res.get("filterWindow.group.payment"));
-        InputTextField bannedCurrenciesTF = addInputTextField(gridPane, rowIndex,
-                Res.get("filterWindow.bannedCurrencies"), Layout.TWICE_FIRST_ROW_DISTANCE).second;
-        InputTextField bannedPaymentMethodsTF = addInputTextField(gridPane, ++rowIndex,
-                Res.get("filterWindow.bannedPaymentMethods")).second;
-        bannedPaymentMethodsTF.setPromptText("E.g. PERFECT_MONEY");
-
-
-        addFilterWindowGroup(7, Res.get("filterWindow.group.infrastructure"));
+        addFilterWindowGroup(6, Res.get("filterWindow.group.infrastructure"));
         InputTextField mediatorsTF = addInputTextField(gridPane, rowIndex,
                 Res.get("filterWindow.mediators"), Layout.TWICE_FIRST_ROW_DISTANCE).second;
         InputTextField refundAgentsTF = addInputTextField(gridPane, ++rowIndex,
                 Res.get("filterWindow.refundAgents")).second;
-        InputTextField bannedPrivilegedDevPubKeysTF = addInputTextField(gridPane, ++rowIndex,
-                Res.get("filterWindow.bannedPrivilegedDevPubKeys")).second;
 
         InputTextField btcNodesTF = addInputTextField(gridPane, ++rowIndex,
                 Res.get("filterWindow.btcNode")).second;
@@ -201,7 +191,7 @@ public class FilterWindow extends Overlay<FilterWindow> {
                 Res.get("filterWindow.addedBtcNodes")).second;
 
         // Features
-        addFilterWindowGroup(11, Res.get("filterWindow.group.features"));
+        addFilterWindowGroup(9, Res.get("filterWindow.group.features"));
         InputTextField disableTradeBelowVersionTF = addInputTextField(gridPane, rowIndex,
                 Res.get("filterWindow.disableTradeBelowVersion"), Layout.TWICE_FIRST_ROW_DISTANCE).second;
         InputTextField disableDaoBelowVersionTF = addInputTextField(gridPane, ++rowIndex,
@@ -215,12 +205,8 @@ public class FilterWindow extends Overlay<FilterWindow> {
 
         CheckBox disableDaoCheckBox = addLabelCheckBox(gridPane, ++rowIndex,
                 Res.get("filterWindow.disableDao"), 15);
-        CheckBox preventPublicBtcNetworkCheckBox = addLabelCheckBox(gridPane, ++rowIndex,
-                Res.get("filterWindow.preventPublicBtcNetwork"));
         CheckBox disableAutoConfCheckBox = addLabelCheckBox(gridPane, ++rowIndex,
                 Res.get("filterWindow.disableAutoConf"));
-        CheckBox disableMempoolValidationCheckBox = addLabelCheckBox(gridPane, ++rowIndex,
-                Res.get("filterWindow.disableMempoolValidation"));
         CheckBox disableApiCheckBox = addLabelCheckBox(gridPane, ++rowIndex,
                 Res.get("filterWindow.disableApi"));
         CheckBox disableBsqSwapCheckBox = addLabelCheckBox(gridPane, ++rowIndex,
@@ -246,8 +232,6 @@ public class FilterWindow extends Overlay<FilterWindow> {
                     paymentAccountFilterTF,
                     filterManager.getDevFilterBannedPaymentAccountPreimages(),
                     filter.getBannedPaymentAccounts());
-            setupFieldFromList(bannedCurrenciesTF, filter.getBannedCurrencies());
-            setupFieldFromList(bannedPaymentMethodsTF, filter.getBannedPaymentMethods());
             setupFieldFromList(bannedAccountWitnessSignerPubKeysTF, filter.getBannedAccountWitnessSignerPubKeys());
             setupFieldFromList(mediatorsTF, filter.getMediators());
             setupFieldFromList(refundAgentsTF, filter.getRefundAgents());
@@ -256,16 +240,13 @@ public class FilterWindow extends Overlay<FilterWindow> {
             setupFieldFromList(priceRelayNodesTF, filter.getPriceRelayNodes());
             setupFieldFromList(btcNodesTF, filter.getBtcNodes());
             setupFieldFromList(addedBtcNodesTF, filter.getAddedBtcNodes());
-            setupFieldFromList(bannedPrivilegedDevPubKeysTF, filter.getBannedPrivilegedDevPubKeys());
             setupFieldFromList(autoConfExplorersTF, filter.getBannedAutoConfExplorers());
             setupFieldFromList(enabledPowVersionsTF, filter.getEnabledPowVersions());
 
-            preventPublicBtcNetworkCheckBox.setSelected(filter.isPreventPublicBtcNetwork());
             disableDaoCheckBox.setSelected(filter.isDisableDao());
             disableAutoConfCheckBox.setSelected(filter.isDisableAutoConf());
             disableDaoBelowVersionTF.setText(filter.getDisableDaoBelowVersion());
             disableTradeBelowVersionTF.setText(filter.getDisableTradeBelowVersion());
-            disableMempoolValidationCheckBox.setSelected(filter.isDisableMempoolValidation());
             disableApiCheckBox.setSelected(filter.isDisableApi());
             disableBsqSwapCheckBox.setSelected(filter.isDisableBsqSwap());
             disablePowMessage.setSelected(filter.isDisablePowMessage());
@@ -293,15 +274,19 @@ public class FilterWindow extends Overlay<FilterWindow> {
                 try {
                     bannedPaymentAccountPreimages = readAsPlainPaymentAccountFiltersList(paymentAccountFilterPlainTF);
                     delayedPayoutPaymentAccountPreimages = readAsPlainPaymentAccountFiltersList(delayedPayoutPlainTF);
+                    // Source for the legacy fields copied below. Fall back to the last filter published locally.
+                    Filter activeFilter = filterManager.getFilter() != null ?
+                            filterManager.getFilter() :
+                            filterManager.getDevFilter();
                     newFilter = new Filter(
                             readAsList(offerIdsTF),
                             readAsList(bannedFromTradingTF),
                             readAsHashedPaymentAccountFiltersList(paymentAccountFilterTF),
-                            readAsList(bannedCurrenciesTF),
-                            readAsList(bannedPaymentMethodsTF),
+                            activeFilter != null ? activeFilter.getBannedCurrencies() : List.of(),
+                            activeFilter != null ? activeFilter.getBannedPaymentMethods() : List.of(),
                             readAsList(seedNodesTF),
                             readAsList(priceRelayNodesTF),
-                            preventPublicBtcNetworkCheckBox.isSelected(),
+                            activeFilter != null && activeFilter.isPreventPublicBtcNetwork(),
                             readAsList(btcNodesTF),
                             disableDaoCheckBox.isSelected(),
                             disableDaoBelowVersionTF.getText(),
@@ -313,11 +298,11 @@ public class FilterWindow extends Overlay<FilterWindow> {
                             btcFeeReceiverList.getReceivers(),
                             filterManager.getOwnerPubKey(),
                             signerPubKeyAsHex,
-                            readAsList(bannedPrivilegedDevPubKeysTF),
+                            activeFilter != null ? activeFilter.getBannedPrivilegedDevPubKeys() : List.of(),
                             disableAutoConfCheckBox.isSelected(),
                             readAsList(autoConfExplorersTF),
                             readAsList(bannedFromNetworkTF),
-                            disableMempoolValidationCheckBox.isSelected(),
+                            activeFilter != null && activeFilter.isDisableMempoolValidation(),
                             disableApiCheckBox.isSelected(),
                             disablePowMessage.isSelected(),
                             Double.parseDouble(powDifficultyTF.getText()),

@@ -31,8 +31,6 @@ import bisq.desktop.util.GUIUtil;
 import bisq.core.btc.nodes.BtcNodes;
 import bisq.core.btc.nodes.LocalBitcoinNode;
 import bisq.core.btc.setup.WalletsSetup;
-import bisq.core.filter.Filter;
-import bisq.core.filter.FilterManager;
 import bisq.core.locale.Res;
 import bisq.core.user.Preferences;
 import bisq.core.util.FormattingUtils;
@@ -114,7 +112,6 @@ public class NetworkSettingsView extends ActivatableView<GridPane, Void> {
 
     private final Preferences preferences;
     private final BtcNodes btcNodes;
-    private final FilterManager filterManager;
     private final LocalBitcoinNode localBitcoinNode;
     private final TorNetworkSettingsWindow torNetworkSettingsWindow;
     private final ClockWatcher clockWatcher;
@@ -137,14 +134,12 @@ public class NetworkSettingsView extends ActivatableView<GridPane, Void> {
     private ToggleGroup bitcoinPeersToggleGroup;
     private BtcNodes.BitcoinNodesOption selectedBitcoinNodesOption;
     private ChangeListener<Toggle> bitcoinPeersToggleGroupListener;
-    private ChangeListener<Filter> filterPropertyListener;
 
     @Inject
     public NetworkSettingsView(WalletsSetup walletsSetup,
                                P2PService p2PService,
                                Preferences preferences,
                                BtcNodes btcNodes,
-                               FilterManager filterManager,
                                LocalBitcoinNode localBitcoinNode,
                                TorNetworkSettingsWindow torNetworkSettingsWindow,
                                ClockWatcher clockWatcher,
@@ -154,7 +149,6 @@ public class NetworkSettingsView extends ActivatableView<GridPane, Void> {
         this.p2PService = p2PService;
         this.preferences = preferences;
         this.btcNodes = btcNodes;
-        this.filterManager = filterManager;
         this.localBitcoinNode = localBitcoinNode;
         this.torNetworkSettingsWindow = torNetworkSettingsWindow;
         this.clockWatcher = clockWatcher;
@@ -257,7 +251,6 @@ public class NetworkSettingsView extends ActivatableView<GridPane, Void> {
                 showShutDownPopup();
             }
         };
-        filterPropertyListener = (observable, oldValue, newValue) -> applyPreventPublicBtcNetwork();
 
         //TODO sorting needs other NetworkStatisticListItem as columns type
        /* creationDateColumn.setComparator((o1, o2) ->
@@ -272,10 +265,7 @@ public class NetworkSettingsView extends ActivatableView<GridPane, Void> {
     public void activate() {
         bitcoinPeersToggleGroup.selectedToggleProperty().addListener(bitcoinPeersToggleGroupListener);
 
-        if (filterManager.getFilter() != null)
-            applyPreventPublicBtcNetwork();
-
-        filterManager.filterProperty().addListener(filterPropertyListener);
+        applyPreventPublicBtcNetwork();
 
         useTorForBtcJCheckBox.setSelected(preferences.getUseTorForBitcoinJ());
         useTorForBtcJCheckBox.setOnAction(event -> {
@@ -338,7 +328,6 @@ public class NetworkSettingsView extends ActivatableView<GridPane, Void> {
     @Override
     public void deactivate() {
         bitcoinPeersToggleGroup.selectedToggleProperty().removeListener(bitcoinPeersToggleGroupListener);
-        filterManager.filterProperty().removeListener(filterPropertyListener);
 
         useTorForBtcJCheckBox.setOnAction(null);
 
@@ -370,9 +359,6 @@ public class NetworkSettingsView extends ActivatableView<GridPane, Void> {
 
     private boolean isPreventPublicBtcNetwork() {
         return true;
-        //TODO: re-enable it if we are able to check for core nodes that have the correct configuration
-//        return filterManager.getFilter() != null &&
-//                filterManager.getFilter().isPreventPublicBtcNetwork();
     }
 
     private void selectBitcoinPeersToggle() {
