@@ -1,0 +1,14 @@
+# Java properties format. Values are comma-separated and may use backslash continuations.
+# Who receives trade fees in BTC besides the Burning Men. See docs/burningman/btc-fee-receiver-routing.md.
+
+# Entries of the form address#fraction, for example 1BoatSLRHtKNngkdXEeobR76b53LETtpyT#0.2
+# The Burning Men receive the rest. Without an entry they receive all.
+receivers=\
+bc1q2dgz3rw9xn2h3retkxup5cy9w0qlf78fsddhly#0.5903,\
+bc1qednn4ngkj5ft0grlxun8zvp64fp5tsrd4l577t#0.0350,\
+bc1qeps4z32wtv7qu5x5a4u2ypd4rpgjckq7qvahzq#0.0350,\
+bc1q3twxd5hl3xekwr2d7vea5rvcja44ht0qadhrkd#0.0653,\
+bc1qps3r5vcsm6yl48rh5pzlvv38mg9pcu3ug3amy7#0.0244
+
+# Addresses which received trade fees before. The fee transaction of an open offer may have paid them.
+formerReceivers=

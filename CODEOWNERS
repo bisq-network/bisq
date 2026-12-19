@@ -20,6 +20,7 @@ logback.xml @HenrikJannsen @alvasw
 /core/src/main/resources/bisq.properties @HenrikJannsen @alvasw
 /core/src/main/resources/*.seednodes @HenrikJannsen @alvasw
 /core/src/main/resources/*.trusted_bsq_block_providers @HenrikJannsen @alvasw
+/core/src/main/resources/btcfeereceivers/ @HenrikJannsen @alvasw
 /core/src/main/resources/dao/ @HenrikJannsen @alvasw
 /core/src/main/resources/denylist/ @HenrikJannsen @alvasw
 /core/src/main/resources/wallet/ @HenrikJannsen @alvasw

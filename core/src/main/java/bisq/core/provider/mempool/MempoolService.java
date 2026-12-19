@@ -18,7 +18,7 @@
 package bisq.core.provider.mempool;
 
 import bisq.core.dao.DaoFacade;
-import bisq.core.dao.burningman.BtcFeeReceiverService;
+import bisq.core.dao.burningman.BtcFeeReceiverList;
 import bisq.core.dao.burningman.BurningManAddressList;
 import bisq.core.dao.burningman.BurningManAddressListService;
 import bisq.core.dao.burningman.BurningManPresentationService;
@@ -77,6 +77,7 @@ public class MempoolService {
     private final DaoFacade daoFacade;
     private final DaoStateService daoStateService;
     private final BurningManAddressListService burningManAddressListService;
+    private final BtcFeeReceiverList btcFeeReceiverList;
     private final BurningManPresentationService burningManPresentationService;
     private final AtomicInteger outstandingRequests = new AtomicInteger();
 
@@ -88,6 +89,7 @@ public class MempoolService {
                           DaoFacade daoFacade,
                           DaoStateService daoStateService,
                           BurningManAddressListService burningManAddressListService,
+                          BtcFeeReceiverList btcFeeReceiverList,
                           BurningManPresentationService burningManPresentationService) {
         this.socks5ProxyProvider = socks5ProxyProvider;
         this.config = config;
@@ -96,6 +98,7 @@ public class MempoolService {
         this.daoFacade = daoFacade;
         this.daoStateService = daoStateService;
         this.burningManAddressListService = burningManAddressListService;
+        this.btcFeeReceiverList = btcFeeReceiverList;
         this.burningManPresentationService = burningManPresentationService;
     }
 
@@ -410,8 +413,7 @@ public class MempoolService {
         List<String> btcFeeReceivers = new ArrayList<>();
         btcFeeReceivers.addAll(daoFacade.getAllDonationAddresses());
         addBurningManAddressListLegacyAddress(btcFeeReceivers);
-        btcFeeReceivers.addAll(BtcFeeReceiverService.getConfiguredReceiverAddresses(
-                filterPolicyService.getBtcFeeReceiverAddresses()));
+        btcFeeReceivers.addAll(btcFeeReceiverList.getKnownAddresses());
 
         // We use all BM who had ever had burned BSQ to avoid if a BM just got "deactivated" due decayed burn amounts
         // that it would trigger a failure here. There is still a small risk that new BM used for the trade fee payment

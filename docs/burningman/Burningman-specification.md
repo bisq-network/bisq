@@ -281,9 +281,8 @@ Regtest DPT and fee markers use preimages `dpt` and `fee`, respectively.
 ## BTC Trade Fee Receiver Selection
 
 `BtcFeeReceiverService.getAddress()` selects a receiver for normal BTC trade fees.
-When the signed network filter provides BTC fee receiver addresses, filter-controlled receiver weights are applied before
-the remaining probability is delegated to the Burning Man selection below. See
-`docs/burningman/filter-controlled-btc-fee-receiver-routing.md` for that filter-controlled routing spec.
+When the release lists BTC fee receivers besides the Burning Men, their weights are applied before the remaining
+probability is delegated to the Burning Man selection below. See `docs/burningman/btc-fee-receiver-routing.md`.
 
 1. Get active candidates at the current DAO chain height.
 2. Load the latest local Burning Man address list. If it is for the current network, skip candidates whose receiver

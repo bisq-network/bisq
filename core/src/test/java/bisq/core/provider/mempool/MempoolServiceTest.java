@@ -18,6 +18,7 @@
 package bisq.core.provider.mempool;
 
 import bisq.core.dao.DaoFacade;
+import bisq.core.dao.burningman.BtcFeeReceiverList;
 import bisq.core.dao.burningman.BurningManAddressList;
 import bisq.core.dao.burningman.BurningManAddressListService;
 import bisq.core.dao.burningman.BurningManPresentationService;
@@ -75,6 +76,8 @@ class MempoolServiceTest {
     private static final int SELECTION_HEIGHT = 767950;
     private static final String DONATION_ADDRESS = "donationAddress";
     private static final String LIST_LEGACY_ADDRESS = "listLegacyAddress";
+    private static final String RECEIVER = "1BoatSLRHtKNngkdXEeobR76b53LETtpyT";
+    private static final String FORMER_RECEIVER = "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa";
     private static final String TX_ID = "00".repeat(32);
     private static final String STATUS = "\"status\":{\"confirmed\":true,\"block_height\":700000}";
 
@@ -108,6 +111,17 @@ class MempoolServiceTest {
 
         assertTrue(receivers.contains(DONATION_ADDRESS));
         assertFalse(receivers.contains(LIST_LEGACY_ADDRESS));
+    }
+
+    // The fee tx of an offer which is open for a long time may have paid a receiver of an earlier release
+    @Test
+    void getAllBtcFeeReceiversIncludesTheReceiversOfTheRelease() {
+        MempoolService service = newService(addressList(Config.baseCurrencyNetwork().name()));
+
+        List<String> receivers = service.getAllBtcFeeReceivers();
+
+        assertTrue(receivers.contains(RECEIVER));
+        assertTrue(receivers.contains(FORMER_RECEIVER));
     }
 
     @Test
@@ -249,6 +263,7 @@ class MempoolServiceTest {
                 mock(DaoFacade.class),
                 daoStateService,
                 mock(BurningManAddressListService.class),
+                mock(BtcFeeReceiverList.class),
                 mock(BurningManPresentationService.class));
         OfferPayload offerPayload = mock(OfferPayload.class);
         when(offerPayload.getBlockHeightAtOfferCreation()).thenReturn(700_000L);
@@ -347,12 +362,11 @@ class MempoolServiceTest {
                 mock(DaoFacade.class),
                 mock(DaoStateService.class),
                 mock(BurningManAddressListService.class),
+                mock(BtcFeeReceiverList.class),
                 mock(BurningManPresentationService.class));
     }
 
     private static MempoolService newService(BurningManAddressList addressList) {
-        FilterPolicyService filterPolicyService = mock(FilterPolicyService.class);
-        when(filterPolicyService.getBtcFeeReceiverAddresses()).thenReturn(List.of());
         DaoFacade daoFacade = mock(DaoFacade.class);
         when(daoFacade.getAllDonationAddresses()).thenReturn(Set.of(DONATION_ADDRESS));
         BurningManAddressListService burningManAddressListService = mock(BurningManAddressListService.class);
@@ -364,10 +378,11 @@ class MempoolServiceTest {
         return new MempoolService(mock(Socks5ProxyProvider.class),
                 mock(Config.class),
                 mock(Preferences.class),
-                filterPolicyService,
+                mock(FilterPolicyService.class),
                 daoFacade,
                 mock(DaoStateService.class),
                 burningManAddressListService,
+                new BtcFeeReceiverList(List.of(RECEIVER + "#0.2"), List.of(FORMER_RECEIVER)),
                 burningManPresentationService);
     }
 
