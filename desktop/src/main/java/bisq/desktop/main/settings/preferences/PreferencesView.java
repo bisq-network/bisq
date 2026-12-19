@@ -27,6 +27,7 @@ import bisq.desktop.components.InputTextField;
 import bisq.desktop.components.PasswordTextField;
 import bisq.desktop.components.TitledGroupBg;
 import bisq.desktop.components.paymentmethods.ArsBlueRatePopup;
+import bisq.desktop.main.notices.NoticePresentation;
 import bisq.desktop.main.overlays.popups.Popup;
 import bisq.desktop.main.overlays.windows.EditCustomExplorerWindow;
 import bisq.desktop.util.GUIUtil;
@@ -38,8 +39,6 @@ import bisq.core.btc.wallet.Restrictions;
 import bisq.core.dao.DaoFacade;
 import bisq.core.dao.burningman.accounting.BurningManAccountingService;
 import bisq.core.dao.governance.asset.AssetService;
-import bisq.core.filter.Filter;
-import bisq.core.filter.FilterManager;
 import bisq.core.filter.FilterPolicyService;
 import bisq.core.locale.Country;
 import bisq.core.locale.CountryUtil;
@@ -152,8 +151,8 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
     private final FeeService feeService;
     private final AssetService assetService;
     private final OfferFilterService offerFilterService;
-    private final FilterManager filterManager;
     private final FilterPolicyService filterPolicyService;
+    private final NoticePresentation noticePresentation;
     private final DaoFacade daoFacade;
     private final boolean isBmFullNodeFromOptions;
 
@@ -161,7 +160,7 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
     private ComboBox<FiatCurrency> fiatCurrenciesComboBox;
     private ListView<CryptoCurrency> cryptoCurrenciesListView;
     private ComboBox<CryptoCurrency> cryptoCurrenciesComboBox;
-    private Button resetDontShowAgainButton, resyncDaoFromGenesisButton, resyncDaoFromResourcesButton,
+    private Button resetDontShowAgainButton, noticesButton, resyncDaoFromGenesisButton, resyncDaoFromResourcesButton,
             resyncBMAccFromScratchButton, resyncBMAccFromResourcesButton,
             editCustomBtcExplorer, editCustomBsqExplorer;
     private ObservableList<String> languageCodes;
@@ -182,7 +181,7 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
     private ChangeListener<Number> transactionFeeChangeListener;
     private final boolean daoFullModeFromOptionsSet;
     private final boolean displayStandbyModeFeature;
-    private ChangeListener<Filter> filterChangeListener;
+    private Runnable filterChangeListener;
 
 
     ///////////////////////////////////////////////////////////////////////////////////////////
@@ -195,8 +194,8 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
                            FeeService feeService,
                            AssetService assetService,
                            OfferFilterService offerFilterService,
-                           FilterManager filterManager,
                            FilterPolicyService filterPolicyService,
+                           NoticePresentation noticePresentation,
                            DaoFacade daoFacade,
                            Config config,
                            User user,
@@ -214,8 +213,8 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
         this.feeService = feeService;
         this.assetService = assetService;
         this.offerFilterService = offerFilterService;
-        this.filterManager = filterManager;
         this.filterPolicyService = filterPolicyService;
+        this.noticePresentation = noticePresentation;
         this.daoFacade = daoFacade;
         this.isBmFullNodeFromOptions = isBmFullNodeFromOptions;
         daoFullModeFromOptionsSet = config.fullDaoNodeOptionSetExplicitly &&
@@ -703,7 +702,7 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
     }
 
     private void initializeDisplayOptions() {
-        TitledGroupBg titledGroupBg = addTitledGroupBg(root, ++gridRow, 8,
+        TitledGroupBg titledGroupBg = addTitledGroupBg(root, ++gridRow, 9,
                 Res.get("setting.preferences.displayOptions"), Layout.GROUP_DISTANCE);
         GridPane.setColumnSpan(titledGroupBg, 1);
 
@@ -719,6 +718,11 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
         resetDontShowAgainButton.setMaxWidth(Double.MAX_VALUE);
         GridPane.setHgrow(resetDontShowAgainButton, Priority.ALWAYS);
         GridPane.setColumnIndex(resetDontShowAgainButton, 0);
+        noticesButton = addButton(root, ++gridRow, Res.get("setting.preferences.notices"), 0);
+        noticesButton.getStyleClass().add("compact-button");
+        noticesButton.setMaxWidth(Double.MAX_VALUE);
+        GridPane.setHgrow(noticesButton, Priority.ALWAYS);
+        GridPane.setColumnIndex(noticesButton, 0);
     }
 
     private void initializeDaoOptions() {
@@ -951,8 +955,7 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
             }
         };
 
-        filterChangeListener = (observable, oldValue, newValue) ->
-                autoConfirmGridPane.setDisable(filterPolicyService.isAutoConfDisabled());
+        filterChangeListener = () -> autoConfirmGridPane.setDisable(filterPolicyService.isAutoConfDisabled());
         autoConfirmGridPane.setDisable(filterPolicyService.isAutoConfDisabled());
     }
 
@@ -1174,6 +1177,7 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
         notifyOnPreReleaseToggle.setOnAction(e -> preferences.setNotifyOnPreRelease(notifyOnPreReleaseToggle.isSelected()));
 
         resetDontShowAgainButton.setOnAction(e -> preferences.resetDontShowAgain());
+        noticesButton.setOnAction(e -> noticePresentation.showAllChoices());
 
         editCustomBtcExplorer.setOnAction(e -> {
             EditCustomExplorerWindow urlWindow = new EditCustomExplorerWindow("BTC",
@@ -1392,7 +1396,7 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
             autoConfServiceAddressTf.focusedProperty().addListener(autoConfServiceAddressFocusOutListener);
             autoConfirmXmrToggle.setOnAction(e ->
                     preferences.setAutoConfEnabled(autoConfirmSettings.getCurrencyCode(), autoConfirmXmrToggle.isSelected()));
-            filterManager.filterProperty().addListener(filterChangeListener);
+            filterPolicyService.addListener(filterChangeListener);
         });
     }
 
@@ -1487,6 +1491,7 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
         notifyOnPreReleaseToggle.setOnAction(null);
         showOwnOffersInOfferBook.setOnAction(null);
         resetDontShowAgainButton.setOnAction(null);
+        noticesButton.setOnAction(null);
         if (displayStandbyModeFeature) {
             avoidStandbyMode.setOnAction(null);
         }
@@ -1517,7 +1522,7 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
             autoConfServiceAddressTf.textProperty().removeListener(autoConfServiceAddressListener);
             autoConfServiceAddressTf.focusedProperty().removeListener(autoConfServiceAddressFocusOutListener);
             autoConfRequiredConfirmationsTf.focusedProperty().removeListener(autoConfRequiredConfirmationsFocusOutListener);
-            filterManager.filterProperty().removeListener(filterChangeListener);
+            filterPolicyService.removeListener(filterChangeListener);
         });
     }
 

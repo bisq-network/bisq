@@ -67,6 +67,7 @@ public class GrpcServer {
                       GrpcDaoService daoService,
                       GrpcDisputeAgentsService disputeAgentsService,
                       GrpcHelpService helpService,
+                      GrpcNoticesService noticesService,
                       GrpcOffersService offersService,
                       GrpcPaymentAccountsService paymentAccountsService,
                       GrpcPriceService priceService,
@@ -91,6 +92,7 @@ public class GrpcServer {
                 .addService(interceptForward(daoService, daoService.interceptors()))
                 .addService(interceptForward(disputeAgentsService, disputeAgentsService.interceptors()))
                 .addService(interceptForward(helpService, helpService.interceptors()))
+                .addService(interceptForward(noticesService, noticesService.interceptors()))
                 .addService(interceptForward(offersService, offersService.interceptors()))
                 .addService(interceptForward(paymentAccountsService, paymentAccountsService.interceptors()))
                 .addService(interceptForward(priceService, priceService.interceptors()))

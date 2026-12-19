@@ -1,11 +1,13 @@
 # Filter and deny-list policy
 
-Bisq has two policy sources for emergency bans and feature switches:
+Bisq has three policy sources for emergency bans and feature switches:
 
 * The signed network `Filter`, managed by `FilterManager` and distributed over P2P.
 * The static startup `DenyList`, loaded from `core/src/main/resources/denylist/<network>.denylist`.
+* The [signed notices](specifications/application/signed-notices.md), of which only the entries apply which the
+  user has accepted, see [notice-effects.md](specifications/application/notice-effects.md).
 
-Use `FilterPolicyService` for policy decisions in application code. It merges the static deny-list and the active signed filter where both sources apply. Direct `FilterManager` usage should be limited to filter lifecycle concerns, filter property listeners, developer filter publishing, and compatibility paths where the signed filter object itself is required.
+Use `FilterPolicyService` for policy decisions in application code. It merges the static deny-list, the active signed filter and the accepted entries of the notices where these sources apply. Direct `FilterManager` usage should be limited to filter lifecycle concerns, filter property listeners, developer filter publishing, and compatibility paths where the signed filter object itself is required.
 
 ## Signed network filter
 
@@ -38,6 +40,28 @@ data directory if there is no active filter. Older versions continue to apply th
   are listed in the code, and only a release removes one of them.
 * `disableMempoolValidation`: only the local option `--bypassMempoolValidation` turns the check of trade fee
   transactions with a block explorer off, see [take-offer-preconditions.md](specifications/offer/take-offer-preconditions.md).
+* `delayedPayoutPaymentAccounts`: the seller's application no longer delays the release of the bitcoin for buyers
+  whose account is on this list.
+* `bannedAutoConfExplorers`: which block explorers the auto-confirmation of XMR trades does not use is decided by
+  a release, so these bans come from the deny-list only. If an explorer misbehaves, the filter can still turn
+  auto-confirm off (`disableAutoConf`) until a release bans the explorer.
+* `addedSeedNodes` and `addedBtcNodes`: the node connects only to the seed nodes and Bitcoin nodes of the release
+  and to the ones the user configured. Older versions wrote these nodes to the options `filterProvidedSeedNodes`
+  and `filterProvidedBtcNodes` and used them after the next start. This version removes both options at every
+  start.
+
+A release can turn the network filter off with the constant `NETWORK_FILTER_ENABLED_BY_RELEASE` of `FilterManager`.
+The node then treats every filter as with `--ignoreNetworkFilter=true` (see below). The P2P network still stores and
+relays filters, so older versions keep applying them until they are updated. The filter stays on until the
+maintainers decide otherwise; publishing an empty filter is the other way to end its effect, also for older versions.
+
+Before a release turns the filter off:
+
+* Publish a software notice with the stops of the active filter which are still needed, for example of the API or of
+  the auto-confirmation. They end for the nodes of this release unless their users accept such a notice.
+* Keep the minimum version for trading (`disableTradeBelowVersion`) in the published filter, also if it is otherwise
+  empty. It keeps versions out of trades which do not know notices, see the reasons for rule 7 in
+  [notice-effects.md](specifications/application/notice-effects.md).
 
 Only one active network filter is used. `FilterManager` accepts signed filters from trusted developer keys, rejects signatures that do not verify, rejects filters too far in the future, and prefers the newest valid filter by creation date, whichever trusted key signed it.
 
@@ -46,10 +70,8 @@ Some filter node settings are persisted into the local options file because they
 * `bannedSeedNodes`
 * `bannedBtcNodes`
 * `bannedPriceRelayNodes`
-* `filterProvidedSeedNodes`
-* `filterProvidedBtcNodes`
 
-Those persisted values are filter state, not user preferences. `FilterManager` clears them from the local options file when `--ignoreNetworkFilter=true` is set so stale signed-filter state cannot affect later startup. Explicitly configured `bannedSeedNodes` and `bannedBtcNodes` values that are present in the runtime config are still honored by the seed and Bitcoin node startup providers.
+Those persisted values are the bans of the filter together with the accepted entries of the node notice, not user preferences. `NodeBanService` is the only writer of these options. It writes them when the filter arrives or is removed, when the node has received the data of the network without a filter, and when a decision about a notice changes, but not before the node knows whether there is a filter. With `--ignoreNetworkFilter=true` it removes the bans of the filter at the start and keeps the accepted ones. Explicitly configured `bannedSeedNodes` and `bannedBtcNodes` values that are present in the runtime config are still honored by the seed and Bitcoin node startup providers.
 
 First-run lag with `--ignoreNetworkFilter=true`: `FilterManager.onAllServicesInitialized` rewrites the options file *during* the current startup, after `WalletsSetup` and `DefaultSeedNodeRepository` have already read `config.bannedBtcNodes` / `config.bannedSeedNodes` / `config.bannedPriceRelayNodes`. The keys are dual-purpose (used both for filter-persisted state and for operator-supplied bans), so a user enabling the flag for the first time will still see the previously persisted filter-derived bans for this run. The persisted state is cleared from the options file before the next run.
 
@@ -75,6 +97,10 @@ The deny-list currently supports:
 * banned Bitcoin nodes
 * banned auto-confirm explorers
 
+The bans of offers, trading nodes and payment accounts apply only if the user has accepted the ban list or has
+not decided yet, see [notice-decisions.md](specifications/application/notice-decisions.md). The other bans always
+apply.
+
 The deny-list does not hold a required trading version. The resource ships inside the release that
 reads it, and the value would only be compared with the version of that same release, so it could
 never require an update. The required trading version belongs to the signed network filter, which
@@ -82,6 +108,37 @@ can be raised after a release.
 
 Set `--ignoreDenyList=true` to skip loading the bundled resource. This is intended for development and controlled recovery scenarios.
 Set `--denyListResource=<classpath-resource>` only for tests or controlled recovery when a non-network-specific resource must be loaded explicitly.
+
+## Signed notices
+
+A signer publishes a notice with the notice window of the desktop application (`Cmd + P`). Each type of notice has its
+own list of keys in `NoticeSigners`, and one signature of one of them is enough. The rules are in
+[signed-notices.md](specifications/application/signed-notices.md); for the signers this means:
+
+* For now, every type of notice is signed with one of the PGP keys of the releases. Choose the key in the window, copy
+  the command, run it where the private key is, and paste its output into the window. Bisq never needs the private key.
+  The command changes with the entries, so complete them first. Use the window of your own
+  Bisq application for this, as the signed text contains only a hash of the entries.
+* To add a PGP key for a type, save the public key as `<last 8 digits of the fingerprint>.asc` in the directory of the
+  type below `core/src/main/resources/keys/notices/` (`software`, `trade` or `node`) and add the full fingerprint to the
+  list of the type in `NoticeSigners`. A list can also contain a Bitcoin public key in hex, whose private key the signer
+  enters in the window. Use a new key for each type, and none of the network filter. The files directly in
+  `core/src/main/resources/keys/` verify the in-app update and sign no notices.
+* Publish with a separate data directory (`--appName` or `--userDataDir`) which you do not use for trading. The entry of
+  a notice in the P2P network carries the public key of the node which published it, and the offers of that node carry
+  the same key.
+* A notice replaces the current notice of its type entirely. The window starts with the entries of the current
+  notice and shows what the new one adds and removes. An entry which is left out no longer applies.
+* A trade or node notice carries the bans added since the ban list of the latest release. Add its entries to the
+  deny-list of the next release, and keep them in the notice until that release is required for trading.
+* A notice leaves the P2P network 180 days after it was published. Publish the current entries again before, which
+  the window does when nothing is changed. A node keeps a notice also after that, but a node which starts later
+  does not receive it.
+* Every newer software notice, also one with the same entries, asks the users again who have rejected a stop without a
+  version. Their new trades pause until they answer, unless they have chosen to carry on.
+* Before a release removes a key from `NoticeSigners`, publish every current notice which that key has signed again
+  with another key of its type. A node of the new release drops a stored notice whose signer is no longer listed,
+  and would then accept an older notice of a remaining signer which is still in the P2P network.
 
 ## Startup behavior
 
@@ -92,7 +149,7 @@ Startup policy is split by timing:
 * Price relay nodes are initialized before live filter updates. `PriceFeedNodeAddressProvider` applies the static deny-list and persisted signed-filter price-relay bans, then `FilterManager` can update runtime price relay bans after a valid network filter arrives.
 * P2P network peer bans use the `BanFilter` predicate registered by `FilterManager`, which includes static deny-list network-peer bans and active signed-filter network-peer bans.
 
-When `--ignoreNetworkFilter=true` is set, live network filters are not loaded and filter-provided seed or Bitcoin nodes are ignored. Static deny-list bans (including deny-list seed, Bitcoin, and price-relay nodes) remain in effect; use `--ignoreDenyList=true` to skip the static resource instead. Runtime `bannedSeedNodes` and `bannedBtcNodes` options still apply as local operator bans. Manual user options such as custom seed nodes or custom Bitcoin nodes are not part of signed-filter state and are not disabled by that flag.
+When `--ignoreNetworkFilter=true` is set, live network filters are not loaded. Static deny-list bans (including deny-list seed, Bitcoin, and price-relay nodes) remain in effect; use `--ignoreDenyList=true` to skip the static resource instead. Runtime `bannedSeedNodes` and `bannedBtcNodes` options still apply as local operator bans. Manual user options such as custom seed nodes or custom Bitcoin nodes are not part of signed-filter state and are not disabled by that flag.
 
 ## Payment account filters
 
@@ -117,7 +174,7 @@ getMethodName
 canonicalized value
 ```
 
-Only the account value is canonicalized by trimming and lowercasing. The payment method id and getter name remain part of the hash domain exactly as supplied.
+Only the account value is canonicalized by trimming and lowercasing. The payment method id and getter name remain part of the hash domain exactly as supplied. An account whose getter returns an empty value matches no entry.
 
 The filter window stores plaintext preimages only in local `UserPayload` fields so developers can edit filters later. Those preimages are not included in the signed network `Filter`; the network filter receives only hash values. Plaintext filter values remain supported by the matcher only as transitional compatibility for already-published filters.
 

@@ -18,6 +18,7 @@
 package bisq.core.trade.protocol.bisq_v1.tasks;
 
 import bisq.core.filter.FilterPolicyService;
+import bisq.core.filter.TradeFunds;
 import bisq.core.offer.Offer;
 import bisq.core.trade.TradeManager;
 import bisq.core.trade.model.TradeModel;
@@ -50,6 +51,7 @@ class ApplyFilterTest {
         when(processModel.getTradeManager()).thenReturn(tradeManager);
         Trade trade = mock(Trade.class);
         when(trade.getProcessModel()).thenReturn(processModel);
+        when(trade.getTradeState()).thenReturn(Trade.State.MAKER_SAW_ARRIVED_PUBLISH_DEPOSIT_TX_REQUEST);
         when(trade.getTradingPeerNodeAddress()).thenReturn(persistedPeerAddress);
         when(trade.getOffer()).thenReturn(mock(Offer.class));
         AtomicBoolean completed = new AtomicBoolean();
@@ -64,6 +66,6 @@ class ApplyFilterTest {
         taskRunner.run();
 
         assertTrue(completed.get());
-        verify(filterPolicyService).isNodeAddressBanned(persistedPeerAddress);
+        verify(filterPolicyService).isNodeAddressBanned(persistedPeerAddress, TradeFunds.NOT_LOCKED);
     }
 }

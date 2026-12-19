@@ -39,6 +39,7 @@ import bisq.core.dao.node.messages.NewBlockBroadcastMessage;
 import bisq.core.filter.Filter;
 import bisq.core.network.p2p.inventory.messages.GetInventoryRequest;
 import bisq.core.network.p2p.inventory.messages.GetInventoryResponse;
+import bisq.core.notice.NoticePayload;
 import bisq.core.offer.availability.messages.OfferAvailabilityRequest;
 import bisq.core.offer.availability.messages.OfferAvailabilityResponse;
 import bisq.core.offer.bisq_v1.OfferPayload;
@@ -297,6 +298,8 @@ public class CoreNetworkProtoResolver extends CoreProtoResolver implements Netwo
                     return MailboxStoragePayload.fromProto(proto.getMailboxStoragePayload());
                 case OFFER_PAYLOAD:
                     return OfferPayload.fromProto(proto.getOfferPayload());
+                case NOTICE_PAYLOAD:
+                    return NoticePayload.fromProto(proto.getNoticePayload());
                 case BSQ_SWAP_OFFER_PAYLOAD:
                     return BsqSwapOfferPayload.fromProto(proto.getBsqSwapOfferPayload());
                 case TEMP_PROPOSAL_PAYLOAD:

@@ -17,7 +17,7 @@
 
 package bisq.core.support.dispute.refund.refundagent;
 
-import bisq.core.filter.FilterManager;
+import bisq.core.filter.FilterPolicyService;
 import bisq.core.support.dispute.agent.DisputeAgentManager;
 import bisq.core.user.User;
 
@@ -42,9 +42,9 @@ public class RefundAgentManager extends DisputeAgentManager<RefundAgent> {
     public RefundAgentManager(KeyRing keyRing,
                               RefundAgentService refundAgentService,
                               User user,
-                              FilterManager filterManager,
+                              FilterPolicyService filterPolicyService,
                               @Named(Config.USE_DEV_PRIVILEGE_KEYS) boolean useDevPrivilegeKeys) {
-        super(keyRing, refundAgentService, user, filterManager, useDevPrivilegeKeys);
+        super(keyRing, refundAgentService, user, filterPolicyService, useDevPrivilegeKeys);
     }
 
     @Override

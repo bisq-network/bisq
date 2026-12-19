@@ -1,0 +1,93 @@
+/*
+ * This file is part of Bisq.
+ *
+ * Bisq is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Affero General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or (at
+ * your option) any later version.
+ *
+ * Bisq is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with Bisq. If not, see <http://www.gnu.org/licenses/>.
+ */
+
+package bisq.core.notice;
+
+import bisq.core.crypto.LowRSigningKey;
+import bisq.core.filter.PaymentAccountFilter;
+import bisq.core.filter.PaymentAccountFilterMatcher;
+
+import bisq.common.config.Config;
+import bisq.common.crypto.Hash;
+import bisq.common.util.Base64;
+import bisq.common.util.Hex;
+
+import org.bitcoinj.core.ECKey;
+
+import com.google.protobuf.UnknownFieldSet;
+
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+public class NoticeFixtures {
+    private static final Map<NoticeType, List<ECKey>> KEYS_BY_TYPE = Stream.of(NoticeType.values())
+            .collect(Collectors.toMap(type -> type, type -> List.of(new ECKey(), new ECKey())));
+    public static final NoticeSigners SIGNERS = new NoticeSigners(KEYS_BY_TYPE.entrySet().stream()
+            .collect(Collectors.toMap(Map.Entry::getKey,
+                    entry -> entry.getValue().stream().map(NoticeFixtures::toSigner).toList())));
+
+    public static final SoftwareNotice SOFTWARE_NOTICE = new SoftwareNotice("99.0.0", "", true, false, true, false);
+    public static final TradeNotice TRADE_NOTICE = new TradeNotice(List.of("trader.onion:9999"),
+            List.of(accountFilter("DE123")));
+    public static final NodeNotice NODE_NOTICE = new NodeNotice(List.of("mediator.onion:9999"),
+            List.of("refundagent.onion:9999"),
+            List.of("seed.onion:8000"),
+            List.of("btcnode.onion:8333"),
+            List.of("pricenode"));
+    // What a later version can add
+    static final UnknownFieldSet UNKNOWN_FIELD = UnknownFieldSet.newBuilder()
+            .addField(1000, UnknownFieldSet.Field.newBuilder().addVarint(1).build())
+            .build();
+
+    // The first of the two keys which can sign notices of the type
+    public static ECKey signerKey(NoticeType type) {
+        return KEYS_BY_TYPE.get(type).get(0);
+    }
+
+    public static ECKey otherSignerKey(NoticeType type) {
+        return KEYS_BY_TYPE.get(type).get(1);
+    }
+
+    public static NoticeSigner toSigner(ECKey key) {
+        return new NoticeSigner.BitcoinKey(key.getPublicKeyAsHex());
+    }
+
+    public static PaymentAccountFilter accountFilter(String iban) {
+        return new PaymentAccountFilter("SEPA", "getIban",
+                PaymentAccountFilterMatcher.hashValue("SEPA", "getIban", iban));
+    }
+
+    public static Notice notice(NoticeContent content, long date) {
+        return new Notice(Config.baseCurrencyNetwork().name(), date, content);
+    }
+
+    public static SignedNotice signedNotice(NoticeContent content, long date) {
+        return signedNotice(content, date, signerKey(content.getType()));
+    }
+
+    public static SignedNotice signedNotice(NoticeContent content, long date, ECKey key) {
+        return NoticeSigners.sign(notice(content, date), key.getPrivateKeyAsHex());
+    }
+
+    // Signs the bytes as they are, like a version which knows more fields would
+    static SignedNotice signBytes(byte[] noticeBytes, ECKey key) {
+        String message = "bisq-notice-v1:" + Hex.encode(Hash.getSha256Hash(noticeBytes));
+        return new SignedNotice(noticeBytes, Base64.decode(LowRSigningKey.from(key).signMessage(message)));
+    }
+}

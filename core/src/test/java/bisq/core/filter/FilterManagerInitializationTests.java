@@ -18,6 +18,8 @@
 package bisq.core.filter;
 
 import bisq.core.locale.Res;
+import bisq.core.notice.NoticeEntry;
+import bisq.core.notice.NoticePolicy;
 import bisq.core.provider.PriceFeedNodeAddressProvider;
 import bisq.core.provider.price.PriceFeedService;
 import bisq.core.user.User;
@@ -42,6 +44,7 @@ import java.io.File;
 import java.io.IOException;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Properties;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -51,6 +54,7 @@ import org.mockito.MockedStatic;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.doReturn;
@@ -74,7 +78,7 @@ public class FilterManagerInitializationTests {
                 mock(User.class),
                 DenyList.fromProperties(properties),
                 mock(Config.class),
-                mock(PriceFeedNodeAddressProvider.class),
+                new NodeBanService(mock(Config.class), mock(PriceFeedNodeAddressProvider.class), NoticePolicy.NONE),
                 mock(BanFilter.class),
                 mock(PriceFeedService.class),
                 false,
@@ -99,7 +103,7 @@ public class FilterManagerInitializationTests {
                 mock(User.class),
                 DenyList.empty(),
                 config,
-                mock(PriceFeedNodeAddressProvider.class),
+                new NodeBanService(config, mock(PriceFeedNodeAddressProvider.class), NoticePolicy.NONE),
                 mock(BanFilter.class),
                 mock(PriceFeedService.class),
                 false,
@@ -157,7 +161,7 @@ public class FilterManagerInitializationTests {
                 mock(User.class),
                 DenyList.empty(),
                 config,
-                mock(PriceFeedNodeAddressProvider.class),
+                new NodeBanService(config, mock(PriceFeedNodeAddressProvider.class), NoticePolicy.NONE),
                 mock(BanFilter.class),
                 mock(PriceFeedService.class),
                 true,
@@ -177,5 +181,41 @@ public class FilterManagerInitializationTests {
         assertFalse(configContent.contains("filterProvidedSeedNodes"));
         assertFalse(configContent.contains("bannedPriceRelayNodes"));
         assertTrue(configContent.contains("otherOption=keep"));
+    }
+
+    // Without a filter, the node removes the bans of the filter of the last start, but not the accepted ones
+    @Test
+    void noFilterAfterTheDataIsReceivedKeepsTheAcceptedNodeBans(@TempDir Path tmpDir) throws IOException {
+        P2PService p2PService = mock(P2PService.class);
+        Config config = mock(Config.class);
+        Path configFilePath = tmpDir.resolve("configFile");
+        Files.writeString(configFilePath, "bannedSeedNodes=filter-seed.onion:8000\n");
+        doReturn(configFilePath.toFile()).when(config).getConfigFile();
+        TestNoticePolicy noticePolicy = new TestNoticePolicy();
+        noticePolicy.apply(NoticeEntry.Kind.SEED_NODE, "notice-seed.onion:8000");
+        var filterManager = new FilterManager(
+                p2PService,
+                mock(KeyRing.class),
+                mock(User.class),
+                DenyList.empty(),
+                config,
+                new NodeBanService(config, mock(PriceFeedNodeAddressProvider.class), noticePolicy),
+                mock(BanFilter.class),
+                mock(PriceFeedService.class),
+                false,
+                true
+        );
+        P2PDataStorage p2pDataStorage = mock(P2PDataStorage.class);
+        doReturn(new HashMap<>()).when(p2pDataStorage).getMap();
+        doReturn(p2pDataStorage).when(p2PService).getP2PDataStorage();
+
+        filterManager.onAllServicesInitialized();
+        assertEquals("bannedSeedNodes=filter-seed.onion:8000\n", Files.readString(configFilePath));
+        ArgumentCaptor<P2PServiceListener> listenerCaptor = ArgumentCaptor.forClass(P2PServiceListener.class);
+        verify(p2PService).addP2PServiceListener(listenerCaptor.capture());
+        listenerCaptor.getValue().onDataReceived();
+
+        assertEquals(List.of("bannedSeedNodes=notice-seed.onion:8000"),
+                Files.readString(configFilePath).lines().toList());
     }
 }

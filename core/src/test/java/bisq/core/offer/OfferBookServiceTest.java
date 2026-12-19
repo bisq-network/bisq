@@ -1,6 +1,8 @@
 package bisq.core.offer;
 
 import bisq.core.filter.FilterPolicyService;
+import bisq.core.locale.Res;
+import bisq.core.offer.bsq_swap.BsqSwapOfferPayload;
 import bisq.core.provider.price.PriceFeedService;
 
 import bisq.network.p2p.NetworkNotReadyException;
@@ -22,26 +24,58 @@ import static com.natpryce.makeiteasy.MakeItEasy.make;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 public class OfferBookServiceTest {
     private P2PService p2PService;
     private OfferBookService service;
+    private FilterPolicyService filterPolicyService;
 
     @BeforeEach
     public void setUp() throws Exception {
         p2PService = mock(P2PService.class);
         PriceFeedService priceFeedService = mock(PriceFeedService.class);
-        FilterPolicyService filterPolicyService = mock(FilterPolicyService.class);
+        filterPolicyService = mock(FilterPolicyService.class);
         when(filterPolicyService.requireUpdateToNewVersionForTrading()).thenReturn(false);
         service = new OfferBookService(p2PService,
                 priceFeedService,
                 filterPolicyService,
                 Files.createTempDirectory("storage").toFile(),
                 false);
+    }
+
+    // A maker which stops BSQ swaps lets its BSQ swap offers expire, also if it gets the funds for one
+    @Test
+    public void testABsqSwapOfferIsNeitherAddedNorRefreshedWhileBsqSwapsAreStopped() {
+        Res.setup();
+        when(filterPolicyService.isBsqSwapDisabled()).thenReturn(true);
+        Offer bsqSwapOffer = new Offer(mock(BsqSwapOfferPayload.class));
+        AtomicReference<String> addError = new AtomicReference<>();
+        AtomicReference<String> refreshError = new AtomicReference<>();
+
+        service.addOffer(bsqSwapOffer, () -> fail("offer was added"), addError::set);
+        service.refreshTTL(bsqSwapOffer.getOfferPayloadBase(), () -> fail("offer was refreshed"), refreshError::set);
+
+        assertEquals(Res.get("offerbook.warning.bsqSwapsStopped"), addError.get());
+        assertEquals(Res.get("offerbook.warning.bsqSwapsStopped"), refreshError.get());
+        verify(p2PService, never()).addProtectedStorageEntry(any());
+        verify(p2PService, never()).refreshTTL(any());
+
+        Offer bisqV1Offer = make(btcUsdOffer);
+        service.addOffer(bisqV1Offer, () -> {
+        }, error -> {
+        });
+        service.refreshTTL(bisqV1Offer.getOfferPayloadBase(), () -> {
+        }, error -> {
+        });
+
+        verify(p2PService).addProtectedStorageEntry(bisqV1Offer.getOfferPayloadBase());
+        verify(p2PService).refreshTTL(bisqV1Offer.getOfferPayloadBase());
     }
 
     @Test
@@ -92,5 +126,23 @@ public class OfferBookServiceTest {
         assertEquals("Refresh TTL failed: the P2P network is not bootstrapped yet.", error.get());
         assertFalse(resultHandled.get());
         verify(p2PService).refreshTTL(any());
+    }
+
+    // Like a required update, a pause lets the own offers expire
+    @Test
+    public void testAddOfferAndRefreshTTLAreRefusedWhileNewTradesArePaused() {
+        Res.setup();
+        when(filterPolicyService.isNewTradePaused()).thenReturn(true);
+        AtomicReference<String> addError = new AtomicReference<>();
+        AtomicReference<String> refreshError = new AtomicReference<>();
+
+        service.addOffer(make(btcUsdOffer), () -> fail("offer was added"), addError::set);
+        service.refreshTTL(make(btcUsdOffer).getOfferPayloadBase(), () -> fail("offer was refreshed"),
+                refreshError::set);
+
+        assertEquals(Res.get("popup.warning.newTradesPaused"), addError.get());
+        assertEquals(Res.get("popup.warning.newTradesPaused"), refreshError.get());
+        verify(p2PService, never()).addProtectedStorageEntry(any());
+        verify(p2PService, never()).refreshTTL(any());
     }
 }

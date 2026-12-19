@@ -59,6 +59,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
@@ -233,6 +234,13 @@ public class OpenBsqSwapOfferService {
             return;
         }
 
+        Optional<String> stopReason = openOfferManager.getNewTradeStopReason(true);
+        if (stopReason.isPresent()) {
+            offer.setErrorMessage(stopReason.get());
+            errorMessageHandler.handleErrorMessage(stopReason.get());
+            return;
+        }
+
         PlaceBsqSwapOfferModel model = new PlaceBsqSwapOfferModel(offer, offerBookService);
         PlaceBsqSwapOfferProtocol protocol = new PlaceBsqSwapOfferProtocol(model,
                 () -> {
@@ -318,6 +326,7 @@ public class OpenBsqSwapOfferService {
                 () -> {
                     openOffer.setState(OpenOffer.State.AVAILABLE);
                     openOfferManager.requestPersistence();
+                    openOfferManager.onOfferPublished();
                     log.info("enableBsqSwapOffer{}", openOffer.getShortId());
                 },
                 errorMessage -> log.warn("Failed to enableBsqSwapOffer {}", openOffer.getShortId()));

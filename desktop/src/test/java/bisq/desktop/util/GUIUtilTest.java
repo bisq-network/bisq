@@ -18,12 +18,14 @@
 package bisq.desktop.util;
 
 import bisq.desktop.Navigation;
+import bisq.desktop.main.overlays.popups.Popup;
 import bisq.desktop.main.presentation.DaoPresentationTestUtil;
 
 import bisq.core.locale.GlobalSettings;
 import bisq.core.locale.Res;
 import bisq.core.locale.TradeCurrency;
 import bisq.core.monetary.Price;
+import bisq.core.offer.OpenOfferManager;
 import bisq.core.payment.PaymentAccount;
 import bisq.core.provider.price.MarketPrice;
 import bisq.core.provider.price.PriceFeedService;
@@ -47,7 +49,9 @@ import java.net.URI;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 
+import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
 
 import org.junit.jupiter.api.AfterEach;
@@ -64,9 +68,13 @@ import static org.bitcoinj.core.CoinMaker.satoshis;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.RETURNS_SELF;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockConstruction;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.withSettings;
 
 
 public class GUIUtilTest {
@@ -121,6 +129,23 @@ public class GUIUtilTest {
         GUIUtil.setDaoPresentation(DaoPresentationTestUtil.daoPresentation(false, false));
         assertFalse(GUIUtil.canCreateOrTakeOfferOrShowPopup(user, navigation, GUIUtil.BSQ));
         assertFalse(GUIUtil.canCreateOrTakeOfferOrShowPopup(user, navigation, euro));
+    }
+
+    @Test
+    public void aStopOfNewTradesIsToldToTheUser() {
+        OpenOfferManager openOfferManager = mock(OpenOfferManager.class);
+        when(openOfferManager.getNewTradeStopReason(true)).thenReturn(Optional.of("stopped"));
+
+        try (MockedConstruction<Popup> popups = mockConstruction(Popup.class,
+                withSettings().defaultAnswer(RETURNS_SELF))) {
+            assertTrue(GUIUtil.canStartNewTradeOrShowPopup(openOfferManager, false));
+            assertEquals(0, popups.constructed().size());
+
+            assertFalse(GUIUtil.canStartNewTradeOrShowPopup(openOfferManager, true));
+            assertEquals(1, popups.constructed().size());
+            verify(popups.constructed().get(0)).warning("stopped");
+            verify(popups.constructed().get(0)).show();
+        }
     }
 
     @Test

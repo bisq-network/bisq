@@ -152,6 +152,7 @@ abstract public class OfferBookView<R extends GridPane, M extends OfferBookViewM
     private Label nrOfOffersLabel;
     private ListChangeListener<OfferBookListItem> offerListListener;
     private ChangeListener<Number> priceFeedUpdateCounterListener;
+    private Runnable policyListener;
     private Subscription currencySelectionSubscriber;
     private static final int SHOW_ALL = 0;
     private Label disabledCreateOfferButtonTooltip;
@@ -340,6 +341,8 @@ abstract public class OfferBookView<R extends GridPane, M extends OfferBookViewM
         // Fixes incorrect ordering of Available offers:
         // https://github.com/bisq-network/bisq-desktop/issues/588
         priceFeedUpdateCounterListener = (observable, oldValue, newValue) -> tableView.sort();
+        // A row checks only when it is drawn whether the user can take the offer
+        policyListener = () -> tableView.refresh();
     }
 
     abstract protected String getMarketTitle();
@@ -455,6 +458,7 @@ abstract public class OfferBookView<R extends GridPane, M extends OfferBookViewM
         nrOfOffersLabel.setText(Res.get("offerbook.nrOffers", model.getOfferList().size()));
 
         model.priceFeedService.updateCounterProperty().addListener(priceFeedUpdateCounterListener);
+        model.offerFilterService.addPolicyListener(policyListener);
     }
 
     private void updatePaymentMethodComboBoxEditor() {
@@ -497,6 +501,7 @@ abstract public class OfferBookView<R extends GridPane, M extends OfferBookViewM
 
         model.getOfferList().removeListener(offerListListener);
         model.priceFeedService.updateCounterProperty().removeListener(priceFeedUpdateCounterListener);
+        model.offerFilterService.removePolicyListener(policyListener);
 
         currencySelectionSubscriber.unsubscribe();
 
@@ -634,6 +639,12 @@ abstract public class OfferBookView<R extends GridPane, M extends OfferBookViewM
 
     private void onCreateOffer() {
         if (model.canCreateOrTakeOffer()) {
+            Optional<String> stopReason = model.getNewTradeStopReason();
+            if (stopReason.isPresent()) {
+                new Popup().warning(stopReason.get()).show();
+                return;
+            }
+
             if (!model.hasPaymentAccountForCurrency()) {
                 new Popup().headLine(Res.get("offerbook.warning.noTradingAccountForCurrency.headline"))
                         .instruction(Res.get("offerbook.warning.noTradingAccountForCurrency.msg"))
@@ -683,16 +694,16 @@ abstract public class OfferBookView<R extends GridPane, M extends OfferBookViewM
                         TimeUnit.MILLISECONDS.toMinutes(OfferFilterService.MAKER_IGNORES_US_TTL_MS))).show();
                 break;
             case IS_OFFER_BANNED:
-                new Popup().warning(Res.get("offerbook.warning.offerBlocked")).show();
+                new Popup().warning(Res.get("offerbook.warning.offerBanned")).show();
                 break;
             case IS_CURRENCY_BANNED:
-                new Popup().warning(Res.get("offerbook.warning.currencyBanned")).show();
+                new Popup().warning(Res.get("offerbook.warning.bannedCurrency")).show();
                 break;
             case IS_PAYMENT_METHOD_BANNED:
-                new Popup().warning(Res.get("offerbook.warning.paymentMethodBanned")).show();
+                new Popup().warning(Res.get("offerbook.warning.bannedPaymentMethod")).show();
                 break;
             case IS_NODE_ADDRESS_BANNED:
-                new Popup().warning(Res.get("offerbook.warning.nodeBlocked")).show();
+                new Popup().warning(Res.get("offerbook.warning.traderBanned")).show();
                 break;
             case HAS_INVALID_SECURITY_DEPOSIT:
                 new Popup().warning(Res.get("offerbook.warning.invalidSecurityDeposit")).show();
@@ -702,6 +713,9 @@ abstract public class OfferBookView<R extends GridPane, M extends OfferBookViewM
                 break;
             case REQUIRE_UPDATE_TO_NEW_VERSION:
                 new Popup().warning(Res.get("offerbook.warning.requireUpdateToNewVersion")).show();
+                break;
+            case NEW_TRADES_PAUSED:
+                new Popup().warning(Res.get("offerbook.warning.newTradesPaused")).show();
                 break;
             case IS_INSUFFICIENT_COUNTERPARTY_TRADE_LIMIT:
                 new Popup().warning(Res.get("offerbook.warning.counterpartyTradeRestrictions")).show();
@@ -722,7 +736,7 @@ abstract public class OfferBookView<R extends GridPane, M extends OfferBookViewM
                 }
                 break;
             case IS_BSQ_SWAP_DISABLED:
-                new Popup().warning(Res.get("offerbook.warning.bsqSwapDisabled")).show();
+                new Popup().warning(Res.get("offerbook.warning.bsqSwapsStopped")).show();
                 break;
             case HIDE_BSQ_SWAPS_DUE_DAO_DEACTIVATED:
                 new Popup().warning(Res.get("offerbook.warning.hideBsqSwapsDueDaoDeactivated")).show();

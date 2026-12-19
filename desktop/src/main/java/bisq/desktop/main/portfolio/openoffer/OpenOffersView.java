@@ -456,7 +456,7 @@ public class OpenOffersView extends ActivatableViewAndModel<VBox, OpenOffersView
             return;
         }
         if (model.isBootstrappedOrShowPopup()) {
-            PortfolioUtil.duplicateOffer(navigation, item.getOffer().getOfferPayloadBase());
+            PortfolioUtil.duplicateOffer(navigation, openOfferManager, item.getOffer().getOfferPayloadBase());
         }
     }
 
@@ -464,7 +464,8 @@ public class OpenOffersView extends ActivatableViewAndModel<VBox, OpenOffersView
         if (item == null) {
             return;
         }
-        if (model.isBootstrappedOrShowPopup() && GUIUtil.isDaoStateReadyAndInSyncOrShowPopup()) {
+        if (model.isBootstrappedOrShowPopup() && GUIUtil.isDaoStateReadyAndInSyncOrShowPopup() &&
+                GUIUtil.canStartNewTradeOrShowPopup(openOfferManager, item.getOffer().isBsqSwapOffer())) {
             String key = "clonedOfferInfo";
             if (DontShowAgainLookup.showAgain(key)) {
                 new Popup().backgroundInfo(Res.get("offerbook.clonedOffer.info"))

@@ -181,7 +181,7 @@ message EditOfferRequest {
     // Send a signed int, not a bool (with default=false).
     //      -1 = do not change activation state
     //      0 = disable
-    //      1 = enable
+    //      1 = enable (if Bisq refuses to enable the offer, the call fails, but the other edits are applied)
     sint32 enable = 6;
     // The EditType determines and constricts what offer details can be modified by the request, simplifying param
     // validation.  (The CLI need to infer this detail from 'editoffer' command options, other clients do not.)
@@ -828,6 +828,57 @@ message GetVersionRequest {
 
 message GetVersionReply {
     string version = 1;     // The version of the Bisq software release.
+}
+
+
+message GetNoticesRequest {
+}
+
+message GetNoticesReply {
+    repeated PendingNotice pending_notices = 1; // The notices with entries which wait for an answer, the newest first.
+    optional bool ban_list_accepted = 2;        // Absent until chosen. Until then the ban list applies.
+    optional bool halt_accepted = 3;            // Absent until chosen. Until then open trades with a banned trader halt.
+    string away_choice = 4;                     // PAUSE or CARRY_ON, empty until chosen. Until then new trades pause.
+    bool away_choice_set_by_option = 5;         // The option pauseUntilNoticeAnswered sets the away choice.
+    bool new_trades_paused = 6;                 // New trades are paused until the pending entries are answered.
+}
+
+// The entries of a notice which wait for an answer.
+message PendingNotice {
+    string type = 1;                            // SOFTWARE, TRADE or NODE.
+    string id = 2;                              // Identifies the notice in the answer.
+    int64 date = 3;                             // The date of the notice, in milliseconds since the epoch.
+    repeated PendingNoticeEntry entries = 4;
+    string signer_key = 5;                      // The fingerprint of the PGP key, or the Bitcoin public key in hex.
+}
+
+message PendingNoticeEntry {
+    string kind = 1;                            // For example TRADE_BELOW_VERSION, DAO, TRADER or SEED_NODE.
+    string value = 2;                           // A version or a node address. Empty for traders and accounts.
+}
+
+message AnswerNoticeRequest {
+    string type = 1;                            // SOFTWARE, TRADE or NODE.
+    string id = 2;                              // The ID of the notice as GetNotices returned it.
+    optional bool accept = 3;                   // Required. Accepts or rejects all entries of the notice which wait.
+}
+
+message AnswerNoticeReply {
+}
+
+message WithdrawNoticeAnswersRequest {
+}
+
+message WithdrawNoticeAnswersReply {
+}
+
+message SetNoticeChoicesRequest {
+    optional bool ban_list_accepted = 1;        // Absent keeps the choice.
+    optional bool halt_accepted = 2;            // Absent keeps the choice.
+    string away_choice = 3;                     // PAUSE or CARRY_ON, empty keeps the choice.
+}
+
+message SetNoticeChoicesReply {
 }
 
 

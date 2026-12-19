@@ -17,7 +17,6 @@
 
 package bisq.core.support.dispute.mediation.mediator;
 
-import bisq.core.filter.FilterManager;
 import bisq.core.filter.FilterPolicyService;
 import bisq.core.user.User;
 
@@ -72,7 +71,7 @@ class MediatorManagerRegistrationTest {
     // Trade validation reads the accepted mediators from the user
     private final User user = new User();
     private final MediatorManager manager =
-            new MediatorManager(null, mediatorService, user, mock(FilterManager.class), true);
+            new MediatorManager(null, mediatorService, user, mock(FilterPolicyService.class), true);
 
     @Test
     void aRegisteredMediatorIsAccepted() {
@@ -100,7 +99,7 @@ class MediatorManagerRegistrationTest {
     void theSignatureOfAnUnlistedMediatorIsNotChecked() {
         List<byte[]> checkedKeys = new ArrayList<>();
         MediatorManager countingManager = new MediatorManager(null, mediatorService, user,
-                mock(FilterManager.class), true) {
+                mock(FilterPolicyService.class), true) {
             @Override
             protected boolean verifySignature(PublicKey storageSignaturePubKey,
                                               byte[] registrationPubKey,

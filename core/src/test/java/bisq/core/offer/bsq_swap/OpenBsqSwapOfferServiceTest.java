@@ -47,6 +47,7 @@ import javafx.beans.property.SimpleIntegerProperty;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
@@ -113,6 +114,23 @@ class OpenBsqSwapOfferServiceTest {
         verify(openOfferManager, never()).removeOpenOffer(any(), any(ResultHandler.class), any(ErrorMessageHandler.class));
     }
 
+    // The node publishes the offer again once the wallet has the funds for it
+    @Test
+    void aPublishedOfferIsRefreshed() {
+        OpenOfferManager openOfferManager = mock(OpenOfferManager.class);
+        OfferBookService offerBookService = mock(OfferBookService.class);
+        OpenBsqSwapOfferService service = createService(openOfferManager, mock(P2PService.class), offerBookService);
+        OpenOffer openOffer = mock(OpenOffer.class);
+        ArgumentCaptor<ResultHandler> resultHandler = ArgumentCaptor.forClass(ResultHandler.class);
+
+        service.enableBsqSwapOffer(openOffer);
+
+        verify(offerBookService).addOffer(any(), resultHandler.capture(), any(ErrorMessageHandler.class));
+        verify(openOfferManager, never()).onOfferPublished();
+        resultHandler.getValue().handleResult();
+        verify(openOfferManager).onOfferPublished();
+    }
+
     @Test
     void aNewOfferCarriesAProofOfWorkWithoutDifficulty() throws Exception {
         P2PService p2PService = mock(P2PService.class);
@@ -139,15 +157,50 @@ class OpenBsqSwapOfferServiceTest {
     }
 
     private OpenBsqSwapOfferService createService(OpenOfferManager openOfferManager, P2PService p2PService) {
+        return createService(openOfferManager, p2PService, mock(OfferBookService.class));
+    }
+
+    private OpenBsqSwapOfferService createService(OpenOfferManager openOfferManager,
+                                                  P2PService p2PService,
+                                                  OfferBookService offerBookService) {
+        return createService(openOfferManager, p2PService, offerBookService, mock(DaoFacade.class));
+    }
+
+    private OpenBsqSwapOfferService createService(OpenOfferManager openOfferManager,
+                                                  P2PService p2PService,
+                                                  OfferBookService offerBookService,
+                                                  DaoFacade daoFacade) {
         return new OpenBsqSwapOfferService(openOfferManager,
                 mock(BtcWalletService.class),
                 mock(BsqWalletService.class),
                 mock(FeeService.class),
                 p2PService,
-                mock(DaoFacade.class),
-                mock(OfferBookService.class),
+                daoFacade,
+                offerBookService,
                 mock(OfferUtil.class),
                 mock(PubKeyRing.class));
+    }
+
+    // The protocol would name the task which failed instead of the reason alone
+    @Test
+    void placeOfferIsRefusedWithTheReasonOfAStop() {
+        OpenOfferManager openOfferManager = mock(OpenOfferManager.class);
+        when(openOfferManager.getNewTradeStopReason(true)).thenReturn(Optional.of("stopped"));
+        DaoFacade daoFacade = mock(DaoFacade.class);
+        when(daoFacade.isDaoStateReadyAndInSync()).thenReturn(true);
+        OfferBookService offerBookService = mock(OfferBookService.class);
+        OpenBsqSwapOfferService service = createService(openOfferManager, mock(P2PService.class), offerBookService,
+                daoFacade);
+        Offer offer = mock(Offer.class);
+        when(offer.isBsqSwapOffer()).thenReturn(true);
+        List<String> errorMessages = new ArrayList<>();
+
+        service.placeBsqSwapOffer(offer, () -> fail("offer was placed"), errorMessages::add);
+
+        assertEquals(List.of("stopped"), errorMessages);
+        // The create offer screen shows the error of the offer
+        verify(offer).setErrorMessage("stopped");
+        verifyNoInteractions(offerBookService);
     }
 
     // The trade fee comes from the DAO state, so no offer may be created from a state which is not in sync

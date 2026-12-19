@@ -18,6 +18,7 @@
 package bisq.core.filter;
 
 import bisq.core.payment.payload.PaymentMethod;
+import bisq.core.notice.NoticePolicy;
 import bisq.core.provider.PriceFeedNodeAddressProvider;
 import bisq.core.provider.price.PriceFeedService;
 import bisq.core.user.User;
@@ -83,6 +84,14 @@ public class FilterManagerLegacyFieldsTests {
         assertFalse(filterPolicyService.isPaymentMethodBanned(PaymentMethod.getPaymentMethod(PaymentMethod.SEPA_ID)));
     }
 
+    @Test
+    void bansNoAutoConfExplorer() {
+        FilterManager filterManager = createFilterManagerWithLegacyFilter();
+        FilterPolicyService filterPolicyService = new FilterPolicyService(DenyList.empty(), filterManager);
+
+        assertFalse(filterPolicyService.isAutoConfExplorerBanned("explorer.example"));
+    }
+
     private FilterManager createFilterManagerWithLegacyFilter() {
         String signerPubKeyAsHex = HEX.encode(signerKey.getPubKey());
         try (MockedStatic<DevEnv> devEnv = Mockito.mockStatic(DevEnv.class)) {
@@ -95,7 +104,7 @@ public class FilterManagerLegacyFieldsTests {
                     mock(User.class),
                     DenyList.empty(),
                     config,
-                    mock(PriceFeedNodeAddressProvider.class),
+                    new NodeBanService(config, mock(PriceFeedNodeAddressProvider.class), NoticePolicy.NONE),
                     mock(BanFilter.class),
                     mock(PriceFeedService.class),
                     false,
@@ -119,6 +128,7 @@ public class FilterManagerLegacyFieldsTests {
     private Filter createLegacyFilter(String signerPubKeyAsHex) {
         List<String> bannedCurrencies = List.of("USD");
         List<String> bannedPaymentMethods = List.of(PaymentMethod.SEPA_ID);
+        List<String> bannedAutoConfExplorers = List.of("explorer.example");
         boolean preventPublicBtcNetwork = true;
         boolean disableMempoolValidation = true;
         return new Filter(List.of(),
@@ -141,7 +151,7 @@ public class FilterManagerLegacyFieldsTests {
                 signerPubKeyAsHex,
                 List.of(),
                 false,
-                List.of(),
+                bannedAutoConfExplorers,
                 List.of(),
                 disableMempoolValidation,
                 false,

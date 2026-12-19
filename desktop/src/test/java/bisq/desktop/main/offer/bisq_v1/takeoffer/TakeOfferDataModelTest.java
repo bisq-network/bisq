@@ -121,22 +121,22 @@ class TakeOfferDataModelTest {
     // The checks before the request end the take offer attempt like the other refusals before a trade exists
     @ParameterizedTest
     @ValueSource(strings = {
-            "offerbook.warning.currencyBanned",
-            "offerbook.warning.paymentMethodBanned",
-            "offerbook.warning.offerBlocked",
-            "offerbook.warning.nodeBlocked",
+            "offerbook.warning.bannedCurrency",
+            "offerbook.warning.bannedPaymentMethod",
+            "offerbook.warning.offerBanned",
+            "offerbook.warning.traderBanned",
             "offerbook.warning.requireUpdateToNewVersion",
             "offerbook.warning.offerWasAlreadyUsedInTrade"
     })
     void refusalBeforeTheRequestGoesToTheHandlerAndNotToTheTradeManager(String refusalKey) {
         switch (refusalKey) {
-            case "offerbook.warning.currencyBanned" ->
+            case "offerbook.warning.bannedCurrency" ->
                     when(filterPolicyService.isCurrencyBanned(offer.getCurrencyCode())).thenReturn(true);
-            case "offerbook.warning.paymentMethodBanned" ->
+            case "offerbook.warning.bannedPaymentMethod" ->
                     when(filterPolicyService.isPaymentMethodBanned(offer.getPaymentMethod())).thenReturn(true);
-            case "offerbook.warning.offerBlocked" ->
+            case "offerbook.warning.offerBanned" ->
                     when(filterPolicyService.isOfferIdBanned(offer.getId())).thenReturn(true);
-            case "offerbook.warning.nodeBlocked" ->
+            case "offerbook.warning.traderBanned" ->
                     when(filterPolicyService.isNodeAddressBanned(offer.getMakerNodeAddress())).thenReturn(true);
             case "offerbook.warning.requireUpdateToNewVersion" ->
                     when(filterPolicyService.requireUpdateToNewVersionForTrading()).thenReturn(true);

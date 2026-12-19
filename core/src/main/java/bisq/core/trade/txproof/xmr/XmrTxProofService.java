@@ -18,7 +18,6 @@
 package bisq.core.trade.txproof.xmr;
 
 import bisq.core.btc.setup.WalletsSetup;
-import bisq.core.filter.FilterManager;
 import bisq.core.filter.FilterPolicyService;
 import bisq.core.locale.Res;
 import bisq.core.support.dispute.mediation.MediationManager;
@@ -74,7 +73,6 @@ import static com.google.common.base.Preconditions.checkNotNull;
 @Slf4j
 @Singleton
 public class XmrTxProofService implements AssetTxProofService {
-    private final FilterManager filterManager;
     private final FilterPolicyService filterPolicyService;
     private final Preferences preferences;
     private final TradeManager tradeManager;
@@ -102,8 +100,7 @@ public class XmrTxProofService implements AssetTxProofService {
 
     @SuppressWarnings("WeakerAccess")
     @Inject
-    public XmrTxProofService(FilterManager filterManager,
-                             FilterPolicyService filterPolicyService,
+    public XmrTxProofService(FilterPolicyService filterPolicyService,
                              Preferences preferences,
                              TradeManager tradeManager,
                              ClosedTradableManager closedTradableManager,
@@ -115,7 +112,6 @@ public class XmrTxProofService implements AssetTxProofService {
                              Socks5ProxyProvider socks5ProxyProvider,
                              @Named(Config.ALLOW_LAN_FOR_HTTP_REQUESTS) boolean allowLanForHttpRequests,
                              @Named(Config.ALLOW_CLEARNET_HTTP_REQUESTS) boolean allowClearnetHttpRequests) {
-        this.filterManager = filterManager;
         this.filterPolicyService = filterPolicyService;
         this.preferences = preferences;
         this.tradeManager = tradeManager;
@@ -184,11 +180,11 @@ public class XmrTxProofService implements AssetTxProofService {
         autoConfirmSettings = preferences.findAutoConfirmSettings("XMR").get();
 
         // We register a listener to stop running services. For new trades we check anyway in the trade validation
-        filterManager.filterProperty().addListener((observable, oldValue, newValue) -> {
+        filterPolicyService.addListener(() -> {
             if (isAutoConfDisabledByFilter()) {
                 servicesByTradeId.values().stream().map(XmrTxProofRequestsPerTrade::getTrade).forEach(trade ->
                         trade.setAssetTxProofResult(AssetTxProofResult.FEATURE_DISABLED
-                                .details(Res.get("portfolio.pending.autoConf.state.filterDisabledFeature"))));
+                                .details(Res.get("portfolio.pending.autoConf.state.stopped"))));
                 tradeManager.requestPersistence();
                 shutDown();
             }
@@ -258,7 +254,7 @@ public class XmrTxProofService implements AssetTxProofService {
 
         if (isAutoConfDisabledByFilter()) {
             trade.setAssetTxProofResult(AssetTxProofResult.FEATURE_DISABLED
-                    .details(Res.get("portfolio.pending.autoConf.state.filterDisabledFeature")));
+                    .details(Res.get("portfolio.pending.autoConf.state.stopped")));
             tradeManager.requestPersistence();
             return;
         }

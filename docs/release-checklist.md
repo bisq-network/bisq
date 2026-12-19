@@ -181,7 +181,8 @@ its account bans as hashes, which are added unchanged. The filter window does no
 
 | File | Content |
 |------|---------|
-| `core/src/main/resources/denylist/btc_mainnet.denylist` | Bans that apply from the start, before a network filter arrives, and the only bans of currencies and payment methods. Add the entries of the fields `bannedCurrencies` and `bannedPaymentMethods` of the live filter which it misses. See [filter-and-deny-list.md](filter-and-deny-list.md) |
+| `core/src/main/resources/denylist/btc_mainnet.denylist` | Bans that apply from the start, before a network filter arrives, and the only bans of currencies and payment methods. Add the entries of the fields `bannedCurrencies` and `bannedPaymentMethods` of the live filter which it misses, and the entries of the current trade and node notices. See [filter-and-deny-list.md](filter-and-deny-list.md) and [signed-notices.md](specifications/application/signed-notices.md) |
+| `core/src/main/java/bisq/core/notice/NoticeSigners.java` (`getSignersOfRelease`) | The public keys which can sign each type of notice, with the PGP keys in `core/src/main/resources/keys/notices/<type>/`. Before a key is removed, the notices which it signed are published again with another key of their type, see [filter-and-deny-list.md](filter-and-deny-list.md#signed-notices) |
 | `core/src/main/resources/btcfeereceivers/btc_mainnet.btcfeereceivers` | Who receives trade fees in BTC besides the Burning Men, and with which share. See [btc-fee-receiver-routing.md](burningman/btc-fee-receiver-routing.md) |
 | `core/src/main/resources/btc_mainnet.trusted_bsq_block_providers` | Trusted BSQ block providers with their public keys |
 | `core/src/main/resources/btc_mainnet.seednodes` | Seed nodes |
@@ -202,6 +203,13 @@ enforce the update for trading as well.
 
 `core/src/main/java/bisq/core/dao/node/full/RpcService.java` holds
 `SUPPORTED_NODE_VERSION_RANGE`. Change it if a newer Bitcoin Core version should be supported.
+
+Before the first notice is published, the seed nodes must run a release with notices. A node which starts
+gets the stored notices from the seed nodes, and a seed node of an earlier version has none.
+
+A release which turns off the network filter needs at least one key for each type of notice. Without a key
+for trade notices, a trader can be banned only with the next release. The steps before such a release are in
+[filter-and-deny-list.md](filter-and-deny-list.md#signed-network-filter).
 
 ### 2.7 Audit the bundled resources
 
@@ -468,7 +476,7 @@ workflow for it in this repository.
 
 `desktop/package/signingkey.asc` holds the identifier of the key that was used. The public keys are
 stored twice and must be identical in both places: `desktop/package/<id>.asc` and
-`desktop/src/main/resources/keys/<id>.asc`.
+`core/src/main/resources/keys/<id>.asc`.
 
 ---
 
@@ -583,6 +591,7 @@ Document: [in-app-update-download.md](in-app-update-download.md)
 | `core/src/main/resources/i18n/` | Yes | `core/update_translations.sh` |
 | `core/src/main/resources/denylist/btc_mainnet.denylist` | Only when needed | By hand |
 | `core/src/main/resources/btcfeereceivers/btc_mainnet.btcfeereceivers` | When the receivers or their shares change | By hand |
+| `core/src/main/java/bisq/core/notice/NoticeSigners.java` | When a signer of notices changes | By hand |
 | `core/src/main/resources/btc_mainnet.trusted_bsq_block_providers` | Only when needed | By hand |
 | `core/src/main/resources/btc_mainnet.seednodes` | Only when needed | By hand |
 | `p2p/src/main/resources/bitcoin_core_nodes_main.txt` | Only when needed | By hand |

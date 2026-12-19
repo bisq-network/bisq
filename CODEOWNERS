@@ -46,6 +46,7 @@ logback.xml @HenrikJannsen @alvasw
 /desktop/src/*/java/bisq/desktop/main/account/ @HenrikJannsen @alvasw
 /desktop/src/*/java/bisq/desktop/main/dao/ @HenrikJannsen @alvasw
 /desktop/src/*/java/bisq/desktop/main/funds/ @HenrikJannsen @alvasw
+/desktop/src/*/java/bisq/desktop/main/notices/ @HenrikJannsen @alvasw
 /desktop/src/*/java/bisq/desktop/main/offer/bisq_v1/ @HenrikJannsen @alvasw
 /desktop/src/*/java/bisq/desktop/main/offer/bsq_swap/ @HenrikJannsen @alvasw
 /desktop/src/*/java/bisq/desktop/main/portfolio/ @HenrikJannsen @alvasw
@@ -77,7 +78,7 @@ gradle.properties @HenrikJannsen @alvasw
 
 # Installer packaging, signing keys and update verification.
 /desktop/package/ @HenrikJannsen @alvasw
-/desktop/src/main/resources/keys/ @HenrikJannsen @alvasw
+/core/src/main/resources/keys/ @HenrikJannsen @alvasw
 /desktop/src/main/resources/version.txt @HenrikJannsen @alvasw
 /desktop/src/test/resources/downloadUpdate/ @HenrikJannsen @alvasw
 /reproducible-build/ @HenrikJannsen @alvasw

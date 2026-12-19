@@ -3329,7 +3329,7 @@ tasks.register('verifyGithubReleaseReadiness') {
 
         def resourceKeyFiles = [:]
         keyIds.each { keyId ->
-            def resourceFile = new File(gradleProjectDirectory, "desktop/src/main/resources/keys/${keyId}.asc")
+            def resourceFile = new File(gradleProjectDirectory, "core/src/main/resources/keys/${keyId}.asc")
             def packageFile = new File(gradleProjectDirectory, "desktop/package/${keyId}.asc")
             resourceKeyFiles[keyId] = resourceFile
 

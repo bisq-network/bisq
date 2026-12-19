@@ -18,7 +18,6 @@
 package bisq.core.dao;
 
 import bisq.core.dao.exceptions.DaoDisabledException;
-import bisq.core.filter.FilterManager;
 import bisq.core.filter.FilterPolicyService;
 
 import javax.inject.Inject;
@@ -28,22 +27,19 @@ import lombok.extern.slf4j.Slf4j;
 
 @Slf4j
 public class DaoKillSwitch implements DaoSetupService {
-    private final FilterManager filterManager;
     private final FilterPolicyService filterPolicyService;
 
     @Getter
     private boolean daoDisabled;
 
     @Inject
-    public DaoKillSwitch(FilterManager filterManager,
-                         FilterPolicyService filterPolicyService) {
-        this.filterManager = filterManager;
+    public DaoKillSwitch(FilterPolicyService filterPolicyService) {
         this.filterPolicyService = filterPolicyService;
     }
 
     @Override
     public void addListeners() {
-        filterManager.filterProperty().addListener((observable, oldValue, newValue) -> applyFilter());
+        filterPolicyService.addListener(this::applyFilter);
     }
 
     @Override
@@ -57,7 +53,7 @@ public class DaoKillSwitch implements DaoSetupService {
 
     public void assertDaoIsNotDisabled() {
         if (isDaoDisabled()) {
-            throw new DaoDisabledException("The DAO features have been disabled by the Bisq developers. " +
+            throw new DaoDisabledException("The DAO is currently stopped. " +
                     "Please check out the Bisq Forum for further information.");
         }
     }

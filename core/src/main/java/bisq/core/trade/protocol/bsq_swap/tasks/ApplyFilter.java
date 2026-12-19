@@ -17,6 +17,7 @@
 
 package bisq.core.trade.protocol.bsq_swap.tasks;
 
+import bisq.core.filter.TradeFunds;
 import bisq.core.trade.bisq_v1.TradeUtil;
 import bisq.core.trade.model.bsq_swap.BsqSwapTrade;
 
@@ -37,7 +38,9 @@ public class ApplyFilter extends BsqSwapTask {
         try {
             runInterceptHook();
 
+            // A swap locks no funds before it completes
             TradeUtil.applyFilter(trade,
+                    TradeFunds.NOT_LOCKED,
                     protocolModel.getFilterPolicyService(),
                     Objects.requireNonNull(trade.getTradingPeerNodeAddress()),
                     null,
