@@ -23,8 +23,6 @@ import bisq.core.account.witness.AccountAgeWitnessService;
 import bisq.core.dao.state.DaoStateListener;
 import bisq.core.dao.state.DaoStateService;
 import bisq.core.dao.state.model.blockchain.Block;
-import bisq.core.filter.Filter;
-import bisq.core.filter.FilterManager;
 import bisq.core.filter.FilterPolicyService;
 import bisq.core.offer.Offer;
 import bisq.core.offer.OfferBookService;
@@ -44,7 +42,6 @@ import bisq.common.crypto.Sig;
 import org.bitcoinj.core.Coin;
 
 import javafx.beans.property.SimpleIntegerProperty;
-import javafx.beans.property.SimpleObjectProperty;
 
 import java.util.List;
 import java.util.stream.Collectors;
@@ -90,10 +87,8 @@ class OfferBookTest {
         daoStateService = mock(DaoStateService.class);
         tradeLimits = mock(TradeLimits.class);
         when(tradeLimits.getMaxTradeLimitFromDaoParam()).thenReturn(TradeLimits.MAX_TRADE_AMOUNT);
-        FilterManager filterManager = mock(FilterManager.class);
         filterPolicyService = mock(FilterPolicyService.class);
         PriceFeedService priceFeedService = mock(PriceFeedService.class);
-        when(filterManager.filterProperty()).thenReturn(new SimpleObjectProperty<Filter>());
         when(filterPolicyService.isPriceInBounds(any())).thenReturn(true);
         when(priceFeedService.updateCounterProperty()).thenReturn(new SimpleIntegerProperty());
 
@@ -101,7 +96,7 @@ class OfferBookTest {
                 mock(Preferences.class),
                 filterPolicyService,
                 mock(AccountAgeWitnessService.class));
-        offerBook = new OfferBook(offerBookService, filterManager, filterPolicyService, offerFilterService,
+        offerBook = new OfferBook(offerBookService, filterPolicyService, offerFilterService,
                 priceFeedService, tradeLimits, daoStateService);
         var listenerCaptor = ArgumentCaptor.forClass(OfferBookService.OfferBookChangedListener.class);
         verify(offerBookService).addOfferBookChangedListener(listenerCaptor.capture());

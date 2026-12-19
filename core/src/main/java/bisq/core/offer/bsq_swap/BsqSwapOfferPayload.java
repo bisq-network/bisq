@@ -56,24 +56,6 @@ import static com.google.common.base.Preconditions.checkNotNull;
 public final class BsqSwapOfferPayload extends OfferPayloadBase
         implements ProofOfWorkPayload, CapabilityRequiringPayload {
 
-    public static BsqSwapOfferPayload from(BsqSwapOfferPayload original,
-                                           String offerId,
-                                           ProofOfWork proofOfWork) {
-        return new BsqSwapOfferPayload(offerId,
-                original.getDate(),
-                original.getOwnerNodeAddress(),
-                original.getPubKeyRing(),
-                original.getDirection(),
-                original.getPrice(),
-                original.getAmount(),
-                original.getMinAmount(),
-                proofOfWork,
-                copyExtraDataMap(original.getExtraDataMap()),
-                original.getVersionNr(),
-                original.getProtocolVersion()
-        );
-    }
-
     private final ProofOfWork proofOfWork;
     @Nullable
     private final TreeMap<String, String> extraDataMap;
@@ -222,11 +204,6 @@ public final class BsqSwapOfferPayload extends OfferPayloadBase
     @Override
     public Map<String, String> getExtraDataMap() {
         return extraDataMap;
-    }
-
-    @Nullable
-    private static TreeMap<String, String> copyExtraDataMap(@Nullable Map<String, String> extraDataMap) {
-        return extraDataMap == null ? null : new TreeMap<>(extraDataMap);
     }
 
 

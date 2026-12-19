@@ -120,12 +120,10 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import java.util.function.Function;
-import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
-import lombok.Setter;
 import lombok.ToString;
 import lombok.extern.slf4j.Slf4j;
 
@@ -184,9 +182,6 @@ public class P2PDataStorage implements MessageListener, ConnectionListener, Pers
 
     // Don't convert to local variable as it might get GC'ed.
     private MonadicBinding<Boolean> readFromResourcesCompleteBinding;
-
-    @Setter
-    private Predicate<ProtectedStoragePayload> filterPredicate; //Set from FilterManager
 
 
     ///////////////////////////////////////////////////////////////////////////////////////////
@@ -1043,13 +1038,6 @@ public class P2PDataStorage implements MessageListener, ConnectionListener, Pers
         // If we have already seen an Entry with the same hash, verify the metadata is equal
         if (storedEntry != null && !protectedStorageEntry.matchesRelevantPubKey(storedEntry)) {
             log.trace("## !matchesRelevantPubKey hash={}", hashOfPayload);
-            return false;
-        }
-
-        // Test against filterPredicate set from FilterManager
-        if (filterPredicate != null &&
-                !filterPredicate.test(protectedStorageEntry.getProtectedStoragePayload())) {
-            log.debug("filterPredicate test failed. hashOfPayload={}", hashOfPayload);
             return false;
         }
 

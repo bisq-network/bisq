@@ -191,17 +191,11 @@ public class FilterWindow extends Overlay<FilterWindow> {
                 Res.get("filterWindow.addedBtcNodes")).second;
 
         // Features
-        addFilterWindowGroup(9, Res.get("filterWindow.group.features"));
+        addFilterWindowGroup(6, Res.get("filterWindow.group.features"));
         InputTextField disableTradeBelowVersionTF = addInputTextField(gridPane, rowIndex,
                 Res.get("filterWindow.disableTradeBelowVersion"), Layout.TWICE_FIRST_ROW_DISTANCE).second;
         InputTextField disableDaoBelowVersionTF = addInputTextField(gridPane, ++rowIndex,
                 Res.get("filterWindow.disableDaoBelowVersion")).second;
-
-        InputTextField powDifficultyTF = addInputTextField(gridPane, ++rowIndex,
-                Res.get("filterWindow.powDifficulty")).second;
-        powDifficultyTF.setText("0.0");
-        InputTextField enabledPowVersionsTF = addInputTextField(gridPane, ++rowIndex,
-                Res.get("filterWindow.enabledPowVersions")).second;
 
         CheckBox disableDaoCheckBox = addLabelCheckBox(gridPane, ++rowIndex,
                 Res.get("filterWindow.disableDao"), 15);
@@ -211,8 +205,6 @@ public class FilterWindow extends Overlay<FilterWindow> {
                 Res.get("filterWindow.disableApi"));
         CheckBox disableBsqSwapCheckBox = addLabelCheckBox(gridPane, ++rowIndex,
                 Res.get("filterWindow.disableBsqSwap"));
-        CheckBox disablePowMessage = addLabelCheckBox(gridPane, ++rowIndex,
-                Res.get("filterWindow.disablePowMessage"));
 
         addFilterWindowGroup(1, Res.get("filterWindow.group.auth"));
         InputTextField keyTF = addInputTextField(gridPane, rowIndex,
@@ -241,7 +233,6 @@ public class FilterWindow extends Overlay<FilterWindow> {
             setupFieldFromList(btcNodesTF, filter.getBtcNodes());
             setupFieldFromList(addedBtcNodesTF, filter.getAddedBtcNodes());
             setupFieldFromList(autoConfExplorersTF, filter.getBannedAutoConfExplorers());
-            setupFieldFromList(enabledPowVersionsTF, filter.getEnabledPowVersions());
 
             disableDaoCheckBox.setSelected(filter.isDisableDao());
             disableAutoConfCheckBox.setSelected(filter.isDisableAutoConf());
@@ -249,8 +240,6 @@ public class FilterWindow extends Overlay<FilterWindow> {
             disableTradeBelowVersionTF.setText(filter.getDisableTradeBelowVersion());
             disableApiCheckBox.setSelected(filter.isDisableApi());
             disableBsqSwapCheckBox.setSelected(filter.isDisableBsqSwap());
-            disablePowMessage.setSelected(filter.isDisablePowMessage());
-            powDifficultyTF.setText(String.valueOf(filter.getPowDifficulty()));
 
             setupPaymentAccountFilterFields(delayedPayoutPlainTF,
                     delayedPayoutTF,
@@ -304,9 +293,10 @@ public class FilterWindow extends Overlay<FilterWindow> {
                             readAsList(bannedFromNetworkTF),
                             activeFilter != null && activeFilter.isDisableMempoolValidation(),
                             disableApiCheckBox.isSelected(),
-                            disablePowMessage.isSelected(),
-                            Double.parseDouble(powDifficultyTF.getText()),
-                            readAsList(enabledPowVersionsTF).stream().map(Integer::parseInt).collect(Collectors.toList()),
+                            // No proof of work, so that older versions accept the BSQ swap offers of this version
+                            false,
+                            0,
+                            List.of(),
                             // No trade fees, so that older versions use the ones of the DAO as this version does
                             0,
                             0,

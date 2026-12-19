@@ -21,19 +21,22 @@ import bisq.core.btc.listeners.BsqBalanceListener;
 import bisq.core.btc.wallet.BsqWalletService;
 import bisq.core.btc.wallet.BtcWalletService;
 import bisq.core.dao.DaoFacade;
-import bisq.core.filter.FilterManager;
-import bisq.core.filter.FilterPolicyService;
 import bisq.core.locale.Res;
+import bisq.core.monetary.Price;
 import bisq.core.monetary.Volume;
 import bisq.core.offer.Offer;
 import bisq.core.offer.OfferBookService;
+import bisq.core.offer.OfferDirection;
 import bisq.core.offer.OfferUtil;
 import bisq.core.offer.OpenOffer;
 import bisq.core.offer.OpenOfferManager;
 import bisq.core.provider.fee.FeeService;
 
+import bisq.network.p2p.NodeAddress;
 import bisq.network.p2p.P2PService;
 
+import bisq.common.UserThread;
+import bisq.common.crypto.ProofOfWork;
 import bisq.common.crypto.PubKeyRing;
 import bisq.common.handlers.ErrorMessageHandler;
 import bisq.common.handlers.ResultHandler;
@@ -44,6 +47,9 @@ import javafx.beans.property.SimpleIntegerProperty;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -54,8 +60,6 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -94,44 +98,56 @@ class OpenBsqSwapOfferServiceTest {
     }
 
     @Test
-    void redoProofOfWorkDoesNotPublishAReplacementWhenTheRemovalFailed() {
+    void activationKeepsTheProofOfWorkOfTheOffer() {
         OpenOfferManager openOfferManager = mock(OpenOfferManager.class);
-        FilterPolicyService filterPolicyService = mock(FilterPolicyService.class);
-        OpenBsqSwapOfferService service = new OpenBsqSwapOfferService(openOfferManager,
+        OpenBsqSwapOfferService service = createService(openOfferManager, mock(P2PService.class));
+        OpenOffer openOffer = mock(OpenOffer.class);
+        ResultHandler resultHandler = () -> {
+        };
+        ErrorMessageHandler errorMessageHandler = errorMessage -> {
+        };
+
+        service.activateOpenOffer(openOffer, resultHandler, errorMessageHandler);
+
+        verify(openOfferManager).activateOpenOffer(openOffer, resultHandler, errorMessageHandler);
+        verify(openOfferManager, never()).removeOpenOffer(any(), any(ResultHandler.class), any(ErrorMessageHandler.class));
+    }
+
+    @Test
+    void aNewOfferCarriesAProofOfWorkWithoutDifficulty() throws Exception {
+        P2PService p2PService = mock(P2PService.class);
+        when(p2PService.getAddress()).thenReturn(new NodeAddress("localhost", 9999));
+        OpenBsqSwapOfferService service = createService(mock(OpenOfferManager.class), p2PService);
+        CompletableFuture<Offer> result = new CompletableFuture<>();
+        Executor executor = UserThread.getExecutor();
+        UserThread.setExecutor(Runnable::run);
+        try {
+            service.requestNewOffer("offerId",
+                    OfferDirection.BUY,
+                    Coin.valueOf(1_000_000),
+                    Coin.valueOf(1_000_000),
+                    Price.valueOf("BSQ", 3_000),
+                    result::complete,
+                    errorMessage -> result.completeExceptionally(new IllegalStateException(errorMessage)));
+            ProofOfWork proofOfWork = result.get(30, TimeUnit.SECONDS).getBsqSwapOfferPayload().orElseThrow().getProofOfWork();
+
+            assertEquals(0, proofOfWork.getVersion());
+            assertEquals(0, proofOfWork.getDifficulty());
+        } finally {
+            UserThread.setExecutor(executor);
+        }
+    }
+
+    private OpenBsqSwapOfferService createService(OpenOfferManager openOfferManager, P2PService p2PService) {
+        return new OpenBsqSwapOfferService(openOfferManager,
                 mock(BtcWalletService.class),
                 mock(BsqWalletService.class),
                 mock(FeeService.class),
-                mock(P2PService.class),
+                p2PService,
                 mock(DaoFacade.class),
                 mock(OfferBookService.class),
                 mock(OfferUtil.class),
-                mock(FilterManager.class),
-                filterPolicyService,
                 mock(PubKeyRing.class));
-
-        Offer offer = mock(Offer.class);
-        OpenOffer openOffer = mock(OpenOffer.class);
-        when(openOffer.getOffer()).thenReturn(offer);
-        when(openOffer.getId()).thenReturn("offerId");
-        // An invalid proof of work routes the activation into the redo, which replaces the
-        // offer under a mutated id.
-        when(filterPolicyService.isProofOfWorkValid(offer)).thenReturn(false);
-
-        // The removal fails, e.g. before the P2P network is bootstrapped. The old offer then
-        // stays persisted and alive on the network, so no mutated-id replacement may be
-        // published next to it.
-        doAnswer(invocation -> {
-            ((ErrorMessageHandler) invocation.getArgument(2)).handleErrorMessage("not bootstrapped");
-            return null;
-        }).when(openOfferManager).removeOpenOffer(eq(openOffer), any(ResultHandler.class), any(ErrorMessageHandler.class));
-
-        service.activateOpenOffer(openOffer, () -> {
-        }, errorMessage -> {
-        });
-
-        verify(openOfferManager).removeOpenOffer(eq(openOffer), any(ResultHandler.class), any(ErrorMessageHandler.class));
-        verify(openOfferManager, never()).maybeRepublishOffer(any());
-        verify(openOfferManager, never()).addOpenBsqSwapOffer(any());
     }
 
     // The trade fee comes from the DAO state, so no offer may be created from a state which is not in sync
@@ -148,8 +164,6 @@ class OpenBsqSwapOfferServiceTest {
                 daoFacade,
                 offerBookService,
                 mock(OfferUtil.class),
-                mock(FilterManager.class),
-                mock(FilterPolicyService.class),
                 mock(PubKeyRing.class));
         Offer offer = mock(Offer.class);
         when(offer.isBsqSwapOffer()).thenReturn(true);

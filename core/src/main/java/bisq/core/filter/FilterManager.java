@@ -38,8 +38,6 @@ import bisq.common.app.Version;
 import bisq.common.config.Config;
 import bisq.common.config.ConfigFileEditor;
 import bisq.common.crypto.KeyRing;
-import bisq.common.crypto.ProofOfWork;
-import bisq.common.crypto.ProofOfWorkService;
 
 import org.bitcoinj.core.ECKey;
 import org.bitcoinj.core.Sha256Hash;
@@ -72,7 +70,6 @@ import lombok.extern.slf4j.Slf4j;
 
 import javax.annotation.Nullable;
 
-import static com.google.common.base.Preconditions.checkArgument;
 import static com.google.common.base.Preconditions.checkNotNull;
 import static org.bitcoinj.core.Utils.HEX;
 
@@ -504,23 +501,6 @@ public class FilterManager {
                 getFilter().getBannedAccountWitnessSignerPubKeys() != null &&
                 getFilter().getBannedAccountWitnessSignerPubKeys().stream()
                         .anyMatch(e -> e.equals(witnessSignerPubKeyAsHex));
-    }
-
-    public boolean isProofOfWorkValid(Offer offer) {
-        Filter filter = getFilter();
-        if (filter == null) {
-            return true;
-        }
-        checkArgument(offer.getBsqSwapOfferPayload().isPresent(), "Offer payload must be BsqSwapOfferPayload");
-        ProofOfWork pow = offer.getBsqSwapOfferPayload().get().getProofOfWork();
-        var service = ProofOfWorkService.forVersion(pow.getVersion());
-        return service.isPresent() && getEnabledPowVersions().contains(pow.getVersion()) &&
-                service.get().verify(pow, offer.getId(), offer.getOwnerNodeAddress().toString(), filter.getPowDifficulty());
-    }
-
-    public List<Integer> getEnabledPowVersions() {
-        Filter filter = getFilter();
-        return filter != null && !filter.getEnabledPowVersions().isEmpty() ? filter.getEnabledPowVersions() : List.of(0);
     }
 
 

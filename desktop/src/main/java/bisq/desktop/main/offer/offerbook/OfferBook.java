@@ -20,7 +20,6 @@ package bisq.desktop.main.offer.offerbook;
 import bisq.core.dao.state.DaoStateListener;
 import bisq.core.dao.state.DaoStateService;
 import bisq.core.dao.state.model.blockchain.Block;
-import bisq.core.filter.FilterManager;
 import bisq.core.filter.FilterPolicyService;
 import bisq.core.offer.Offer;
 import bisq.core.offer.OfferBookService;
@@ -66,7 +65,6 @@ public class OfferBook implements DaoStateListener {
     private final ObservableList<OfferBookListItem> offerBookListItems = FXCollections.observableArrayList();
     private final Map<String, Integer> buyOfferCountMap = new HashMap<>();
     private final Map<String, Integer> sellOfferCountMap = new HashMap<>();
-    private final FilterManager filterManager;
     private final FilterPolicyService filterPolicyService;
     private final OfferFilterService offerFilterService;
     private final TradeLimits tradeLimits;
@@ -80,14 +78,12 @@ public class OfferBook implements DaoStateListener {
 
     @Inject
     OfferBook(OfferBookService offerBookService,
-              FilterManager filterManager,
               FilterPolicyService filterPolicyService,
               OfferFilterService offerFilterService,
               PriceFeedService priceFeedService,
               TradeLimits tradeLimits,
               DaoStateService daoStateService) {
         this.offerBookService = offerBookService;
-        this.filterManager = filterManager;
         this.filterPolicyService = filterPolicyService;
         this.offerFilterService = offerFilterService;
         this.tradeLimits = tradeLimits;
@@ -155,12 +151,6 @@ public class OfferBook implements DaoStateListener {
             }
         });
 
-        filterManager.filterProperty().addListener((observable, oldValue, newValue) -> {
-            if (newValue != null) {
-                onProofOfWorkDifficultyChanged();
-            }
-        });
-
         priceFeedService.updateCounterProperty().addListener(priceFeedServiceUpdateListener);
         maxTradeLimit = tradeLimits.getMaxTradeLimitFromDaoParam();
         daoStateService.addDaoStateListener(this);
@@ -174,14 +164,6 @@ public class OfferBook implements DaoStateListener {
             // A higher limit can admit offers that are absent from the displayed list.
             fillOfferBookListItems();
         }
-    }
-
-    private void onProofOfWorkDifficultyChanged() {
-        List<OfferBookListItem> toRemove = offerBookListItems.stream()
-                .filter(item -> item.getOffer().isBsqSwapOffer())
-                .filter(item -> !filterPolicyService.isProofOfWorkValid(item.getOffer()))
-                .collect(Collectors.toList());
-        toRemove.forEach(offerBookListItems::remove);
     }
 
     private void removeDuplicateItem(OfferBookListItem newOfferBookListItem) {

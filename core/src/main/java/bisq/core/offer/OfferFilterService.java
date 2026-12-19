@@ -142,11 +142,8 @@ public class OfferFilterService {
                 filterPolicyService.isNodeAddressBanned(offer.getMakerNodeAddress())) {
             return false;
         }
-        if (OfferRestrictions.requiresNodeAddressUpdate() &&
-                !Utils.isV3Address(offer.getMakerNodeAddress().getHostName())) {
-            return false;
-        }
-        return !offer.isBsqSwapOffer() || filterPolicyService.isProofOfWorkValid(offer);
+        return !OfferRestrictions.requiresNodeAddressUpdate() ||
+                Utils.isV3Address(offer.getMakerNodeAddress().getHostName());
     }
 
     public Result canTakeOffer(Offer offer, boolean isTakerApiUser) {

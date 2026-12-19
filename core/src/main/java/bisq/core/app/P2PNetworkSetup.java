@@ -18,7 +18,6 @@
 package bisq.core.app;
 
 import bisq.core.btc.setup.WalletsSetup;
-import bisq.core.filter.FilterPolicyService;
 import bisq.core.locale.Res;
 import bisq.core.provider.price.PriceFeedService;
 import bisq.core.user.Preferences;
@@ -32,7 +31,6 @@ import bisq.network.p2p.network.ConnectionListener;
 import bisq.network.p2p.network.ExplainedStartFailureException;
 import bisq.network.p2p.network.TorSandboxUnavailableException;
 import bisq.network.p2p.network.TorNetworkNode;
-import bisq.network.p2p.storage.payload.ProofOfWorkPayload;
 
 import javax.inject.Inject;
 import javax.inject.Singleton;
@@ -86,20 +84,17 @@ public class P2PNetworkSetup {
     // A failed start because Tor cannot run in the sandbox, for the popup which offers to turn it off
     @Getter
     private boolean torSandboxUnavailable;
-    final FilterPolicyService filterPolicyService;
 
     @Inject
     public P2PNetworkSetup(PriceFeedService priceFeedService,
                            P2PService p2PService,
                            WalletsSetup walletsSetup,
-                           Preferences preferences,
-                           FilterPolicyService filterPolicyService) {
+                           Preferences preferences) {
 
         this.priceFeedService = priceFeedService;
         this.p2PService = p2PService;
         this.walletsSetup = walletsSetup;
         this.preferences = preferences;
-        this.filterPolicyService = filterPolicyService;
     }
 
     BooleanProperty init(Runnable initWalletServiceHandler,
@@ -107,8 +102,6 @@ public class P2PNetworkSetup {
         StringProperty bootstrapState = new SimpleStringProperty();
         StringProperty bootstrapWarning = new SimpleStringProperty();
         BooleanProperty hiddenServicePublished = new SimpleBooleanProperty();
-
-        addP2PMessageFilter();
 
         p2PNetworkInfoBinding = EasyBind.combine(bootstrapState, bootstrapWarning, p2PService.getNumConnectedPeers(),
                 walletsSetup.numPeersProperty(), hiddenServicePublished, dataReceived,
@@ -252,13 +245,6 @@ public class P2PNetworkSetup {
 
     public void setSplashP2PNetworkAnimationVisible(boolean value) {
         splashP2PNetworkAnimationVisible.set(value);
-    }
-
-    private void addP2PMessageFilter() {
-        p2PService.getP2PDataStorage().setFilterPredicate(payload -> {
-            return !filterPolicyService.isPowMessageDisabled() ||
-                    !(payload instanceof ProofOfWorkPayload);
-        });
     }
 
     private void updateNetworkStatusIndicator() {

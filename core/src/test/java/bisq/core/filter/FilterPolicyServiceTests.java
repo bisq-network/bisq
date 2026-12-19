@@ -78,20 +78,4 @@ public class FilterPolicyServiceTests {
 
         assertTrue(filterPolicyService.requireUpdateToNewVersionForTrading());
     }
-
-    @Test
-    void readsPowPolicyFromNetworkFilterAndManager() {
-        Filter filter = mock(Filter.class);
-        when(filter.isDisablePowMessage()).thenReturn(true);
-        when(filter.getPowDifficulty()).thenReturn(512.0);
-
-        FilterManager filterManager = mock(FilterManager.class);
-        when(filterManager.getFilter()).thenReturn(filter);
-        when(filterManager.getEnabledPowVersions()).thenReturn(List.of(1, 0));
-        FilterPolicyService filterPolicyService = new FilterPolicyService(DenyList.empty(), filterManager);
-
-        assertTrue(filterPolicyService.isPowMessageDisabled());
-        assertEquals(512.0, filterPolicyService.getPowDifficulty(), 0.0);
-        assertEquals(List.of(1, 0), filterPolicyService.getEnabledPowVersions());
-    }
 }

@@ -96,11 +96,6 @@ public class FilterPolicyService {
         return filter != null && filter.isDisableApi();
     }
 
-    public boolean isPowMessageDisabled() {
-        Filter filter = filterManager.getFilter();
-        return filter != null && filter.isDisablePowMessage();
-    }
-
     public boolean isAutoConfDisabled() {
         Filter filter = filterManager.getFilter();
         return filter != null && filter.isDisableAutoConf();
@@ -118,19 +113,6 @@ public class FilterPolicyService {
 
     public boolean isPriceInBounds(Offer offer) {
         return filterManager.isPriceInBounds(offer);
-    }
-
-    public boolean isProofOfWorkValid(Offer offer) {
-        return filterManager.isProofOfWorkValid(offer);
-    }
-
-    public List<Integer> getEnabledPowVersions() {
-        return filterManager.getEnabledPowVersions();
-    }
-
-    public double getPowDifficulty() {
-        Filter filter = filterManager.getFilter();
-        return filter != null ? filter.getPowDifficulty() : 0.0;
     }
 
     public List<String> getBannedMediators() {

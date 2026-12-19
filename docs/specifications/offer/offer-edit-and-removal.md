@@ -3,8 +3,8 @@
 ## Scope
 
 This specification defines the completion contracts of editing and removing open offers, and the
-preconditions they impose on the destructive flows built on top of them: replacing the wallet,
-emptying the wallet and republishing a BSQ swap offer under a new id.
+preconditions they impose on the destructive flows built on top of them: replacing the wallet and
+emptying the wallet.
 
 ## Edit
 
@@ -33,11 +33,6 @@ Replacing the wallet from seed words and emptying the wallet promise the user th
 offers are removed first. Both must abort on the error outcome of the aggregated removal, because
 proceeding would leave offers on the network whose wallet no longer backs them. An offer which is
 currently being edited refuses removal, so these flows abort in that case as well.
-
-A BSQ swap offer whose proof of work became invalid is replaced by a republish under a mutated
-id. The replacement may only be minted and published once the removal of the old offer succeeded;
-otherwise the old offer stays alive next to the replacement as a duplicate. On a failed removal
-the old offer stays in the local list and the next activation retries the redo.
 
 Fire-and-forget removal, reporting a failure only to the log, is acceptable only for callers
 whose subsequent behaviour does not depend on the removal having succeeded.

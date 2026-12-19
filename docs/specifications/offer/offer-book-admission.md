@@ -24,8 +24,8 @@ user can take a presented offer, for example with one of their payment accounts,
    - The address of the maker is not banned from trading, neither by the filter nor by the deny list
      which the application ships.
    - The maker has a Tor v3 address. This does not apply on regtest.
-   - A BSQ swap offer carries a valid proof of work: of a version which the filter enables, with the
-     difficulty of the filter. Without a filter the proof of work is not checked.
+
+   The proof of work which a BSQ swap offer carries is not checked.
 2. The rule applies to all offers, also to the offers of the user. The user sees and manages their own
    offers in the portfolio, whatever the rule says.
 3. The desktop application applies the rule when an offer arrives and each time it builds the list of
@@ -33,7 +33,6 @@ user can take a presented offer, for example with one of their payment accounts,
    A lower limit removes offers above it. A higher limit restores offers that now meet all admission rules.
 4. While an offer is in the list of the desktop application:
    - an offer whose price has left the bounds is removed with the next update of the market prices;
-   - a BSQ swap offer whose proof of work is no longer valid is removed when the filter changes;
    - an offer whose ID or maker gets banned stays in the list until the list is built again. The user
      cannot take it: it is shown dimmed and a click explains the reason.
 5. The API applies rule 1 at every request, to every offer which it lists or looks up for the requests
@@ -58,8 +57,7 @@ user can take a presented offer, for example with one of their payment accounts,
 ## Trust model
 
 The maker chooses every field of an offer. The node of an honest maker refuses to publish an offer with
-a price more than 27.5% from the market price, and it creates the proof of work of a BSQ swap offer. A
-modified node publishes any offer, and the network relays it. So the node of the taker has to decide
+a price more than 27.5% from the market price. A modified node publishes any offer, and the network relays it. So the node of the taker has to decide
 which offers it presents.
 
 ## Reasons
@@ -67,8 +65,15 @@ which offers it presents.
 - Price bounds: a price far from the market price is a mistake of the maker or a lure for a taker who
   does not compare the price, such as a trading bot. The bound is 5% above the largest price distance of
   25% which a user can set, so that offers are not dropped while the market is volatile.
-- Proof of work: a BSQ swap offer costs its maker no fee. The proof of work limits how many of them a
-  maker can publish.
+- No proof of work: a BSQ swap offer costs its maker no fee. A proof of work with a difficulty and a
+  version from the filter could make it costly to have many of them presented. Only the list of offers
+  checked it, the network stored and relayed an offer without a valid proof all the same. The limit was
+  not needed and depended on a setting of the filter, so it was removed. No rule limits the number of
+  BSQ swap offers of one maker. As for all offers, the network limits the messages of each connection,
+  and an offer expires 9 minutes after the node of its maker last refreshed it. The payload of a BSQ
+  swap offer still requires a proof of work: the node of an honest maker mints it without difficulty.
+  Older versions check it against the filter and accept it as long as the filter has no proof of work
+  settings.
 - One rule: the list of offers is the only place where a user or a program learns about offers. An offer
   which is dropped when the list is built, but presented when it arrives, is presented by chance.
 - Trade limit and amount bounds: the node of an honest maker does not place an offer above the trade

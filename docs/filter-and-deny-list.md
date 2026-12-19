@@ -9,7 +9,7 @@ Use `FilterPolicyService` for policy decisions in application code. It merges th
 
 ## Signed network filter
 
-The signed network filter is mutable operational policy. Privileged developers publish it through the filter window. It can ban offers, trading peers, network peers, payment account data, witness signer keys, mediators, refund agents, infrastructure nodes, PoW settings, the API, BSQ swaps, auto-confirm, and DAO/trading versions.
+The signed network filter is mutable operational policy. Privileged developers publish it through the filter window. It can ban offers, trading peers, network peers, payment account data, witness signer keys, mediators, refund agents, infrastructure nodes, the API, BSQ swaps, auto-confirm, and DAO/trading versions.
 
 Some fields of the filter are kept for older versions and have no effect in this version. The filter window has
 no input for them:
@@ -21,6 +21,11 @@ no input for them:
 * `makerFeeBtc`, `takerFeeBtc`, `makerFeeBsq` and `takerFeeBsq`: the trade fees are DAO parameters only, see
   [trade-fee-rate.md](specifications/trade/trade-fee-rate.md). A filter published with the filter window sets no
   trade fees, so that older versions use the ones of the DAO as well.
+
+* `powDifficulty`, `enabledPowVersions` and `disablePowMessage`: the proof of work of BSQ swap offers is not checked,
+  see [offer-book-admission.md](specifications/offer/offer-book-admission.md). A filter published with the filter
+  window sets no difficulty, no version and does not drop BSQ swap offers, so that older versions accept the offers
+  of this version, which carry a proof of work without difficulty.
 
 The window copies the following legacy fields from the active filter, or from the last filter published from this
 data directory if there is no active filter. Older versions continue to apply the copied values.
