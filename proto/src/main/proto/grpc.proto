@@ -831,6 +831,61 @@ message GetVersionReply {
 }
 
 
+message GetNoticesRequest {
+}
+
+message GetNoticesReply {
+    repeated PendingNotice pending_notices = 1; // The notices with entries which wait for an answer, the newest first.
+    optional bool ban_list_accepted = 2;        // Absent until chosen. Until then the ban list applies.
+    optional bool halt_accepted = 3;            // Absent until chosen. Until then open trades with a banned trader halt.
+    string away_choice = 4;                     // PAUSE or CARRY_ON, empty until chosen. Until then new trades pause.
+    bool away_choice_set_by_option = 5;         // The option pauseUntilNoticeAnswered sets the away choice.
+    bool new_trades_paused = 6;                 // New trades are paused until the pending entries are answered.
+}
+
+// The entries of a notice which wait for an answer.
+message PendingNotice {
+    string type = 1;                            // SOFTWARE, TRADE or NODE.
+    string id = 2;                              // Identifies the notice and its waiting entries in the answer.
+    int64 date = 3;                             // The date of the notice, in milliseconds since the epoch.
+    repeated PendingNoticeEntry entries = 4;
+    string signer_key = 5;                      // The fingerprint of the PGP key, or the Bitcoin public key in hex.
+}
+
+message PendingNoticeEntry {
+    string kind = 1;                            // For example TRADE_BELOW_VERSION, DAO, TRADER or SEED_NODE.
+    string value = 2;                           // A version or a node address. Empty for traders and accounts.
+    // The stop was accepted for another version and stays in force until the answer. A rejection ends it.
+    bool stop_goes_on = 3;
+}
+
+message AnswerNoticeRequest {
+    string type = 1;                            // SOFTWARE, TRADE or NODE.
+    string id = 2;                              // The ID of the notice as GetNotices returned it.
+    optional bool accept = 3;                   // Required. Accepts or rejects all entries of the notice which wait.
+}
+
+message AnswerNoticeReply {
+}
+
+message WithdrawNoticeAnswersRequest {
+}
+
+message WithdrawNoticeAnswersReply {
+}
+
+message SetNoticeChoicesRequest {
+    optional bool ban_list_accepted = 1;        // Absent keeps the choice.
+    optional bool halt_accepted = 2;            // Absent keeps the choice.
+    // PAUSE or CARRY_ON, empty keeps the choice. The choice is stored. While the node runs with the option
+    // pauseUntilNoticeAnswered, the option decides and GetNotices returns its value.
+    string away_choice = 3;
+}
+
+message SetNoticeChoicesReply {
+}
+
+
 // DAO phase enum mirroring bisq.core.dao.state.model.governance.DaoPhase.Phase.
 // Values match the Java enum's declaration order.
 enum DaoPhaseEnum {

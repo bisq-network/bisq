@@ -19,6 +19,7 @@ package bisq.core.api;
 
 import bisq.core.api.model.AddressBalanceInfo;
 import bisq.core.api.model.BalancesInfo;
+import bisq.core.api.model.NoticeStatus;
 import bisq.core.api.model.TxFeeRateInfo;
 import bisq.core.dao.governance.bond.role.BondedRole;
 import bisq.core.dao.governance.myvote.MyVote;
@@ -82,6 +83,7 @@ public class CoreApi {
     private final CoreDaoService coreDaoService;
     private final CoreDisputeAgentsService coreDisputeAgentsService;
     private final CoreHelpService coreHelpService;
+    private final CoreNoticesService coreNoticesService;
     private final CoreOffersService coreOffersService;
     private final CorePaymentAccountsService paymentAccountsService;
     private final CorePriceService corePriceService;
@@ -94,6 +96,7 @@ public class CoreApi {
                    CoreDaoService coreDaoService,
                    CoreDisputeAgentsService coreDisputeAgentsService,
                    CoreHelpService coreHelpService,
+                   CoreNoticesService coreNoticesService,
                    CoreOffersService coreOffersService,
                    CorePaymentAccountsService paymentAccountsService,
                    CorePriceService corePriceService,
@@ -104,6 +107,7 @@ public class CoreApi {
         this.coreDaoService = coreDaoService;
         this.coreDisputeAgentsService = coreDisputeAgentsService;
         this.coreHelpService = coreHelpService;
+        this.coreNoticesService = coreNoticesService;
         this.coreOffersService = coreOffersService;
         this.paymentAccountsService = paymentAccountsService;
         this.coreTradesService = coreTradesService;
@@ -133,6 +137,27 @@ public class CoreApi {
     public String getMethodHelp(String methodName) {
         return coreHelpService.getMethodHelp(methodName);
     }
+
+    ///////////////////////////////////////////////////////////////////////////////////////////
+    // Notices
+    ///////////////////////////////////////////////////////////////////////////////////////////
+
+    public NoticeStatus getNoticeStatus() {
+        return coreNoticesService.getNoticeStatus();
+    }
+
+    public void answerNotice(String type, String id, boolean accept) {
+        coreNoticesService.answerNotice(type, id, accept);
+    }
+
+    public void withdrawNoticeAnswers() {
+        coreNoticesService.withdrawNoticeAnswers();
+    }
+
+    public void setNoticeChoices(@Nullable Boolean banListAccepted, @Nullable Boolean haltAccepted, String awayChoice) {
+        coreNoticesService.setNoticeChoices(banListAccepted, haltAccepted, awayChoice);
+    }
+
 
     ///////////////////////////////////////////////////////////////////////////////////////////
     // Offers

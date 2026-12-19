@@ -55,6 +55,7 @@ import static bisq.core.notice.NoticeFixtures.signerKey;
 import static bisq.core.notice.NoticeFixtures.toSigner;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.atLeastOnce;
@@ -198,7 +199,7 @@ public class NoticeDecisionServiceTest {
         assertEquals(List.of(NoticeType.SOFTWARE, NoticeType.TRADE, NoticeType.NODE), getPendingTypes());
         PendingNotice newest = decisionService.getPendingNotices().get(0);
         assertEquals(new PendingNotice(NoticeType.SOFTWARE,
-                noticeService.getNoticeId(NoticeType.SOFTWARE).orElseThrow(),
+                newest.id(),
                 date - 1,
                 toSigner(signerKey(NoticeType.SOFTWARE)),
                 List.of(new NoticeEntry(NoticeEntry.Kind.TRADE_BELOW_VERSION, "99.0.1"))), newest);
@@ -209,6 +210,24 @@ public class NoticeDecisionServiceTest {
         receive(traders("a.onion:9999", "b.onion:9999"));
         assertEquals(List.of(NoticeType.TRADE, NoticeType.NODE), getPendingTypes());
         assertEquals(List.of(TRADER_B), decisionService.getPendingNotices().get(0).entries());
+    }
+
+    // Otherwise an answer could concern entries which were not shown with the ID
+    @Test
+    void theIdChangesWithTheEntriesWhichWait() {
+        receive(traders("a.onion:9999", "b.onion:9999"));
+        String idOfBoth = decisionService.getPendingNotices().get(0).id();
+
+        decisionService.answer(List.of(TRADER_A), true);
+        String idOfOne = decisionService.getPendingNotices().get(0).id();
+        assertNotEquals(idOfBoth, idOfOne);
+
+        decisionService.withdrawAnswers();
+        assertEquals(idOfBoth, decisionService.getPendingNotices().get(0).id());
+
+        // The same entries of a newer notice
+        receive(traders("a.onion:9999", "b.onion:9999"));
+        assertNotEquals(idOfBoth, decisionService.getPendingNotices().get(0).id());
     }
 
     @Test

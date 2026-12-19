@@ -75,6 +75,18 @@ which entries of the notices their node follows.
     also withdraw their answers. The node then asks again about every entry of the current notices,
     and none applies until the user accepts it again. Node bans which the config file contained at the
     start can stay longer, see rule 9 of [notice-effects.md](notice-effects.md).
+17. A node without the desktop application logs the entries which wait for an answer, those of a
+    trade notice only as their number per kind. With them it logs whether they pause new trades and
+    which stops go on by rule 4. Its operator gets the notices with waiting entries, the newest one
+    first, and the choices with the API, answers all waiting entries of a notice together, sets the
+    choices of rules 6, 8 and 9 and withdraws the answers as in rule 16. The API also says whether
+    the waiting entries pause new trades and which of them is a stop that goes on by rule 4. An
+    away choice which the operator sets while the option of rule 7 overrides it is stored for the
+    runs without the option. The log and the API name the date of each notice and the public key
+    which has signed it. An answer names the notice by an ID which the node derives from its content
+    and its waiting entries, and the node refuses it if the notice has been replaced or other entries
+    wait since, or if it does not say whether the entries are accepted. As in rule 14, the API names
+    no traders or accounts of a trade notice.
 
 ## Reasons
 
@@ -106,3 +118,13 @@ which entries of the notices their node follows.
 - Rule 14: details about the traders and the reasons for their bans would publish data about other
   users. The user decides about the kind of violation, not about a person.
 - Rule 16: a user can answer by mistake, or learn later that a notice was signed with a stolen key.
+- Rule 17, the ID: a newer notice can arrive between the request of the operator and the answer, or
+  another client can withdraw the answers, so that more entries of the same notice wait.
+  The operator must not answer entries which they have not seen. The date of a notice is not enough,
+  as two notices can have the same date.
+
+## Known gaps
+
+- The command line client `bisq-cli` has no commands for notices. An operator without another client
+  for the API can start the daemon with `--pauseUntilNoticeAnswered=false`, so that its trades do not
+  pause, but cannot accept a notice.

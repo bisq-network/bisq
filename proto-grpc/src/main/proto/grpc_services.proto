@@ -246,6 +246,25 @@ service GetVersion {
 }
 
 /*
+* The Notices service lets the operator of a node without a user interface answer the notices of the
+* maintainers and make the choices in advance which the desktop application asks for.
+*/
+service Notices {
+    // Get the notices which wait for an answer and the choices made in advance.
+    rpc GetNotices (GetNoticesRequest) returns (GetNoticesReply) {
+    }
+    // Accept or reject the entries of a notice which wait for an answer.
+    rpc AnswerNotice (AnswerNoticeRequest) returns (AnswerNoticeReply) {
+    }
+    // Withdraw all answers, so that the entries of the current notices wait for an answer again.
+    rpc WithdrawNoticeAnswers (WithdrawNoticeAnswersRequest) returns (WithdrawNoticeAnswersReply) {
+    }
+    // Set the choices made in advance.
+    rpc SetNoticeChoices (SetNoticeChoicesRequest) returns (SetNoticeChoicesReply) {
+    }
+}
+
+/*
 * The Dao service exposes Bisq DAO governance operations: making proposals of every type,
 * voting on ballots, publishing blind votes, and inspecting the current cycle, proposals,
 * ballots, votes, evaluated results, and DAO parameters. All operations target the locally

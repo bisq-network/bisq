@@ -20,6 +20,8 @@ package bisq.core.notice;
 import bisq.core.filter.PaymentAccountFilter;
 
 import bisq.common.config.Config;
+import bisq.common.crypto.Hash;
+import bisq.common.util.Hex;
 
 import javax.inject.Inject;
 import javax.inject.Singleton;
@@ -162,7 +164,7 @@ public class NoticeDecisionService implements NoticePolicy {
         return Arrays.stream(NoticeType.values())
                 .filter(type -> !getPendingEntries(type).isEmpty())
                 .map(type -> new PendingNotice(type,
-                        noticeService.getNoticeId(type).orElseThrow(),
+                        getIdOfPendingEntries(type),
                         noticeService.getNotice(type).orElseThrow().getDate(),
                         noticeService.getSigner(type).orElseThrow(),
                         getPendingEntries(type)))
@@ -248,6 +250,12 @@ public class NoticeDecisionService implements NoticePolicy {
     ///////////////////////////////////////////////////////////////////////////////////////////
     // Private
     ///////////////////////////////////////////////////////////////////////////////////////////
+
+    // Changes with the notice, and also if the user withdraws the answers about other entries of the same notice
+    private String getIdOfPendingEntries(NoticeType type) {
+        String keys = getPendingEntries(type).stream().map(NoticeEntry::getKey).collect(Collectors.joining("\n"));
+        return Hex.encode(Hash.getSha256Hash(noticeService.getNoticeId(type).orElseThrow() + "\n" + keys));
+    }
 
     private Stream<NoticeEntry> getCurrentEntries() {
         return Arrays.stream(NoticeType.values()).flatMap(type -> getEntries(type).stream());

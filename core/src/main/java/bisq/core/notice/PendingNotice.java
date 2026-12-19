@@ -22,7 +22,7 @@ import java.util.List;
 /**
  * A notice and its entries which wait for an answer of the user.
  *
- * @param id     tells apart also notices with the same date, so that a newer notice is not answered unseen
+ * @param id     changes with the notice and with the entries which wait, so that no entry is answered unseen
  * @param signer the key which has signed the notice
  */
 public record PendingNotice(NoticeType type, String id, long date, NoticeSigner signer, List<NoticeEntry> entries) {
