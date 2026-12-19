@@ -35,6 +35,7 @@ import javafx.beans.property.SimpleIntegerProperty;
 
 import java.nio.file.Files;
 
+
 import java.util.Collections;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -777,6 +778,23 @@ public class OpenOfferManagerTest {
                 any(ErrorMessageHandler.class));
     }
 
+    // A node can start while a BSQ swap stop is active
+    @Test
+    public void testABsqSwapStopActiveAtTheStartRepublishesTheBsqSwapOffersWhenItEnds() {
+        OfferBookService offerBookService = mock(OfferBookService.class);
+        OpenOfferManager manager = newManagerForStart(offerBookService);
+        OpenOffer openOffer = new OpenOffer(bsqSwapOffer());
+        manager.getObservableList().add(openOffer);
+        when(filterPolicyService.isBsqSwapDisabled()).thenReturn(true);
+        manager.onAllServicesInitialized();
+
+        when(filterPolicyService.isBsqSwapDisabled()).thenReturn(false);
+        manager.onPolicyChanged();
+
+        verify(offerBookService).addOffer(eq(openOffer.getOffer()), any(ResultHandler.class),
+                any(ErrorMessageHandler.class));
+    }
+
     private OpenOfferManager newManagerForStart(OfferBookService offerBookService) {
         P2PService p2PService = mock(P2PService.class);
         when(p2PService.getPeerManager()).thenReturn(mock(PeerManager.class));
@@ -806,6 +824,62 @@ public class OpenOfferManagerTest {
                 persistenceManager,
                 mock(DaoStateService.class)
         );
+    }
+
+    // Each user decides about the stop, so a maker which stops BSQ swaps must not start them with other takers
+    @Test
+    public void testAMakerWhichStopsBsqSwapsAnswersThatItStartsNoBsqSwaps() {
+        Preferences preferences = mock(Preferences.class);
+        when(preferences.getIgnoreTradersList()).thenReturn(Collections.emptyList());
+        OpenOfferManager manager = newManagerForAvailability(preferences);
+        OpenOffer openOffer = new OpenOffer(bsqSwapOffer());
+        NodeAddress peer = new NodeAddress("taker.onion", 9999);
+        OfferAvailabilityRequest request = new OfferAvailabilityRequest("bsq-swap-offer-id",
+                mock(PubKeyRing.class),
+                1,
+                false,
+                0);
+        when(filterPolicyService.isBsqSwapDisabled()).thenReturn(true);
+
+        assertEquals(AvailabilityResult.NEW_TRADES_STOPPED,
+                manager.checkAvailabilityForAvailableOpenOffer(openOffer, request, peer).availabilityResult);
+    }
+
+    @Test
+    public void testAMakerWhichStopsBsqSwapsPublishesOnlyItsOtherOffers() {
+        OfferBookService offerBookService = mock(OfferBookService.class);
+        OpenOfferManager manager = newManagerForPublishing(offerBookService);
+        OpenOffer bsqSwapOpenOffer = new OpenOffer(bsqSwapOffer());
+        OpenOffer bisqV1OpenOffer = new OpenOffer(make(btcUsdOffer));
+        manager.getObservableList().add(bsqSwapOpenOffer);
+        manager.getObservableList().add(bisqV1OpenOffer);
+        when(filterPolicyService.isBsqSwapDisabled()).thenReturn(true);
+
+        manager.maybeRepublishOffer(bsqSwapOpenOffer);
+        manager.maybeRepublishOffer(bisqV1OpenOffer);
+
+        verify(offerBookService, never()).addOffer(eq(bsqSwapOpenOffer.getOffer()), any(ResultHandler.class),
+                any(ErrorMessageHandler.class));
+        verify(offerBookService).addOffer(eq(bisqV1OpenOffer.getOffer()), any(ResultHandler.class),
+                any(ErrorMessageHandler.class));
+    }
+
+    @Test
+    public void testTheBsqSwapOffersArePublishedAgainWhenTheBsqSwapStopEnds() {
+        OfferBookService offerBookService = mock(OfferBookService.class);
+        OpenOfferManager manager = newManagerForPublishing(offerBookService);
+        OpenOffer openOffer = new OpenOffer(bsqSwapOffer());
+        manager.getObservableList().add(openOffer);
+        when(filterPolicyService.isBsqSwapDisabled()).thenReturn(true);
+        manager.onPolicyChanged();
+        verify(offerBookService, never()).addOffer(any(Offer.class), any(ResultHandler.class),
+                any(ErrorMessageHandler.class));
+
+        when(filterPolicyService.isBsqSwapDisabled()).thenReturn(false);
+        manager.onPolicyChanged();
+
+        verify(offerBookService).addOffer(eq(openOffer.getOffer()), any(ResultHandler.class),
+                any(ErrorMessageHandler.class));
     }
 
     // Editing takes the offer from the offer book only while the user edits it
@@ -843,6 +917,21 @@ public class OpenOfferManagerTest {
     }
 
     @Test
+    public void testCancellingAnEditOfABsqSwapOfferWhileBsqSwapsAreStoppedKeepsTheOfferAvailable() {
+        OfferBookService offerBookService = mock(OfferBookService.class);
+        OpenOfferManager manager = newManagerForPublishing(offerBookService);
+        OpenOffer openOffer = startEdit(manager, offerBookService, new OpenOffer(bsqSwapOffer()));
+        when(filterPolicyService.isBsqSwapDisabled()).thenReturn(true);
+
+        manager.editOpenOfferCancel(openOffer, OpenOffer.State.AVAILABLE, () -> {
+        }, errorMessage -> fail(errorMessage));
+
+        assertEquals(OpenOffer.State.AVAILABLE, openOffer.getState());
+        verify(offerBookService, never()).activateOffer(any(Offer.class), any(ResultHandler.class),
+                any(ErrorMessageHandler.class));
+    }
+
+    @Test
     public void testCancellingAnEditActivatesTheOfferAgain() {
         OfferBookService offerBookService = mock(OfferBookService.class);
         OpenOfferManager manager = newManagerForPublishing(offerBookService);
@@ -859,6 +948,38 @@ public class OpenOfferManagerTest {
         verify(offerBookService).activateOffer(eq(openOffer.getOffer()), any(ResultHandler.class),
                 any(ErrorMessageHandler.class));
         assertEquals(OpenOffer.State.AVAILABLE, openOffer.getState());
+    }
+
+    // The node publishes a BSQ swap offer once the wallet has the funds for it, but the user activates it at once
+    @Test
+    public void testActivatingAnUnfundedBsqSwapOfferIsRefusedOnlyDuringAStop() {
+        OfferBookService offerBookService = mock(OfferBookService.class);
+        doAnswer(invocation -> {
+            invocation.getArgument(2, ErrorMessageHandler.class).handleErrorMessage("stopped");
+            return null;
+        }).when(offerBookService).activateOffer(any(Offer.class), any(ResultHandler.class),
+                any(ErrorMessageHandler.class));
+        OpenOfferManager manager = newManagerForPublishing(offerBookService);
+        OpenOffer openOffer = new OpenOffer(bsqSwapOffer());
+        openOffer.setBsqSwapOfferHasMissingFunds(true);
+        openOffer.setState(OpenOffer.State.DEACTIVATED);
+        manager.getObservableList().add(openOffer);
+        when(filterPolicyService.isBsqSwapDisabled()).thenReturn(true);
+
+        AtomicReference<String> errorMessage = new AtomicReference<>();
+        manager.activateOpenOffer(openOffer, () -> fail("BSQ swaps are stopped"), errorMessage::set);
+
+        assertEquals("stopped", errorMessage.get());
+        assertEquals(OpenOffer.State.DEACTIVATED, openOffer.getState());
+
+        when(filterPolicyService.isBsqSwapDisabled()).thenReturn(false);
+        AtomicBoolean activated = new AtomicBoolean();
+        manager.activateOpenOffer(openOffer, () -> activated.set(true), errorMessage::set);
+
+        assertTrue(activated.get());
+        assertEquals(OpenOffer.State.AVAILABLE, openOffer.getState());
+        verify(offerBookService, times(1)).activateOffer(any(Offer.class), any(ResultHandler.class),
+                any(ErrorMessageHandler.class));
     }
 
     // Clones share the maker fee, so only one of them can be available. The user can activate one while editing another.
@@ -926,6 +1047,14 @@ public class OpenOfferManagerTest {
         }, errorMessage -> fail(errorMessage));
         assertEquals(OpenOffer.State.DEACTIVATED, openOffer.getState());
         return openOffer;
+    }
+
+    private static Offer bsqSwapOffer() {
+        Offer offer = mock(Offer.class);
+        when(offer.getId()).thenReturn("bsq-swap-offer-id");
+        when(offer.isBsqSwapOffer()).thenReturn(true);
+        when(offer.getPrice()).thenReturn(Price.valueOf("BSQ", 100_000L));
+        return offer;
     }
 
     @Test

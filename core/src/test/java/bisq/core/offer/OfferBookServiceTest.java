@@ -2,6 +2,7 @@ package bisq.core.offer;
 
 import bisq.core.filter.FilterPolicyService;
 import bisq.core.locale.Res;
+import bisq.core.offer.bsq_swap.BsqSwapOfferPayload;
 import bisq.core.provider.price.PriceFeedService;
 
 import bisq.network.p2p.NetworkNotReadyException;
@@ -46,6 +47,35 @@ public class OfferBookServiceTest {
                 filterPolicyService,
                 Files.createTempDirectory("storage").toFile(),
                 false);
+    }
+
+    // A maker which stops BSQ swaps lets its BSQ swap offers expire, also if it gets the funds for one
+    @Test
+    public void testABsqSwapOfferIsNeitherAddedNorRefreshedWhileBsqSwapsAreStopped() {
+        Res.setup();
+        when(filterPolicyService.isBsqSwapDisabled()).thenReturn(true);
+        Offer bsqSwapOffer = new Offer(mock(BsqSwapOfferPayload.class));
+        AtomicReference<String> addError = new AtomicReference<>();
+        AtomicReference<String> refreshError = new AtomicReference<>();
+
+        service.addOffer(bsqSwapOffer, () -> fail("offer was added"), addError::set);
+        service.refreshTTL(bsqSwapOffer.getOfferPayloadBase(), () -> fail("offer was refreshed"), refreshError::set);
+
+        assertEquals(Res.get("offerbook.warning.bsqSwapDisabled"), addError.get());
+        assertEquals(Res.get("offerbook.warning.bsqSwapDisabled"), refreshError.get());
+        verify(p2PService, never()).addProtectedStorageEntry(any());
+        verify(p2PService, never()).refreshTTL(any());
+
+        Offer bisqV1Offer = make(btcUsdOffer);
+        service.addOffer(bisqV1Offer, () -> {
+        }, error -> {
+        });
+        service.refreshTTL(bisqV1Offer.getOfferPayloadBase(), () -> {
+        }, error -> {
+        });
+
+        verify(p2PService).addProtectedStorageEntry(bisqV1Offer.getOfferPayloadBase());
+        verify(p2PService).refreshTTL(bisqV1Offer.getOfferPayloadBase());
     }
 
     @Test

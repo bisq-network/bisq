@@ -27,16 +27,24 @@ which trades continue.
 3. A trade which has passed the first step of the trade protocol continues.
 4. When the stop ends, the node publishes its open offers again at once. At the start, it takes the
    notices and the network filter which it holds into account before it publishes its offers.
+5. While the network filter or an accepted software notice stops BSQ swaps, rules 2 to 4 apply to
+   the BSQ swap offers and BSQ swaps of the node, as maker and as taker.
 
 ## Reasons
 
 - Rule 2, maker fee: the offer book refuses an offer only after the maker fee transaction is
   published. The maker would pay the fee for an offer which is never published.
 - Rule 2, availability requests: the taker would otherwise start a trade which the maker fails at its
-  first step, and would learn it only from the timeout of the trade protocol. Earlier versions show
-  the answer as an unknown failure.
+  first step, and would learn it only from the timeout of the trade protocol. Earlier versions do not
+  know this answer and show an error without the reason.
+- Rule 2, activation: the node activates a BSQ swap offer for which the wallet lacks the funds
+  without publishing it, and publishes it once the funds arrive. During a stop its activation is
+  refused as for any other offer, so that the user learns about the stop.
 - Rule 2, editing: the node takes an offer from the offer book while the user edits it. Cancelling
   restores the offer, which rule 4 publishes again. Of the clones which share a maker fee, payment
   method and currencies only one can be available, as at an activation.
 - Rule 3: a stop must not take the steps which complete a running trade from its funds.
 - Rule 4: the offers have expired at the other nodes during the stop.
+- Rule 5: each user decides about a stop of a notice, and the trade fails if the decisions of the
+  traders differ. Earlier versions stopped BSQ swaps only as taker, so the BSQ swap offers of a
+  maker stayed in the offer book and could be taken by nodes which did not stop them.

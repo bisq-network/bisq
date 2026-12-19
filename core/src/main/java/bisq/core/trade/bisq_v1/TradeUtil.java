@@ -259,6 +259,9 @@ public class TradeUtil {
             failed.handleErrorMessage("Offer ID is banned.\n" + "Offer ID=" + tradeModel.getId());
         } else if (offer == null) {
             failed.handleErrorMessage("Offer is missing.\n" + "Offer ID=" + tradeModel.getId());
+        } else if (tradeModel instanceof BsqSwapTrade && filterPolicyService.isBsqSwapDisabled()) {
+            // Also the maker, as each user decides about the stop, see new-trade-stops.md
+            failed.handleErrorMessage("BSQ swaps are stopped.");
         } else if (filterPolicyService.isCurrencyBanned(offer.getCurrencyCode())) {
             failed.handleErrorMessage("Currency is banned.\n" +
                     "Currency code=" + offer.getCurrencyCode());
