@@ -359,8 +359,8 @@ class CoreTradesServiceTakeOfferMakerFeeCheckTest {
     }
 
     // The lookup of the request has applied the rules for an offer which the API presents and which the user can
-    // take. A new filter can have banned the offer, its maker or its currency during the check. The rules are
-    // applied again to the offer of the request, before anything else is verified.
+    // take. A new filter can have banned the offer or its maker during the check. The rules are applied again to
+    // the offer of the request, before anything else is verified.
     @Test
     void anOfferWhichFailsTheRulesOfTheLookupWhenTheCheckHasAnsweredIsNotTaken() {
         Consumer<TxValidator> check = takeOffer();

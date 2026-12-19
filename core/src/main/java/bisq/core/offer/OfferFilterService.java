@@ -186,8 +186,8 @@ public class OfferFilterService {
         if (requireUpdateToNewVersion()) {
             return Result.REQUIRE_UPDATE_TO_NEW_VERSION;
         }
-        // The reasons from the filter apply to every user and come first. The trade limits come after, as no
-        // other payment account helps while the maker ignores us.
+        // A ban or a required update applies to every user, so it comes before the ignore of the maker. The trade
+        // limits come after it, as no other payment account helps while the maker ignores us.
         if (isIgnoredByMaker(offer)) {
             return Result.IS_IGNORED_BY_MAKER;
         }
