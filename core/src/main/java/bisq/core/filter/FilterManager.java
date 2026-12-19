@@ -451,12 +451,6 @@ public class FilterManager {
                                 .anyMatch(e -> e.equals(fullAddress)));
     }
 
-    public boolean isAutoConfExplorerBanned(String address) {
-        return getFilter() != null &&
-                getFilter().getBannedAutoConfExplorers().stream()
-                        .anyMatch(e -> e.equals(address));
-    }
-
     public boolean requireUpdateToNewVersionForTrading() {
         if (getFilter() == null) {
             return false;

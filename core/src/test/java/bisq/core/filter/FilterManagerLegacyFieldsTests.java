@@ -83,6 +83,14 @@ public class FilterManagerLegacyFieldsTests {
         assertFalse(filterPolicyService.isPaymentMethodBanned(PaymentMethod.getPaymentMethod(PaymentMethod.SEPA_ID)));
     }
 
+    @Test
+    void bansNoAutoConfExplorer() {
+        FilterManager filterManager = createFilterManagerWithLegacyFilter();
+        FilterPolicyService filterPolicyService = new FilterPolicyService(DenyList.empty(), filterManager);
+
+        assertFalse(filterPolicyService.isAutoConfExplorerBanned("explorer.example"));
+    }
+
     private FilterManager createFilterManagerWithLegacyFilter() {
         String signerPubKeyAsHex = HEX.encode(signerKey.getPubKey());
         try (MockedStatic<DevEnv> devEnv = Mockito.mockStatic(DevEnv.class)) {
@@ -119,6 +127,7 @@ public class FilterManagerLegacyFieldsTests {
     private Filter createLegacyFilter(String signerPubKeyAsHex) {
         List<String> bannedCurrencies = List.of("USD");
         List<String> bannedPaymentMethods = List.of(PaymentMethod.SEPA_ID);
+        List<String> bannedAutoConfExplorers = List.of("explorer.example");
         boolean preventPublicBtcNetwork = true;
         boolean disableMempoolValidation = true;
         return new Filter(List.of(),
@@ -141,7 +150,7 @@ public class FilterManagerLegacyFieldsTests {
                 signerPubKeyAsHex,
                 List.of(),
                 false,
-                List.of(),
+                bannedAutoConfExplorers,
                 List.of(),
                 disableMempoolValidation,
                 false,

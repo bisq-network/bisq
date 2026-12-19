@@ -41,6 +41,7 @@ public class FilterPolicyServiceTests {
         properties.setProperty("bannedCurrencies", "KYD");
         properties.setProperty("bannedPaymentMethods", "VENMO");
         properties.setProperty("nodeAddressesBannedFromTrading", "peer.onion:9999");
+        properties.setProperty("bannedAutoConfExplorers", "explorer.example");
         DenyList denyList = DenyList.fromProperties(properties);
         FilterManager filterManager = mock(FilterManager.class);
         FilterPolicyService filterPolicyService = new FilterPolicyService(denyList, filterManager);
@@ -48,6 +49,7 @@ public class FilterPolicyServiceTests {
         assertTrue(filterPolicyService.isCurrencyBanned("KYD"));
         assertTrue(filterPolicyService.isPaymentMethodBanned(PaymentMethod.VENMO));
         assertTrue(filterPolicyService.isNodeAddressBanned(new NodeAddress("peer.onion:9999")));
+        assertTrue(filterPolicyService.isAutoConfExplorerBanned("explorer.example"));
     }
 
     @Test
