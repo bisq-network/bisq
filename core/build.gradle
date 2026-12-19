@@ -85,3 +85,16 @@ tasks.register('hashMapOrderToolClasspath') {
         println sourceSets.test.runtimeClasspath.asPath
     }
 }
+
+// scripts/hash_payment_account_bans starts the tool itself, as Gradle would add its own failure message to an error
+// of the tool
+tasks.register('paymentAccountBanToolCommand') {
+    description = 'Builds the payment account ban tool and prints its Java executable and classpath.'
+    def javaLauncher = javaToolchains.launcherFor(java.toolchain)
+    def runtimeClasspath = sourceSets.main.runtimeClasspath
+    dependsOn runtimeClasspath
+    doLast {
+        println javaLauncher.get().executablePath.asFile.absolutePath
+        println runtimeClasspath.asPath
+    }
+}

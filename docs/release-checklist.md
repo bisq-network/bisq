@@ -175,6 +175,9 @@ English file `displayStrings.properties` is edited directly in the project.
 ### 2.6 Other bundled lists
 
 Update these only when a change is needed.
+The deny list also takes over the bans which the network filter got since the last release. The filter has
+its account bans as hashes, which are added unchanged. The filter window does not always show all of them, see
+[Adding a payment account ban to the deny-list](filter-and-deny-list.md#adding-a-payment-account-ban-to-the-deny-list).
 
 | File | Content |
 |------|---------|

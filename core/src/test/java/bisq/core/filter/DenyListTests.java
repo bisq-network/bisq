@@ -34,6 +34,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
@@ -54,6 +55,10 @@ public class DenyListTests {
     private static final String FIXTURE_RESOURCE = "denylist/unit_test.denylist";
     // Loaded by apitest/docker/run-e2e-tests.sh through --denyListResource.
     private static final String E2E_RESOURCE = "denylist/btc_regtest_e2e.denylist";
+    // The account number 12345 of a Perfect Money account, as in the fixture
+    private static final PaymentAccountFilter BANNED_ACCOUNT = new PaymentAccountFilter("PERFECT_MONEY",
+            "getAccountNr",
+            PaymentAccountFilterMatcher.hashValue("PERFECT_MONEY", "getAccountNr", "12345"));
 
     @Test
     void buildsClasspathResourceNameFromConfiguredNetwork() {
@@ -99,7 +104,9 @@ public class DenyListTests {
     void readsEveryListFromResource() {
         DenyList denyList = new DenyList(new Config("--denyListResource=" + FIXTURE_RESOURCE));
 
+        assertEquals(List.of("bannedofferid"), denyList.getBannedOfferIds());
         assertEquals(List.of("tradingpeer.onion:9999"), denyList.getNodeAddressesBannedFromTrading());
+        assertEquals(List.of(BANNED_ACCOUNT), denyList.getBannedPaymentAccounts());
         assertEquals(List.of("networkpeer.onion:9999"), denyList.getNodeAddressesBannedFromNetwork());
         assertEquals(List.of("KYD"), denyList.getBannedCurrencies());
         assertEquals(List.of("VENMO"), denyList.getBannedPaymentMethods());
@@ -137,11 +144,40 @@ public class DenyListTests {
         // DenyList ignores unknown keys, so a misspelled key would silently drop its bans.
         for (String key : loadProperties(resource).stringPropertyNames()) {
             Properties singleKey = new Properties();
-            singleKey.setProperty(key, "supported.onion:9999");
+            singleKey.setProperty(key, key.equals("bannedPaymentAccounts") ?
+                    BANNED_ACCOUNT.getPaymentMethodId() + "|" + BANNED_ACCOUNT.getGetMethodName() + "|" +
+                            BANNED_ACCOUNT.getValue() :
+                    "supported.onion:9999");
 
             assertFalse(lists(DenyList.fromProperties(singleKey)).values().stream().allMatch(List::isEmpty),
                     resource + " uses a key that DenyList does not read: " + key);
         }
+    }
+
+    @ParameterizedTest
+    @MethodSource("bundledResources")
+    void bundledResourceBansOnlyExistingPaymentAccountData(String resource) {
+        // PaymentAccountFilterMatcher skips an entry with an unknown payment method or getter, so it would ban nobody.
+        List<PaymentAccountFilter> bansNobody = new DenyList(new Config("--denyListResource=" + resource))
+                .getBannedPaymentAccounts().stream()
+                .filter(ban -> !PaymentAccountBanTool.canMatch(ban.getPaymentMethodId(), ban.getGetMethodName()))
+                .toList();
+
+        assertTrue(bansNobody.isEmpty(), resource + " has payment account bans which match no account: " + bansNobody);
+    }
+
+    @ParameterizedTest
+    @MethodSource("bundledResources")
+    void bundledResourceBansNoEmptyValue(String resource) {
+        // Hashes taken over from the network filter do not go through PaymentAccountBanTool, which refuses an empty
+        // value
+        List<PaymentAccountFilter> bansOfEmptyValues = new DenyList(new Config("--denyListResource=" + resource))
+                .getBannedPaymentAccounts().stream()
+                .filter(ban -> ban.getValue().equals(PaymentAccountFilterMatcher.hashValue(ban.getPaymentMethodId(),
+                        ban.getGetMethodName(), "")))
+                .toList();
+
+        assertTrue(bansOfEmptyValues.isEmpty(), resource + " bans the empty value: " + bansOfEmptyValues);
     }
 
     @ParameterizedTest
@@ -182,6 +218,30 @@ public class DenyListTests {
         properties.setProperty("bannedSeedNodes", "missing-port.onion");
 
         assertThrows(IllegalArgumentException.class, () -> DenyList.fromProperties(properties));
+    }
+
+    // The error must not show the entry, as it is account data in plain text
+    @Test
+    void rejectsPaymentAccountsWhichAreNotHashed() {
+        Properties properties = new Properties();
+        properties.setProperty("bannedPaymentAccounts", "PERFECT_MONEY|getAccountNr|" + BANNED_ACCOUNT.getValue() +
+                ", PERFECT_MONEY|getAccountNr|U98765");
+
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> DenyList.fromProperties(properties));
+        assertEquals("Invalid DenyList payment account in bannedPaymentAccounts: entry 2 is not " +
+                "PAYMENT_METHOD|getMethod|sha256-v1:<64 hex chars>", exception.getMessage());
+    }
+
+    @Test
+    void normalizesTheHashOfPaymentAccounts() {
+        String upperCaseHash = PaymentAccountFilterMatcher.HASH_PREFIX + BANNED_ACCOUNT.getValue()
+                .substring(PaymentAccountFilterMatcher.HASH_PREFIX.length())
+                .toUpperCase(Locale.ROOT);
+        Properties properties = new Properties();
+        properties.setProperty("bannedPaymentAccounts", " PERFECT_MONEY | getAccountNr | " + upperCaseHash + " ");
+
+        assertEquals(List.of(BANNED_ACCOUNT), DenyList.fromProperties(properties).getBannedPaymentAccounts());
     }
 
     @Test

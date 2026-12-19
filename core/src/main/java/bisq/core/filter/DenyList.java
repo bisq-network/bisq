@@ -32,11 +32,13 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Properties;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
@@ -48,8 +50,11 @@ public class DenyList {
     private static final String RESOURCE_DIRECTORY = "denylist";
     private static final String RESOURCE_EXTENSION = ".denylist";
     private static final Splitter COMMA_SPLITTER = Splitter.on(',').trimResults().omitEmptyStrings();
+    private static final Splitter PAYMENT_ACCOUNT_SPLITTER = Splitter.on('|').trimResults();
 
+    private final List<String> bannedOfferIds;
     private final List<String> nodeAddressesBannedFromTrading;
+    private final List<PaymentAccountFilter> bannedPaymentAccounts;
     private final List<String> nodeAddressesBannedFromNetwork;
     private final List<String> bannedCurrencies;
     private final List<String> bannedPaymentMethods;
@@ -73,7 +78,9 @@ public class DenyList {
 
     @VisibleForTesting
     DenyList(Properties properties) {
+        bannedOfferIds = readList(properties, "bannedOfferIds");
         nodeAddressesBannedFromTrading = readNodeAddressList(properties, "nodeAddressesBannedFromTrading");
+        bannedPaymentAccounts = readPaymentAccountList(properties, "bannedPaymentAccounts");
         nodeAddressesBannedFromNetwork = readNodeAddressList(properties, "nodeAddressesBannedFromNetwork");
         bannedCurrencies = readList(properties, "bannedCurrencies");
         bannedPaymentMethods = readList(properties, "bannedPaymentMethods");
@@ -144,6 +151,30 @@ public class DenyList {
             }
         });
         return values;
+    }
+
+    // An entry is PAYMENT_METHOD|getMethod|sha256-v1:<64 hex chars>, see PaymentAccountFilterMatcher. A release
+    // carries no account data in plain text. The error names the position of an invalid entry only, as it can be
+    // account data.
+    private static List<PaymentAccountFilter> readPaymentAccountList(Properties properties, String key) {
+        List<String> values = COMMA_SPLITTER.splitToList(properties.getProperty(key, ""));
+        List<PaymentAccountFilter> paymentAccountFilters = new ArrayList<>();
+        for (int i = 0; i < values.size(); i++) {
+            List<String> parts = PAYMENT_ACCOUNT_SPLITTER.splitToList(values.get(i));
+            if (parts.size() != 3 ||
+                    parts.get(0).isEmpty() ||
+                    parts.get(1).isEmpty() ||
+                    !PaymentAccountFilterMatcher.isValidHashValue(parts.get(2))) {
+                throw new IllegalArgumentException("Invalid DenyList payment account in " + key + ": entry " + (i + 1) +
+                        " is not PAYMENT_METHOD|getMethod|sha256-v1:<64 hex chars>");
+            }
+            paymentAccountFilters.add(new PaymentAccountFilter(parts.get(0),
+                    parts.get(1),
+                    PaymentAccountFilterMatcher.normalizeHashValue(parts.get(2))));
+        }
+        return paymentAccountFilters.stream()
+                .distinct()
+                .collect(Collectors.toUnmodifiableList());
     }
 
     private static List<String> readList(Properties properties, String key) {

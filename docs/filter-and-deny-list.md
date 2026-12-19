@@ -59,7 +59,12 @@ The deny-list is release-bundled policy for startup or fallback cases where wait
 
 The deny-list currently supports:
 
+* banned offer IDs
 * trading node bans
+* banned payment accounts, as `PAYMENT_METHOD|getMethod|sha256-v1:<64 hex chars>` entries in the format of the
+  network filter. The deny-list rejects an entry with a value in plain text, so that a release carries no account
+  data. A hash of a value with few possible inputs, such as a short account number, can still be found by trying
+  them; the network filter publishes the same hashes.
 * network peer bans
 * banned currencies (not in the network filter)
 * banned payment methods (not in the network filter)
@@ -115,6 +120,45 @@ canonicalized value
 Only the account value is canonicalized by trimming and lowercasing. The payment method id and getter name remain part of the hash domain exactly as supplied.
 
 The filter window stores plaintext preimages only in local `UserPayload` fields so developers can edit filters later. Those preimages are not included in the signed network `Filter`; the network filter receives only hash values. Plaintext filter values remain supported by the matcher only as transitional compatibility for already-published filters.
+
+### Adding a payment account ban to the deny-list
+
+The filter managers keep the plain account data of all bans. The deny-list has only the hashes; plain account data
+must not get into the repository, an issue or a pull request. To add a ban:
+
+1. Give the bans with the plain value to `scripts/hash_payment_account_bans` in a checkout of the repository, as
+   `PERFECT_MONEY|getAccountNr|12345`, separated by commas or line breaks. The script reads them as the filter
+   window does, so the field of the filter window with the plain account data can be copied as it is. A pipe from
+   the clipboard leaves no file: `LC_ALL=en_US.UTF-8 pbpaste | scripts/hash_payment_account_bans` on macOS, where
+   `pbpaste` takes the encoding from the locale, and `wl-paste | scripts/hash_payment_account_bans` or the same with
+   `xclip -selection clipboard -o` on Linux. Or save the bans with a text editor in a file outside of the checkout,
+   for example `~/bans.txt`, run `scripts/hash_payment_account_bans < ~/bans.txt` and
+   delete the file afterwards. Do not paste the bans into a terminal, not even for a command such as
+   `cat > ~/bans.txt`: a terminal cuts a long line without an error. The script refuses a terminal as its input, but
+   it cannot see whether its input passed through one before. So it prints how many bans it hashed: check that this
+   is the number of bans in your input.
+2. Paste the entries, the lines which end with `,\`, below the line `bannedPaymentAccounts=\` in
+   `core/src/main/resources/denylist/btc_mainnet.denylist`.
+
+Enter the value as it is in the account of the trader. The payment method is part of the hash, so the same IBAN
+needs one entry for `SEPA` and one for `SEPA_INSTANT`. The script refuses an entry which would ban nobody: an
+unknown payment method ID or getter, and a value which is a hash already. It also refuses an empty value. As in
+the filter window, a comma separates two bans, so a value which contains a comma cannot be banned.
+
+The network filter has its account bans as hashes already, in the format of the deny-list. To take them over, add
+them unchanged, one per line ending with `,\`. They do not go through the script, which refuses a hash. The test of
+the bundled list refuses an entry with an unknown payment method ID or getter, as it would ban nobody, and the hash
+of an empty value.
+
+Take the hashes from the filter which is active in the network. The filter window does not always show all of
+them: it shows the filter which its own data directory published last, and while that data directory has plain
+account data, the field with the hashed account data shows only the hashes of this plain data. The field has all
+hashed bans of the active filter only in the data directory which published it, and only if that data directory
+has the plain account data of every ban or of none.
+
+A ban of the deny-list applies from the release which carries it, and only a later release lifts it. Earlier
+versions do not read payment account bans from the deny-list, so the network filter has to keep them until these
+versions can no longer trade.
 
 ## Dispute agent filters
 
