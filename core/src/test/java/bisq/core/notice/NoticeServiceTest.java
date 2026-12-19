@@ -170,6 +170,25 @@ public class NoticeServiceTest {
         assertEquals(last.getNotice(), chosen.orElseThrow());
     }
 
+    // An answer with the API names the notice by its ID
+    @Test
+    void theIdTellsApartNoticesWithTheSameDate() {
+        SignedNotice first = signedNotice(software("1.0.0"), NOW);
+        SignedNotice second = signedNotice(software("2.0.0"), NOW);
+        boolean isFirstChosen = Arrays.compareUnsigned(first.getNoticeBytes(), second.getNoticeBytes()) > 0;
+        start();
+        assertEquals(Optional.empty(), noticeService.getNoticeId(NoticeType.SOFTWARE));
+
+        receive(isFirstChosen ? second : first);
+        String id = noticeService.getNoticeId(NoticeType.SOFTWARE).orElseThrow();
+        receive(isFirstChosen ? second : first);
+        assertEquals(id, noticeService.getNoticeId(NoticeType.SOFTWARE).orElseThrow());
+
+        receive(isFirstChosen ? first : second);
+        assertEquals(2, changes.size());
+        assertTrue(!id.equals(noticeService.getNoticeId(NoticeType.SOFTWARE).orElseThrow()));
+    }
+
     @Test
     void ignoresNoticesWhichAreNotValid() {
         start();
