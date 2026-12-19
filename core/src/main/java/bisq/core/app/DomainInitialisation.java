@@ -28,6 +28,7 @@ import bisq.core.dao.governance.voteresult.VoteResultException;
 import bisq.core.dao.governance.voteresult.VoteResultService;
 import bisq.core.dao.state.DaoStateSnapshotService;
 import bisq.core.filter.FilterManager;
+import bisq.core.notice.NoticeDecisionService;
 import bisq.core.notice.NoticeService;
 import bisq.core.notifications.MobileNotificationService;
 import bisq.core.notifications.alerts.DisputeMsgEvents;
@@ -105,6 +106,7 @@ public class DomainInitialisation {
     private final PriceFeedService priceFeedService;
     private final FilterManager filterManager;
     private final NoticeService noticeService;
+    private final NoticeDecisionService noticeDecisionService;
     private final VoteResultService voteResultService;
     private final MobileNotificationService mobileNotificationService;
     private final MyOfferTakenEvents myOfferTakenEvents;
@@ -146,6 +148,7 @@ public class DomainInitialisation {
                                 PriceFeedService priceFeedService,
                                 FilterManager filterManager,
                                 NoticeService noticeService,
+                                NoticeDecisionService noticeDecisionService,
                                 VoteResultService voteResultService,
                                 MobileNotificationService mobileNotificationService,
                                 MyOfferTakenEvents myOfferTakenEvents,
@@ -185,6 +188,7 @@ public class DomainInitialisation {
         this.priceFeedService = priceFeedService;
         this.filterManager = filterManager;
         this.noticeService = noticeService;
+        this.noticeDecisionService = noticeDecisionService;
         this.voteResultService = voteResultService;
         this.mobileNotificationService = mobileNotificationService;
         this.myOfferTakenEvents = myOfferTakenEvents;
@@ -265,6 +269,7 @@ public class DomainInitialisation {
         priceFeedService.setCurrencyCodeOnInit();
 
         noticeService.onAllServicesInitialized();
+        noticeDecisionService.onAllServicesInitialized();
 
         filterManager.setFilterWarningHandler(filterWarningHandler);
         filterManager.onAllServicesInitialized();

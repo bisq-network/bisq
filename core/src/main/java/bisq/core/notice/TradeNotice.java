@@ -22,6 +22,7 @@ import bisq.core.filter.PaymentAccountFilterMatcher;
 
 import java.util.List;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 /**
  * Traders whose accounts were banned for trade violations. The account data is published as hash only.
@@ -64,6 +65,15 @@ public record TradeNotice(List<String> nodeAddressesBannedFromTrading,
                 bannedPaymentAccounts.size() <= MAX_ENTRIES &&
                 nodeAddressesBannedFromTrading.stream().allMatch(TradeNotice::isValidTrader) &&
                 bannedPaymentAccounts.stream().allMatch(TradeNotice::isValidPaymentAccount);
+    }
+
+    @Override
+    public List<NoticeEntry> getEntries() {
+        return Stream.concat(nodeAddressesBannedFromTrading.stream()
+                                .map(address -> new NoticeEntry(NoticeEntry.Kind.TRADER, address)),
+                        bannedPaymentAccounts.stream().map(NoticeEntry::of))
+                .distinct()
+                .toList();
     }
 
     @Override

@@ -70,6 +70,22 @@ public record NodeNotice(List<String> mediators,
     }
 
     @Override
+    public List<NoticeEntry> getEntries() {
+        return Stream.of(entries(NoticeEntry.Kind.MEDIATOR, mediators),
+                        entries(NoticeEntry.Kind.REFUND_AGENT, refundAgents),
+                        entries(NoticeEntry.Kind.SEED_NODE, seedNodes),
+                        entries(NoticeEntry.Kind.BTC_NODE, btcNodes),
+                        entries(NoticeEntry.Kind.PRICE_RELAY_NODE, priceRelayNodes))
+                .flatMap(stream -> stream)
+                .distinct()
+                .toList();
+    }
+
+    private static Stream<NoticeEntry> entries(NoticeEntry.Kind kind, List<String> addresses) {
+        return addresses.stream().map(address -> new NoticeEntry(kind, address));
+    }
+
+    @Override
     public void addToProto(protobuf.Notice.Builder builder) {
         builder.setNodeNotice(protobuf.NodeNotice.newBuilder()
                 .addAllMediators(mediators)

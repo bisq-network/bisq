@@ -27,12 +27,14 @@ import java.util.List;
 import lombok.Getter;
 
 /**
- * The newest notice of each type which the node has accepted. A notice applies until a newer one replaces it, also if
- * it has left the P2P network.
+ * The newest valid notice of each type and what the user has decided about notices. A notice stays until a newer one
+ * replaces it, also if it has left the P2P network.
  */
 public class NoticeStore implements PersistableEnvelope {
     @Getter
     private final List<SignedNotice> signedNotices = new ArrayList<>();
+    @Getter
+    private final NoticeChoices choices = new NoticeChoices();
 
     void setAll(List<SignedNotice> signedNotices) {
         this.signedNotices.clear();
@@ -48,13 +50,15 @@ public class NoticeStore implements PersistableEnvelope {
     public Message toProtoMessage() {
         return protobuf.PersistableEnvelope.newBuilder()
                 .setNoticeStore(protobuf.NoticeStore.newBuilder()
-                        .addAllSignedNotices(signedNotices.stream().map(SignedNotice::toProtoMessage).toList()))
+                        .addAllSignedNotices(signedNotices.stream().map(SignedNotice::toProtoMessage).toList())
+                        .setChoices(choices.toProtoMessage()))
                 .build();
     }
 
     public static NoticeStore fromProto(protobuf.NoticeStore proto) {
         NoticeStore noticeStore = new NoticeStore();
         noticeStore.setAll(proto.getSignedNoticesList().stream().map(SignedNotice::fromProto).toList());
+        noticeStore.choices.setAll(NoticeChoices.fromProto(proto.getChoices()));
         return noticeStore;
     }
 }

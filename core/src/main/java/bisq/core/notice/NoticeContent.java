@@ -17,6 +17,8 @@
 
 package bisq.core.notice;
 
+import java.util.List;
+
 public sealed interface NoticeContent permits SoftwareNotice, TradeNotice, NodeNotice {
     // A list in a notice has at most this many entries. Long entries reach the limit of the size of a notice before,
     // see SignedNotice.
@@ -26,6 +28,8 @@ public sealed interface NoticeContent permits SoftwareNotice, TradeNotice, NodeN
     NoticeType getType();
 
     boolean isValid();
+
+    List<NoticeEntry> getEntries();
 
     void addToProto(protobuf.Notice.Builder builder);
 }

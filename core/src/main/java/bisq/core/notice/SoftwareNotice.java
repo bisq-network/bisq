@@ -17,6 +17,10 @@
 
 package bisq.core.notice;
 
+import bisq.common.app.Version;
+
+import java.util.ArrayList;
+import java.util.List;
 import java.util.regex.Pattern;
 
 /**
@@ -51,6 +55,33 @@ public record SoftwareNotice(String disableTradeBelowVersion,
 
     private static boolean isValidVersion(String version) {
         return version.isEmpty() || VERSION.matcher(version).matches();
+    }
+
+    // A stop below a version which this version reaches does not concern the user
+    @Override
+    public List<NoticeEntry> getEntries() {
+        List<NoticeEntry> entries = new ArrayList<>();
+        if (isBelow(disableTradeBelowVersion)) {
+            entries.add(new NoticeEntry(NoticeEntry.Kind.TRADE_BELOW_VERSION, disableTradeBelowVersion));
+        }
+        if (isBelow(disableDaoBelowVersion)) {
+            entries.add(new NoticeEntry(NoticeEntry.Kind.DAO_BELOW_VERSION, disableDaoBelowVersion));
+        }
+        addIf(entries, disableDao, NoticeEntry.Kind.DAO);
+        addIf(entries, disableBsqSwap, NoticeEntry.Kind.BSQ_SWAP);
+        addIf(entries, disableApi, NoticeEntry.Kind.API);
+        addIf(entries, disableAutoConf, NoticeEntry.Kind.AUTO_CONF);
+        return entries;
+    }
+
+    private static boolean isBelow(String version) {
+        return !version.isEmpty() && Version.isNewVersion(version);
+    }
+
+    private static void addIf(List<NoticeEntry> entries, boolean disabled, NoticeEntry.Kind kind) {
+        if (disabled) {
+            entries.add(new NoticeEntry(kind, ""));
+        }
     }
 
     @Override
