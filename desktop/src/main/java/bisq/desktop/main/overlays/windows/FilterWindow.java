@@ -157,7 +157,7 @@ public class FilterWindow extends Overlay<FilterWindow> {
 
 
         // Bisq scope
-        addFilterWindowGroup(6, Res.get("filterWindow.group.infrastructure"));
+        addFilterWindowGroup(5, Res.get("filterWindow.group.infrastructure"));
         InputTextField mediatorsTF = addInputTextField(gridPane, rowIndex,
                 Res.get("filterWindow.mediators"), Layout.TWICE_FIRST_ROW_DISTANCE).second;
         InputTextField refundAgentsTF = addInputTextField(gridPane, ++rowIndex,
@@ -170,8 +170,6 @@ public class FilterWindow extends Overlay<FilterWindow> {
                 Res.get("filterWindow.seedNode")).second;
         InputTextField priceRelayNodesTF = addInputTextField(gridPane, ++rowIndex,
                 Res.get("filterWindow.priceRelayNode")).second;
-        InputTextField autoConfExplorersTF = addInputTextField(gridPane, ++rowIndex,
-                Res.get("filterWindow.autoConfExplorers")).second;
 
         // Features
         addFilterWindowGroup(6, Res.get("filterWindow.group.features"));
@@ -213,7 +211,6 @@ public class FilterWindow extends Overlay<FilterWindow> {
             setupFieldFromList(seedNodesTF, filter.getSeedNodes());
             setupFieldFromList(priceRelayNodesTF, filter.getPriceRelayNodes());
             setupFieldFromList(btcNodesTF, filter.getBtcNodes());
-            setupFieldFromList(autoConfExplorersTF, filter.getBannedAutoConfExplorers());
 
             disableDaoCheckBox.setSelected(filter.isDisableDao());
             disableAutoConfCheckBox.setSelected(filter.isDisableAutoConf());
@@ -266,7 +263,7 @@ public class FilterWindow extends Overlay<FilterWindow> {
                             signerPubKeyAsHex,
                             activeFilter != null ? activeFilter.getBannedPrivilegedDevPubKeys() : List.of(),
                             disableAutoConfCheckBox.isSelected(),
-                            readAsList(autoConfExplorersTF),
+                            activeFilter != null ? activeFilter.getBannedAutoConfExplorers() : List.of(),
                             readAsList(bannedFromNetworkTF),
                             activeFilter != null && activeFilter.isDisableMempoolValidation(),
                             disableApiCheckBox.isSelected(),

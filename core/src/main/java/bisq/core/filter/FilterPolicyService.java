@@ -71,8 +71,7 @@ public class FilterPolicyService {
     }
 
     public boolean isAutoConfExplorerBanned(String address) {
-        return denyList.getBannedAutoConfExplorers().contains(address) ||
-                filterManager.isAutoConfExplorerBanned(address);
+        return denyList.getBannedAutoConfExplorers().contains(address);
     }
 
     public boolean isWitnessSignerPubKeyBanned(String witnessSignerPubKeyAsHex) {
