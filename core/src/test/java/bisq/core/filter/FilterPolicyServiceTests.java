@@ -74,10 +74,13 @@ public class FilterPolicyServiceTests {
     void bansWhenNetworkFilterBansAndDenyListDoesNot() {
         DenyList denyList = DenyList.empty();
         FilterManager filterManager = mock(FilterManager.class);
+        PerfectMoneyAccountPayload payload = new PerfectMoneyAccountPayload("PERFECT_MONEY", "id");
         when(filterManager.isOfferIdBanned("offer-id")).thenReturn(true);
+        when(filterManager.arePeersPaymentAccountDataBanned(payload)).thenReturn(true);
         FilterPolicyService filterPolicyService = new FilterPolicyService(denyList, filterManager);
 
         assertTrue(filterPolicyService.isOfferIdBanned("offer-id"));
+        assertTrue(filterPolicyService.arePeersPaymentAccountDataBanned(payload));
     }
 
     @Test
@@ -86,6 +89,10 @@ public class FilterPolicyServiceTests {
         FilterPolicyService filterPolicyService = new FilterPolicyService(denyList, mock(FilterManager.class));
 
         assertFalse(filterPolicyService.isCurrencyBanned("USD"));
+        assertFalse(filterPolicyService.isOfferIdBanned("offer-id"));
+        assertFalse(filterPolicyService.arePeersPaymentAccountDataBanned(
+                new PerfectMoneyAccountPayload("PERFECT_MONEY", "id")));
+        assertFalse(filterPolicyService.arePeersPaymentAccountDataBanned(null));
     }
 
     @Test
