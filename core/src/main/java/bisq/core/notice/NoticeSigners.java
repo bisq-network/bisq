@@ -51,7 +51,8 @@ import java.util.stream.Stream;
 import static com.google.common.base.Preconditions.checkNotNull;
 
 /**
- * The keys which can sign notices. Each type of notice has its own keys, and one signature of one of them is enough.
+ * The keys which can sign notices. Each type of notice has its own list of keys, and one signature of one of them is
+ * enough.
  * See docs/specifications/application/signed-notices.md.
  */
 @Singleton
@@ -88,18 +89,27 @@ public class NoticeSigners {
     // Also for the other networks, where the signers can practise. A notice names its network.
     private static List<NoticeSigner> getSignersOfRelease(NoticeType type) {
         return switch (type) {
-            // The security managers. They sign the releases with the same keys.
-            case SOFTWARE -> List.of(pgpKey("B8A5D214ADFAA387A14C8BCF02AA2BAE387C8307"),
-                    pgpKey("B493319106CC3D1F252E19CBF806F422E222AA02"));
-            // The signers are not named yet, so these notices cannot be signed
-            case TRADE -> List.of();
-            case NODE -> List.of();
+            // For now the keys of the releases sign every type. The lists and directories are separate, so that each
+            // type can get other keys.
+            case SOFTWARE -> pgpKeys("software",
+                    "B8A5D214ADFAA387A14C8BCF02AA2BAE387C8307",
+                    "B493319106CC3D1F252E19CBF806F422E222AA02");
+            case TRADE -> pgpKeys("trade",
+                    "B8A5D214ADFAA387A14C8BCF02AA2BAE387C8307",
+                    "B493319106CC3D1F252E19CBF806F422E222AA02");
+            case NODE -> pgpKeys("node",
+                    "B8A5D214ADFAA387A14C8BCF02AA2BAE387C8307",
+                    "B493319106CC3D1F252E19CBF806F422E222AA02");
         };
     }
 
+    private static List<NoticeSigner> pgpKeys(String directory, String... fingerprints) {
+        return Stream.of(fingerprints).map(fingerprint -> pgpKey(directory, fingerprint)).toList();
+    }
+
     // The last 8 digits of the fingerprint name the file
-    private static NoticeSigner pgpKey(String fingerprint) {
-        String file = "/keys/" + fingerprint.substring(fingerprint.length() - 8) + ".asc";
+    private static NoticeSigner pgpKey(String directory, String fingerprint) {
+        String file = "/keys/notices/" + directory + "/" + fingerprint.substring(fingerprint.length() - 8) + ".asc";
         try (InputStream inputStream = NoticeSigners.class.getResourceAsStream(file)) {
             byte[] armoredPublicKey = checkNotNull(inputStream, "%s is missing", file).readAllBytes();
             return new NoticeSigner.PgpKey(new PgpPublicKey(armoredPublicKey, fingerprint));

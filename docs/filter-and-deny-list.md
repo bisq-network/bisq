@@ -112,16 +112,18 @@ Set `--denyListResource=<classpath-resource>` only for tests or controlled recov
 ## Signed notices
 
 A signer publishes a notice with the notice window of the desktop application (`Cmd + P`). Each type of notice has its
-own keys in `NoticeSigners`, and one signature of one of them is enough. The rules are in
+own list of keys in `NoticeSigners`, and one signature of one of them is enough. The rules are in
 [signed-notices.md](specifications/application/signed-notices.md); for the signers this means:
 
-* A software notice is signed with one of the PGP keys of the releases (`core/src/main/resources/keys/`). Choose the
-  key in the window, copy the command, run it where the private key is, and paste its output into the window. Bisq
-  never needs the private key. The command changes with the entries, so complete them first. Use the window of your own
+* For now, every type of notice is signed with one of the PGP keys of the releases. Choose the key in the window, copy
+  the command, run it where the private key is, and paste its output into the window. Bisq never needs the private key.
+  The command changes with the entries, so complete them first. Use the window of your own
   Bisq application for this, as the signed text contains only a hash of the entries.
-* Trade and node notices have no keys yet. Enter their public keys in `NoticeSigners` once the signers are named: a
-  Bitcoin public key in hex, whose private key the signer enters in the window, or a PGP key like those of the
-  software notices. Use a new key for each type, and none of the network filter.
+* To add a PGP key for a type, save the public key as `<last 8 digits of the fingerprint>.asc` in the directory of the
+  type below `core/src/main/resources/keys/notices/` (`software`, `trade` or `node`) and add the full fingerprint to the
+  list of the type in `NoticeSigners`. A list can also contain a Bitcoin public key in hex, whose private key the signer
+  enters in the window. Use a new key for each type, and none of the network filter. The files directly in
+  `core/src/main/resources/keys/` verify the in-app update and sign no notices.
 * Publish with a separate data directory (`--appName` or `--userDataDir`) which you do not use for trading. The entry of
   a notice in the P2P network carries the public key of the node which published it, and the offers of that node carry
   the same key.

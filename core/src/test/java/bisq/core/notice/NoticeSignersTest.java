@@ -30,6 +30,8 @@ import bisq.common.util.Hex;
 import org.bitcoinj.core.ECKey;
 
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -39,9 +41,13 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 
 import static bisq.core.notice.NoticeFixtures.NODE_NOTICE;
@@ -69,24 +75,27 @@ public class NoticeSignersTest {
     ///////////////////////////////////////////////////////////////////////////////////////////
 
     @Test
-    void theReleaseSignersSignSoftwareNotices() {
+    void theReleaseSignersSignEachTypeOfNotice() {
         NoticeSigners signers = new NoticeSigners(new Config());
 
-        assertEquals(List.of("B8A5D214ADFAA387A14C8BCF02AA2BAE387C8307", "B493319106CC3D1F252E19CBF806F422E222AA02"),
-                getIds(signers, NoticeType.SOFTWARE));
-        // Nobody can sign these notices until the maintainers have named the signers
-        assertEquals(List.of(), signers.getSigners(NoticeType.TRADE));
-        assertEquals(List.of(), signers.getSigners(NoticeType.NODE));
+        for (NoticeType type : NoticeType.values()) {
+            assertEquals(List.of("B8A5D214ADFAA387A14C8BCF02AA2BAE387C8307",
+                    "B493319106CC3D1F252E19CBF806F422E222AA02"), getIds(signers, type));
+        }
     }
 
-    @Test
-    void eachTypeHasItsOwnKeys() {
-        List<String> ids = NoticeSigners.getSignersByType(BaseCurrencyNetwork.BTC_MAINNET, false).values().stream()
-                .flatMap(List::stream)
-                .map(NoticeSigner::getId)
-                .toList();
+    // A key file without an entry in the list of its type would have no effect
+    @ParameterizedTest
+    @CsvSource({"SOFTWARE, software", "TRADE, trade", "NODE, node"})
+    void theDirectoryOfATypeContainsTheKeysOfItsList(NoticeType type, String directory) throws Exception {
+        Set<String> expectedFiles = getIds(new NoticeSigners(new Config()), type).stream()
+                .map(fingerprint -> fingerprint.substring(fingerprint.length() - 8) + ".asc")
+                .collect(Collectors.toSet());
 
-        assertEquals(ids.stream().distinct().toList(), ids);
+        Path path = Path.of(NoticeSigners.class.getResource("/keys/notices/" + directory).toURI());
+        try (Stream<Path> files = Files.list(path)) {
+            assertEquals(expectedFiles, files.map(file -> file.getFileName().toString()).collect(Collectors.toSet()));
+        }
     }
 
     @Test

@@ -29,13 +29,9 @@ accepts and holds, and how a notice is published.
 ### Signers
 
 4. The release contains a separate list of public keys for each type of notice. A list can contain
-   several keys, and no key is in two lists:
-
-   | Type | Signers | Keys |
-   | --- | --- | --- |
-   | Software | The security managers | The PGP keys with which the releases are signed |
-   | Trade | Not named yet | None, so nobody can sign a trade notice |
-   | Node | Not named yet | None, so nobody can sign a node notice |
+   several keys, and a key can be in several lists. For now, each of the three lists contains the PGP
+   keys with which the releases are signed. The maintainers can add or replace the keys of one type
+   without a change for the others.
 
    These lists count on every network, so that the signers can practise on a test network.
 5. On the other networks, the developer key can sign every type of notice if the node runs with
@@ -124,10 +120,12 @@ node encodes it again. A notice has at most 150 KB and its signature at most 10,
   carry instructions which a user cannot check.
 - Rule 3: a node which missed a notice while it was offline still gets every entry from the newest
   one.
-- Rules 4 and 6: the powers of the network filter were in one key. With separate keys, a lost or
-  stolen key affects only one type of notice, and other people can take care of each type. One
-  signature keeps the response fast, and several keys per type keep it possible while a signer is
-  away.
+- Rules 4 and 6: the powers of the network filter were in one key. With separate lists, other people
+  can take care of each type, and a lost or stolen key affects only the types whose lists contain
+  it. One signature keeps the response fast, and several keys per type keep it possible while a
+  signer is away.
+- Rule 4, key in several lists: the type is in the signed bytes (rule 6), so a signature counts only
+  for the type for which it was made.
 - Rule 4, PGP keys: users trust these keys already when they install a release, and their owners keep
   the private keys outside of Bisq.
 - Rule 5: the private developer key is in the source code.
@@ -177,8 +175,8 @@ the first notice is published.
 
 ## Known gaps
 
-- Nobody can sign trade and node notices until the maintainers have named their signers. Until then,
-  only the network filter and the ban list of the next release can add such bans.
+- As long as the lists contain the same keys, a lost or stolen key affects every type of notice. It
+  stays valid until a release removes it from all three lists.
 - The text which a PGP key signs contains only the hash of the notice. The signer relies on the
   window for which entries the hash stands.
 - A node notice can name every node of a kind, as the network filter can. The window lists the
