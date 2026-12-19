@@ -18,10 +18,11 @@
 package bisq.core.trade.bisq_v1;
 
 import bisq.core.filter.FilterPolicyService;
+import bisq.core.filter.TradeFunds;
 import bisq.core.offer.Offer;
 import bisq.core.payment.payload.PaymentAccountPayload;
+import bisq.core.payment.payload.PaymentMethod;
 import bisq.core.trade.model.bisq_v1.Trade;
-import bisq.core.trade.model.bsq_swap.BsqSwapTrade;
 import bisq.core.trade.protocol.bisq_v1.model.ProcessModel;
 
 import bisq.network.p2p.NodeAddress;
@@ -61,7 +62,7 @@ public class TradeUtilApplyFilterTest {
     // The bans which count for a trade depend on whether its funds are locked, see notice-effects.md
     @Test
     void aTradeWithAPublishedDepositAsksForTheBansOfLockedFunds() {
-        when(filterPolicyService.isNodeAddressBanned(PEER, true)).thenReturn(true);
+        when(filterPolicyService.isNodeAddressBanned(PEER, TradeFunds.LOCKED)).thenReturn(true);
 
         assertEquals(List.of("banned"), apply(trade(LOCKED)));
         assertEquals(List.of(), apply(trade(NOT_LOCKED)));
@@ -69,7 +70,7 @@ public class TradeUtilApplyFilterTest {
 
     @Test
     void aTradeWithoutAPublishedDepositAsksForAllBans() {
-        when(filterPolicyService.isNodeAddressBanned(PEER, false)).thenReturn(true);
+        when(filterPolicyService.isNodeAddressBanned(PEER, TradeFunds.NOT_LOCKED)).thenReturn(true);
 
         assertEquals(List.of("banned"), apply(trade(NOT_LOCKED)));
         assertEquals(List.of(), apply(trade(LOCKED)));
@@ -78,13 +79,13 @@ public class TradeUtilApplyFilterTest {
     @Test
     void theOfferAndTheAccountAreAskedForWithTheStateOfTheFunds() {
         PaymentAccountPayload account = mock(PaymentAccountPayload.class);
-        when(filterPolicyService.isOfferIdBanned("trade-id", true)).thenReturn(true);
+        when(filterPolicyService.isOfferIdBanned("trade-id", TradeFunds.LOCKED)).thenReturn(true);
 
         assertEquals(List.of("banned"), apply(trade(LOCKED), account));
         assertEquals(List.of(), apply(trade(NOT_LOCKED), account));
 
-        when(filterPolicyService.isOfferIdBanned("trade-id", true)).thenReturn(false);
-        when(filterPolicyService.arePeersPaymentAccountDataBanned(account, true)).thenReturn(true);
+        when(filterPolicyService.isOfferIdBanned("trade-id", TradeFunds.LOCKED)).thenReturn(false);
+        when(filterPolicyService.arePeersPaymentAccountDataBanned(account, TradeFunds.LOCKED)).thenReturn(true);
 
         assertEquals(List.of("banned"), apply(trade(LOCKED), account));
         assertEquals(List.of(), apply(trade(NOT_LOCKED), account));
@@ -108,7 +109,7 @@ public class TradeUtilApplyFilterTest {
     @Test
     void theBuyerOfAFiatOfferChecksTheAccountOfTheSellerWithAllBansBeforeTheDeposit() {
         PaymentAccountPayload account = mock(PaymentAccountPayload.class);
-        when(filterPolicyService.arePeersPaymentAccountDataBanned(account, false)).thenReturn(true);
+        when(filterPolicyService.arePeersPaymentAccountDataBanned(account, TradeFunds.NOT_LOCKED)).thenReturn(true);
 
         assertEquals(List.of("banned"),
                 apply(trade(Trade.State.BUYER_RECEIVED_DEPOSIT_TX_PUBLISHED_MSG, false, true), account));
@@ -119,7 +120,7 @@ public class TradeUtilApplyFilterTest {
     @Test
     void theBuyerOfAnotherOfferCountsTheFundsAsLockedFromTheDepositOfTheSeller() {
         PaymentAccountPayload account = mock(PaymentAccountPayload.class);
-        when(filterPolicyService.arePeersPaymentAccountDataBanned(account, false)).thenReturn(true);
+        when(filterPolicyService.arePeersPaymentAccountDataBanned(account, TradeFunds.NOT_LOCKED)).thenReturn(true);
 
         assertEquals(List.of(), apply(trade(Trade.State.BUYER_RECEIVED_DEPOSIT_TX_PUBLISHED_MSG, false, false), account));
         assertEquals(List.of("banned"), apply(trade(NOT_LOCKED, false, false), account));
@@ -128,7 +129,7 @@ public class TradeUtilApplyFilterTest {
     // The seller enters the phase of a published deposit only when its broadcast has ended
     @Test
     void theSellerCountsTheFundsAsLockedFromTheStartOfItsBroadcast() {
-        when(filterPolicyService.isNodeAddressBanned(PEER, false)).thenReturn(true);
+        when(filterPolicyService.isNodeAddressBanned(PEER, TradeFunds.NOT_LOCKED)).thenReturn(true);
 
         assertEquals(List.of(), apply(trade(NOT_LOCKED, true)));
         assertEquals(List.of("banned"), apply(trade(NOT_LOCKED, false)));
@@ -137,7 +138,7 @@ public class TradeUtilApplyFilterTest {
     // The seller sets the flag on the process model of the trade when its broadcast starts, and clears it at the end
     @Test
     void theSellerCountsItsOwnBroadcastFromTheFlagOfItsProcessModel() {
-        when(filterPolicyService.isNodeAddressBanned(PEER, false)).thenReturn(true);
+        when(filterPolicyService.isNodeAddressBanned(PEER, TradeFunds.NOT_LOCKED)).thenReturn(true);
         ProcessModel processModel = new ProcessModel("offer-id", "account-id",
                 new PubKeyRing(Sig.generateKeyPair().getPublic(), Encryption.generateKeyPair().getPublic()));
         Trade trade = trade(NOT_LOCKED);
@@ -150,34 +151,29 @@ public class TradeUtilApplyFilterTest {
         assertEquals(List.of("banned"), apply(trade));
     }
 
-    // A BSQ swap locks no funds before it completes
+    // A release can end the support of a currency or payment method while a trade waits for the mediated payout
     @Test
-    void aBsqSwapAsksForAllBans() {
-        when(filterPolicyService.isOfferIdBanned("trade-id", false)).thenReturn(true);
-        BsqSwapTrade bsqSwapTrade = mock(BsqSwapTrade.class);
-        when(bsqSwapTrade.getId()).thenReturn("trade-id");
-        when(bsqSwapTrade.getOffer()).thenReturn(mock(Offer.class));
-        List<String> results = new ArrayList<>();
+    void theBanOfACurrencyOrPaymentMethodStopsEachStepExceptTheMediatedPayout() {
+        Trade trade = trade(LOCKED);
+        when(filterPolicyService.isCurrencyBanned("EUR")).thenReturn(true);
+        when(trade.getOffer().getCurrencyCode()).thenReturn("EUR");
 
-        TradeUtil.applyFilter(bsqSwapTrade, filterPolicyService, PEER, null, () -> results.add("complete"),
-                errorMessage -> results.add("banned"));
+        assertEquals(List.of("banned"), apply(trade));
+        assertEquals(List.of(), apply(trade, TradeFunds.RELEASED_BY_MEDIATOR, null));
 
-        assertEquals(List.of("banned"), results);
+        when(trade.getOffer().getCurrencyCode()).thenReturn("USD");
+        when(trade.getOffer().getPaymentMethod()).thenReturn(PaymentMethod.SEPA);
+        when(filterPolicyService.isPaymentMethodBanned(PaymentMethod.SEPA)).thenReturn(true);
+
+        assertEquals(List.of("banned"), apply(trade));
+        assertEquals(List.of(), apply(trade, TradeFunds.RELEASED_BY_MEDIATOR, null));
     }
 
-    // Each user decides about the stop, so also the maker fails the swap
+    // The stop of BSQ swaps concerns no other trade
     @Test
-    void aBsqSwapFailsWhileBsqSwapsAreStopped() {
+    void aBisqV1TradeContinuesWhileBsqSwapsAreStopped() {
         when(filterPolicyService.isBsqSwapDisabled()).thenReturn(true);
-        BsqSwapTrade bsqSwapTrade = mock(BsqSwapTrade.class);
-        when(bsqSwapTrade.getId()).thenReturn("trade-id");
-        when(bsqSwapTrade.getOffer()).thenReturn(mock(Offer.class));
-        List<String> results = new ArrayList<>();
 
-        TradeUtil.applyFilter(bsqSwapTrade, filterPolicyService, PEER, null, () -> results.add("complete"),
-                errorMessage -> results.add("stopped"));
-
-        assertEquals(List.of("stopped"), results);
         assertEquals(List.of(), apply(trade(NOT_LOCKED)));
     }
 
@@ -211,8 +207,12 @@ public class TradeUtilApplyFilterTest {
     }
 
     private List<String> apply(Trade trade, PaymentAccountPayload account) {
+        return apply(trade, TradeUtil.getTradeFunds(trade), account);
+    }
+
+    private List<String> apply(Trade trade, TradeFunds tradeFunds, PaymentAccountPayload account) {
         List<String> results = new ArrayList<>();
-        TradeUtil.applyFilter(trade, filterPolicyService, PEER, account, () -> {
+        TradeUtil.applyFilter(trade, tradeFunds, filterPolicyService, PEER, account, () -> {
         }, errorMessage -> results.add("banned"));
         assertTrue(results.size() <= 1);
         return results;

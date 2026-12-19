@@ -29,10 +29,10 @@ import bisq.core.trade.protocol.bisq_v1.messages.MediatedPayoutTxPublishedMessag
 import bisq.core.trade.protocol.bisq_v1.messages.MediatedPayoutTxSignatureMessage;
 import bisq.core.trade.protocol.bisq_v1.messages.PeerPublishedDelayedPayoutTxMessage;
 import bisq.core.trade.protocol.bisq_v1.model.ProcessModel;
-import bisq.core.trade.protocol.bisq_v1.tasks.ApplyFilter;
 import bisq.core.trade.protocol.bisq_v1.tasks.ProcessPeerPublishedDelayedPayoutTxMessage;
 import bisq.core.trade.protocol.bisq_v1.tasks.arbitration.PublishedDelayedPayoutTx;
 import bisq.core.trade.protocol.bisq_v1.tasks.arbitration.SendPeerPublishedDelayedPayoutTxMessage;
+import bisq.core.trade.protocol.bisq_v1.tasks.mediation.ApplyFilterToMediatedPayout;
 import bisq.core.trade.protocol.bisq_v1.tasks.mediation.BroadcastMediatedPayoutTx;
 import bisq.core.trade.protocol.bisq_v1.tasks.mediation.FinalizeMediatedPayoutTx;
 import bisq.core.trade.protocol.bisq_v1.tasks.mediation.ProcessMediatedPayoutSignatureMessage;
@@ -160,7 +160,7 @@ public class DisputeProtocol extends TradeProtocol {
                         (trade.getPayoutTx() == null),
                         () -> errorMessageHandler.handleErrorMessage("We either have received already the signature from the peer or payout tx is already published."))
                 )
-                .setup(tasks(ApplyFilter.class,
+                .setup(tasks(ApplyFilterToMediatedPayout.class,
                         SignMediatedPayoutTx.class,
                         SendMediatedPayoutSignatureMessage.class,
                         SetupMediatedPayoutTxListener.class)
@@ -192,7 +192,7 @@ public class DisputeProtocol extends TradeProtocol {
                 .with(event)
                 .preCondition(trade.getPayoutTx() == null,
                         () -> errorMessageHandler.handleErrorMessage("Payout tx is already published.")))
-                .setup(tasks(ApplyFilter.class,
+                .setup(tasks(ApplyFilterToMediatedPayout.class,
                         SignMediatedPayoutTx.class,
                         FinalizeMediatedPayoutTx.class,
                         BroadcastMediatedPayoutTx.class,

@@ -135,25 +135,29 @@ public class FilterPolicyService {
 
     // A ban halts a trade whose funds are locked until a dispute. Only the bans of the network filter do so without the
     // consent of the user, see docs/specifications/application/notice-effects.md
-    public boolean isNodeAddressBanned(NodeAddress nodeAddress, boolean fundsLocked) {
-        return haltsOnlyByFilter(fundsLocked) ?
+    public boolean isNodeAddressBanned(NodeAddress nodeAddress, TradeFunds tradeFunds) {
+        return isStoppedOnlyByFilter(tradeFunds) ?
                 nodeAddress != null && filterManager.isNodeAddressBanned(nodeAddress) :
                 isNodeAddressBanned(nodeAddress);
     }
 
-    public boolean isOfferIdBanned(String offerId, boolean fundsLocked) {
-        return haltsOnlyByFilter(fundsLocked) ? filterManager.isOfferIdBanned(offerId) : isOfferIdBanned(offerId);
+    public boolean isOfferIdBanned(String offerId, TradeFunds tradeFunds) {
+        return isStoppedOnlyByFilter(tradeFunds) ? filterManager.isOfferIdBanned(offerId) : isOfferIdBanned(offerId);
     }
 
     public boolean arePeersPaymentAccountDataBanned(@Nullable PaymentAccountPayload paymentAccountPayload,
-                                                    boolean fundsLocked) {
-        return haltsOnlyByFilter(fundsLocked) ?
+                                                    TradeFunds tradeFunds) {
+        return isStoppedOnlyByFilter(tradeFunds) ?
                 paymentAccountPayload != null && filterManager.arePeersPaymentAccountDataBanned(paymentAccountPayload) :
                 arePeersPaymentAccountDataBanned(paymentAccountPayload);
     }
 
-    private boolean haltsOnlyByFilter(boolean fundsLocked) {
-        return fundsLocked && !noticePolicy.isHaltApplied();
+    private boolean isStoppedOnlyByFilter(TradeFunds tradeFunds) {
+        return switch (tradeFunds) {
+            case NOT_LOCKED -> false;
+            case LOCKED -> !noticePolicy.isHaltApplied();
+            case RELEASED_BY_MEDIATOR -> true;
+        };
     }
 
     private static boolean matchesAny(PaymentAccountPayload paymentAccountPayload,

@@ -19,18 +19,21 @@ package bisq.core.trade.protocol.bisq_v1;
 
 import bisq.core.btc.wallet.BtcWalletService;
 import bisq.core.filter.FilterPolicyService;
+import bisq.core.filter.TradeFunds;
 import bisq.core.testutil.ManualTimer;
 import bisq.core.trade.model.bisq_v1.Trade;
 import bisq.core.trade.protocol.Provider;
 import bisq.core.trade.protocol.bisq_v1.messages.MediatedPayoutTxSignatureMessage;
 import bisq.core.trade.protocol.bisq_v1.messages.PeerPublishedDelayedPayoutTxMessage;
 import bisq.core.trade.protocol.bisq_v1.model.ProcessModel;
-import bisq.core.trade.protocol.bisq_v1.tasks.ApplyFilter;
 import bisq.core.trade.protocol.bisq_v1.tasks.ProcessPeerPublishedDelayedPayoutTxMessage;
+import bisq.core.trade.protocol.bisq_v1.tasks.mediation.ApplyFilterToMediatedPayout;
 import bisq.core.trade.protocol.bisq_v1.tasks.mediation.BroadcastMediatedPayoutTx;
 import bisq.core.trade.protocol.bisq_v1.tasks.mediation.FinalizeMediatedPayoutTx;
 import bisq.core.trade.protocol.bisq_v1.tasks.mediation.ProcessMediatedPayoutSignatureMessage;
+import bisq.core.trade.protocol.bisq_v1.tasks.mediation.SendMediatedPayoutSignatureMessage;
 import bisq.core.trade.protocol.bisq_v1.tasks.mediation.SendMediatedPayoutTxPublishedMessage;
+import bisq.core.trade.protocol.bisq_v1.tasks.mediation.SetupMediatedPayoutTxListener;
 import bisq.core.trade.protocol.bisq_v1.tasks.mediation.SignMediatedPayoutTx;
 import bisq.core.user.User;
 
@@ -64,9 +67,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.mock;
@@ -81,7 +82,7 @@ import static org.mockito.Mockito.when;
  */
 class MediatedPayoutAutomaticFinalizationTest {
     private static final NodeAddress PEER = new NodeAddress("peer.onion:9999");
-    private static final List<Class<?>> FINALIZE_TASKS = List.of(ApplyFilter.class,
+    private static final List<Class<?>> FINALIZE_TASKS = List.of(ApplyFilterToMediatedPayout.class,
             SignMediatedPayoutTx.class,
             FinalizeMediatedPayoutTx.class,
             BroadcastMediatedPayoutTx.class,
@@ -261,8 +262,8 @@ class MediatedPayoutAutomaticFinalizationTest {
 
         realProtocol.onStartupMailboxMessagesHandled();
 
-        // ApplyFilter ran, so the attempt was made
-        verify(filterPolicyService).isNodeAddressBanned(eq(PEER), anyBoolean());
+        // ApplyFilterToMediatedPayout ran, so the attempt was made
+        verify(filterPolicyService).isNodeAddressBanned(PEER, TradeFunds.RELEASED_BY_MEDIATOR);
         assertNull(trade.getErrorMessage());
         assertNull(trade.getPayoutTx());
     }
@@ -279,7 +280,22 @@ class MediatedPayoutAutomaticFinalizationTest {
         assertTrue(trade.getErrorMessage().contains(SignMediatedPayoutTx.class.getSimpleName()));
     }
 
-    // ApplyFilter passes, so the chain reaches SignMediatedPayoutTx
+    // The trader accepts before the signature of the peer has arrived. A halted trade lets them do so as well.
+    @Test
+    void theFirstTraderWhoAcceptsTheResultChecksTheBansForAMediatedPayout() {
+        trade.getProcessModel().getTradePeer().setMediatedPayoutTxSignature(null);
+
+        protocol.onAcceptMediationResult(() -> {
+        }, errorMessage -> {
+        });
+
+        assertEquals(List.of(ApplyFilterToMediatedPayout.class,
+                SignMediatedPayoutTx.class,
+                SendMediatedPayoutSignatureMessage.class,
+                SetupMediatedPayoutTxListener.class), protocol.executedTasks);
+    }
+
+    // ApplyFilterToMediatedPayout passes, so the chain reaches SignMediatedPayoutTx
     private DisputeProtocol protocolWithRealTasks() {
         when(provider.getFilterPolicyService()).thenReturn(filterPolicyService);
         trade.setTradingPeerNodeAddress(PEER);

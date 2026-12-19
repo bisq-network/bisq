@@ -19,6 +19,7 @@ package bisq.core.trade.bisq_v1;
 
 import bisq.core.btc.wallet.BtcWalletService;
 import bisq.core.filter.FilterPolicyService;
+import bisq.core.filter.TradeFunds;
 import bisq.core.locale.Res;
 import bisq.core.offer.Offer;
 import bisq.core.payment.payload.PaymentAccountPayload;
@@ -243,38 +244,46 @@ public class TradeUtil {
     }
 
     public static void applyFilter(TradeModel tradeModel,
+                                   TradeFunds tradeFunds,
                                    FilterPolicyService filterPolicyService,
                                    NodeAddress nodeAddress,
                                    @Nullable PaymentAccountPayload paymentAccountPayload,
                                    ResultHandler complete,
                                    ErrorMessageHandler failed) {
         Offer offer = tradeModel.getOffer();
-        boolean fundsLocked = tradeModel instanceof Trade trade &&
-                areFundsLocked(trade.getTradeState(), trade.getProcessModel().isDepositTxBroadcastPending(),
-                        offer != null && offer.isFiatOffer());
-        if (filterPolicyService.isNodeAddressBanned(nodeAddress, fundsLocked)) {
+        // The mediated payout uses neither the currency nor the payment method
+        boolean isMarketUsed = tradeFunds != TradeFunds.RELEASED_BY_MEDIATOR;
+        if (filterPolicyService.isNodeAddressBanned(nodeAddress, tradeFunds)) {
             failed.handleErrorMessage("Other trader is banned by their node address.\n" +
                     "tradingPeerNodeAddress=" + nodeAddress);
-        } else if (filterPolicyService.isOfferIdBanned(tradeModel.getId(), fundsLocked)) {
+        } else if (filterPolicyService.isOfferIdBanned(tradeModel.getId(), tradeFunds)) {
             failed.handleErrorMessage("Offer ID is banned.\n" + "Offer ID=" + tradeModel.getId());
         } else if (offer == null) {
             failed.handleErrorMessage("Offer is missing.\n" + "Offer ID=" + tradeModel.getId());
         } else if (tradeModel instanceof BsqSwapTrade && filterPolicyService.isBsqSwapDisabled()) {
             // Also the maker, as each user decides about the stop, see new-trade-stops.md
             failed.handleErrorMessage("BSQ swaps are stopped.");
-        } else if (filterPolicyService.isCurrencyBanned(offer.getCurrencyCode())) {
+        } else if (isMarketUsed && filterPolicyService.isCurrencyBanned(offer.getCurrencyCode())) {
             failed.handleErrorMessage("Currency is banned.\n" +
                     "Currency code=" + offer.getCurrencyCode());
-        } else if (filterPolicyService.isPaymentMethodBanned(offer.getPaymentMethod())) {
+        } else if (isMarketUsed && filterPolicyService.isPaymentMethodBanned(offer.getPaymentMethod())) {
             failed.handleErrorMessage("Payment method is banned.\n" +
                     "Payment method=" + offer.getPaymentMethod().getId());
         } else if (paymentAccountPayload != null &&
-                filterPolicyService.arePeersPaymentAccountDataBanned(paymentAccountPayload, fundsLocked)) {
+                filterPolicyService.arePeersPaymentAccountDataBanned(paymentAccountPayload, tradeFunds)) {
             failed.handleErrorMessage("Other trader is banned by their trading account data.\n" +
                     "paymentAccountPayload=" + paymentAccountPayload.getPaymentDetails());
         } else {
             complete.handleResult();
         }
+    }
+
+    public static TradeFunds getTradeFunds(Trade trade) {
+        Offer offer = trade.getOffer();
+        return areFundsLocked(trade.getTradeState(), trade.getProcessModel().isDepositTxBroadcastPending(),
+                offer != null && offer.isFiatOffer()) ?
+                TradeFunds.LOCKED :
+                TradeFunds.NOT_LOCKED;
     }
 
     // The deposit locks the funds of both traders until the trade completes or a dispute ends, see notice-effects.md.

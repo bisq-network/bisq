@@ -60,6 +60,11 @@ are accepted is defined in [notice-decisions.md](notice-decisions.md).
    - After that, the deposit locks the funds of both traders until the trade completes or a dispute
      ends. Then the bans of the network filter count, and those of the ban list and of the notices
      only if the halt choice of the user is not a rejection.
+   - When a trader accepts the result of a mediation, and when the node publishes the payout which
+     both traders have accepted, only the bans of the network filter count, whatever the halt choice
+     is.
+   - The ban of a currency or a payment method on the ban list of the release stops the trade at each
+     of these steps except at the two steps of the mediated payout, whatever the halt choice is.
    - A BSQ swap locks no funds before it completes, so every source counts.
 
 ### Persisted node bans
@@ -105,6 +110,10 @@ are accepted is defined in [notice-decisions.md](notice-decisions.md).
   when it sends it, so a stop at that point would leave the funds to a dispute. The seller enters the
   phase only when its broadcast has ended. A node which has not observed the deposit lets every
   source count, as all bans did before the halt choice existed.
+- Rule 7, mediation: a trade which a ban has halted waits for a dispute, and the result of the
+  mediation releases its funds. A mediator has decided it and both traders sign it. If the ban stopped
+  the user here as well, their bitcoin would stay locked until an arbitration. The payout does not
+  use the currency or the payment method, so the end of their support must not stop it.
 - Rule 8: an earlier version wrote only the bans of the filter and removed them when the filter was
   gone. With two sources, the removal of one must not remove the bans of the other.
 - Rule 8, command line: an operator sets such an option for one run. Written into the file, its
