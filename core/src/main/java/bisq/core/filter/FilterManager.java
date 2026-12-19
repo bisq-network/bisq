@@ -149,6 +149,11 @@ public class FilterManager {
     ///////////////////////////////////////////////////////////////////////////////////////////
 
     public void onAllServicesInitialized() {
+        // Older versions wrote the nodes which the filter adds to these options and connected to them after the next
+        // start. This version uses only the nodes of the release and the ones the user configured.
+        configFileEditor.clearOption(FILTER_PROVIDED_SEED_NODES);
+        configFileEditor.clearOption(FILTER_PROVIDED_BTC_NODES);
+
         if (ignoreNetworkFilter) {
             clearBannedNodes();
             return;
@@ -557,8 +562,6 @@ public class FilterManager {
         // We persist it to the property file which is read before any other initialisation.
         saveBannedNodes(BANNED_SEED_NODES, filterFromNetwork.getSeedNodes());
         saveBannedNodes(BANNED_BTC_NODES, filterFromNetwork.getBtcNodes());
-        saveBannedNodes(FILTER_PROVIDED_BTC_NODES, filterFromNetwork.getAddedBtcNodes());
-        saveBannedNodes(FILTER_PROVIDED_SEED_NODES, filterFromNetwork.getAddedSeedNodes());
 
         // Banned price relay nodes we can apply at runtime
         List<String> priceRelayNodes = filterFromNetwork.getPriceRelayNodes();
@@ -595,9 +598,7 @@ public class FilterManager {
     // Clears options files from banned nodes
     private void clearBannedNodes() {
         saveBannedNodes(BANNED_BTC_NODES, null);
-        saveBannedNodes(FILTER_PROVIDED_BTC_NODES, null);
         saveBannedNodes(BANNED_SEED_NODES, null);
-        saveBannedNodes(FILTER_PROVIDED_SEED_NODES, null);
         saveBannedNodes(BANNED_PRICE_RELAY_NODES, null);
 
         if (priceFeedNodeAddressProvider.getBannedNodes() != null) {
@@ -613,6 +614,7 @@ public class FilterManager {
     }
 
     private boolean arePersistedNodeListsValid(Filter filter) {
+        // Older versions persist the added nodes as well, so this version still rejects the same filters
         return isValidNodeAddressList(BANNED_SEED_NODES, filter.getSeedNodes()) &&
                 isValidNodeAddressList(BANNED_BTC_NODES, filter.getBtcNodes()) &&
                 isValidNodeAddressList(FILTER_PROVIDED_BTC_NODES, filter.getAddedBtcNodes()) &&

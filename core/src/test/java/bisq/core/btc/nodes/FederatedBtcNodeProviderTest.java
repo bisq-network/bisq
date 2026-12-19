@@ -19,11 +19,10 @@ public class FederatedBtcNodeProviderTest {
                         BtcNodes.BtcNode.DEFAULT_PORT, "@charlie")
         );
 
-        Stream<String> filterProvidedBtcNodes = Stream.empty();
         Stream<String> bannedBtcNodes = Stream.empty();
 
         List<BtcNodes.BtcNode> selectedNodes = FederatedBtcNodeProvider
-                .getNodes(hardcodedNodes.stream(), filterProvidedBtcNodes, bannedBtcNodes);
+                .getNodes(hardcodedNodes.stream(), bannedBtcNodes);
 
         assertIterableEquals(hardcodedNodes, selectedNodes);
     }
@@ -41,12 +40,11 @@ public class FederatedBtcNodeProviderTest {
                         BtcNodes.BtcNode.DEFAULT_PORT, "@charlie")
         );
 
-        Stream<String> filterProvidedBtcNodes = Stream.empty();
         String bannedFullAddress = bannedAddress + ":" + port;
         Stream<String> bannedBtcNodes = Stream.of(bannedFullAddress);
 
         List<BtcNodes.BtcNode> selectedNodes = FederatedBtcNodeProvider
-                .getNodes(hardcodedNodes.stream(), filterProvidedBtcNodes, bannedBtcNodes);
+                .getNodes(hardcodedNodes.stream(), bannedBtcNodes);
 
         var expected = List.of(
                 new BtcNodes.BtcNode(null, "alice.onion", null,
@@ -69,12 +67,11 @@ public class FederatedBtcNodeProviderTest {
                         BtcNodes.BtcNode.DEFAULT_PORT, "@charlie")
         );
 
-        Stream<String> filterProvidedBtcNodes = Stream.empty();
         String bannedFullAddress = bannedAddress + ":" + 1234;
         Stream<String> bannedBtcNodes = Stream.of(bannedFullAddress);
 
         List<BtcNodes.BtcNode> selectedNodes = FederatedBtcNodeProvider
-                .getNodes(hardcodedNodes.stream(), filterProvidedBtcNodes, bannedBtcNodes);
+                .getNodes(hardcodedNodes.stream(), bannedBtcNodes);
 
         assertIterableEquals(hardcodedNodes, selectedNodes);
     }
@@ -92,12 +89,11 @@ public class FederatedBtcNodeProviderTest {
                         BtcNodes.BtcNode.DEFAULT_PORT, "@charlie")
         );
 
-        Stream<String> filterProvidedBtcNodes = Stream.empty();
         String bannedFullAddress = "[" + bannedAddress + "]" + ":" + port;
         Stream<String> bannedBtcNodes = Stream.of(bannedFullAddress);
 
         List<BtcNodes.BtcNode> selectedNodes = FederatedBtcNodeProvider
-                .getNodes(hardcodedNodes.stream(), filterProvidedBtcNodes, bannedBtcNodes);
+                .getNodes(hardcodedNodes.stream(), bannedBtcNodes);
 
         var expected = List.of(
                 new BtcNodes.BtcNode(null, "alice.onion", null,
@@ -120,12 +116,11 @@ public class FederatedBtcNodeProviderTest {
                         BtcNodes.BtcNode.DEFAULT_PORT, "@charlie")
         );
 
-        Stream<String> filterProvidedBtcNodes = Stream.empty();
         String bannedFullAddress = "[" + bannedAddress + "]" + ":" + 1234;
         Stream<String> bannedBtcNodes = Stream.of(bannedFullAddress);
 
         List<BtcNodes.BtcNode> selectedNodes = FederatedBtcNodeProvider
-                .getNodes(hardcodedNodes.stream(), filterProvidedBtcNodes, bannedBtcNodes);
+                .getNodes(hardcodedNodes.stream(), bannedBtcNodes);
 
         assertIterableEquals(hardcodedNodes, selectedNodes);
     }
@@ -143,11 +138,10 @@ public class FederatedBtcNodeProviderTest {
                         BtcNodes.BtcNode.DEFAULT_PORT, "@charlie")
         );
 
-        Stream<String> filterProvidedBtcNodes = Stream.empty();
         Stream<String> bannedBtcNodes = Stream.of(bannedHostName + ":" + port);
 
         List<BtcNodes.BtcNode> selectedNodes = FederatedBtcNodeProvider
-                .getNodes(hardcodedNodes.stream(), filterProvidedBtcNodes, bannedBtcNodes);
+                .getNodes(hardcodedNodes.stream(), bannedBtcNodes);
 
         var expected = List.of(
                 new BtcNodes.BtcNode(null, "alice.onion", null,
@@ -170,11 +164,10 @@ public class FederatedBtcNodeProviderTest {
                         BtcNodes.BtcNode.DEFAULT_PORT, "@charlie")
         );
 
-        Stream<String> filterProvidedBtcNodes = Stream.empty();
         Stream<String> bannedBtcNodes = Stream.of(bannedHostName + ":" + 1234);
 
         List<BtcNodes.BtcNode> selectedNodes = FederatedBtcNodeProvider
-                .getNodes(hardcodedNodes.stream(), filterProvidedBtcNodes, bannedBtcNodes);
+                .getNodes(hardcodedNodes.stream(), bannedBtcNodes);
 
         assertIterableEquals(hardcodedNodes, selectedNodes);
     }
@@ -192,11 +185,10 @@ public class FederatedBtcNodeProviderTest {
                         BtcNodes.BtcNode.DEFAULT_PORT, "@charlie")
         );
 
-        Stream<String> filterProvidedBtcNodes = Stream.empty();
         Stream<String> bannedBtcNodes = Stream.of(bannedOnionAddress + ":" + BtcNodes.BtcNode.DEFAULT_PORT);
 
         List<BtcNodes.BtcNode> selectedNodes = FederatedBtcNodeProvider
-                .getNodes(hardcodedNodes.stream(), filterProvidedBtcNodes, bannedBtcNodes);
+                .getNodes(hardcodedNodes.stream(), bannedBtcNodes);
 
         var expected = List.of(
                 new BtcNodes.BtcNode(null, "alice.onion", null,
@@ -220,11 +212,10 @@ public class FederatedBtcNodeProviderTest {
                         BtcNodes.BtcNode.DEFAULT_PORT, "@charlie")
         );
 
-        Stream<String> filterProvidedBtcNodes = Stream.empty();
         Stream<String> bannedBtcNodes = Stream.of(bannedOnionAddress + ":" + 1234);
 
         List<BtcNodes.BtcNode> selectedNodes = FederatedBtcNodeProvider
-                .getNodes(hardcodedNodes.stream(), filterProvidedBtcNodes, bannedBtcNodes);
+                .getNodes(hardcodedNodes.stream(), bannedBtcNodes);
 
         assertIterableEquals(hardcodedNodes, selectedNodes);
     }

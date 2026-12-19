@@ -16,22 +16,14 @@ import org.jetbrains.annotations.Nullable;
 public class FederatedBtcNodeProvider {
 
     static List<BtcNodes.BtcNode> getNodes(Stream<BtcNodes.BtcNode> hardcodedBtcNodes,
-                                           Stream<String> filterProvidedBtcNodesConfig,
                                            Stream<String> bannedBtcNodesConfig) {
-        Stream<BtcNodes.BtcNode> filterProvidedBtcNodes = filterProvidedBtcNodesConfig
-                .filter(n -> !n.isEmpty())
-                .map(FederatedBtcNodeProvider::getNodeAddress)
-                .filter(Objects::nonNull)
-                .map(nodeAddress -> new BtcNodes.BtcNode(null, nodeAddress.getHostName(), null,
-                        nodeAddress.getPort(), "Provided by filter"));
-
         Set<NodeAddress> bannedBtcNodeHostNames = bannedBtcNodesConfig
                 .filter(n -> !n.isEmpty())
                 .map(FederatedBtcNodeProvider::getNodeAddress)
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
 
-        return Stream.concat(hardcodedBtcNodes, filterProvidedBtcNodes)
+        return hardcodedBtcNodes
                 .filter(btcNode -> {
                     String nodeAddress = btcNode.hasOnionAddress() ? btcNode.getOnionAddress() :
                             btcNode.getHostNameOrAddress();

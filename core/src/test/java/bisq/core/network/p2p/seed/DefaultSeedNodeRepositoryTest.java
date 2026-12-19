@@ -23,10 +23,17 @@ import bisq.network.p2p.NodeAddress;
 
 import bisq.common.config.Config;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+import java.io.IOException;
+
 import java.util.Properties;
+import java.util.Set;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import static java.lang.String.format;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -68,8 +75,7 @@ public class DefaultSeedNodeRepositoryTest {
     public void appliesDenyListSeedNodes() {
         String seed = "localhost:2002";
         String baseCurrencyNetwork = format("--%s=%s", Config.BASE_CURRENCY_NETWORK, "btc_regtest");
-        String providedSeedNodes = "--filterProvidedSeedNodes=" + seed;
-        Config config = new Config(baseCurrencyNetwork, providedSeedNodes);
+        Config config = new Config(baseCurrencyNetwork);
         Properties properties = new Properties();
         properties.setProperty("bannedSeedNodes", seed);
         DenyList denyList = DenyList.fromProperties(properties);
@@ -84,30 +90,29 @@ public class DefaultSeedNodeRepositoryTest {
     }
 
     @Test
-    public void keepsLocalAndDenyListBansAndIgnoresFilterProvidedSeedNodesWhenConfigured() {
-        String baseCurrencyNetwork = format("--%s=%s", Config.BASE_CURRENCY_NETWORK, "btc_regtest");
-        String providedSeedNodes = "--filterProvidedSeedNodes=localhost:2002,localhost:3002,localhost:4002";
-        Config configWithoutBans = new Config(baseCurrencyNetwork, providedSeedNodes);
-        DefaultSeedNodeRepository repositoryWithoutBans =
-                new DefaultSeedNodeRepository(configWithoutBans, DenyList.empty());
-        assertTrue(repositoryWithoutBans.getSeedNodeAddresses().contains(new NodeAddress("localhost:2002")));
-        assertTrue(repositoryWithoutBans.getSeedNodeAddresses().contains(new NodeAddress("localhost:3002")));
-        assertTrue(repositoryWithoutBans.getSeedNodeAddresses().contains(new NodeAddress("localhost:4002")));
-
-        Config config = new Config(baseCurrencyNetwork,
+    public void keepsLocalAndDenyListBansWhenNetworkFiltersAreIgnored() {
+        Config config = new Config(format("--%s=%s", Config.BASE_CURRENCY_NETWORK, "btc_regtest"),
                 "--ignoreNetworkFilter=true",
-                "--bannedSeedNodes=localhost:2002",
-                providedSeedNodes);
+                "--bannedSeedNodes=localhost:2002");
         Properties properties = new Properties();
         properties.setProperty("bannedSeedNodes", "localhost:3002");
-        DenyList denyList = DenyList.fromProperties(properties);
 
-        DefaultSeedNodeRepository DUT = new DefaultSeedNodeRepository(config, denyList);
+        DefaultSeedNodeRepository DUT = new DefaultSeedNodeRepository(config, DenyList.fromProperties(properties));
 
-        // --ignoreNetworkFilter skips the filter-provided seed but does NOT skip deny-list bans.
-        assertFalse(DUT.getSeedNodeAddresses().contains(new NodeAddress("localhost:2002")));
-        assertFalse(DUT.getSeedNodeAddresses().contains(new NodeAddress("localhost:3002")));
-        assertFalse(DUT.getSeedNodeAddresses().contains(new NodeAddress("localhost:4002")));
+        assertTrue(DUT.getSeedNodeAddresses().isEmpty());
+    }
+
+    // An older version has written them to the config file
+    @Test
+    public void doesNotAddSeedNodesOfTheNetworkFilter(@TempDir Path dataDir) throws IOException {
+        Files.writeString(dataDir.resolve("bisq.properties"), "filterProvidedSeedNodes=localhost:4002\n");
+        Config config = new Config(format("--%s=%s", Config.BASE_CURRENCY_NETWORK, "btc_regtest"),
+                format("--%s=%s", Config.APP_DATA_DIR, dataDir));
+
+        DefaultSeedNodeRepository DUT = new DefaultSeedNodeRepository(config);
+
+        assertEquals(Set.of(new NodeAddress("localhost:2002"), new NodeAddress("localhost:3002")),
+                Set.copyOf(DUT.getSeedNodeAddresses()));
     }
 
     @AfterEach
