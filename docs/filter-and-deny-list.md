@@ -38,6 +38,8 @@ data directory if there is no active filter. Older versions continue to apply th
   are listed in the code, and only a release removes one of them.
 * `disableMempoolValidation`: only the local option `--bypassMempoolValidation` turns the check of trade fee
   transactions with a block explorer off, see [take-offer-preconditions.md](specifications/offer/take-offer-preconditions.md).
+* `delayedPayoutPaymentAccounts`: the seller's application no longer delays the release of the bitcoin for buyers
+  whose account is on this list.
 
 Only one active network filter is used. `FilterManager` accepts signed filters from trusted developer keys, rejects signatures that do not verify, rejects filters too far in the future, and prefers the newest valid filter by creation date, whichever trusted key signed it.
 
