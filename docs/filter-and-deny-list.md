@@ -48,6 +48,11 @@ data directory if there is no active filter. Older versions continue to apply th
   and `filterProvidedBtcNodes` and used them after the next start. This version removes both options at every
   start.
 
+A release can turn the network filter off with the constant `NETWORK_FILTER_ENABLED_BY_RELEASE` of `FilterManager`.
+The node then treats every filter as with `--ignoreNetworkFilter=true` (see below). The P2P network still stores and
+relays filters, so older versions keep applying them until they are updated. The filter stays on until the
+maintainers decide otherwise; publishing an empty filter is the other way to end its effect, also for older versions.
+
 Only one active network filter is used. `FilterManager` accepts signed filters from trusted developer keys, rejects signatures that do not verify, rejects filters too far in the future, and prefers the newest valid filter by creation date, whichever trusted key signed it.
 
 Some filter node settings are persisted into the local options file because they must be available before the next P2P or wallet startup:

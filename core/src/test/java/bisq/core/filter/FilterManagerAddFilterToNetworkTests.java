@@ -240,6 +240,37 @@ public class FilterManagerAddFilterToNetworkTests {
         assertNull(filterManager.getFilter());
     }
 
+    @Test
+    void aReleaseCanTurnTheNetworkFilterOff() throws IOException {
+        // Written by the filter at an earlier start
+        Files.writeString(configFile, "bannedSeedNodes=seed1.onion:8001\notherOption=keep\n");
+        Config config = mock(Config.class);
+        doReturn(configFile.toFile()).when(config).getConfigFile();
+        FilterManager filterManagerOfRelease = new FilterManager(p2PService,
+                mock(KeyRing.class),
+                user,
+                DenyList.empty(),
+                config,
+                mock(PriceFeedNodeAddressProvider.class),
+                mock(BanFilter.class),
+                mock(PriceFeedService.class),
+                false,
+                true,
+                false);
+        Filter filterWithSig = MockFilterFactory.createSignedFilter(ownerPublicKey, privilegedDevEcKey);
+        p2pStorageMap.put(
+                new P2PDataStorage.ByteArray(new byte[100]),
+                MockFilterFactory.createProtectedStorageEntryForFilter(filterWithSig)
+        );
+
+        filterManagerOfRelease.onAllServicesInitialized();
+
+        assertNull(filterManagerOfRelease.getFilter());
+        String configContent = Files.readString(configFile);
+        assertFalse(configContent.contains("bannedSeedNodes"));
+        assertTrue(configContent.contains("otherOption=keep"));
+    }
+
     // The first two lines are what an older version has written
     @Test
     void doesNotPersistTheNodesWhichTheFilterAdds() throws IOException {
