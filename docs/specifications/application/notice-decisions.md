@@ -16,7 +16,7 @@ which entries of the notices their node follows.
    - a trade notice has one entry for each trader and one for each payment account,
    - a node notice has one entry for each node in its role, for example a mediator.
 2. The user accepts or rejects each entry once. A newer notice which contains an answered entry again
-   does not ask about it again, unless rule 4 has ended the answer.
+   does not ask about it again, unless rule 4 or 16 has ended the answer.
 3. An answer counts only for an entry which the user has seen and which a current notice still
    contains. The accepted stop below a version of rule 4 is the one exception.
 4. When a newer notice no longer contains an entry, the node drops the answer about it. If a later
@@ -47,6 +47,35 @@ which entries of the notices their node follows.
 10. The node stores the choices and answers together with the notices, so that both are loaded before
     the node connects to other nodes.
 
+### Asking the user
+
+11. The desktop application asks for the ban list choice and the halt choice at its first start. It
+    asks for the away choice at the first start if the user has open offers, otherwise when the user
+    starts to create an offer or the start opens the view for a new offer again, and not at all if
+    the option of rule 7 is set.
+12. No answer is preselected for a choice or a notice which the user has not answered yet, and the
+    user can save only when every question in the window is answered. A user who postpones the
+    choices keeps the defaults of rules 6, 8 and 9 and is asked again at the next start, or for the
+    away choice when they start to create the next offer.
+13. The desktop application shows the newest notice, by its date, which has pending entries, in one
+    window at a time. The window has a fixed text for the type of the notice, names the date of the
+    notice and the public key which has signed it, and lists the addresses of a node notice. It says
+    whether the question pauses new trades. Of a stop which goes on by rule 4 it says that the stop
+    stays in force until the answer and that a rejection ends it. The user accepts or rejects all
+    pending entries of the notice together. The next older notice follows when the user has answered
+    or postponed the newest one. If a newer notice arrives or replaces the notice while its window
+    is open, the window closes without an answer, and the newest notice is shown. A postponed notice
+    comes back after a restart, when the notice has a new entry, when one of its entries waits again
+    after it was answered or withdrawn, or when the user opens the choices in the preferences.
+14. The window of a trade notice says only that accounts of traders were banned for trade violations,
+    usually a chargeback or a scam attempt. It names neither the traders nor their accounts.
+15. A rejection, and the away choice to carry on, show that the support of the maintainers may be
+    reduced. The application promises no refund.
+16. The user can change the choices of rules 6, 8 and 9 at any time in the preferences. There they can
+    also withdraw their answers. The node then asks again about every entry of the current notices,
+    and none applies until the user accepts it again. Node bans which the config file contained at the
+    start can stay longer, see rule 9 of [notice-effects.md](notice-effects.md).
+
 ## Reasons
 
 - Rule 1, versions: a stop which does not concern the version of the node would ask the user about
@@ -61,9 +90,19 @@ which entries of the notices their node follows.
 - Rule 4, versions: the signers change the version of a stop when the release with the correction
   gets another number or a later release is needed. The user has agreed to stop until they have
   updated, so the stop must not end because the question about the new version waits. The new
-  version is still a new entry, and the user may reject the longer stop.
+  version is still a new entry: the window names it, and the user may reject the longer stop.
 - Rule 6: a user who is away cannot answer, while their node answers take requests on its own. A
   notice tells everyone that there is a risk. The user decides in advance whether this costs them
   trades or exposes them to the risk. Pausing is the default, as security comes first.
 - Rules 8 and 9: the defaults keep the protection which the network filter gave so far. The user can
   reject it, but the support of the maintainers may then be reduced.
+- Rule 11: the away choice matters only while the node has open offers. A user who only takes offers
+  is at the computer when they trade.
+- Rule 12: a preselected answer would let users accept or reject without reading the question.
+- Rule 13: one answer for all entries of a notice keeps the friction low, as the notices exist mainly
+  to make the decision one of the user. The newest notice is the most relevant one. An older notice
+  of another type still needs an answer, as its entries otherwise keep new trades paused (rule 6).
+  With the public key, a user can check who stands behind the notice.
+- Rule 14: details about the traders and the reasons for their bans would publish data about other
+  users. The user decides about the kind of violation, not about a person.
+- Rule 16: a user can answer by mistake, or learn later that a notice was signed with a stolen key.
