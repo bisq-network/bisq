@@ -28,7 +28,7 @@ are accepted is defined in [notice-decisions.md](notice-decisions.md).
 
    | Entry | Effect |
    | --- | --- |
-   | Trading below a version | The node neither publishes offers nor creates or takes them, as when the network filter requires a newer version for trading |
+   | Trading below a version | New trades stop, see [`../offer/new-trade-stops.md`](../offer/new-trade-stops.md) |
    | DAO below a version, or the DAO | The DAO stops |
    | BSQ swaps | BSQ swaps stop |
    | API | Offers cannot be taken with the API |

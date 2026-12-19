@@ -7,7 +7,8 @@ for Bisq v1 offers and for BSQ swap offers. A clone of an offer is a new offer a
 
 A node refuses to create an offer for more reasons than the ones of this document, for example because
 the amount is above the trade limit of the payment method, see
-[`../../trade-limits.md`](../../trade-limits.md), or because it knows no mediator or no refund agent.
+[`../../trade-limits.md`](../../trade-limits.md), because it knows no mediator or no refund agent, or because
+new trades are stopped, see [`new-trade-stops.md`](new-trade-stops.md).
 
 ## Rules
 

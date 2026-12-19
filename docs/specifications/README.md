@@ -107,6 +107,7 @@ specification says so explicitly instead of describing the implementation as if 
 |---|---|
 | [`offer/take-offer-refusals.md`](offer/take-offer-refusals.md) | What the taker is told when the maker refuses an availability request, and what the client remembers about the maker afterwards. |
 | [`offer/own-offer-fee-check.md`](offer/own-offer-fee-check.md) | When the node of a maker checks the maker fee transaction of its own offers, which results deactivate an offer and which leave it active to be checked again, and how a lookup tells an unknown transaction from no answer. |
+| [`offer/new-trade-stops.md`](offer/new-trade-stops.md) | What a node refuses while it must not start new trades, at which step, and which trades continue. |
 | [`offer/create-offer-preconditions.md`](offer/create-offer-preconditions.md) | What the node of a maker requires before it creates an offer, in the desktop application and in the API: a DAO state which is ready and in sync. |
 | [`offer/take-offer-preconditions.md`](offer/take-offer-preconditions.md) | What the node of a taker checks before it starts to take an offer, in the desktop application and in the API, and that a refused take starts nothing. |
 | [`offer/offer-edit-and-removal.md`](offer/offer-edit-and-removal.md) | The completion contracts of offer edit and removal, and the preconditions they impose on wallet restore and wallet emptying. |
