@@ -126,10 +126,16 @@ The filter window stores plaintext preimages only in local `UserPayload` fields 
 The filter managers keep the plain account data of all bans. The deny-list has only the hashes; plain account data
 must not get into the repository, an issue or a pull request. To add a ban:
 
-1. Run `scripts/hash_payment_account_bans` in a checkout of the repository. Enter the bans with the plain value,
-   for example `PERFECT_MONEY|getAccountNr|12345`, separated by commas or line breaks, or read them from a file with
-   `scripts/hash_payment_account_bans < bans.txt`. The script reads them as the filter window does, so it takes the
-   field of the filter window with the plain account data as it is.
+1. Give the bans with the plain value to `scripts/hash_payment_account_bans` in a checkout of the repository, as
+   `PERFECT_MONEY|getAccountNr|12345`, separated by commas or line breaks. The script reads them as the filter
+   window does, so the field of the filter window with the plain account data can be copied as it is. A pipe from
+   the clipboard leaves no file: `LC_ALL=en_US.UTF-8 pbpaste | scripts/hash_payment_account_bans` on macOS, where
+   `pbpaste` takes the encoding from the locale, and `wl-paste | scripts/hash_payment_account_bans` or the same with
+   `xclip -selection clipboard -o` on Linux. Or save the bans with a text editor in a file outside of the checkout,
+   for example `~/bans.txt`, run `scripts/hash_payment_account_bans < ~/bans.txt` and
+   delete the file afterwards. Do not paste the bans into a terminal, not even for a command such as
+   `cat > ~/bans.txt`: a terminal cuts a long line without an error. The script refuses a terminal as its input, but
+   it cannot see whether its input passed through one before.
 2. Paste the output below the line `bannedPaymentAccounts=\` in
    `core/src/main/resources/denylist/btc_mainnet.denylist`.
 

@@ -1,6 +1,14 @@
 #!/bin/bash
 set -euo pipefail
 
+# A terminal cuts a long line without an error, and the filter window shows all bans in one line
+if [[ -t 0 ]]; then
+    echo "error: a terminal cuts long lines. Pipe the bans from the clipboard, for example" \
+        "LC_ALL=en_US.UTF-8 pbpaste | scripts/hash_payment_account_bans on macOS, or save them with a text editor" \
+        "in a file outside of the checkout and run: scripts/hash_payment_account_bans < ~/bans.txt" >&2
+    exit 1
+fi
+
 absolute_script_path=$(realpath "$0")
 scripts_dir_path=$(dirname "$absolute_script_path")
 
@@ -20,8 +28,4 @@ if [[ ! -x "$java_executable" ]]; then
     exit 1
 fi
 
-if [[ -t 0 ]]; then
-    echo "Enter the bans as PAYMENT_METHOD_ID|getMethodName|plain value, separated by commas or line breaks," \
-        "then press Ctrl+D:" >&2
-fi
 exec "$java_executable" -cp "$classpath" bisq.core.filter.PaymentAccountBanTool
