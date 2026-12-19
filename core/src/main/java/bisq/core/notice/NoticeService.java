@@ -105,6 +105,7 @@ public class NoticeService implements PersistedDataHost {
         persistenceManager.readPersisted(persisted -> {
                     persisted.getSignedNotices().forEach(this::restore);
                     updateStore();
+                    noticeStore.getChoices().setAll(persisted.getChoices());
                     completeHandler.run();
                 },
                 completeHandler);
@@ -172,6 +173,14 @@ public class NoticeService implements PersistedDataHost {
 
     public void addListener(Listener listener) {
         listeners.add(listener);
+    }
+
+    NoticeChoices getChoices() {
+        return noticeStore.getChoices();
+    }
+
+    void requestPersistence() {
+        persistenceManager.requestPersistence();
     }
 
     /**

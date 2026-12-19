@@ -31,6 +31,7 @@ import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.emptyString;
 import static org.hamcrest.Matchers.is;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
@@ -439,6 +440,24 @@ public class ConfigTests {
     public void whenIgnorePopupsInDevModeOptionIsSet_thenIgnorePopupsInDevModePropertyReflectsItsValue() {
         assertTrue(new Config().ignorePopupsInDevMode);
         assertFalse(configWithOpts(opt(IGNORE_POPUPS_IN_DEV_MODE, false)).ignorePopupsInDevMode);
+    }
+
+    @Test
+    public void whenPauseUntilNoticeAnsweredOptionIsSet_thenPropertyReflectsItsValue() {
+        assertNull(new Config().pauseUntilNoticeAnswered);
+        assertFalse(configWithOpts(opt(PAUSE_UNTIL_NOTICE_ANSWERED, false)).pauseUntilNoticeAnswered);
+        assertTrue(configWithOpts(opt(PAUSE_UNTIL_NOTICE_ANSWERED, true)).pauseUntilNoticeAnswered);
+        assertTrue(configWithOpts(opt(PAUSE_UNTIL_NOTICE_ANSWERED, "TRUE")).pauseUntilNoticeAnswered);
+    }
+
+    // Any other text would count as false and carry on with new trades
+    @Test
+    public void whenPauseUntilNoticeAnsweredOptionIsNeitherTrueNorFalse_thenConfigExceptionIsThrown() {
+        for (String value : List.of("yes", "1", "ture", "")) {
+            Exception exception = assertThrows(ConfigException.class,
+                    () -> configWithOpts(opt(PAUSE_UNTIL_NOTICE_ANSWERED, value)), value);
+            assertTrue(exception.getMessage().contains(PAUSE_UNTIL_NOTICE_ANSWERED), exception.getMessage());
+        }
     }
 
     @Test

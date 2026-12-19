@@ -312,6 +312,27 @@ public class NoticeServiceTest {
     }
 
     @Test
+    void restoresTheChoicesOfTheUser() {
+        NoticeChoices choices = new NoticeChoices();
+        choices.setAwayChoice(AwayChoice.CARRY_ON);
+        choices.setHaltAccepted(false);
+        choices.getAnswerByEntry().put("TRADER/a.onion:9999", true);
+        NoticeStore persisted = new NoticeStore();
+        persisted.getChoices().setAll(choices);
+
+        noticeService = createService(SIGNERS);
+        doAnswer(invocation -> {
+            invocation.getArgument(0, Consumer.class).accept(persisted);
+            return null;
+        }).when(persistenceManager).readPersisted(any(Consumer.class), any());
+        noticeService.readPersisted(() -> {
+        });
+
+        assertEquals(choices.toProtoMessage(), noticeService.getChoices().toProtoMessage());
+        assertEquals(choices.toProtoMessage(), getNoticeStore().getChoices().toProtoMessage());
+    }
+
+    @Test
     void persistsTheNotices() {
         start();
         SignedNotice trade = signedNotice(TRADE_NOTICE, NOW);
