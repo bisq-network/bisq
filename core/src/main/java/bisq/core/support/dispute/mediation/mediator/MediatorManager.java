@@ -17,7 +17,7 @@
 
 package bisq.core.support.dispute.mediation.mediator;
 
-import bisq.core.filter.FilterManager;
+import bisq.core.filter.FilterPolicyService;
 import bisq.core.support.dispute.agent.DisputeAgentManager;
 import bisq.core.user.User;
 
@@ -39,9 +39,9 @@ public class MediatorManager extends DisputeAgentManager<Mediator> {
     public MediatorManager(KeyRing keyRing,
                            MediatorService mediatorService,
                            User user,
-                           FilterManager filterManager,
+                           FilterPolicyService filterPolicyService,
                            @Named(Config.USE_DEV_PRIVILEGE_KEYS) boolean useDevPrivilegeKeys) {
-        super(keyRing, mediatorService, user, filterManager, useDevPrivilegeKeys);
+        super(keyRing, mediatorService, user, filterPolicyService, useDevPrivilegeKeys);
     }
 
     @Override

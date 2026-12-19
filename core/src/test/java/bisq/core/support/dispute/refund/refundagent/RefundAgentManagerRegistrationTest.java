@@ -17,7 +17,6 @@
 
 package bisq.core.support.dispute.refund.refundagent;
 
-import bisq.core.filter.FilterManager;
 import bisq.core.filter.FilterPolicyService;
 import bisq.core.user.User;
 
@@ -59,7 +58,7 @@ class RefundAgentManagerRegistrationTest {
     private final P2PService p2PService = mock(P2PService.class);
     private final User user = new User();
     private final RefundAgentManager manager = new RefundAgentManager(null,
-            new RefundAgentService(p2PService, mock(FilterPolicyService.class)), user, mock(FilterManager.class), true);
+            new RefundAgentService(p2PService, mock(FilterPolicyService.class)), user, mock(FilterPolicyService.class), true);
 
     @Test
     void aRefundAgentWithAMalformedKeyIsRejected() {

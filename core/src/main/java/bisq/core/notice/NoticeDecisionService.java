@@ -48,18 +48,13 @@ import javax.annotation.Nullable;
  */
 @Slf4j
 @Singleton
-public class NoticeDecisionService {
-    public interface Listener {
-        // A notice or a decision has changed
-        void onNoticeDecisionsChanged();
-    }
-
+public class NoticeDecisionService implements NoticePolicy {
     private final NoticeService noticeService;
     private final NoticeChoices choices;
     // The option of the operator overrides the stored choice
     @Nullable
     private final AwayChoice awayChoiceOfOption;
-    private final List<Listener> listeners = new CopyOnWriteArrayList<>();
+    private final List<Runnable> listeners = new CopyOnWriteArrayList<>();
 
     @Inject
     public NoticeDecisionService(NoticeService noticeService, Config config) {
@@ -81,11 +76,12 @@ public class NoticeDecisionService {
         logPendingNotices(NoticeType.values());
     }
 
-    public void addListener(Listener listener) {
+    @Override
+    public void addListener(Runnable listener) {
         listeners.add(listener);
     }
 
-    public void removeListener(Listener listener) {
+    public void removeListener(Runnable listener) {
         listeners.remove(listener);
     }
 
@@ -117,6 +113,7 @@ public class NoticeDecisionService {
     }
 
     // Until the user has chosen, the ban list applies
+    @Override
     public boolean isBanListApplied() {
         return !Boolean.FALSE.equals(choices.getBanListAccepted());
     }
@@ -131,6 +128,7 @@ public class NoticeDecisionService {
     }
 
     // Until the user has chosen, open trades with a banned trader halt
+    @Override
     public boolean isHaltApplied() {
         return !Boolean.FALSE.equals(choices.getHaltAccepted());
     }
@@ -200,6 +198,7 @@ public class NoticeDecisionService {
         logPendingNotices(NoticeType.values());
     }
 
+    @Override
     public boolean isNewTradePaused() {
         return getAwayChoice().orElse(AwayChoice.PAUSE) == AwayChoice.PAUSE && hasPendingEntries();
     }
@@ -209,10 +208,7 @@ public class NoticeDecisionService {
     // What applies
     ///////////////////////////////////////////////////////////////////////////////////////////
 
-    public boolean isApplied(NoticeEntry.Kind kind) {
-        return !getAppliedValues(kind).isEmpty();
-    }
-
+    @Override
     public List<String> getAppliedValues(NoticeEntry.Kind kind) {
         return getEntries(kind.getType()).stream()
                 .filter(entry -> entry.kind() == kind)
@@ -221,6 +217,7 @@ public class NoticeDecisionService {
                 .toList();
     }
 
+    @Override
     public List<PaymentAccountFilter> getBannedPaymentAccounts() {
         return noticeService.getNotice(NoticeType.TRADE)
                 .map(notice -> ((TradeNotice) notice.getContent()).bannedPaymentAccounts())
@@ -283,6 +280,6 @@ public class NoticeDecisionService {
     }
 
     private void notifyListeners() {
-        listeners.forEach(Listener::onNoticeDecisionsChanged);
+        listeners.forEach(Runnable::run);
     }
 }
