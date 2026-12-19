@@ -206,12 +206,17 @@ public class DenyListTests {
         assertThrows(IllegalArgumentException.class, () -> DenyList.fromProperties(properties));
     }
 
+    // The error must not show the entry, as it is account data in plain text
     @Test
     void rejectsPaymentAccountsWhichAreNotHashed() {
         Properties properties = new Properties();
-        properties.setProperty("bannedPaymentAccounts", "PERFECT_MONEY|getAccountNr|12345");
+        properties.setProperty("bannedPaymentAccounts", "PERFECT_MONEY|getAccountNr|" + BANNED_ACCOUNT.getValue() +
+                ", PERFECT_MONEY|getAccountNr|U98765");
 
-        assertThrows(IllegalArgumentException.class, () -> DenyList.fromProperties(properties));
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> DenyList.fromProperties(properties));
+        assertEquals("Invalid DenyList payment account in bannedPaymentAccounts: entry 2 is not " +
+                "PAYMENT_METHOD|getMethod|sha256-v1:<64 hex chars>", exception.getMessage());
     }
 
     @Test
