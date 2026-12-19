@@ -23,6 +23,8 @@ import bisq.core.payment.payload.PaymentMethod;
 
 import bisq.common.app.Log;
 
+import com.google.common.base.Splitter;
+
 import java.nio.charset.StandardCharsets;
 
 import java.io.BufferedReader;
@@ -39,6 +41,8 @@ import ch.qos.logback.classic.Level;
  */
 public final class PaymentAccountBanTool {
     private static final String FORMAT = "PAYMENT_METHOD_ID|getMethodName|plain value";
+    // As the filter window reads its field of plain bans, so that the field can be copied as it is
+    private static final Splitter ENTRY_SPLITTER = Splitter.on(',').trimResults().omitEmptyStrings();
 
     private PaymentAccountBanTool() {
     }
@@ -59,26 +63,28 @@ public final class PaymentAccountBanTool {
         }
     }
 
-    // The error messages name the line only, as its content is account data
+    // The error messages name the position only, as the content is account data
     static List<String> toDenyListEntries(List<String> lines) {
         List<String> entries = new ArrayList<>();
         for (int i = 0; i < lines.size(); i++) {
-            if (lines.get(i).isBlank()) {
-                continue;
-            }
-            try {
-                entries.add(toDenyListEntry(lines.get(i)));
-            } catch (IllegalArgumentException e) {
-                throw new IllegalArgumentException("line " + (i + 1) + ": " + e.getMessage(), e);
+            List<String> entriesOfLine = ENTRY_SPLITTER.splitToList(lines.get(i));
+            for (int j = 0; j < entriesOfLine.size(); j++) {
+                try {
+                    entries.add(toDenyListEntry(entriesOfLine.get(j)));
+                } catch (IllegalArgumentException e) {
+                    throw new IllegalArgumentException("line " + (i + 1) + ", entry " + (j + 1) + ": " +
+                            e.getMessage(), e);
+                }
             }
         }
         return entries;
     }
 
-    private static String toDenyListEntry(String line) {
-        String[] parts = line.split("\\|", 3);
-        if (parts.length != 3 || parts[2].isBlank()) {
-            throw new IllegalArgumentException("expected " + FORMAT);
+    private static String toDenyListEntry(String entry) {
+        String[] parts = entry.split("\\|", 3);
+        if (parts.length != 3 || parts[0].isBlank() || parts[1].isBlank() || parts[2].isBlank()) {
+            throw new IllegalArgumentException("expected " + FORMAT +
+                    ". A comma separates two bans, so a value cannot contain one");
         }
         String paymentMethodId = parts[0].trim();
         String getMethodName = parts[1].trim();

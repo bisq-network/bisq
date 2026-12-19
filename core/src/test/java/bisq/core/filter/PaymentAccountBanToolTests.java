@@ -38,7 +38,7 @@ public class PaymentAccountBanToolTests {
         List<String> entries = PaymentAccountBanTool.toDenyListEntries(List.of(
                 "PERFECT_MONEY|getAccountNr|U12345",
                 "",
-                " SEPA | getHolderName | Doe, Jörg|jun. "));
+                " SEPA | getHolderName | Jörg|jun. "));
         Properties properties = new Properties();
         properties.setProperty("bannedPaymentAccounts", String.join(",", entries));
         List<PaymentAccountFilter> bans = DenyList.fromProperties(properties).getBannedPaymentAccounts();
@@ -50,8 +50,27 @@ public class PaymentAccountBanToolTests {
         payload.setAccountNr("u12346");
         assertFalse(PaymentAccountFilterMatcher.matches(payload, bans.get(0)));
         assertEquals(new PaymentAccountFilter("SEPA", "getHolderName",
-                        PaymentAccountFilterMatcher.hashValue("SEPA", "getHolderName", "doe, jörg|jun.")),
+                        PaymentAccountFilterMatcher.hashValue("SEPA", "getHolderName", "jörg|jun.")),
                 bans.get(1));
+    }
+
+    // The filter window shows its plain bans in one line, each followed by ", "
+    @Test
+    void readsTheFieldOfTheFilterWindowAsItIs() {
+        assertEquals(PaymentAccountBanTool.toDenyListEntries(List.of(
+                        "PERFECT_MONEY|getAccountNr|U12345",
+                        "SEPA|getIban|DE00")),
+                PaymentAccountBanTool.toDenyListEntries(List.of(
+                        "PERFECT_MONEY|getAccountNr|U12345, SEPA|getIban|DE00, ")));
+    }
+
+    @Test
+    void rejectsAValueWithAComma() {
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> PaymentAccountBanTool.toDenyListEntries(List.of("SEPA|getHolderName|Doe, John")));
+
+        assertTrue(exception.getMessage().startsWith("line 1, entry 2: "), exception.getMessage());
+        assertFalse(exception.getMessage().contains("John"), exception.getMessage());
     }
 
     @ParameterizedTest
@@ -67,7 +86,7 @@ public class PaymentAccountBanToolTests {
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
                 () -> PaymentAccountBanTool.toDenyListEntries(List.of("SEPA|getIban|DE00", line)));
 
-        assertTrue(exception.getMessage().startsWith("line 2: "), exception.getMessage());
+        assertTrue(exception.getMessage().startsWith("line 2, entry 1: "), exception.getMessage());
         assertFalse(exception.getMessage().contains("12345"), exception.getMessage());
     }
 

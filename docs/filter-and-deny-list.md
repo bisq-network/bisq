@@ -126,15 +126,17 @@ The filter window stores plaintext preimages only in local `UserPayload` fields 
 The filter managers keep the plain account data of all bans. The deny-list has only the hashes; plain account data
 must not get into the repository, an issue or a pull request. To add a ban:
 
-1. Run `scripts/hash_payment_account_bans` in a checkout of the repository. Enter one ban per line with the plain
-   value, for example `PERFECT_MONEY|getAccountNr|12345`, or read them from a file with
-   `scripts/hash_payment_account_bans < bans.txt`.
+1. Run `scripts/hash_payment_account_bans` in a checkout of the repository. Enter the bans with the plain value,
+   for example `PERFECT_MONEY|getAccountNr|12345`, separated by commas or line breaks, or read them from a file with
+   `scripts/hash_payment_account_bans < bans.txt`. The script reads them as the filter window does, so it takes the
+   field of the filter window with the plain account data as it is.
 2. Paste the output below the line `bannedPaymentAccounts=\` in
    `core/src/main/resources/denylist/btc_mainnet.denylist`.
 
 Enter the value as it is in the account of the trader. The payment method is part of the hash, so the same IBAN
 needs one entry for `SEPA` and one for `SEPA_INSTANT`. The script refuses an entry which would ban nobody: an
-unknown payment method ID or getter, and a value which is a hash already.
+unknown payment method ID or getter, and a value which is a hash already. As in the filter window, a comma separates
+two bans, so a value which contains a comma cannot be banned.
 
 A ban of the deny-list applies from the release which carries it, and only a later release lifts it. Earlier
 versions do not read payment account bans from the deny-list, so the network filter has to keep them until these
