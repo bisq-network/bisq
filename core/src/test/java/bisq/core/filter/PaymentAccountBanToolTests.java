@@ -19,6 +19,10 @@ package bisq.core.filter;
 
 import bisq.core.payment.payload.PerfectMoneyAccountPayload;
 
+import java.nio.charset.StandardCharsets;
+
+import java.io.ByteArrayInputStream;
+
 import java.util.List;
 import java.util.Properties;
 
@@ -71,6 +75,19 @@ public class PaymentAccountBanToolTests {
 
         assertTrue(exception.getMessage().startsWith("line 1, entry 2: "), exception.getMessage());
         assertFalse(exception.getMessage().contains("John"), exception.getMessage());
+    }
+
+    // A file in another encoding, here ISO 8859-1, must not give the hash of another value
+    @Test
+    void rejectsInputWhichIsNotUtf8() {
+        String line = "SEPA|getHolderName|Jörg";
+        byte[] utf8 = line.getBytes(StandardCharsets.UTF_8);
+        byte[] iso88591 = line.getBytes(StandardCharsets.ISO_8859_1);
+
+        assertEquals(List.of(line), PaymentAccountBanTool.readLines(new ByteArrayInputStream(utf8)));
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> PaymentAccountBanTool.readLines(new ByteArrayInputStream(iso88591)));
+        assertEquals("the input is not UTF-8 text", exception.getMessage());
     }
 
     @ParameterizedTest

@@ -25,10 +25,15 @@ import bisq.common.app.Log;
 
 import com.google.common.base.Splitter;
 
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.CharsetDecoder;
+import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 
 import java.io.BufferedReader;
+import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.UncheckedIOException;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -52,14 +57,26 @@ public final class PaymentAccountBanTool {
         // Log messages go to the standard output as well and would end up between the entries
         Log.setCustomLogLevel("bisq", Level.OFF);
 
-        List<String> lines = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8))
-                .lines()
-                .toList();
         try {
-            toDenyListEntries(lines).forEach(entry -> System.out.println(entry + ",\\"));
+            toDenyListEntries(readLines(System.in)).forEach(entry -> System.out.println(entry + ",\\"));
         } catch (IllegalArgumentException e) {
             System.err.println("error: " + e.getMessage());
             System.exit(1);
+        }
+    }
+
+    // A decoder which replaced the bytes of another encoding would hash another value, which bans nobody
+    static List<String> readLines(InputStream inputStream) {
+        CharsetDecoder decoder = StandardCharsets.UTF_8.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT);
+        try {
+            return new BufferedReader(new InputStreamReader(inputStream, decoder)).lines().toList();
+        } catch (UncheckedIOException e) {
+            if (e.getCause() instanceof CharacterCodingException) {
+                throw new IllegalArgumentException("the input is not UTF-8 text", e);
+            }
+            throw e;
         }
     }
 
