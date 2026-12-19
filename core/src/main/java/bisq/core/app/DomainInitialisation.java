@@ -236,6 +236,13 @@ public class DomainInitialisation {
         failedTradesManager.onAllServicesInitialized();
         xmrTxProofService.onAllServicesInitialized();
 
+        // Before the offers are published, as a notice or the filter in the initial P2P data can stop new trades
+        noticeService.onAllServicesInitialized();
+        noticeDecisionService.onAllServicesInitialized();
+        nodeBanService.onAllServicesInitialized();
+        filterManager.setFilterWarningHandler(filterWarningHandler);
+        filterManager.onAllServicesInitialized();
+
         openOfferManager.setChainNotSyncedHandler(chainNotSyncedHandler);
         openOfferManager.onAllServicesInitialized();
         openBsqSwapOfferService.onAllServicesInitialized();
@@ -271,13 +278,6 @@ public class DomainInitialisation {
         signedWitnessService.onAllServicesInitialized();
 
         priceFeedService.setCurrencyCodeOnInit();
-
-        noticeService.onAllServicesInitialized();
-        noticeDecisionService.onAllServicesInitialized();
-        nodeBanService.onAllServicesInitialized();
-
-        filterManager.setFilterWarningHandler(filterWarningHandler);
-        filterManager.onAllServicesInitialized();
 
         voteResultService.getVoteResultExceptions().addListener((ListChangeListener<VoteResultException>) c -> {
             c.next();

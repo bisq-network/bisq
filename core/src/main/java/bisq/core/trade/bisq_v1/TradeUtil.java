@@ -274,6 +274,8 @@ public class TradeUtil {
         if (filterPolicyService.requireUpdateToNewVersionForTrading()) {
             failed.handleErrorMessage("Your version of Bisq is not compatible for trading anymore. " +
                     "Please update to the latest Bisq version at https://bisq.network/downloads.");
+        } else if (filterPolicyService.isNewTradePaused()) {
+            failed.handleErrorMessage("New trades are paused until you have answered the open notices.");
         } else {
             complete.handleResult();
         }

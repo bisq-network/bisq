@@ -126,6 +126,7 @@ class TakeOfferDataModelTest {
             "offerbook.warning.offerBlocked",
             "offerbook.warning.nodeBlocked",
             "offerbook.warning.requireUpdateToNewVersion",
+            "offerbook.warning.newTradesPaused",
             "offerbook.warning.offerWasAlreadyUsedInTrade"
     })
     void refusalBeforeTheRequestGoesToTheHandlerAndNotToTheTradeManager(String refusalKey) {
@@ -140,6 +141,8 @@ class TakeOfferDataModelTest {
                     when(filterPolicyService.isNodeAddressBanned(offer.getMakerNodeAddress())).thenReturn(true);
             case "offerbook.warning.requireUpdateToNewVersion" ->
                     when(filterPolicyService.requireUpdateToNewVersionForTrading()).thenReturn(true);
+            case "offerbook.warning.newTradesPaused" ->
+                    when(filterPolicyService.isNewTradePaused()).thenReturn(true);
             default -> when(tradeManager.wasOfferAlreadyUsedInTrade(offer.getId())).thenReturn(true);
         }
 

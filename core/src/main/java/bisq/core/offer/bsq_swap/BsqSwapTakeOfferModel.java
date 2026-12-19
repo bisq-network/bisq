@@ -175,6 +175,8 @@ public class BsqSwapTakeOfferModel extends BsqSwapOfferModel {
             warningHandler.handleErrorMessage(Res.get("offerbook.warning.bsqSwapDisabled"));
         } else if (filterPolicyService.requireUpdateToNewVersionForTrading()) {
             warningHandler.handleErrorMessage(Res.get("offerbook.warning.requireUpdateToNewVersion"));
+        } else if (filterPolicyService.isNewTradePaused()) {
+            warningHandler.handleErrorMessage(Res.get("offerbook.warning.newTradesPaused"));
         } else if (tradeManager.wasOfferAlreadyUsedInTrade(offer.getId())) {
             warningHandler.handleErrorMessage(Res.get("offerbook.warning.offerWasAlreadyUsedInTrade"));
         } else {

@@ -142,6 +142,10 @@ public class OfferBookService {
             errorMessageHandler.handleErrorMessage(Res.get("popup.warning.mandatoryUpdate.trading"));
             return;
         }
+        if (filterPolicyService.isNewTradePaused()) {
+            errorMessageHandler.handleErrorMessage(Res.get("popup.warning.newTradesPaused"));
+            return;
+        }
 
         // We allow 10% tolerance to the max allowed price percentage to avoid ignoring offers in
         // high volatility environments
@@ -172,6 +176,10 @@ public class OfferBookService {
                            ErrorMessageHandler errorMessageHandler) {
         if (filterPolicyService.requireUpdateToNewVersionForTrading()) {
             errorMessageHandler.handleErrorMessage(Res.get("popup.warning.mandatoryUpdate.trading"));
+            return;
+        }
+        if (filterPolicyService.isNewTradePaused()) {
+            errorMessageHandler.handleErrorMessage(Res.get("popup.warning.newTradesPaused"));
             return;
         }
 

@@ -44,6 +44,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import org.mockito.ArgumentCaptor;
+
 import static bisq.core.offer.OfferMaker.btcUsdOffer;
 import static com.natpryce.makeiteasy.MakeItEasy.make;
 import static com.natpryce.makeiteasy.MakeItEasy.with;
@@ -756,6 +758,25 @@ public class OpenOfferManagerTest {
         verify(offerBookService).addOffer(any(Offer.class), any(ResultHandler.class), any(ErrorMessageHandler.class));
     }
 
+    // A node can start while new trades are stopped
+    @Test
+    public void testAStopActiveAtTheStartRepublishesTheOffersWhenItEnds() {
+        OfferBookService offerBookService = mock(OfferBookService.class);
+        OpenOfferManager manager = newManagerForStart(offerBookService);
+        OpenOffer openOffer = new OpenOffer(make(btcUsdOffer));
+        manager.getObservableList().add(openOffer);
+        when(filterPolicyService.isNewTradePaused()).thenReturn(true);
+        manager.onAllServicesInitialized();
+        ArgumentCaptor<Runnable> listener = ArgumentCaptor.forClass(Runnable.class);
+        verify(filterPolicyService).addListener(listener.capture());
+
+        when(filterPolicyService.isNewTradePaused()).thenReturn(false);
+        listener.getValue().run();
+
+        verify(offerBookService).addOffer(eq(openOffer.getOffer()), any(ResultHandler.class),
+                any(ErrorMessageHandler.class));
+    }
+
     private OpenOfferManager newManagerForStart(OfferBookService offerBookService) {
         P2PService p2PService = mock(P2PService.class);
         when(p2PService.getPeerManager()).thenReturn(mock(PeerManager.class));
@@ -785,6 +806,40 @@ public class OpenOfferManagerTest {
                 persistenceManager,
                 mock(DaoStateService.class)
         );
+    }
+
+    // Editing takes the offer from the offer book only while the user edits it
+    @Test
+    @SuppressWarnings("unchecked")
+    public void testCancellingAnEditWhilePausedKeepsTheOfferAvailableUntilTheStopEnds() {
+        OfferBookService offerBookService = mock(OfferBookService.class);
+        PersistenceManager<TradableList<OpenOffer>> persistence = mock(PersistenceManager.class);
+        OpenOfferManager manager = newManagerForPublishing(offerBookService, persistence);
+        OpenOffer openOffer = startEdit(manager, offerBookService, new OpenOffer(make(btcUsdOffer)));
+        manager.onPolicyChanged();
+        when(filterPolicyService.isNewTradePaused()).thenReturn(true);
+        manager.onPolicyChanged();
+
+        clearInvocations(persistence);
+
+        AtomicBoolean cancelled = new AtomicBoolean();
+        manager.editOpenOfferCancel(openOffer, OpenOffer.State.AVAILABLE, () -> cancelled.set(true),
+                errorMessage -> fail(errorMessage));
+
+        assertTrue(cancelled.get());
+        assertEquals(OpenOffer.State.AVAILABLE, openOffer.getState());
+        // The node persisted the offer as deactivated when the edit started
+        verify(persistence).requestPersistence();
+        verify(offerBookService, never()).activateOffer(any(Offer.class), any(ResultHandler.class),
+                any(ErrorMessageHandler.class));
+        verify(offerBookService, never()).addOffer(any(Offer.class), any(ResultHandler.class),
+                any(ErrorMessageHandler.class));
+
+        when(filterPolicyService.isNewTradePaused()).thenReturn(false);
+        manager.onPolicyChanged();
+
+        verify(offerBookService).addOffer(eq(openOffer.getOffer()), any(ResultHandler.class),
+                any(ErrorMessageHandler.class));
     }
 
     @Test
@@ -825,6 +880,25 @@ public class OpenOfferManagerTest {
         assertEquals(OpenOffer.State.AVAILABLE, clone.getState());
     }
 
+    // Clones exclude each other only for the same payment method and currencies
+    @Test
+    public void testCancellingAnEditWhilePausedKeepsTheOfferAvailableIfOnlyClonesForOtherMarketsAreAvailable() {
+        OfferBookService offerBookService = mock(OfferBookService.class);
+        OpenOfferManager manager = newManagerForPublishing(offerBookService);
+        OpenOffer edited = startEdit(manager, offerBookService, new OpenOffer(cloneOffer("clone-a")));
+        manager.getObservableList().add(new OpenOffer(cloneOffer("clone-b", "NATIONAL_BANK", "BTC", "EUR")));
+        manager.getObservableList().add(new OpenOffer(cloneOffer("clone-c", "SEPA", "BTC", "CHF")));
+        manager.getObservableList().add(new OpenOffer(cloneOffer("clone-d", "SEPA", "XMR", "EUR")));
+        when(filterPolicyService.isNewTradePaused()).thenReturn(true);
+
+        AtomicBoolean restored = new AtomicBoolean();
+        manager.editOpenOfferCancel(edited, OpenOffer.State.AVAILABLE, () -> restored.set(true),
+                errorMessage -> fail(errorMessage));
+
+        assertTrue(restored.get());
+        assertEquals(OpenOffer.State.AVAILABLE, edited.getState());
+    }
+
     private static Offer cloneOffer(String id) {
         return cloneOffer(id, "SEPA", "BTC", "EUR");
     }
@@ -852,6 +926,60 @@ public class OpenOfferManagerTest {
         }, errorMessage -> fail(errorMessage));
         assertEquals(OpenOffer.State.DEACTIVATED, openOffer.getState());
         return openOffer;
+    }
+
+    @Test
+    public void testPlaceOfferIsRefusedWhileNewTradesArePaused() {
+        Res.setup();
+        P2PService p2PService = mock(P2PService.class);
+        when(p2PService.getPeerManager()).thenReturn(mock(PeerManager.class));
+        CreateOfferService createOfferService = mock(CreateOfferService.class);
+        DaoFacade daoFacade = mock(DaoFacade.class);
+        when(daoFacade.isDaoStateReadyAndInSync()).thenReturn(true);
+        OpenOfferManager manager = newManagerForPlacement(p2PService, createOfferService, daoFacade);
+        Offer offer = make(btcUsdOffer);
+        AtomicReference<String> errorMessage = new AtomicReference<>();
+        when(filterPolicyService.isNewTradePaused()).thenReturn(true);
+
+        manager.placeOffer(offer, 0.15, true, false, 0, transaction -> fail("offer was placed"), errorMessage::set);
+
+        assertEquals(Res.get("popup.warning.newTradesPaused"), errorMessage.get());
+        assertEquals(Res.get("popup.warning.newTradesPaused"), offer.getErrorMessage());
+        verifyNoInteractions(createOfferService);
+    }
+
+    @Test
+    public void testAPausedMakerAnswersThatItStartsNoNewTrades() {
+        Preferences preferences = mock(Preferences.class);
+        when(preferences.getIgnoreTradersList()).thenReturn(Collections.emptyList());
+        OpenOfferManager manager = newManagerForAvailability(preferences);
+        Offer offer = mock(Offer.class);
+        when(offer.getId()).thenReturn("offer-id");
+        when(offer.isBsqSwapOffer()).thenReturn(true);
+        when(offer.getPrice()).thenReturn(Price.valueOf("BSQ", 100_000L));
+        OfferAvailabilityRequest request = new OfferAvailabilityRequest("offer-id",
+                mock(PubKeyRing.class),
+                1,
+                false,
+                0);
+        when(filterPolicyService.isNewTradePaused()).thenReturn(true);
+
+        assertEquals(AvailabilityResult.NEW_TRADES_STOPPED, manager.checkAvailabilityForAvailableOpenOffer(
+                new OpenOffer(offer), request, new NodeAddress("taker.onion", 9999)).availabilityResult);
+    }
+
+    @Test
+    public void testAPausedMakerDoesNotPublishItsOffers() {
+        OfferBookService offerBookService = mock(OfferBookService.class);
+        OpenOfferManager manager = newManagerForPublishing(offerBookService);
+        OpenOffer openOffer = new OpenOffer(make(btcUsdOffer));
+        manager.getObservableList().add(openOffer);
+        when(filterPolicyService.isNewTradePaused()).thenReturn(true);
+
+        manager.maybeRepublishOffer(openOffer);
+
+        verify(offerBookService, never()).addOffer(any(Offer.class), any(ResultHandler.class),
+                any(ErrorMessageHandler.class));
     }
 
     private OpenOfferManager newManagerForAvailability(Preferences preferences) {

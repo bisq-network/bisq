@@ -292,7 +292,7 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
 
     // See docs/specifications/offer/new-trade-stops.md
     private boolean isNewTradeStopped() {
-        return filterPolicyService.requireUpdateToNewVersionForTrading();
+        return filterPolicyService.requireUpdateToNewVersionForTrading() || filterPolicyService.isNewTradePaused();
     }
 
     // Initial run after a short delay (covers the no-internet case where the feed never ticks)
@@ -531,7 +531,9 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
 
         // The offer book would refuse the offer after the maker fee is paid
         if (isNewTradeStopped()) {
-            String errorMessage = Res.get("popup.warning.mandatoryUpdate.trading");
+            String errorMessage = filterPolicyService.requireUpdateToNewVersionForTrading() ?
+                    Res.get("popup.warning.mandatoryUpdate.trading") :
+                    Res.get("popup.warning.newTradesPaused");
             offer.setErrorMessage(errorMessage);
             errorMessageHandler.handleErrorMessage(errorMessage);
             return;

@@ -7,9 +7,11 @@ which trades continue.
 
 ## Rules
 
-1. A node stops new trades while the network filter or an accepted software notice requires a newer
-   version for trading than its own, see
-   [`../application/notice-effects.md`](../application/notice-effects.md).
+1. A node stops new trades while:
+   - the network filter or an accepted software notice requires a newer version for trading than its
+     own, see [`../application/notice-effects.md`](../application/notice-effects.md), or
+   - entries of a notice wait for an answer and the away choice of the user is to pause, see
+     [`../application/notice-decisions.md`](../application/notice-decisions.md).
 2. While new trades are stopped, the node:
    - neither publishes its offers nor extends their lifetime, so they leave the offer book of other
      nodes when their lifetime ends,
@@ -17,11 +19,14 @@ which trades continue.
    - refuses to activate a deactivated offer, but keeps an offer available when the user cancels
      editing it, unless a clone of the offer which shares its maker fee, payment method and
      currencies was activated meanwhile,
-   - does not take offers,
+   - does not take offers. The desktop application names the reason at the offer. A pause hides no
+     offer of its offer book, also not with the setting to show only the offers which match the
+     accounts of the user,
    - answers the availability requests of takers that it starts no new trades,
    - fails a new trade at the first step of the trade protocol, as maker and as taker.
 3. A trade which has passed the first step of the trade protocol continues.
-4. When the stop ends, the node publishes its open offers again at once.
+4. When the stop ends, the node publishes its open offers again at once. At the start, it takes the
+   notices and the network filter which it holds into account before it publishes its offers.
 
 ## Reasons
 

@@ -35,7 +35,8 @@ which entries of the notices their node follows.
 ### Choices made in advance
 
 6. The away choice says what the node does while an entry waits for an answer: it pauses new trades
-   until the user has answered, or it carries on. Until the user has chosen, it pauses.
+   until the user has answered, or it carries on. Until the user has chosen, it pauses. What a pause
+   stops is defined in [`../offer/new-trade-stops.md`](../offer/new-trade-stops.md).
 7. With the option `--pauseUntilNoticeAnswered`, the operator sets the away choice for the run. The
    option overrides the stored choice and does not change it.
 8. The ban list choice says whether the node refuses trades with the traders, offers and payment
