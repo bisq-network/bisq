@@ -19,6 +19,7 @@ package bisq.core.filter;
 
 import bisq.core.payment.payload.PaymentMethod;
 import bisq.core.payment.payload.PerfectMoneyAccountPayload;
+import bisq.core.notice.NoticePolicy;
 import bisq.core.provider.PriceFeedNodeAddressProvider;
 import bisq.core.provider.price.PriceFeedService;
 import bisq.core.user.User;
@@ -64,7 +65,7 @@ public class FilterManagerPaymentAccountFilterTests {
                 mock(User.class),
                 DenyList.empty(),
                 config,
-                mock(PriceFeedNodeAddressProvider.class),
+                new NodeBanService(config, mock(PriceFeedNodeAddressProvider.class), NoticePolicy.NONE),
                 mock(BanFilter.class),
                 mock(PriceFeedService.class),
                 false,

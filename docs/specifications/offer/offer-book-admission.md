@@ -21,9 +21,10 @@ user can take a presented offer, for example with one of their payment accounts,
      follows the maximum trade limit which the DAO sets, which is capped at 0.5 BTC, see
      [`../../trade-limits.md`](../../trade-limits.md).
    - The ID of the offer is not banned, neither by the filter nor by the deny list which the application
-     ships.
-   - The address of the maker is not banned from trading, neither by the filter nor by the deny list
-     which the application ships.
+     ships. The bans of the deny list count unless the user has rejected them, see
+     [`../application/notice-effects.md`](../application/notice-effects.md).
+   - The address of the maker is not banned from trading, neither by these two sources nor by an entry
+     of a trade notice which the user has accepted.
    - The maker has a Tor v3 address. This does not apply on regtest.
 
    The proof of work which a BSQ swap offer carries is not checked.

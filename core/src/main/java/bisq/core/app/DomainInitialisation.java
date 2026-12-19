@@ -28,6 +28,7 @@ import bisq.core.dao.governance.voteresult.VoteResultException;
 import bisq.core.dao.governance.voteresult.VoteResultService;
 import bisq.core.dao.state.DaoStateSnapshotService;
 import bisq.core.filter.FilterManager;
+import bisq.core.filter.NodeBanService;
 import bisq.core.notice.NoticeDecisionService;
 import bisq.core.notice.NoticeService;
 import bisq.core.notifications.MobileNotificationService;
@@ -107,6 +108,7 @@ public class DomainInitialisation {
     private final FilterManager filterManager;
     private final NoticeService noticeService;
     private final NoticeDecisionService noticeDecisionService;
+    private final NodeBanService nodeBanService;
     private final VoteResultService voteResultService;
     private final MobileNotificationService mobileNotificationService;
     private final MyOfferTakenEvents myOfferTakenEvents;
@@ -149,6 +151,7 @@ public class DomainInitialisation {
                                 FilterManager filterManager,
                                 NoticeService noticeService,
                                 NoticeDecisionService noticeDecisionService,
+                                NodeBanService nodeBanService,
                                 VoteResultService voteResultService,
                                 MobileNotificationService mobileNotificationService,
                                 MyOfferTakenEvents myOfferTakenEvents,
@@ -189,6 +192,7 @@ public class DomainInitialisation {
         this.filterManager = filterManager;
         this.noticeService = noticeService;
         this.noticeDecisionService = noticeDecisionService;
+        this.nodeBanService = nodeBanService;
         this.voteResultService = voteResultService;
         this.mobileNotificationService = mobileNotificationService;
         this.myOfferTakenEvents = myOfferTakenEvents;
@@ -270,6 +274,7 @@ public class DomainInitialisation {
 
         noticeService.onAllServicesInitialized();
         noticeDecisionService.onAllServicesInitialized();
+        nodeBanService.onAllServicesInitialized();
 
         filterManager.setFilterWarningHandler(filterWarningHandler);
         filterManager.onAllServicesInitialized();

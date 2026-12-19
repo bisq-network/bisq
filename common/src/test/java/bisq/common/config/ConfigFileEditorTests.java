@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.contains;
+import static org.hamcrest.Matchers.empty;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -144,6 +145,31 @@ public class ConfigFileEditorTests {
         assertFalse(file.exists());
     }
 
+    // A comment, an option with a longer name and a line without a value do not count
+    @Test
+    public void getOptionArgsReturnsTheArgOfEachLineWhichSetsTheOption() {
+        writer.println("opt1=val1");
+        writer.println("#opt2=commented");
+        writer.println("opt2=val2,val3");
+        writer.println("opt22=other");
+        writer.println("opt2=val4");
+        writer.println("opt2");
+        writer.flush();
+
+        assertThat(editor.getOptionArgs("opt2"), contains("val2,val3", "val4"));
+        assertThat(editor.getOptionArgs("opt3"), empty());
+    }
+
+    @Test
+    public void whenFileDoesNotExist_thenGetOptionArgsIsEmpty() {
+        writer.close();
+        assertTrue(file.delete());
+
+        assertThat(editor.getOptionArgs("opt1"), empty());
+        assertFalse(file.exists());
+    }
+
+    // For example on a full disk, where the file can be opened
     @Test
     public void whenAWriteFails_thenSetOptionAndClearOptionThrow() {
         writer.println("opt1=val1");

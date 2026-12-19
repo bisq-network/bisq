@@ -211,6 +211,22 @@ public class NoticeDecisionServiceTest {
         assertEquals(List.of(TRADER_B), decisionService.getPendingNotices().get(0).entries());
     }
 
+    @Test
+    void aFailingListenerDoesNotKeepTheOthersFromAChange() {
+        AtomicInteger changes = new AtomicInteger();
+        decisionService.addListener(() -> {
+            throw new IllegalStateException("test");
+        });
+        decisionService.addListener(changes::incrementAndGet);
+        receive(traders("a.onion:9999"));
+        assertEquals(1, changes.get());
+
+        decisionService.answer(List.of(TRADER_A), true);
+
+        assertEquals(2, changes.get());
+        assertEquals(Optional.of(true), decisionService.getAnswer(TRADER_A));
+    }
+
     private List<NoticeType> getPendingTypes() {
         return decisionService.getPendingNotices().stream().map(PendingNotice::type).toList();
     }
