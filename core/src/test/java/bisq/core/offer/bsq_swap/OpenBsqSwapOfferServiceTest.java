@@ -113,6 +113,23 @@ class OpenBsqSwapOfferServiceTest {
         verify(openOfferManager, never()).removeOpenOffer(any(), any(ResultHandler.class), any(ErrorMessageHandler.class));
     }
 
+    // The node publishes the offer again once the wallet has the funds for it
+    @Test
+    void aPublishedOfferIsRefreshed() {
+        OpenOfferManager openOfferManager = mock(OpenOfferManager.class);
+        OfferBookService offerBookService = mock(OfferBookService.class);
+        OpenBsqSwapOfferService service = createService(openOfferManager, mock(P2PService.class), offerBookService);
+        OpenOffer openOffer = mock(OpenOffer.class);
+        ArgumentCaptor<ResultHandler> resultHandler = ArgumentCaptor.forClass(ResultHandler.class);
+
+        service.enableBsqSwapOffer(openOffer);
+
+        verify(offerBookService).addOffer(any(), resultHandler.capture(), any(ErrorMessageHandler.class));
+        verify(openOfferManager, never()).onOfferPublished();
+        resultHandler.getValue().handleResult();
+        verify(openOfferManager).onOfferPublished();
+    }
+
     @Test
     void aNewOfferCarriesAProofOfWorkWithoutDifficulty() throws Exception {
         P2PService p2PService = mock(P2PService.class);
@@ -139,13 +156,19 @@ class OpenBsqSwapOfferServiceTest {
     }
 
     private OpenBsqSwapOfferService createService(OpenOfferManager openOfferManager, P2PService p2PService) {
+        return createService(openOfferManager, p2PService, mock(OfferBookService.class));
+    }
+
+    private OpenBsqSwapOfferService createService(OpenOfferManager openOfferManager,
+                                                  P2PService p2PService,
+                                                  OfferBookService offerBookService) {
         return new OpenBsqSwapOfferService(openOfferManager,
                 mock(BtcWalletService.class),
                 mock(BsqWalletService.class),
                 mock(FeeService.class),
                 p2PService,
                 mock(DaoFacade.class),
-                mock(OfferBookService.class),
+                offerBookService,
                 mock(OfferUtil.class),
                 mock(PubKeyRing.class));
     }
