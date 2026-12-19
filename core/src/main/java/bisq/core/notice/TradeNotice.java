@@ -1,0 +1,80 @@
+/*
+ * This file is part of Bisq.
+ *
+ * Bisq is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Affero General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or (at
+ * your option) any later version.
+ *
+ * Bisq is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with Bisq. If not, see <http://www.gnu.org/licenses/>.
+ */
+
+package bisq.core.notice;
+
+import bisq.core.filter.PaymentAccountFilter;
+import bisq.core.filter.PaymentAccountFilterMatcher;
+
+import java.util.List;
+import java.util.regex.Pattern;
+
+/**
+ * Traders whose accounts were banned for trade violations. The account data is published as hash only.
+ */
+public record TradeNotice(List<String> nodeAddressesBannedFromTrading,
+                          List<PaymentAccountFilter> bannedPaymentAccounts) implements NoticeContent {
+    // Nodes compare the full address of a trader as text
+    private static final Pattern TRADER = Pattern.compile("[a-z0-9.-]{1,100}:[1-9][0-9]{0,4}");
+    // As the IDs of all payment methods are written. Another ID would match no account.
+    private static final Pattern PAYMENT_METHOD_ID = Pattern.compile("[A-Z0-9_]{1,100}");
+    private static final Pattern GETTER = Pattern.compile("get[A-Z][A-Za-z0-9]{0,60}");
+
+    public TradeNotice {
+        nodeAddressesBannedFromTrading = List.copyOf(nodeAddressesBannedFromTrading);
+        bannedPaymentAccounts = List.copyOf(bannedPaymentAccounts);
+    }
+
+    static TradeNotice fromProto(protobuf.TradeNotice proto) {
+        return new TradeNotice(proto.getNodeAddressesBannedFromTradingList(),
+                proto.getBannedPaymentAccountsList().stream().map(PaymentAccountFilter::fromProto).toList());
+    }
+
+    @Override
+    public NoticeType getType() {
+        return NoticeType.TRADE;
+    }
+
+    public static boolean isValidTrader(String address) {
+        return TRADER.matcher(address).matches();
+    }
+
+    public static boolean isValidPaymentAccount(PaymentAccountFilter account) {
+        return PAYMENT_METHOD_ID.matcher(account.getPaymentMethodId()).matches() &&
+                GETTER.matcher(account.getGetMethodName()).matches() &&
+                PaymentAccountFilterMatcher.isValidHashValue(account.getValue()) &&
+                // Answers are kept by the text of the entry, so another spelling would be another entry
+                account.getValue().equals(PaymentAccountFilterMatcher.normalizeHashValue(account.getValue()));
+    }
+
+    @Override
+    public boolean isValid() {
+        return nodeAddressesBannedFromTrading.size() <= MAX_ENTRIES &&
+                bannedPaymentAccounts.size() <= MAX_ENTRIES &&
+                nodeAddressesBannedFromTrading.stream().allMatch(TradeNotice::isValidTrader) &&
+                bannedPaymentAccounts.stream().allMatch(TradeNotice::isValidPaymentAccount);
+    }
+
+    @Override
+    public void addToProto(protobuf.Notice.Builder builder) {
+        builder.setTradeNotice(protobuf.TradeNotice.newBuilder()
+                .addAllNodeAddressesBannedFromTrading(nodeAddressesBannedFromTrading)
+                .addAllBannedPaymentAccounts(bannedPaymentAccounts.stream()
+                        .map(PaymentAccountFilter::toProtoMessage)
+                        .toList()));
+    }
+}

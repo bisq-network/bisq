@@ -16,6 +16,7 @@ specification says so explicitly instead of describing the implementation as if 
 
 | Specification | Covers |
 |---|---|
+| [`application/signed-notices.md`](application/signed-notices.md) | The notices with which the maintainers tell users about a risk: their types, who signs them, which notices a node accepts and holds until a newer one replaces them, and how they are published. |
 | [`application/alert-admission.md`](application/alert-admission.md) | Which alert messages a node accepts, how they are signed and dated, and which alert a node shows for how long, including the version format of update alerts. |
 | [`application/popup-links.md`](application/popup-links.md) | Which link tags in the message of a popup become links: only a tag which one of the application's own texts contains, also when it stands in text of others such as the error of a trade or the reject message of a Bitcoin node. |
 | [`application/graceful-shutdown.md`](application/graceful-shutdown.md) | Graceful application shutdown, persistence completion, the single-instance lock lifetime, controlled process exit, and the JVM shutdown-hook backstop. |
