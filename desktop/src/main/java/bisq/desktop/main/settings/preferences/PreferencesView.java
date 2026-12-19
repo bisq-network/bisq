@@ -27,6 +27,7 @@ import bisq.desktop.components.InputTextField;
 import bisq.desktop.components.PasswordTextField;
 import bisq.desktop.components.TitledGroupBg;
 import bisq.desktop.components.paymentmethods.ArsBlueRatePopup;
+import bisq.desktop.main.notices.NoticePresentation;
 import bisq.desktop.main.overlays.popups.Popup;
 import bisq.desktop.main.overlays.windows.EditCustomExplorerWindow;
 import bisq.desktop.util.GUIUtil;
@@ -151,6 +152,7 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
     private final AssetService assetService;
     private final OfferFilterService offerFilterService;
     private final FilterPolicyService filterPolicyService;
+    private final NoticePresentation noticePresentation;
     private final DaoFacade daoFacade;
     private final boolean isBmFullNodeFromOptions;
 
@@ -158,7 +160,7 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
     private ComboBox<FiatCurrency> fiatCurrenciesComboBox;
     private ListView<CryptoCurrency> cryptoCurrenciesListView;
     private ComboBox<CryptoCurrency> cryptoCurrenciesComboBox;
-    private Button resetDontShowAgainButton, resyncDaoFromGenesisButton, resyncDaoFromResourcesButton,
+    private Button resetDontShowAgainButton, noticesButton, resyncDaoFromGenesisButton, resyncDaoFromResourcesButton,
             resyncBMAccFromScratchButton, resyncBMAccFromResourcesButton,
             editCustomBtcExplorer, editCustomBsqExplorer;
     private ObservableList<String> languageCodes;
@@ -193,6 +195,7 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
                            AssetService assetService,
                            OfferFilterService offerFilterService,
                            FilterPolicyService filterPolicyService,
+                           NoticePresentation noticePresentation,
                            DaoFacade daoFacade,
                            Config config,
                            User user,
@@ -211,6 +214,7 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
         this.assetService = assetService;
         this.offerFilterService = offerFilterService;
         this.filterPolicyService = filterPolicyService;
+        this.noticePresentation = noticePresentation;
         this.daoFacade = daoFacade;
         this.isBmFullNodeFromOptions = isBmFullNodeFromOptions;
         daoFullModeFromOptionsSet = config.fullDaoNodeOptionSetExplicitly &&
@@ -698,7 +702,7 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
     }
 
     private void initializeDisplayOptions() {
-        TitledGroupBg titledGroupBg = addTitledGroupBg(root, ++gridRow, 8,
+        TitledGroupBg titledGroupBg = addTitledGroupBg(root, ++gridRow, 9,
                 Res.get("setting.preferences.displayOptions"), Layout.GROUP_DISTANCE);
         GridPane.setColumnSpan(titledGroupBg, 1);
 
@@ -714,6 +718,11 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
         resetDontShowAgainButton.setMaxWidth(Double.MAX_VALUE);
         GridPane.setHgrow(resetDontShowAgainButton, Priority.ALWAYS);
         GridPane.setColumnIndex(resetDontShowAgainButton, 0);
+        noticesButton = addButton(root, ++gridRow, Res.get("setting.preferences.notices"), 0);
+        noticesButton.getStyleClass().add("compact-button");
+        noticesButton.setMaxWidth(Double.MAX_VALUE);
+        GridPane.setHgrow(noticesButton, Priority.ALWAYS);
+        GridPane.setColumnIndex(noticesButton, 0);
     }
 
     private void initializeDaoOptions() {
@@ -1168,6 +1177,7 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
         notifyOnPreReleaseToggle.setOnAction(e -> preferences.setNotifyOnPreRelease(notifyOnPreReleaseToggle.isSelected()));
 
         resetDontShowAgainButton.setOnAction(e -> preferences.resetDontShowAgain());
+        noticesButton.setOnAction(e -> noticePresentation.showAllChoices());
 
         editCustomBtcExplorer.setOnAction(e -> {
             EditCustomExplorerWindow urlWindow = new EditCustomExplorerWindow("BTC",
@@ -1481,6 +1491,7 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
         notifyOnPreReleaseToggle.setOnAction(null);
         showOwnOffersInOfferBook.setOnAction(null);
         resetDontShowAgainButton.setOnAction(null);
+        noticesButton.setOnAction(null);
         if (displayStandbyModeFeature) {
             avoidStandbyMode.setOnAction(null);
         }

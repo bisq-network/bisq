@@ -1,0 +1,87 @@
+/*
+ * This file is part of Bisq.
+ *
+ * Bisq is free software: you can redistribute it and/or modify it
+ * under the terms of the GNU Affero General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or (at
+ * your option) any later version.
+ *
+ * Bisq is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+ * FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public
+ * License for more details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with Bisq. If not, see <http://www.gnu.org/licenses/>.
+ */
+
+package bisq.desktop.main.notices;
+
+import bisq.desktop.util.DisplayUtils;
+
+import bisq.core.locale.Res;
+import bisq.core.notice.NoticeEntry;
+import bisq.core.notice.NoticeSigner;
+import bisq.core.notice.NoticeType;
+import bisq.core.notice.PendingNotice;
+
+import java.util.Date;
+import java.util.EnumMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+/**
+ * The texts are fixed for each type of notice, as a notice carries no message of the signers.
+ */
+class NoticeTexts {
+    static String getHeadline(NoticeType type) {
+        return Res.get("notice.headline." + type.name());
+    }
+
+    static String getDescription(NoticeType type, List<NoticeEntry> entries) {
+        return switch (type) {
+            case SOFTWARE -> Res.get("notice.software") + "\n" + entries.stream()
+                    .map(entry -> "- " + Res.get("notice.software." + entry.kind().name(), entry.value()))
+                    .collect(Collectors.joining("\n"));
+            // No details, so that the notice does not expose the traders
+            case TRADE -> Res.get("notice.trade");
+            case NODE -> Res.get("notice.node") + "\n" + groupByKind(entries).entrySet().stream()
+                    .map(entry -> "- " + getNumberOfNodes(entry.getKey(), entry.getValue()))
+                    .collect(Collectors.joining("\n")) + "\n\n" + Res.get("notice.node.effect");
+        };
+    }
+
+    static String getAddresses(List<NoticeEntry> nodes) {
+        return groupByKind(nodes).entrySet().stream()
+                .map(entry -> getNumberOfNodes(entry.getKey(), entry.getValue()) + "\n" +
+                        String.join("\n", entry.getValue()))
+                .collect(Collectors.joining("\n\n"));
+    }
+
+    private static String getNumberOfNodes(NoticeEntry.Kind kind, List<String> addresses) {
+        return Res.get("notice.node." + kind.name(), addresses.size());
+    }
+
+    // The field with the key follows
+    static String getSigned(PendingNotice notice) {
+        String date = DisplayUtils.formatDateTime(new Date(notice.date()));
+        return switch (notice.signer()) {
+            case NoticeSigner.PgpKey pgpKey -> Res.get("notice.signedWithPgpKey", date);
+            case NoticeSigner.BitcoinKey bitcoinKey -> Res.get("notice.signedWithBitcoinKey", date);
+        };
+    }
+
+    static String getName(NoticeSigner signer) {
+        return switch (signer) {
+            case NoticeSigner.PgpKey pgpKey -> Res.get("notice.pgpKey", pgpKey.getId());
+            case NoticeSigner.BitcoinKey bitcoinKey -> Res.get("notice.bitcoinKey", bitcoinKey.getId());
+        };
+    }
+
+    private static Map<NoticeEntry.Kind, List<String>> groupByKind(List<NoticeEntry> entries) {
+        return entries.stream().collect(Collectors.groupingBy(NoticeEntry::kind,
+                () -> new EnumMap<>(NoticeEntry.Kind.class),
+                Collectors.mapping(NoticeEntry::value, Collectors.toList())));
+    }
+}
