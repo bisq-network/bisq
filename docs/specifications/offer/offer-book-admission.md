@@ -20,7 +20,8 @@ user can take a presented offer, for example with one of their payment accounts,
      the amount is not above the trade limit of the payment method of the offer. The trade limit
      follows the maximum trade limit which the DAO sets, which is capped at 0.5 BTC, see
      [`../../trade-limits.md`](../../trade-limits.md).
-   - The ID of the offer is not banned by the filter.
+   - The ID of the offer is not banned, neither by the filter nor by the deny list which the application
+     ships.
    - The address of the maker is not banned from trading, neither by the filter nor by the deny list
      which the application ships.
    - The maker has a Tor v3 address. This does not apply on regtest.

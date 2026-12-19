@@ -76,7 +76,8 @@ kmba6buuiyv24ii6.onion:9999,\
 fbhiyy6nx6sg7qoogztuiqh3zadlbblvllxrio3ynszoh4p6noc2evid.onion:9999,\
 yw7sapcwdhb6rmcudqd7irbdr74e5nmksru5r3znxrcu5wvevyo6l2yd.onion:9999
 
-# Hashes only, see docs/filter-and-deny-list.md. New entries come from scripts/hash_payment_account_bans.
+# Hashes only, see docs/filter-and-deny-list.md. New entries come from scripts/hash_payment_account_bans or, as
+# hashes, from the network filter.
 bannedPaymentAccounts=\
 CLEAR_X_CHANGE|getEmailOrMobileNr|sha256-v1:c9bd2783474e93db84bac87f5a71bd6b567e5af9094a10c5e527efa76721bab2,\
 CLEAR_X_CHANGE|getEmailOrMobileNr|sha256-v1:0457a7bfae54c1b2728f1bd18d8d391e68795d960d8b008bf0a1e19935bfd20d,\

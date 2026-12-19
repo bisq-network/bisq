@@ -254,8 +254,8 @@ Bisq knows nothing about that.
 - The texts of an account are plain text. A link tag in them becomes a link in a popup only if an
   own text of the application contains the same tag (see
   [`popup-links.md`](../application/popup-links.md)), and this change puts no text of the peer
-  into a popup message. The error for an account which the filter has banned does contain the
-  payment details of the peer, as for every payment method.
+  into a popup message. The error for an account which the filter or the deny list has banned
+  does contain the payment details of the peer, as for every payment method.
 - An offer with a name which is not valid stays in the offer book. It is shown without a name, and
   a click on it tells that it cannot be taken.
 - The API user sees none of the warnings. An account which was created in the desktop application

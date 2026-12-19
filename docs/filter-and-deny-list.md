@@ -138,6 +138,16 @@ needs one entry for `SEPA` and one for `SEPA_INSTANT`. The script refuses an ent
 unknown payment method ID or getter, and a value which is a hash already. As in the filter window, a comma separates
 two bans, so a value which contains a comma cannot be banned.
 
+The network filter has its account bans as hashes already, in the format of the deny-list. To take them over, add
+them unchanged, one per line ending with `,\`. They do not go through the script, which refuses a hash. The test of
+the bundled list refuses an entry with an unknown payment method ID or getter, as it would ban nobody.
+
+Take the hashes from the filter which is active in the network. The filter window does not always show all of
+them: it shows the filter which its own data directory published last, and while that data directory has plain
+account data, the field with the hashed account data shows only the hashes of this plain data. The field has all
+hashed bans of the active filter only in the data directory which published it, and only if that data directory
+has the plain account data of every ban or of none.
+
 A ban of the deny-list applies from the release which carries it, and only a later release lifts it. Earlier
 versions do not read payment account bans from the deny-list, so the network filter has to keep them until these
 versions can no longer trade.
