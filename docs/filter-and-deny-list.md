@@ -101,6 +101,35 @@ can be raised after a release.
 Set `--ignoreDenyList=true` to skip loading the bundled resource. This is intended for development and controlled recovery scenarios.
 Set `--denyListResource=<classpath-resource>` only for tests or controlled recovery when a non-network-specific resource must be loaded explicitly.
 
+## Signed notices
+
+A signer publishes a notice with the notice window of the desktop application (`Cmd + P`). Each type of notice has its
+own keys in `NoticeSigners`, and one signature of one of them is enough. The rules are in
+[signed-notices.md](specifications/application/signed-notices.md); for the signers this means:
+
+* A software notice is signed with one of the PGP keys of the releases (`core/src/main/resources/keys/`). Choose the
+  key in the window, copy the command, run it where the private key is, and paste its output into the window. Bisq
+  never needs the private key. The command changes with the entries, so complete them first. Use the window of your own
+  Bisq application for this, as the signed text contains only a hash of the entries.
+* Trade and node notices have no keys yet. Enter their public keys in `NoticeSigners` once the signers are named: a
+  Bitcoin public key in hex, whose private key the signer enters in the window, or a PGP key like those of the
+  software notices. Use a new key for each type, and none of the network filter.
+* Publish with a separate data directory (`--appName` or `--userDataDir`) which you do not use for trading. The entry of
+  a notice in the P2P network carries the public key of the node which published it, and the offers of that node carry
+  the same key.
+* A notice replaces the current notice of its type entirely. The window starts with the entries of the current
+  notice and shows what the new one adds and removes. An entry which is left out no longer applies.
+* A trade or node notice carries the bans added since the ban list of the latest release. Add its entries to the
+  deny-list of the next release, and keep them in the notice until that release is required for trading.
+* A notice leaves the P2P network 180 days after it was published. Publish the current entries again before, which
+  the window does when nothing is changed. A node keeps a notice also after that, but a node which starts later
+  does not receive it.
+* Every newer software notice, also one with the same entries, asks the users again who have rejected a stop without a
+  version. Their new trades pause until they answer, unless they have chosen to carry on.
+* Before a release removes a key from `NoticeSigners`, publish every current notice which that key has signed again
+  with another key of its type. A node of the new release drops a stored notice whose signer is no longer listed, and would then
+  accept an older notice of a remaining signer which is still in the P2P network.
+
 ## Startup behavior
 
 Startup policy is split by timing:

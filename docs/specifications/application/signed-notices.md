@@ -169,7 +169,9 @@ node encodes it again. A notice has at most 150 KB and its signature at most 10,
 
 Notices are a new type of entry in the P2P network. Nodes send them only to nodes which announce the
 capability for it (`SIGNED_NOTICE`), so earlier versions do not receive them. The network filter is
-still published for these versions.
+still published for these versions. A node which starts gets the stored notices from the seed nodes,
+and a seed node of an earlier version has none, so the seed nodes need a version with notices before
+the first notice is published.
 
 ## Known gaps
 
@@ -183,7 +185,9 @@ still published for these versions.
 - A node does not tell its user that a notice contains fields which it does not know.
 - The entry of a notice in the P2P network carries the public key of the node which published it, as
   the entries of alerts and of the network filter do. The offers of that node carry the same key. A
-  signer who publishes with the node they trade with therefore shows which offers are theirs.
+  signer who publishes with the node they trade with therefore shows which offers are theirs. The
+  guide for signers asks for a separate data directory
+  ([`../../filter-and-deny-list.md`](../../filter-and-deny-list.md)).
 - The node of a signer which has not received the newest notice of a type starts from an older one.
   Rule 16 cannot detect this, as the node does not know the newer notice. The window shows the date
   of the current notice.
