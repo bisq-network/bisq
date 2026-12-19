@@ -152,6 +152,7 @@ abstract public class OfferBookView<R extends GridPane, M extends OfferBookViewM
     private Label nrOfOffersLabel;
     private ListChangeListener<OfferBookListItem> offerListListener;
     private ChangeListener<Number> priceFeedUpdateCounterListener;
+    private Runnable policyListener;
     private Subscription currencySelectionSubscriber;
     private static final int SHOW_ALL = 0;
     private Label disabledCreateOfferButtonTooltip;
@@ -340,6 +341,8 @@ abstract public class OfferBookView<R extends GridPane, M extends OfferBookViewM
         // Fixes incorrect ordering of Available offers:
         // https://github.com/bisq-network/bisq-desktop/issues/588
         priceFeedUpdateCounterListener = (observable, oldValue, newValue) -> tableView.sort();
+        // A row checks only when it is drawn whether the user can take the offer
+        policyListener = () -> tableView.refresh();
     }
 
     abstract protected String getMarketTitle();
@@ -455,6 +458,7 @@ abstract public class OfferBookView<R extends GridPane, M extends OfferBookViewM
         nrOfOffersLabel.setText(Res.get("offerbook.nrOffers", model.getOfferList().size()));
 
         model.priceFeedService.updateCounterProperty().addListener(priceFeedUpdateCounterListener);
+        model.offerFilterService.addPolicyListener(policyListener);
     }
 
     private void updatePaymentMethodComboBoxEditor() {
@@ -497,6 +501,7 @@ abstract public class OfferBookView<R extends GridPane, M extends OfferBookViewM
 
         model.getOfferList().removeListener(offerListListener);
         model.priceFeedService.updateCounterProperty().removeListener(priceFeedUpdateCounterListener);
+        model.offerFilterService.removePolicyListener(policyListener);
 
         currencySelectionSubscriber.unsubscribe();
 
@@ -634,6 +639,12 @@ abstract public class OfferBookView<R extends GridPane, M extends OfferBookViewM
 
     private void onCreateOffer() {
         if (model.canCreateOrTakeOffer()) {
+            Optional<String> stopReason = model.getNewTradeStopReason();
+            if (stopReason.isPresent()) {
+                new Popup().warning(stopReason.get()).show();
+                return;
+            }
+
             if (!model.hasPaymentAccountForCurrency()) {
                 new Popup().headLine(Res.get("offerbook.warning.noTradingAccountForCurrency.headline"))
                         .instruction(Res.get("offerbook.warning.noTradingAccountForCurrency.msg"))

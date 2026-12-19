@@ -40,6 +40,7 @@ import bisq.core.locale.Res;
 import bisq.core.offer.Offer;
 import bisq.core.offer.OfferPayloadBase;
 import bisq.core.offer.OpenOffer;
+import bisq.core.offer.OpenOfferManager;
 import bisq.core.payment.PaymentAccount;
 import bisq.core.trade.model.Tradable;
 import bisq.core.trade.model.TradeModel;
@@ -155,6 +156,7 @@ public class ClosedTradesView extends ActivatableViewAndModel<VBox, ClosedTrades
     private final Preferences preferences;
     private final TradeDetailsWindow tradeDetailsWindow;
     private final PrivateNotificationManager privateNotificationManager;
+    private final OpenOfferManager openOfferManager;
     private SortedList<ClosedTradesListItem> sortedList;
     private FilteredList<ClosedTradesListItem> filteredList;
     private ChangeListener<Number> widthListener;
@@ -171,6 +173,7 @@ public class ClosedTradesView extends ActivatableViewAndModel<VBox, ClosedTrades
                             Preferences preferences,
                             TradeDetailsWindow tradeDetailsWindow,
                             PrivateNotificationManager privateNotificationManager,
+                            OpenOfferManager openOfferManager,
                             @Named(Config.USE_DEV_PRIVILEGE_KEYS) boolean useDevPrivilegeKeys) {
         super(model);
         this.offerDetailsWindow = offerDetailsWindow;
@@ -181,6 +184,7 @@ public class ClosedTradesView extends ActivatableViewAndModel<VBox, ClosedTrades
         this.preferences = preferences;
         this.tradeDetailsWindow = tradeDetailsWindow;
         this.privateNotificationManager = privateNotificationManager;
+        this.openOfferManager = openOfferManager;
         this.useDevPrivilegeKeys = useDevPrivilegeKeys;
     }
 
@@ -755,7 +759,7 @@ public class ClosedTradesView extends ActivatableViewAndModel<VBox, ClosedTrades
         try {
             OfferPayloadBase offerPayloadBase = offer.getOfferPayloadBase();
             if (isMyOfferAsMaker(offerPayloadBase)) {
-                PortfolioUtil.duplicateOffer(navigation, offerPayloadBase);
+                PortfolioUtil.duplicateOffer(navigation, openOfferManager, offerPayloadBase);
             } else {
                 new Popup().warning(Res.get("portfolio.context.notYourOffer")).show();
             }

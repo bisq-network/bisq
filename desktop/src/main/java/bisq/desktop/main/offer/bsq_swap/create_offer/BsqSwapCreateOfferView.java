@@ -214,6 +214,11 @@ public class BsqSwapCreateOfferView extends BsqSwapOfferView<BsqSwapCreateOfferV
 
     @Override
     protected void onShowFeeInfoScreen() {
+        // The user stays at the first step, where another account can be selected
+        if (!model.dataModel.canPlaceOrTakeOffer()) {
+            return;
+        }
+
         super.onShowFeeInfoScreen();
 
         paymentAccountsComboBox.setDisable(true);

@@ -27,6 +27,7 @@ import bisq.core.offer.OfferDirection;
 import bisq.core.offer.OfferFilterService;
 import bisq.core.offer.OpenOfferManager;
 import bisq.core.payment.PaymentAccount;
+import bisq.core.payment.payload.PaymentMethod;
 import bisq.core.provider.price.PriceFeedService;
 import bisq.core.trade.statistics.TradeStatistics3;
 import bisq.core.trade.statistics.TradeStatisticsManager;
@@ -45,11 +46,14 @@ import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
+
+import org.mockito.ArgumentCaptor;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -64,6 +68,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 public class BsqOfferBookViewModelTest {
@@ -206,6 +211,26 @@ public class BsqOfferBookViewModelTest {
         assertFalse(model.allOffersOutsidePriceRange.get());
     }
 
+    // The create button starts a BSQ swap offer unless the user has selected another payment method
+    @Test
+    public void aStopOfBsqSwapsConcernsOnlyTheCreationOfABsqSwapOffer() {
+        when(openOfferManager.getNewTradeStopReason(true)).thenReturn(Optional.of("stopped"));
+        Optional<String> reasonWithOtherWay =
+                Optional.of("stopped\n\n" + Res.get("offerbook.bsq.useOtherPaymentMethod"));
+        BsqOfferBookViewModel model = activatedModel(bsqStatisticAt(AVERAGE_PRICE));
+        assertEquals(reasonWithOtherWay, model.getNewTradeStopReason());
+
+        model.onSetPaymentMethod(PaymentMethod.BLOCK_CHAINS);
+        assertEquals(Optional.empty(), model.getNewTradeStopReason());
+
+        model.onSetPaymentMethod(PaymentMethod.BSQ_SWAP);
+        assertEquals(reasonWithOtherWay, model.getNewTradeStopReason());
+
+        // A stop of all new trades leaves no other way
+        when(openOfferManager.getNewTradeStopReason(false)).thenReturn(Optional.of("stopped"));
+        assertEquals(Optional.of("stopped"), model.getNewTradeStopReason());
+    }
+
     // With "Show offers matching my accounts" and no BSQ account, that filter hides every offer, not the range. On the
     // first click on the tab, the tab is selected before the model is activated, and only the activation applies that
     // filter. The state after the activation must not report the offers as hidden by the range.
@@ -225,12 +250,52 @@ public class BsqOfferBookViewModelTest {
         assertFalse(model.allOffersOutsidePriceRange.get());
     }
 
+    // "Show offers matching my accounts" also hides the offers which the user cannot take because of a ban or of a
+    // stop for their version
+    @Test
+    public void offersAreShownAgainOnceTheUserCanTakeThem() {
+        offerBookListItems.add(item("offer", AVERAGE_PRICE));
+        preferences.setShowOffersMatchingMyAccounts(true);
+        User user = mock(User.class);
+        when(user.getPaymentAccounts()).thenReturn(Set.of(mock(PaymentAccount.class)));
+        OfferFilterService offerFilterService = mock(OfferFilterService.class);
+        when(offerFilterService.canTakeOffer(any(), eq(false)))
+                .thenReturn(OfferFilterService.Result.REQUIRE_UPDATE_TO_NEW_VERSION);
+        BsqOfferBookViewModel model = activatedModel(bsqStatisticAt(AVERAGE_PRICE), user, offerFilterService);
+        assertEquals(List.of(), shownOfferIds(model));
+        ArgumentCaptor<Runnable> policyListener = ArgumentCaptor.forClass(Runnable.class);
+        verify(offerFilterService).addPolicyListener(policyListener.capture());
+
+        when(offerFilterService.canTakeOffer(any(), eq(false))).thenReturn(OfferFilterService.Result.VALID);
+        policyListener.getValue().run();
+
+        assertEquals(List.of("offer"), shownOfferIds(model));
+
+        model.deactivate();
+        verify(offerFilterService).removePolicyListener(policyListener.getValue());
+    }
+
+    // A pause hides no offer, as the offer book would look empty and no row would tell the reason
+    @Test
+    public void offersStayInTheListWhileNewTradesArePaused() {
+        offerBookListItems.add(item("offer", AVERAGE_PRICE));
+        preferences.setShowOffersMatchingMyAccounts(true);
+        User user = mock(User.class);
+        when(user.getPaymentAccounts()).thenReturn(Set.of(mock(PaymentAccount.class)));
+        OfferFilterService offerFilterService = mock(OfferFilterService.class);
+        when(offerFilterService.canTakeOffer(any(), eq(false))).thenReturn(OfferFilterService.Result.NEW_TRADES_PAUSED);
+
+        BsqOfferBookViewModel model = activatedModel(bsqStatisticAt(AVERAGE_PRICE), user, offerFilterService);
+
+        assertEquals(List.of("offer"), shownOfferIds(model));
+    }
+
     private BsqOfferBookViewModel activatedModel(TradeStatistics3 statistic) {
         return activatedModel(statistic, OfferDirection.BUY);
     }
 
     private BsqOfferBookViewModel activatedModel(TradeStatistics3 statistic, OfferDirection direction) {
-        return activatedModel(statistic, mock(User.class), null, direction);
+        return activatedModel(statistic, mock(User.class), mock(OfferFilterService.class), direction);
     }
 
     private BsqOfferBookViewModel activatedModel(TradeStatistics3 statistic,

@@ -31,12 +31,12 @@ user can take a presented offer, for example with one of their payment accounts,
 2. The rule applies to all offers, also to the offers of the user. The user sees and manages their own
    offers in the portfolio, whatever the rule says.
 3. The desktop application applies the rule when an offer arrives and each time it builds the list of
-   offers. It rebuilds the list when the offer book opens and when the effective DAO trade limit changes.
-   A lower limit removes offers above it. A higher limit restores offers that now meet all admission rules.
-4. While an offer is in the list of the desktop application:
-   - an offer whose price has left the bounds is removed with the next update of the market prices;
-   - an offer whose ID or maker gets banned stays in the list until the list is built again. The user
-     cannot take it: it is shown dimmed and a click explains the reason.
+   offers. It rebuilds the list when the offer book opens, when the effective DAO trade limit changes
+   and when the filter, a notice or a decision of the user about the notices or the deny list changes.
+   A lower limit removes offers above it, and a new ban removes the offers which it bans. A higher limit
+   or a lifted ban restores offers that now meet all admission rules.
+4. An offer in the list of the desktop application whose price has left the bounds is removed with the
+   next update of the market prices.
 5. The API applies rule 1 at every request, to every offer which it lists or looks up for the requests
    named in the scope. `getoffers` lists the offers of the user among the others, so the rule hides such
    an offer there as well. An offer which does not pass is not listed, and a request for it is answered
