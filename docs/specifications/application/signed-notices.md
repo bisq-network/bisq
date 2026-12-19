@@ -80,6 +80,26 @@ accepts and holds, and how a notice is published.
     date and publish it.
 13. The signers keep an entry in the trade and node notices until the release whose ban list
     contains it is required for trading.
+14. A new notice has a later date than the notice of its type which the node of its signer holds,
+    also if the clock of the signer of that notice was ahead.
+15. A signer creates a notice in a window of the desktop application. The window starts with the
+    entries of the current notice of the chosen type. Before the signer signs, it names every entry
+    which other nodes would refuse, and every payment account whose payment method or method name
+    the version does not know. It says when the notice
+    has too many entries, and it shows which entries the new notice adds and removes. It does not
+    publish a notice which other nodes would refuse, nor such a payment account if the signer adds
+    it. It publishes a payment account only as the hash of its data. The signer chooses one of the
+    keys for the type. With a Bitcoin key the window signs the notice. For a PGP key it shows the
+    command which signs the notice, and the signer enters the resulting signature. The window names
+    the key which has created the signature, and it publishes the notice only if the list for the
+    type contains that key and if the signature is for exactly this notice. It never asks for the
+    private key of a PGP key.
+16. The node of the signer refuses to publish a notice if the current notice of its type has
+    changed since the signer started from it. The window then shows the changes against the new
+    current notice. The window asks the signer to confirm if the node holds no notice of the type, or
+    if the current notice has fields which its version does not know, as the new notice then ends
+    entries which the window does not show. If the publication fails for another reason, for example
+    because the node is not connected yet, the signer can repeat it without a new signature.
 
 ## Signed format, version 1
 
@@ -124,11 +144,26 @@ node encodes it again. A notice has at most 150 KB and its signature at most 10,
   most. The known fields are still protective, as every field only names something to avoid.
 - Rule 13: an earlier version does not have the ban list of the later release. Once the later release
   is required for trading, the earlier version no longer trades.
+- Rule 14: nodes ignore a notice which is not newer than the one they hold (rule 7).
+- Rule 15: a notice replaces the previous one entirely (rule 3), so an entry which the signer leaves
+  out ends a protection. One entry which nodes refuse makes them refuse the whole notice. An account
+  entry with an unknown payment method or method name matches no account. Nodes still accept it, as a
+  later version can know the payment method (rule 10). A signer of an earlier version can therefore
+  keep such an entry of the current notice, while an added one is more likely a typing error.
+- Signed format, key: a node must verify the signature with the listed keys anyway. A key which the
+  notice named would only be another value which can be wrong.
+- Rule 16: a notice which another signer published meanwhile would otherwise end without the signer
+  seeing it. A node which holds no notice of the type may have missed one, for example if no seed
+  node answered. A notice of an earlier version lacks the fields which a later version added
+  (rule 10), so it ends their entries for every node. The signer cannot check values which its
+  version does not show, so the window does not carry them over. The node does not refuse such a
+  notice, as the signers must always be able to lift a notice, also one which was signed with a
+  stolen key.
 - The signed bytes are kept as they are, so that a later version can add fields without a change of
   the signed format, and an earlier version can still verify and relay the notice. A later version
   adds fields to the notice, not to the signed notice or to the storage entry around it, as an earlier
   version would drop such a field and could no longer relay the entry. A version which no longer
-  declared a field would take it for a field of a later version.
+  declared a field would take it for a field of a later version (rule 16).
 
 ## Compatibility
 
@@ -140,6 +175,8 @@ still published for these versions.
 
 - Nobody can sign trade and node notices until the maintainers have named their signers. Until then,
   only the network filter and the ban list of the next release can add such bans.
+- The text which a PGP key signs contains only the hash of the notice. The signer relies on the
+  window for which entries the hash stands.
 - Nodes store and relay a notice which they do not accept, as they do with alerts and filters. The P2P
   network limits only the size of an entry and how many entries a node returns to a request.
 - A peer that is the only source of a node can withhold a notice. The node then keeps the older one.
@@ -147,3 +184,6 @@ still published for these versions.
 - The entry of a notice in the P2P network carries the public key of the node which published it, as
   the entries of alerts and of the network filter do. The offers of that node carry the same key. A
   signer who publishes with the node they trade with therefore shows which offers are theirs.
+- The node of a signer which has not received the newest notice of a type starts from an older one.
+  Rule 16 cannot detect this, as the node does not know the newer notice. The window shows the date
+  of the current notice.

@@ -350,6 +350,20 @@ public class NoticeServiceTest {
 
     // Other nodes would ignore it, while its signers rely on it
     @Test
+    void aNewNoticeIsNewerThanTheHeldNoticeOfItsType() {
+        start();
+        assertEquals(notice(TRADE_NOTICE, NOW), noticeService.newNotice(TRADE_NOTICE));
+
+        // The clock of its signer was ahead
+        receive(signedNotice(TRADE_NOTICE, NOW + HOUR));
+        assertEquals(notice(TRADE_NOTICE, NOW + HOUR + 1), noticeService.newNotice(TRADE_NOTICE));
+        assertEquals(notice(SOFTWARE_NOTICE, NOW), noticeService.newNotice(SOFTWARE_NOTICE));
+
+        receive(signedNotice(NODE_NOTICE, NOW - HOUR));
+        assertEquals(notice(NODE_NOTICE, NOW), noticeService.newNotice(NODE_NOTICE));
+    }
+
+    @Test
     void refusesToPublishANoticeWhichIsOlderThanTheCurrentOne() {
         start();
         SignedNotice current = signedNotice(TRADE_NOTICE, NOW - 1);
