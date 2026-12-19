@@ -18,13 +18,22 @@
 package bisq.core.notice;
 
 import bisq.core.filter.PaymentAccountFilter;
+import bisq.core.filter.PaymentAccountFilterMatcher;
+import bisq.core.payment.PaymentAccount;
+import bisq.core.payment.PaymentAccountFactory;
+import bisq.core.payment.payload.PaymentMethod;
 
 import bisq.common.crypto.Sig;
+
+import java.lang.reflect.Method;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 
@@ -122,6 +131,43 @@ public class NoticeTest {
         for (PaymentAccountFilter account : invalidAccounts) {
             assertFalse(new TradeNotice(List.of(), List.of(account)).isValid(), account.toString());
         }
+    }
+
+    // Nodes still accept the notice, as a later version can know more fields which identify an account
+    @Test
+    void anAccountWhichItsFieldDoesNotIdentifyIsNoEntry() {
+        PaymentAccountFilter bank = new PaymentAccountFilter("SEPA", "getBic",
+                PaymentAccountFilterMatcher.hashValue("SEPA", "getBic", "COBADEFFXXX"));
+        TradeNotice notice = new TradeNotice(List.of(), List.of(bank, accountFilter("DE123")));
+
+        assertTrue(notice.isValid());
+        assertEquals(List.of(NoticeEntry.of(accountFilter("DE123"))), notice.getEntries());
+    }
+
+    // A new field of a payment account needs a decision: either it identifies the account or its holder, or it
+    // belongs here
+    @Test
+    void eachTextFieldOfThePaymentAccountsIsKnownAsIdentifyingOrNot() {
+        Set<String> knownOtherFields = Set.of("getAccountType", "getAnswer", "getBankAccountType", "getBankAddress",
+                "getBankBranch", "getBankBranchCode", "getBankBranchName", "getBankCode", "getBankCountryCode",
+                "getBankId", "getBankName", "getBankSwiftCode", "getBeneficiaryCity", "getBic", "getBranchId",
+                "getCity", "getCountryCode", "getExtraInfo", "getHolderNameOrPromptIfEmpty", "getIfsc",
+                "getIntermediaryAddress", "getIntermediaryBranch", "getIntermediaryCountryCode",
+                "getIntermediaryName", "getIntermediarySwiftCode", "getPaymentDetails",
+                "getPaymentDetailsForTradePopup", "getPaymentMethodId", "getPaymentMethodName", "getQuestion",
+                "getRequirements", "getSortCode", "getSpecialInstructions", "getState");
+        Set<String> otherFields = PaymentMethod.getPaymentMethods().stream()
+                .map(PaymentAccountFactory::getPaymentAccount)
+                .peek(PaymentAccount::init)
+                .flatMap(account -> Stream.of(account.getPaymentAccountPayload().getClass().getMethods()))
+                .filter(method -> method.getName().startsWith("get") &&
+                        method.getParameterCount() == 0 &&
+                        method.getReturnType() == String.class)
+                .map(Method::getName)
+                .filter(name -> !TradeNotice.identifiesAccount(new PaymentAccountFilter("SEPA", name, "")))
+                .collect(Collectors.toSet());
+
+        assertEquals(knownOtherFields, otherFields);
     }
 
     @Test

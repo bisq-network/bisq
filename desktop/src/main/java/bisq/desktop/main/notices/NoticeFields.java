@@ -152,8 +152,8 @@ final class NoticeFields {
                 currentEntries.stream().filter(entry -> !newEntries.contains(entry)).toList());
     }
 
-    // Nodes accept an account which this version cannot match, as a later version can know its payment method. An
-    // account of the current notice can come from such a version, so a signer of this version can keep it.
+    // Nodes accept an account which this version cannot match, as a later version can know its payment method or its
+    // field. An account of the current notice can come from such a version, so a signer of this version can keep it.
     static UnmatchedAccounts getUnmatchedAccounts(NoticeContent currentContent,
                                                   Map<NoticeEntry.Kind, List<String>> fields) {
         List<PaymentAccountFilter> currentAccounts = currentContent instanceof TradeNotice tradeNotice ?
@@ -178,16 +178,15 @@ final class NoticeFields {
     // compares the text which the named method returns from the account data.
     private static boolean canMatch(PaymentAccountFilter account) {
         Optional<PaymentMethod> paymentMethod = PaymentMethod.getActivePaymentMethod(account.getPaymentMethodId());
-        if (paymentMethod.isEmpty()) {
+        if (paymentMethod.isEmpty() || !TradeNotice.identifiesAccount(account)) {
             return false;
         }
         try {
             PaymentAccount paymentAccount = PaymentAccountFactory.getPaymentAccount(paymentMethod.get());
             paymentAccount.init();
-            return String.class.equals(paymentAccount.getPaymentAccountPayload().getClass()
-                    .getMethod(account.getGetMethodName())
-                    .getReturnType());
-        } catch (NoSuchMethodException | RuntimeException e) {
+            paymentAccount.getPaymentAccountPayload().getClass().getMethod(account.getGetMethodName());
+            return true;
+        } catch (NoSuchMethodException e) {
             return false;
         }
     }

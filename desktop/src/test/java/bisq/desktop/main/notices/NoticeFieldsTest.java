@@ -111,11 +111,11 @@ class NoticeFieldsTest {
                 NoticeEntry.Kind.TRADE_BELOW_VERSION, List.of("1.10.13"),
                 NoticeEntry.Kind.API, List.of(""))));
 
-        assertEquals(List.of("Trader.onion:9999", "SEPA|getIban", "SEPA|iban|" + IBAN),
+        assertEquals(List.of("Trader.onion:9999", "SEPA|getIban", "SEPA|getIban|", "SEPA|iban|" + IBAN),
                 NoticeFields.getInvalidValues(NoticeType.TRADE, Map.of(
                         NoticeEntry.Kind.TRADER, List.of("trader.onion:9999", "Trader.onion:9999"),
                         NoticeEntry.Kind.PAYMENT_ACCOUNT, List.of("SEPA|getIban|" + IBAN, "SEPA|getIban",
-                                "SEPA|iban|" + IBAN))));
+                                "SEPA|getIban|", "SEPA|iban|" + IBAN))));
 
         assertEquals(List.of("seed.onion", "price.onion"), NoticeFields.getInvalidValues(NoticeType.NODE, Map.of(
                 NoticeEntry.Kind.SEED_NODE, List.of("seed.onion:8000", "seed.onion"),
@@ -137,14 +137,14 @@ class NoticeFieldsTest {
 
     // The node compares the text which the named method returns from the account data
     @Test
-    void namesAnAddedAccountWhoseMethodNameGivesNoText() {
+    void namesAnAddedAccountWhoseMethodNameDoesNotIdentifyIt() {
         Map<NoticeEntry.Kind, List<String>> fields = Map.of(NoticeEntry.Kind.PAYMENT_ACCOUNT, List.of(
                 "SEPA|getAccountNr|" + IBAN,
                 "SEPA|getMaxTradePeriod|" + IBAN,
                 "SEPA|getHolderName|Someone",
                 "SEPA|getBic|COBADEFFXXX"));
 
-        assertEquals(List.of("SEPA|getAccountNr|" + IBAN, "SEPA|getMaxTradePeriod|" + IBAN),
+        assertEquals(List.of("SEPA|getAccountNr|" + IBAN, "SEPA|getMaxTradePeriod|" + IBAN, "SEPA|getBic|COBADEFFXXX"),
                 NoticeFields.getUnmatchedAccounts(EMPTY_TRADE_NOTICE, fields).added());
     }
 

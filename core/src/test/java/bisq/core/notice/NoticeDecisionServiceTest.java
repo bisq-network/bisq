@@ -18,6 +18,8 @@
 package bisq.core.notice;
 
 import bisq.core.dao.governance.LogCapture;
+import bisq.core.filter.PaymentAccountFilter;
+import bisq.core.filter.PaymentAccountFilterMatcher;
 
 import bisq.network.p2p.P2PService;
 import bisq.network.p2p.storage.HashMapChangedListener;
@@ -289,6 +291,19 @@ public class NoticeDecisionServiceTest {
         decisionService.answer(List.of(NoticeEntry.of(accountFilter("DE2"))), false);
 
         assertEquals(List.of(accountFilter("DE1")), decisionService.getBannedPaymentAccounts());
+    }
+
+    // For example an answer which another version has stored
+    @Test
+    void appliesNoAccountWhichItsFieldDoesNotIdentify() {
+        PaymentAccountFilter bank = new PaymentAccountFilter("SEPA", "getBic",
+                PaymentAccountFilterMatcher.hashValue("SEPA", "getBic", "COBADEFFXXX"));
+        receive(new TradeNotice(List.of(), List.of(bank)));
+
+        assertEquals(List.of(), decisionService.getPendingNotices());
+        decisionService.answer(List.of(NoticeEntry.of(bank)), true);
+
+        assertEquals(List.of(), decisionService.getBannedPaymentAccounts());
     }
 
     @Test

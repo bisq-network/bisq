@@ -21,6 +21,7 @@ import bisq.core.filter.PaymentAccountFilter;
 import bisq.core.filter.PaymentAccountFilterMatcher;
 
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
@@ -32,6 +33,15 @@ public record TradeNotice(List<String> nodeAddressesBannedFromTrading,
     // Nodes compare the full address of a trader as text
     private static final Pattern TRADER = Pattern.compile("[a-z0-9.-]{1,100}:[1-9][0-9]{0,4}");
     private static final Pattern GETTER = Pattern.compile("get[A-Z][A-Za-z0-9]{0,60}");
+    // The fields which identify an account or its holder, see docs/specifications/application/notice-decisions.md
+    private static final Set<String> IDENTIFYING_GETTERS = Set.of(
+            "getAccountData", "getAccountHolderId", "getAccountHolderName", "getAccountId", "getAccountNr",
+            "getAccountOwner", "getAddress", "getBankAccountName", "getBankAccountNumber", "getBeneficiaryAccountNr",
+            "getBeneficiaryAddress", "getBeneficiaryName", "getBeneficiaryPhone", "getCashTag", "getContact",
+            "getEmail", "getEmailOrMobileNr", "getHolderAddress", "getHolderEmail", "getHolderName", "getHolderTaxId",
+            "getIban", "getId", "getMobileNr", "getMobileNumber", "getNationalAccountId", "getOwnerId", "getPayid",
+            "getPixKey", "getPostalAddress", "getPromptPayId", "getUserName", "getVenmoUserName",
+            "getVirtualPaymentAddress");
 
     public TradeNotice {
         nodeAddressesBannedFromTrading = List.copyOf(nodeAddressesBannedFromTrading);
@@ -59,6 +69,11 @@ public record TradeNotice(List<String> nodeAddressesBannedFromTrading,
                 PaymentAccountFilterMatcher.isValidHashValue(account.getValue());
     }
 
+    // Nodes accept an account which is named by another field, as a later version can know that it identifies one
+    public static boolean identifiesAccount(PaymentAccountFilter account) {
+        return IDENTIFYING_GETTERS.contains(account.getGetMethodName());
+    }
+
     @Override
     public boolean isValid() {
         return nodeAddressesBannedFromTrading.size() <= MAX_ENTRIES &&
@@ -71,7 +86,7 @@ public record TradeNotice(List<String> nodeAddressesBannedFromTrading,
     public List<NoticeEntry> getEntries() {
         return Stream.concat(nodeAddressesBannedFromTrading.stream()
                                 .map(address -> new NoticeEntry(NoticeEntry.Kind.TRADER, address)),
-                        bannedPaymentAccounts.stream().map(NoticeEntry::of))
+                        bannedPaymentAccounts.stream().filter(TradeNotice::identifiesAccount).map(NoticeEntry::of))
                 .distinct()
                 .toList();
     }

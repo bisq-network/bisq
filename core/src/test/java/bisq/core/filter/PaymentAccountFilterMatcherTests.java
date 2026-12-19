@@ -91,6 +91,18 @@ public class PaymentAccountFilterMatcherTests {
         assertFalse(PaymentAccountFilterMatcher.matches(payload, new PaymentAccountFilter(PAYMENT_METHOD_ID, "getMissing", hash)));
     }
 
+    // An empty field names no account
+    @Test
+    void anEmptyFieldMatchesNoBan() {
+        PerfectMoneyAccountPayload payload = perfectMoneyPayload("");
+        String hash = PaymentAccountFilterMatcher.hashValue(PAYMENT_METHOD_ID, "getAccountNr", "");
+
+        assertFalse(PaymentAccountFilterMatcher.matches(payload,
+                new PaymentAccountFilter(PAYMENT_METHOD_ID, "getAccountNr", hash)));
+        assertFalse(PaymentAccountFilterMatcher.matches(payload,
+                new PaymentAccountFilter(PAYMENT_METHOD_ID, "getAccountNr", " ")));
+    }
+
     private PerfectMoneyAccountPayload perfectMoneyPayload(String accountNr) {
         PerfectMoneyAccountPayload payload = new PerfectMoneyAccountPayload(PAYMENT_METHOD_ID, "id");
         payload.setAccountNr(accountNr);

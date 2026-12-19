@@ -85,7 +85,7 @@ accepts and holds, and how a notice is published.
 15. A signer creates a notice in a window of the desktop application. The window starts with the
     entries of the current notice of the chosen type. Before the signer signs, it names every entry
     which other nodes would refuse, and every payment account whose payment method or method name
-    the version does not know. It says when the notice
+    the version does not know or whose field does not identify an account. It says when the notice
     has too many entries, and it shows which entries the new notice adds and removes. It does not
     publish a notice which other nodes would refuse, nor such a payment account if the signer adds
     it. It publishes a payment account only as the hash of its data. The signer chooses one of the
@@ -147,9 +147,11 @@ node encodes it again. A notice has at most 150 KB and its signature at most 10,
 - Rule 14: nodes ignore a notice which is not newer than the one they hold (rule 7).
 - Rule 15: a notice replaces the previous one entirely (rule 3), so an entry which the signer leaves
   out ends a protection. One entry which nodes refuse makes them refuse the whole notice. An account
-  entry with an unknown payment method or method name matches no account. Nodes still accept it, as a
-  later version can know the payment method (rule 10). A signer of an earlier version can therefore
-  keep such an entry of the current notice, while an added one is more likely a typing error.
+  with an unknown payment method or method name matches no account, and one which its field does not
+  identify is no entry ([`notice-decisions.md`](notice-decisions.md), rule 1). Nodes still accept
+  both, as a later version can know the payment method or the field (rule 10). A signer of an earlier
+  version can therefore keep such an account of the current notice, while an added one is more likely
+  a typing error.
 - Signed format, key: a node must verify the signature with the listed keys anyway. A key which the
   notice named would only be another value which can be wrong.
 - Rule 16: a notice which another signer published meanwhile would otherwise end without the signer
