@@ -18,6 +18,7 @@
 package bisq.core.trade.protocol.bisq_v1.tasks;
 
 import bisq.core.filter.FilterPolicyService;
+import bisq.core.filter.TradeFunds;
 import bisq.core.offer.Offer;
 import bisq.core.trade.TradeManager;
 import bisq.core.trade.model.TradeModel;
@@ -65,6 +66,6 @@ class ApplyFilterTest {
         taskRunner.run();
 
         assertTrue(completed.get());
-        verify(filterPolicyService).isNodeAddressBanned(persistedPeerAddress, false);
+        verify(filterPolicyService).isNodeAddressBanned(persistedPeerAddress, TradeFunds.NOT_LOCKED);
     }
 }
