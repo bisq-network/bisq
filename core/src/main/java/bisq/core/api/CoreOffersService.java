@@ -484,9 +484,12 @@ class CoreOffersService {
         OpenOffer.State currentOfferState = openOffer.getState();
         // Client sent (sint32) editedEnable, not a bool (with default=false).
         // If editedEnable = -1, do not change current state
-        // If editedEnable =  0, set state = AVAILABLE
-        // If editedEnable =  1, set state = DEACTIVATED
-        OpenOffer.State newOfferState = editedEnable < 0
+        // If editedEnable =  0, set state = DEACTIVATED
+        // If editedEnable =  1, set state = AVAILABLE
+        // A deactivated offer keeps its state until it is activated after the edit. See
+        // docs/specifications/offer/new-trade-stops.md.
+        boolean isActivation = editedEnable > 0 && openOffer.isDeactivated();
+        OpenOffer.State newOfferState = editedEnable < 0 || isActivation
                 ? currentOfferState
                 : editedEnable > 0 ? AVAILABLE : DEACTIVATED;
         OfferPayload editedPayload = getMergedOfferPayload(validator,
@@ -507,7 +510,11 @@ class CoreOffersService {
                             newOfferState,
                             () -> {
                                 log.info("EditOpenOfferPublish: offer {}", openOffer.getId());
-                                resultHandler.run();
+                                if (isActivation) {
+                                    activateEditedOffer(offerId, resultHandler, errorHandler);
+                                } else {
+                                    resultHandler.run();
+                                }
                             },
                             errorMessage -> {
                                 log.error("EditOpenOfferPublish error for {}: {}",
@@ -517,6 +524,15 @@ class CoreOffersService {
                 },
                 errorMessage -> {
                     log.error("EditOpenOfferStart error for {}: {}", openOffer.getId(), errorMessage);
+                    errorHandler.accept(errorMessage);
+                });
+    }
+
+    private void activateEditedOffer(String offerId, Runnable resultHandler, Consumer<String> errorHandler) {
+        openOfferManager.activateOpenOffer(getMyOpenOffer(offerId),
+                resultHandler::run,
+                errorMessage -> {
+                    log.error("The edited offer {} stays deactivated: {}", offerId, errorMessage);
                     errorHandler.accept(errorMessage);
                 });
     }

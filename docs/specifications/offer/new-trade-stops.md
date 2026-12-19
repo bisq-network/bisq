@@ -21,6 +21,9 @@ which trades continue.
    - refuses to activate a deactivated offer, but keeps an offer available when the user cancels
      editing it, unless a clone of the offer which shares its maker fee, payment method and
      currencies was activated meanwhile,
+   - applies an edit of an available offer, which stays available without being published,
+   - applies an edit through the API which enables a deactivated offer, but refuses to activate the
+     offer, so that it stays deactivated and the client receives the refusal as an error,
    - does not take offers,
    - answers the availability requests of takers that it starts no new trades,
    - fails a new trade at the first step of the trade protocol, as maker and as taker.
@@ -42,6 +45,11 @@ which trades continue.
 - Rule 2, editing: the node takes an offer from the offer book while the user edits it. Cancelling
   restores the offer, which rule 4 publishes again. Of the clones which share a maker fee, payment
   method and currencies only one can be available, as at an activation.
+- Rule 2, API: an edit which enables a deactivated offer is an activation, so each check of an
+  activation applies to it at any time, also the check that no clone which shares the maker fee,
+  payment method and currencies is available. The node learns about some refusals only when it
+  publishes the offer, so it applies the edit before. The client can enable the offer later without
+  repeating the edit.
 - Rule 3: a stop must not take the steps which complete a running trade from its funds.
 - Rule 4: the offers have expired at the other nodes during the stop.
 - Rule 5: each user decides about a stop of a notice, and the trade fails if the decisions of the
