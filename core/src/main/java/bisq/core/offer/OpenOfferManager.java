@@ -614,6 +614,13 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
         }
     }
 
+    // Republishing stops the refresh of the offers, and only an offer which it publishes starts it again
+    public void onOfferPublished() {
+        if (!stopped) {
+            startPeriodicRefreshOffersTimer();
+        }
+    }
+
     // Remove from offerbook
     public void removeOffer(Offer offer, ResultHandler resultHandler, ErrorMessageHandler errorMessageHandler) {
         Optional<OpenOffer> openOfferOptional = getOpenOfferById(offer.getId());
@@ -659,6 +666,7 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
                     openOffer.setState(OpenOffer.State.AVAILABLE);
                     openOffer.setFeeValidationStatus(FeeValidationStatus.NOT_CHECKED_YET);
                     requestPersistence();
+                    onOfferPublished();
                     log.debug("activateOpenOffer, offerId={}", offer.getId());
                     resultHandler.handleResult();
                 },
@@ -1342,9 +1350,7 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
                 () -> {
                     if (!stopped) {
                         // Refresh means we send only the data needed to refresh the TTL (hash, signature and sequence no.)
-                        if (periodicRefreshOffersTimer == null) {
-                            startPeriodicRefreshOffersTimer();
-                        }
+                        onOfferPublished();
                         if (completeHandler != null) {
                             completeHandler.run();
                         }

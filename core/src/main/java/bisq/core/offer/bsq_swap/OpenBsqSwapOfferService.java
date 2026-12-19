@@ -318,6 +318,7 @@ public class OpenBsqSwapOfferService {
                 () -> {
                     openOffer.setState(OpenOffer.State.AVAILABLE);
                     openOfferManager.requestPersistence();
+                    openOfferManager.onOfferPublished();
                     log.info("enableBsqSwapOffer{}", openOffer.getShortId());
                 },
                 errorMessage -> log.warn("Failed to enableBsqSwapOffer {}", openOffer.getShortId()));
