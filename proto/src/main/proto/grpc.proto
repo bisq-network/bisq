@@ -181,7 +181,7 @@ message EditOfferRequest {
     // Send a signed int, not a bool (with default=false).
     //      -1 = do not change activation state
     //      0 = disable
-    //      1 = enable
+    //      1 = enable (if Bisq refuses to enable the offer, the call fails, but the other edits are applied)
     sint32 enable = 6;
     // The EditType determines and constricts what offer details can be modified by the request, simplifying param
     // validation.  (The CLI need to infer this detail from 'editoffer' command options, other clients do not.)
