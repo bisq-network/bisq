@@ -38,9 +38,10 @@ import org.bouncycastle.jce.provider.BouncyCastleProvider;
 import java.security.PublicKey;
 import java.security.Security;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 
-import java.io.File;
+import java.io.IOException;
 
 import java.math.BigInteger;
 
@@ -56,6 +57,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.bitcoinj.core.Utils.HEX;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -82,6 +85,7 @@ public class FilterManagerAddFilterToNetworkTests {
     private FilterManager filterManager;
     private P2PService p2PService;
     private User user;
+    private Path configFile;
 
     private final PublicKey ownerPublicKey;
     private final String privilegedDevPubKeyHex;
@@ -104,8 +108,8 @@ public class FilterManagerAddFilterToNetworkTests {
         lenient().doReturn(p2pStorageMap).when(p2pDataStorage).getMap();
 
         Config config = mock(Config.class);
-        File configFile = tmpDir.resolve("configFile").toFile();
-        doReturn(configFile).when(config).getConfigFile();
+        configFile = tmpDir.resolve("configFile");
+        doReturn(configFile.toFile()).when(config).getConfigFile();
         user = mock(User.class);
 
         filterManager = new FilterManager(
@@ -236,6 +240,75 @@ public class FilterManagerAddFilterToNetworkTests {
 
         // FilterManager didn't add our filter
         assertNull(filterManager.getFilter());
+    }
+
+    // This version does not use the added nodes. Older versions do and reject such a filter, and all versions must
+    // agree on the filter which applies.
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void rejectFilterWithUnsafeValueOfAnAddedNode(boolean isBtcNode) {
+        List<String> unsafeNodes = List.of("node1.onion:8001\napiPassword=secret");
+        List<String> addedBtcNodes = isBtcNode ? unsafeNodes : List.of("btc1.onion:8333");
+        List<String> addedSeedNodes = isBtcNode ? List.of("seed2.onion:8002") : unsafeNodes;
+        Filter filterWithSig = MockFilterFactory.createSignedFilterWithNodeLists(ownerPublicKey,
+                privilegedDevEcKey,
+                System.currentTimeMillis(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                addedBtcNodes,
+                addedSeedNodes);
+        p2pStorageMap.put(
+                new P2PDataStorage.ByteArray(new byte[100]),
+                MockFilterFactory.createProtectedStorageEntryForFilter(filterWithSig)
+        );
+
+        filterManager.onAllServicesInitialized();
+
+        assertNull(filterManager.getFilter());
+
+        Filter filterWithoutSig = MockFilterFactory.createFilterWithNodeLists(ownerPublicKey,
+                privilegedDevPubKeyHex,
+                System.currentTimeMillis(),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of(),
+                addedBtcNodes,
+                addedSeedNodes);
+        assertFalse(filterManager.addDevFilter(filterWithoutSig, DevEnv.getDEV_PRIVILEGE_PRIV_KEY()));
+        verify(p2PService, never()).addProtectedStorageEntry(any(Filter.class));
+    }
+
+    // The first two lines are what an older version has written
+    @Test
+    void doesNotPersistTheNodesWhichTheFilterAdds() throws IOException {
+        Files.writeString(configFile,
+                "filterProvidedBtcNodes=old-btc.onion:8333\n" +
+                        "filterProvidedSeedNodes=old-seed.onion:8000\n" +
+                        "otherOption=keep\n");
+        Filter filterWithSig = MockFilterFactory.createSignedFilterWithNodeLists(ownerPublicKey,
+                privilegedDevEcKey,
+                System.currentTimeMillis(),
+                List.of("seed1.onion:8001"),
+                List.of(),
+                List.of(),
+                List.of(),
+                List.of("btc1.onion:8333"),
+                List.of("seed2.onion:8002"));
+        p2pStorageMap.put(
+                new P2PDataStorage.ByteArray(new byte[100]),
+                MockFilterFactory.createProtectedStorageEntryForFilter(filterWithSig)
+        );
+
+        filterManager.onAllServicesInitialized();
+
+        assertEquals(filterWithSig, filterManager.getFilter());
+        String configContent = Files.readString(configFile);
+        assertTrue(configContent.contains("bannedSeedNodes=seed1.onion:8001"));
+        assertTrue(configContent.contains("otherOption=keep"));
+        assertFalse(configContent.contains("filterProvided"));
     }
 
     @Test

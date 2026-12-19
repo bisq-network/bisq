@@ -173,12 +173,6 @@ public class FilterWindow extends Overlay<FilterWindow> {
         InputTextField autoConfExplorersTF = addInputTextField(gridPane, ++rowIndex,
                 Res.get("filterWindow.autoConfExplorers")).second;
 
-        addFilterWindowGroup(2, Res.get("filterWindow.group.addedNodes"));
-        InputTextField addedSeedNodesTF = addInputTextField(gridPane, rowIndex,
-                Res.get("filterWindow.addedSeedNodes"), Layout.TWICE_FIRST_ROW_DISTANCE).second;
-        InputTextField addedBtcNodesTF = addInputTextField(gridPane, ++rowIndex,
-                Res.get("filterWindow.addedBtcNodes")).second;
-
         // Features
         addFilterWindowGroup(6, Res.get("filterWindow.group.features"));
         InputTextField disableTradeBelowVersionTF = addInputTextField(gridPane, rowIndex,
@@ -217,10 +211,8 @@ public class FilterWindow extends Overlay<FilterWindow> {
             setupFieldFromList(mediatorsTF, filter.getMediators());
             setupFieldFromList(refundAgentsTF, filter.getRefundAgents());
             setupFieldFromList(seedNodesTF, filter.getSeedNodes());
-            setupFieldFromList(addedSeedNodesTF, filter.getAddedSeedNodes());
             setupFieldFromList(priceRelayNodesTF, filter.getPriceRelayNodes());
             setupFieldFromList(btcNodesTF, filter.getBtcNodes());
-            setupFieldFromList(addedBtcNodesTF, filter.getAddedBtcNodes());
             setupFieldFromList(autoConfExplorersTF, filter.getBannedAutoConfExplorers());
 
             disableDaoCheckBox.setSelected(filter.isDisableDao());
@@ -288,8 +280,8 @@ public class FilterWindow extends Overlay<FilterWindow> {
                             0,
                             0,
                             activeFilter != null ? activeFilter.getDelayedPayoutPaymentAccounts() : List.of(),
-                            readAsList(addedBtcNodesTF),
-                            readAsList(addedSeedNodesTF),
+                            activeFilter != null ? activeFilter.getAddedBtcNodes() : List.of(),
+                            activeFilter != null ? activeFilter.getAddedSeedNodes() : List.of(),
                             uid,
                             disableBsqSwapCheckBox.isSelected()
                     );
