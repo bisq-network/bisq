@@ -48,6 +48,7 @@ public final class PaymentAccountBanTool {
     private static final String FORMAT = "PAYMENT_METHOD_ID|getMethodName|plain value";
     // As the filter window reads its field of plain bans, so that the field can be copied as it is
     private static final Splitter ENTRY_SPLITTER = Splitter.on(',').trimResults().omitEmptyStrings();
+    private static final String BYTE_ORDER_MARK = "\uFEFF";
 
     private PaymentAccountBanTool() {
     }
@@ -71,7 +72,13 @@ public final class PaymentAccountBanTool {
                 .onMalformedInput(CodingErrorAction.REPORT)
                 .onUnmappableCharacter(CodingErrorAction.REPORT);
         try {
-            return new BufferedReader(new InputStreamReader(inputStream, decoder)).lines().toList();
+            List<String> lines = new ArrayList<>(new BufferedReader(new InputStreamReader(inputStream, decoder))
+                    .lines().toList());
+            // Some editors start a UTF-8 file with a byte order mark, which would become part of the first ban
+            if (!lines.isEmpty() && lines.get(0).startsWith(BYTE_ORDER_MARK)) {
+                lines.set(0, lines.get(0).substring(BYTE_ORDER_MARK.length()));
+            }
+            return lines;
         } catch (UncheckedIOException e) {
             if (e.getCause() instanceof CharacterCodingException) {
                 throw new IllegalArgumentException("the input is not UTF-8 text", e);

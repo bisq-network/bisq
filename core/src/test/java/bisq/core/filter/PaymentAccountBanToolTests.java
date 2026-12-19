@@ -92,6 +92,14 @@ public class PaymentAccountBanToolTests {
         assertEquals("the input is not UTF-8 text", exception.getMessage());
     }
 
+    // Some editors start a UTF-8 file with a byte order mark
+    @Test
+    void skipsAByteOrderMark() {
+        byte[] withMark = "\uFEFFSEPA|getIban|DE00".getBytes(StandardCharsets.UTF_8);
+
+        assertEquals(List.of("SEPA|getIban|DE00"), PaymentAccountBanTool.readLines(new ByteArrayInputStream(withMark)));
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {
             "PERFECT_MONEY|getAccountNr",
