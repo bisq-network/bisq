@@ -3,8 +3,8 @@
 ## Scope
 
 This specification defines the completion contracts of editing and removing open offers, and the
-preconditions they impose on the destructive flows built on top of them: replacing the wallet,
-emptying the wallet and republishing a BSQ swap offer under a new id.
+preconditions they impose on the destructive flows built on top of them: replacing the wallet and
+emptying the wallet.
 
 ## Edit
 

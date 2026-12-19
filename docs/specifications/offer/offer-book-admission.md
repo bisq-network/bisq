@@ -66,10 +66,14 @@ which offers it presents.
   does not compare the price, such as a trading bot. The bound is 5% above the largest price distance of
   25% which a user can set, so that offers are not dropped while the market is volatile.
 - No proof of work: a BSQ swap offer costs its maker no fee. A proof of work with a difficulty and a
-  version from the filter limited how many of them a maker could publish. The limit was not needed and
-  depended on a setting of the filter, so it was removed. The payload of a BSQ swap offer still requires
-  a proof of work: the node of an honest maker mints it without difficulty. Older versions check it
-  against the filter and accept it once a filter without proof of work settings is published.
+  version from the filter could make it costly to have many of them presented. Only the list of offers
+  checked it, the network stored and relayed an offer without a valid proof all the same. The limit was
+  not needed and depended on a setting of the filter, so it was removed. No rule limits the number of
+  BSQ swap offers of one maker. As for all offers, the network limits the messages of each connection,
+  and an offer expires 9 minutes after the node of its maker last refreshed it. The payload of a BSQ
+  swap offer still requires a proof of work: the node of an honest maker mints it without difficulty.
+  Older versions check it against the filter and accept it as long as the filter has no proof of work
+  settings.
 - One rule: the list of offers is the only place where a user or a program learns about offers. An offer
   which is dropped when the list is built, but presented when it arrives, is presented by chance.
 - Trade limit and amount bounds: the node of an honest maker does not place an offer above the trade

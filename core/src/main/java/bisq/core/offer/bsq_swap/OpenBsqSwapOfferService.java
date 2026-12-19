@@ -70,7 +70,7 @@ import static com.google.common.base.Preconditions.checkArgument;
 @Singleton
 public class OpenBsqSwapOfferService {
     // Nodes do not check the proof of work of BSQ swap offers. The payload of an offer still requires one, so it is
-    // minted without difficulty. Older versions accept it once a filter without proof of work settings is published.
+    // minted without difficulty. Older versions accept it as long as the filter has no proof of work settings.
     private static final ProofOfWorkService PROOF_OF_WORK_SERVICE = ProofOfWorkService.forVersion(0).orElseThrow();
     private static final double PROOF_OF_WORK_DIFFICULTY = 0;
 
