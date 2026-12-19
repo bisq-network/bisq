@@ -83,17 +83,6 @@ public class DefaultSeedNodeRepository implements SeedNodeRepository {
             List<NodeAddress> result = getSeedNodeAddressesFromPropertyFile(config.getBaseCurrencyNetwork().name().toLowerCase(Locale.ENGLISH));
             cache.addAll(result);
 
-            // --ignoreNetworkFilter only skips signed-filter sources; --ignoreDenyList controls the static
-            // deny-list and is honored by DenyList itself, which returns an empty list when set.
-            Set<NodeAddress> filterProvidedSeedNodes = (config.ignoreNetworkFilter ?
-                    List.<String>of() :
-                    config.filterProvidedSeedNodes).stream()
-                    .filter(n -> !n.isEmpty())
-                    .map(this::getNodeAddress)
-                    .filter(Objects::nonNull)
-                    .collect(Collectors.toSet());
-            cache.addAll(filterProvidedSeedNodes);
-
             List<String> persistedBannedSeedNodes = config.bannedSeedNodes;
             List<String> deniedSeedNodes = denyList.getBannedSeedNodes();
             Set<NodeAddress> bannedSeedNodes = merge(persistedBannedSeedNodes, deniedSeedNodes).stream()

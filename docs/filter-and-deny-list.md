@@ -40,6 +40,10 @@ data directory if there is no active filter. Older versions continue to apply th
   transactions with a block explorer off, see [take-offer-preconditions.md](specifications/offer/take-offer-preconditions.md).
 * `delayedPayoutPaymentAccounts`: the seller's application no longer delays the release of the bitcoin for buyers
   whose account is on this list.
+* `addedSeedNodes` and `addedBtcNodes`: the node connects only to the seed nodes and Bitcoin nodes of the release
+  and to the ones the user configured. Older versions wrote these nodes to the options `filterProvidedSeedNodes`
+  and `filterProvidedBtcNodes` and used them after the next start. This version removes both options at every
+  start.
 
 Only one active network filter is used. `FilterManager` accepts signed filters from trusted developer keys, rejects signatures that do not verify, rejects filters too far in the future, and prefers the newest valid filter by creation date, whichever trusted key signed it.
 
@@ -48,8 +52,6 @@ Some filter node settings are persisted into the local options file because they
 * `bannedSeedNodes`
 * `bannedBtcNodes`
 * `bannedPriceRelayNodes`
-* `filterProvidedSeedNodes`
-* `filterProvidedBtcNodes`
 
 Those persisted values are filter state, not user preferences. `FilterManager` clears them from the local options file when `--ignoreNetworkFilter=true` is set so stale signed-filter state cannot affect later startup. Explicitly configured `bannedSeedNodes` and `bannedBtcNodes` values that are present in the runtime config are still honored by the seed and Bitcoin node startup providers.
 
@@ -94,7 +96,7 @@ Startup policy is split by timing:
 * Price relay nodes are initialized before live filter updates. `PriceFeedNodeAddressProvider` applies the static deny-list and persisted signed-filter price-relay bans, then `FilterManager` can update runtime price relay bans after a valid network filter arrives.
 * P2P network peer bans use the `BanFilter` predicate registered by `FilterManager`, which includes static deny-list network-peer bans and active signed-filter network-peer bans.
 
-When `--ignoreNetworkFilter=true` is set, live network filters are not loaded and filter-provided seed or Bitcoin nodes are ignored. Static deny-list bans (including deny-list seed, Bitcoin, and price-relay nodes) remain in effect; use `--ignoreDenyList=true` to skip the static resource instead. Runtime `bannedSeedNodes` and `bannedBtcNodes` options still apply as local operator bans. Manual user options such as custom seed nodes or custom Bitcoin nodes are not part of signed-filter state and are not disabled by that flag.
+When `--ignoreNetworkFilter=true` is set, live network filters are not loaded. Static deny-list bans (including deny-list seed, Bitcoin, and price-relay nodes) remain in effect; use `--ignoreDenyList=true` to skip the static resource instead. Runtime `bannedSeedNodes` and `bannedBtcNodes` options still apply as local operator bans. Manual user options such as custom seed nodes or custom Bitcoin nodes are not part of signed-filter state and are not disabled by that flag.
 
 ## Payment account filters
 
