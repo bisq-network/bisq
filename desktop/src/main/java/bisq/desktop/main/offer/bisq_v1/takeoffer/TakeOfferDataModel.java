@@ -333,6 +333,8 @@ class TakeOfferDataModel extends OfferDataModel implements BsqBalanceListener {
             errorMessageHandler.handleErrorMessage(Res.get("offerbook.warning.nodeBlocked"));
         } else if (filterPolicyService.requireUpdateToNewVersionForTrading()) {
             errorMessageHandler.handleErrorMessage(Res.get("offerbook.warning.requireUpdateToNewVersion"));
+        } else if (filterPolicyService.isNewTradePaused()) {
+            errorMessageHandler.handleErrorMessage(Res.get("offerbook.warning.newTradesPaused"));
         } else if (tradeManager.wasOfferAlreadyUsedInTrade(offer.getId())) {
             errorMessageHandler.handleErrorMessage(Res.get("offerbook.warning.offerWasAlreadyUsedInTrade"));
         } else {
