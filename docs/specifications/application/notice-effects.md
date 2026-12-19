@@ -15,7 +15,8 @@ are accepted is defined in [notice-decisions.md](notice-decisions.md).
    - the network filter, as long as the release still applies it,
    - the accepted entries of the notices.
 
-   No source can lift what another one bans or stops.
+   No source can lift what another one bans or stops. The choices of the user decide only which
+   entries of the ban list and of the notices apply, see rules 2 and 7.
 2. The bans of traders, offers and payment accounts on the ban list of the release apply only if the
    ban list choice of the user is not a rejection. The other bans of the ban list always apply: those
    of network peers, mediators, refund agents, seed nodes, Bitcoin nodes, price relay nodes, signers
@@ -35,22 +36,36 @@ are accepted is defined in [notice-decisions.md](notice-decisions.md).
    | Auto-confirmation | The auto-confirmation of XMR trades stops, also for open trades |
 
 4. An accepted trader or payment account of a trade notice is banned from trading, as the traders
-   and payment accounts of the network filter are.
+   and payment accounts of the network filter are. For trades which are running, see rule 7.
 5. An accepted mediator or refund agent of a node notice is not selected for new trades. An accepted
    seed node or Bitcoin node is avoided from the next start, as the node selects them before it
    receives notices. An accepted price relay node is avoided at once.
 6. A change of the network filter, of a notice or of a decision takes effect without a restart, with
    two exceptions: the seed nodes and Bitcoin nodes of rule 5, and the end of a stop of the
    auto-confirmation for the open trades whose proof was already sent, which it checks again only
-   after a restart.
+   after a restart. A trade notices a change at its next step, see rule 7.
+
+### Running trades
+
+7. A trade checks the bans of the trader, the offer and the payment account of the peer at the
+   steps of the trade protocol which move it forward, for example when the buyer reports the
+   payment, when the seller confirms it and when a trader accepts the result of a mediation. A ban
+   stops the trade at that step.
+   - Until the node has seen the deposit transaction in the Bitcoin network or has started to
+     broadcast it, every source counts. For an offer other than a fiat offer, the buyer counts the
+     deposit from the message of the seller which carries it, as that seller broadcasts it at once.
+   - After that, the deposit locks the funds of both traders until the trade completes or a dispute
+     ends. Then the bans of the network filter count, and those of the ban list and of the notices
+     only if the halt choice of the user is not a rejection.
+   - A BSQ swap locks no funds before it completes, so every source counts.
 
 ### Persisted node bans
 
-7. The node writes the seed, Bitcoin and price relay nodes to avoid into its config file, as it needs
+8. The node writes the seed, Bitcoin and price relay nodes to avoid into its config file, as it needs
    them before it connects at the next start. One writer combines the bans of the network filter with
    the accepted entries of the node notice, so that the removal of the filter or the filter switch of
    the release removes only the bans of the filter.
-8. Until the node knows whether there is a network filter, it does not change these options, so that
+9. Until the node knows whether there is a network filter, it does not change these options, so that
    the bans of the filter of the last start stay in place until then.
 
 ## Reasons
@@ -61,5 +76,18 @@ are accepted is defined in [notice-decisions.md](notice-decisions.md).
   both traders need to be the same. A node which ignored them would fail trades with others or put
   other users at risk.
 - Rule 5: the node selects seed and Bitcoin nodes at the start, before notices arrive.
-- Rule 7: an earlier version wrote only the bans of the filter and removed them when the filter was
+- Rule 7: a trade which stops after the deposit leaves the funds to a dispute. The user decides
+  once whether a ban which arrives during a trade does that. Before the deposit, a stop costs at most
+  the fees, and the payment accounts of the traders are checked only then. The network filter is the
+  base protection which the user cannot reject, until it is removed.
+- Rule 7, deposit: the trade phase does not tell when the deposit locks the funds. The buyer receives
+  the deposit before the seller of a fiat offer publishes it, as that seller waits for the payment
+  account of the buyer, and the buyer checks the account of the seller before it sends its own.
+  Sellers wait for it since v1.10.5. Earlier versions apply the minimum version for trading of the
+  network filter, which excludes them, also when this version has turned the filter off. A filter
+  without that minimum would let them trade again. The seller of another offer publishes the deposit
+  when it sends it, so a stop at that point would leave the funds to a dispute. The seller enters the
+  phase only when its broadcast has ended. A node which has not observed the deposit lets every
+  source count, as all bans did before the halt choice existed.
+- Rule 8: an earlier version wrote only the bans of the filter and removed them when the filter was
   gone. With two sources, the removal of one must not remove the bans of the other.
