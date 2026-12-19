@@ -129,6 +129,8 @@ abstract class OfferBookViewModel extends ActivatableViewModel implements DaoSta
     private final ListChangeListener<TradeCurrency> tradeCurrencyListChangeListener;
     private final ListChangeListener<OfferBookListItem> filterItemsListener;
     private final ListChangeListener<OfferBookListItem> offerBookListItemsListener;
+    // Which offers the user can take depends on the policy
+    private final Runnable policyListener = this::filterOffers;
     private TradeCurrency selectedTradeCurrency;
     @Getter
     private final ObservableList<TradeCurrency> tradeCurrencies = FXCollections.observableArrayList();
@@ -266,6 +268,7 @@ abstract class OfferBookViewModel extends ActivatableViewModel implements DaoSta
         updateSelectedTradeCurrency();
         preferences.getTradeCurrenciesAsObservable().addListener(tradeCurrencyListChangeListener);
         offerBook.getOfferBookListItems().addListener(offerBookListItemsListener);
+        offerFilterService.addPolicyListener(policyListener);
         offerBook.fillOfferBookListItems();
         filterOffers();
         setMarketPriceFeedCurrency();
@@ -279,6 +282,7 @@ abstract class OfferBookViewModel extends ActivatableViewModel implements DaoSta
         filteredItems.removeListener(filterItemsListener);
         preferences.getTradeCurrenciesAsObservable().removeListener(tradeCurrencyListChangeListener);
         offerBook.getOfferBookListItems().removeListener(offerBookListItemsListener);
+        offerFilterService.removePolicyListener(policyListener);
         daoStateService.removeDaoStateListener(this);
     }
 

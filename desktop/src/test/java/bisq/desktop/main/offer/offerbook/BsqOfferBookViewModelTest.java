@@ -53,6 +53,8 @@ import java.util.TreeSet;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
+import org.mockito.ArgumentCaptor;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -66,6 +68,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 public class BsqOfferBookViewModelTest {
@@ -247,12 +250,35 @@ public class BsqOfferBookViewModelTest {
         assertFalse(model.allOffersOutsidePriceRange.get());
     }
 
+    // "Show offers matching my accounts" also hides the offers which the user cannot take during a stop
+    @Test
+    public void offersAreShownAgainOnceTheUserCanTakeThem() {
+        offerBookListItems.add(item("offer", AVERAGE_PRICE));
+        preferences.setShowOffersMatchingMyAccounts(true);
+        User user = mock(User.class);
+        when(user.getPaymentAccounts()).thenReturn(Set.of(mock(PaymentAccount.class)));
+        OfferFilterService offerFilterService = mock(OfferFilterService.class);
+        when(offerFilterService.canTakeOffer(any(), eq(false))).thenReturn(OfferFilterService.Result.NEW_TRADES_PAUSED);
+        BsqOfferBookViewModel model = activatedModel(bsqStatisticAt(AVERAGE_PRICE), user, offerFilterService);
+        assertEquals(List.of(), shownOfferIds(model));
+        ArgumentCaptor<Runnable> policyListener = ArgumentCaptor.forClass(Runnable.class);
+        verify(offerFilterService).addPolicyListener(policyListener.capture());
+
+        when(offerFilterService.canTakeOffer(any(), eq(false))).thenReturn(OfferFilterService.Result.VALID);
+        policyListener.getValue().run();
+
+        assertEquals(List.of("offer"), shownOfferIds(model));
+
+        model.deactivate();
+        verify(offerFilterService).removePolicyListener(policyListener.getValue());
+    }
+
     private BsqOfferBookViewModel activatedModel(TradeStatistics3 statistic) {
         return activatedModel(statistic, OfferDirection.BUY);
     }
 
     private BsqOfferBookViewModel activatedModel(TradeStatistics3 statistic, OfferDirection direction) {
-        return activatedModel(statistic, mock(User.class), null, direction);
+        return activatedModel(statistic, mock(User.class), mock(OfferFilterService.class), direction);
     }
 
     private BsqOfferBookViewModel activatedModel(TradeStatistics3 statistic,
