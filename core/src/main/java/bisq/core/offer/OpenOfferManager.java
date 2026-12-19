@@ -294,13 +294,26 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
         }
     }
 
-    // See docs/specifications/offer/new-trade-stops.md
     private boolean isNewTradeStopped() {
-        return filterPolicyService.requireUpdateToNewVersionForTrading() || filterPolicyService.isNewTradePaused();
+        return getNewTradeStopKey(false).isPresent();
     }
 
     private boolean isNewTradeStopped(Offer offer) {
-        return isNewTradeStopped() || offer.isBsqSwapOffer() && filterPolicyService.isBsqSwapDisabled();
+        return getNewTradeStopKey(offer.isBsqSwapOffer()).isPresent();
+    }
+
+    // See docs/specifications/offer/new-trade-stops.md
+    private Optional<String> getNewTradeStopKey(boolean isBsqSwap) {
+        if (filterPolicyService.requireUpdateToNewVersionForTrading()) {
+            return Optional.of("popup.warning.mandatoryUpdate.trading");
+        }
+        if (filterPolicyService.isNewTradePaused()) {
+            return Optional.of("popup.warning.newTradesPaused");
+        }
+        if (isBsqSwap && filterPolicyService.isBsqSwapDisabled()) {
+            return Optional.of("offerbook.warning.bsqSwapDisabled");
+        }
+        return Optional.empty();
     }
 
     // Initial run after a short delay (covers the no-internet case where the feed never ticks)
@@ -518,6 +531,13 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
     // API
     ///////////////////////////////////////////////////////////////////////////////////////////
 
+    /**
+     * @return the text for the user why this node starts no new trades, or no BSQ swaps
+     */
+    public Optional<String> getNewTradeStopReason(boolean isBsqSwap) {
+        return getNewTradeStopKey(isBsqSwap).map(Res::get);
+    }
+
     public void placeOffer(Offer offer,
                            double buyerSecurityDeposit,
                            boolean useSavingsWallet,
@@ -538,12 +558,10 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
         }
 
         // The offer book would refuse the offer after the maker fee is paid
-        if (isNewTradeStopped()) {
-            String errorMessage = filterPolicyService.requireUpdateToNewVersionForTrading() ?
-                    Res.get("popup.warning.mandatoryUpdate.trading") :
-                    Res.get("popup.warning.newTradesPaused");
-            offer.setErrorMessage(errorMessage);
-            errorMessageHandler.handleErrorMessage(errorMessage);
+        Optional<String> stopReason = getNewTradeStopReason(false);
+        if (stopReason.isPresent()) {
+            offer.setErrorMessage(stopReason.get());
+            errorMessageHandler.handleErrorMessage(stopReason.get());
             return;
         }
 

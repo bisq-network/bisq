@@ -15,7 +15,9 @@ which trades continue.
 2. While new trades are stopped, the node:
    - neither publishes its offers nor extends their lifetime, so they leave the offer book of other
      nodes when their lifetime ends,
-   - refuses to create an offer, for a Bisq v1 offer before it creates the maker fee transaction,
+   - refuses to create an offer, for a Bisq v1 offer before it creates the maker fee transaction. The
+     desktop application names the reason when the user starts to create, duplicate or clone an
+     offer,
    - refuses to activate a deactivated offer, but keeps an offer available when the user cancels
      editing it, unless a clone of the offer which shares its maker fee, payment method and
      currencies was activated meanwhile,

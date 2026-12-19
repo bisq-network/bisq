@@ -105,7 +105,7 @@ import javax.annotation.Nullable;
 
 @Slf4j
 abstract class OfferBookViewModel extends ActivatableViewModel implements DaoStateListener {
-    private final OpenOfferManager openOfferManager;
+    final OpenOfferManager openOfferManager;
     private final User user;
     private final OfferBook offerBook;
     final Preferences preferences;
@@ -639,6 +639,15 @@ abstract class OfferBookViewModel extends ActivatableViewModel implements DaoSta
                 GUIUtil.isBootstrappedOrShowPopup(p2PService);
     }
 
+    Optional<String> getNewTradeStopReason() {
+        return openOfferManager.getNewTradeStopReason(isBsqSwapOfferToCreate());
+    }
+
+    // The kind of offer which the create button starts
+    boolean isBsqSwapOfferToCreate() {
+        return false;
+    }
+
     boolean isTradeRulesAccepted() {
         return preferences.isTradeRulesAccepted();
     }
@@ -710,7 +719,7 @@ abstract class OfferBookViewModel extends ActivatableViewModel implements DaoSta
         return offerFilterService.isOfferBanned(offer);
     }
 
-    private boolean isShowAllEntry(String id) {
+    boolean isShowAllEntry(String id) {
         return id.equals(GUIUtil.SHOW_ALL_FLAG);
     }
 

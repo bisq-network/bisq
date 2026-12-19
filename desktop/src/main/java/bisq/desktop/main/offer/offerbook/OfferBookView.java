@@ -634,6 +634,12 @@ abstract public class OfferBookView<R extends GridPane, M extends OfferBookViewM
 
     private void onCreateOffer() {
         if (model.canCreateOrTakeOffer()) {
+            Optional<String> stopReason = model.getNewTradeStopReason();
+            if (stopReason.isPresent()) {
+                new Popup().warning(stopReason.get()).show();
+                return;
+            }
+
             if (!model.hasPaymentAccountForCurrency()) {
                 new Popup().headLine(Res.get("offerbook.warning.noTradingAccountForCurrency.headline"))
                         .instruction(Res.get("offerbook.warning.noTradingAccountForCurrency.msg"))

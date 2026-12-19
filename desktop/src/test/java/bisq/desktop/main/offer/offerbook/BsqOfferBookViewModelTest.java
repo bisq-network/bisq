@@ -27,6 +27,7 @@ import bisq.core.offer.OfferDirection;
 import bisq.core.offer.OfferFilterService;
 import bisq.core.offer.OpenOfferManager;
 import bisq.core.payment.PaymentAccount;
+import bisq.core.payment.payload.PaymentMethod;
 import bisq.core.provider.price.PriceFeedService;
 import bisq.core.trade.statistics.TradeStatistics3;
 import bisq.core.trade.statistics.TradeStatisticsManager;
@@ -45,6 +46,7 @@ import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -204,6 +206,26 @@ public class BsqOfferBookViewModelTest {
         BsqOfferBookViewModel model = activatedModel(bsqStatisticAt(AVERAGE_PRICE));
 
         assertFalse(model.allOffersOutsidePriceRange.get());
+    }
+
+    // The create button starts a BSQ swap offer unless the user has selected another payment method
+    @Test
+    public void aStopOfBsqSwapsConcernsOnlyTheCreationOfABsqSwapOffer() {
+        when(openOfferManager.getNewTradeStopReason(true)).thenReturn(Optional.of("stopped"));
+        Optional<String> reasonWithOtherWay =
+                Optional.of("stopped\n\n" + Res.get("offerbook.bsq.useOtherPaymentMethod"));
+        BsqOfferBookViewModel model = activatedModel(bsqStatisticAt(AVERAGE_PRICE));
+        assertEquals(reasonWithOtherWay, model.getNewTradeStopReason());
+
+        model.onSetPaymentMethod(PaymentMethod.BLOCK_CHAINS);
+        assertEquals(Optional.empty(), model.getNewTradeStopReason());
+
+        model.onSetPaymentMethod(PaymentMethod.BSQ_SWAP);
+        assertEquals(reasonWithOtherWay, model.getNewTradeStopReason());
+
+        // A stop of all new trades leaves no other way
+        when(openOfferManager.getNewTradeStopReason(false)).thenReturn(Optional.of("stopped"));
+        assertEquals(Optional.of("stopped"), model.getNewTradeStopReason());
     }
 
     // With "Show offers matching my accounts" and no BSQ account, that filter hides every offer, not the range. On the

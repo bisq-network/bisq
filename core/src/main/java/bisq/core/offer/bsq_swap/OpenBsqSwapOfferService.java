@@ -59,6 +59,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
@@ -230,6 +231,13 @@ public class OpenBsqSwapOfferService {
             // The create offer screen shows the error of the offer, not the one of the handler
             offer.setErrorMessage(errorMessage);
             errorMessageHandler.handleErrorMessage(errorMessage);
+            return;
+        }
+
+        Optional<String> stopReason = openOfferManager.getNewTradeStopReason(true);
+        if (stopReason.isPresent()) {
+            offer.setErrorMessage(stopReason.get());
+            errorMessageHandler.handleErrorMessage(stopReason.get());
             return;
         }
 
