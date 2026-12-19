@@ -20,6 +20,7 @@ package bisq.core.offer;
 import bisq.core.filter.FilterPolicyService;
 import bisq.core.locale.CurrencyUtil;
 import bisq.core.locale.Res;
+import bisq.core.offer.bsq_swap.BsqSwapOfferPayload;
 import bisq.core.provider.price.PriceFeedService;
 import bisq.core.util.JsonUtil;
 
@@ -146,6 +147,10 @@ public class OfferBookService {
             errorMessageHandler.handleErrorMessage(Res.get("popup.warning.newTradesPaused"));
             return;
         }
+        if (offer.isBsqSwapOffer() && filterPolicyService.isBsqSwapDisabled()) {
+            errorMessageHandler.handleErrorMessage(Res.get("offerbook.warning.bsqSwapDisabled"));
+            return;
+        }
 
         // We allow 10% tolerance to the max allowed price percentage to avoid ignoring offers in
         // high volatility environments
@@ -180,6 +185,10 @@ public class OfferBookService {
         }
         if (filterPolicyService.isNewTradePaused()) {
             errorMessageHandler.handleErrorMessage(Res.get("popup.warning.newTradesPaused"));
+            return;
+        }
+        if (offerPayloadBase instanceof BsqSwapOfferPayload && filterPolicyService.isBsqSwapDisabled()) {
+            errorMessageHandler.handleErrorMessage(Res.get("offerbook.warning.bsqSwapDisabled"));
             return;
         }
 

@@ -31,7 +31,7 @@ are accepted is defined in [notice-decisions.md](notice-decisions.md).
    | --- | --- |
    | Trading below a version | New trades stop, see [`../offer/new-trade-stops.md`](../offer/new-trade-stops.md) |
    | DAO below a version, or the DAO | The DAO stops |
-   | BSQ swaps | BSQ swaps stop |
+   | BSQ swaps | BSQ swaps stop, as maker and as taker, see [`../offer/new-trade-stops.md`](../offer/new-trade-stops.md) |
    | API | Offers cannot be taken with the API |
    | Auto-confirmation | The auto-confirmation of XMR trades stops, also for open trades |
 

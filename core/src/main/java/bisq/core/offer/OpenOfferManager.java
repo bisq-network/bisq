@@ -150,6 +150,7 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
     private final TradableList<OpenOffer> openOffers = new TradableList<>();
     private boolean stopped;
     private boolean newTradesStopped;
+    private boolean bsqSwapsStopped;
     private Timer periodicRepublishOffersTimer, periodicRefreshOffersTimer, retryRepublishOffersTimer,
             handleOffersWithInvalidPriceTimer;
     @Setter
@@ -257,6 +258,7 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
         p2PService.addDecryptedDirectMessageListener(this);
         daoStateService.addDaoStateListener(this);
         newTradesStopped = isNewTradeStopped();
+        bsqSwapsStopped = filterPolicyService.isBsqSwapDisabled();
         filterPolicyService.addListener(this::onPolicyChanged);
 
         if (p2PService.isBootstrapped()) {
@@ -284,8 +286,10 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
     @VisibleForTesting
     void onPolicyChanged() {
         boolean wasStopped = newTradesStopped;
+        boolean bsqSwapsWereStopped = bsqSwapsStopped;
         newTradesStopped = isNewTradeStopped();
-        if (wasStopped && !newTradesStopped) {
+        bsqSwapsStopped = filterPolicyService.isBsqSwapDisabled();
+        if (wasStopped && !newTradesStopped || bsqSwapsWereStopped && !bsqSwapsStopped) {
             republishOffers();
         }
     }
@@ -293,6 +297,10 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
     // See docs/specifications/offer/new-trade-stops.md
     private boolean isNewTradeStopped() {
         return filterPolicyService.requireUpdateToNewVersionForTrading() || filterPolicyService.isNewTradePaused();
+    }
+
+    private boolean isNewTradeStopped(Offer offer) {
+        return isNewTradeStopped() || offer.isBsqSwapOffer() && filterPolicyService.isBsqSwapDisabled();
     }
 
     // Initial run after a short delay (covers the no-internet case where the feed never ticks)
@@ -636,8 +644,9 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
         }
 
         // If there is not enough funds for a BsqSwapOffer we do not publish the offer, but still apply the state change.
-        // Once the wallet gets funded the offer gets published automatically.
-        if (isBsqSwapOfferLackingFunds(openOffer)) {
+        // Once the wallet gets funded the offer gets published automatically. During a stop the offer book refuses the
+        // activation, as for any offer.
+        if (isBsqSwapOfferLackingFunds(openOffer) && !isNewTradeStopped(openOffer.getOffer())) {
             openOffer.setState(OpenOffer.State.AVAILABLE);
             requestPersistence();
             resultHandler.handleResult();
@@ -751,7 +760,7 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
                                     ErrorMessageHandler errorMessageHandler) {
         if (offersToBeEdited.containsKey(openOffer.getId())) {
             offersToBeEdited.remove(openOffer.getId());
-            if (originalState.equals(OpenOffer.State.AVAILABLE) && isNewTradeStopped() &&
+            if (originalState.equals(OpenOffer.State.AVAILABLE) && isNewTradeStopped(openOffer.getOffer()) &&
                     !cannotActivateOffer(openOffer.getOffer())) {
                 // Activation is refused while stopped, but the offer was available before, so it is published again
                 // when the stop ends. A clone which the user has activated meanwhile keeps it deactivated, as below.
@@ -1050,11 +1059,11 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
         }
 
         // The first step of the trade would fail. Other nodes show the offer until it expires.
-        if (isNewTradeStopped()) {
+        Offer offer = openOffer.getOffer();
+        if (isNewTradeStopped(offer)) {
             return new AvailabilityCheckResult(AvailabilityResult.NEW_TRADES_STOPPED, null, null);
         }
 
-        Offer offer = openOffer.getOffer();
         if (preferences.getIgnoreTradersList().stream().anyMatch(fullAddress -> fullAddress.equals(peer.getFullAddress()))) {
             return new AvailabilityCheckResult(AvailabilityResult.USER_IGNORED, null, null);
         }
@@ -1492,7 +1501,7 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
     }
 
     private boolean preventedFromPublishing(OpenOffer openOffer) {
-        return isNewTradeStopped() ||
+        return isNewTradeStopped(openOffer.getOffer()) ||
                 openOffer.isDeactivated() ||
                 openOffer.isBsqSwapOfferHasMissingFunds() ||
                 cannotActivateOffer(openOffer.getOffer());

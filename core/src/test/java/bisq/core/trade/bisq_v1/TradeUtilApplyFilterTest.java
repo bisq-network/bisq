@@ -165,6 +165,22 @@ public class TradeUtilApplyFilterTest {
         assertEquals(List.of("banned"), results);
     }
 
+    // Each user decides about the stop, so also the maker fails the swap
+    @Test
+    void aBsqSwapFailsWhileBsqSwapsAreStopped() {
+        when(filterPolicyService.isBsqSwapDisabled()).thenReturn(true);
+        BsqSwapTrade bsqSwapTrade = mock(BsqSwapTrade.class);
+        when(bsqSwapTrade.getId()).thenReturn("trade-id");
+        when(bsqSwapTrade.getOffer()).thenReturn(mock(Offer.class));
+        List<String> results = new ArrayList<>();
+
+        TradeUtil.applyFilter(bsqSwapTrade, filterPolicyService, PEER, null, () -> results.add("complete"),
+                errorMessage -> results.add("stopped"));
+
+        assertEquals(List.of("stopped"), results);
+        assertEquals(List.of(), apply(trade(NOT_LOCKED)));
+    }
+
     private Trade trade(Trade.State state) {
         return trade(state, false);
     }
