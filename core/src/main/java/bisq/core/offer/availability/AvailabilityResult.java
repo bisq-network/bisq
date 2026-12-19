@@ -33,7 +33,8 @@ public enum AvailabilityResult {
     UNCONF_TX_LIMIT_HIT("Cannot take offer because you have too many unconfirmed transactions at this moment"),
     MAKER_DENIED_API_USER("Cannot take offer because maker is api user"),
     PRICE_CHECK_FAILED("Cannot take offer because trade price check failed"),
-    INVALID_SNAPSHOT_HEIGHT("Cannot take offer because snapshot height does not match. Probably your DAO data are not synced.");
+    INVALID_SNAPSHOT_HEIGHT("Cannot take offer because snapshot height does not match. Probably your DAO data are not synced."),
+    NEW_TRADES_STOPPED("Cannot take offer because the maker does not start new trades at the moment");
 
     @Getter
     private final String description;

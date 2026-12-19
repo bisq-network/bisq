@@ -29,6 +29,7 @@ import bisq.core.dao.state.DaoStateService;
 import bisq.core.dao.state.model.blockchain.Block;
 import bisq.core.exceptions.TradePriceOutOfToleranceException;
 import bisq.core.filter.FilterManager;
+import bisq.core.filter.FilterPolicyService;
 import bisq.core.locale.Res;
 import bisq.core.offer.availability.AvailabilityResult;
 import bisq.core.offer.availability.DisputeAgentSelection;
@@ -84,6 +85,8 @@ import org.bitcoinj.core.Coin;
 
 import javax.inject.Inject;
 
+import com.google.common.annotations.VisibleForTesting;
+
 import javafx.beans.InvalidationListener;
 
 import javafx.collections.FXCollections;
@@ -137,6 +140,7 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
     private final RefundAgentManager refundAgentManager;
     private final DaoFacade daoFacade;
     private final FilterManager filterManager;
+    private final FilterPolicyService filterPolicyService;
     private final BtcFeeReceiverService btcFeeReceiverService;
     private final DelayedPayoutTxReceiverService delayedPayoutTxReceiverService;
     private final Broadcaster broadcaster;
@@ -145,6 +149,7 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
     private final Map<String, OpenOffer> offersToBeEdited = new HashMap<>();
     private final TradableList<OpenOffer> openOffers = new TradableList<>();
     private boolean stopped;
+    private boolean newTradesStopped;
     private Timer periodicRepublishOffersTimer, periodicRefreshOffersTimer, retryRepublishOffersTimer,
             handleOffersWithInvalidPriceTimer;
     @Setter
@@ -182,6 +187,7 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
                             RefundAgentManager refundAgentManager,
                             DaoFacade daoFacade,
                             FilterManager filterManager,
+                            FilterPolicyService filterPolicyService,
                             BtcFeeReceiverService btcFeeReceiverService,
                             DelayedPayoutTxReceiverService delayedPayoutTxReceiverService,
                             Broadcaster broadcaster,
@@ -204,6 +210,7 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
         this.refundAgentManager = refundAgentManager;
         this.daoFacade = daoFacade;
         this.filterManager = filterManager;
+        this.filterPolicyService = filterPolicyService;
         this.btcFeeReceiverService = btcFeeReceiverService;
         this.delayedPayoutTxReceiverService = delayedPayoutTxReceiverService;
         this.broadcaster = broadcaster;
@@ -249,6 +256,8 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
     public void onAllServicesInitialized() {
         p2PService.addDecryptedDirectMessageListener(this);
         daoStateService.addDaoStateListener(this);
+        newTradesStopped = isNewTradeStopped();
+        filterPolicyService.addListener(this::onPolicyChanged);
 
         if (p2PService.isBootstrapped()) {
             onBootstrapComplete();
@@ -269,6 +278,21 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
                                 .ifPresent(errorMsg -> invalidOffers.add(new Tuple2<>(openOffer, errorMsg))));
 
         startInvalidPriceCheck();
+    }
+
+    // A stopped node neither publishes nor refreshes its offers, so they have expired at the other nodes
+    @VisibleForTesting
+    void onPolicyChanged() {
+        boolean wasStopped = newTradesStopped;
+        newTradesStopped = isNewTradeStopped();
+        if (wasStopped && !newTradesStopped) {
+            republishOffers();
+        }
+    }
+
+    // See docs/specifications/offer/new-trade-stops.md
+    private boolean isNewTradeStopped() {
+        return filterPolicyService.requireUpdateToNewVersionForTrading();
     }
 
     // Initial run after a short delay (covers the no-internet case where the feed never ticks)
@@ -505,6 +529,14 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
             return;
         }
 
+        // The offer book would refuse the offer after the maker fee is paid
+        if (isNewTradeStopped()) {
+            String errorMessage = Res.get("popup.warning.mandatoryUpdate.trading");
+            offer.setErrorMessage(errorMessage);
+            errorMessageHandler.handleErrorMessage(errorMessage);
+            return;
+        }
+
         int numClones = getOpenOffersByMakerFeeTxId(offer.getOfferFeePaymentTxId()).size();
         if (numClones >= 10) {
             errorMessageHandler.handleErrorMessage("Cannot create offer because maximum number of 10 cloned offers with shared maker fee is reached.");
@@ -717,7 +749,14 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
                                     ErrorMessageHandler errorMessageHandler) {
         if (offersToBeEdited.containsKey(openOffer.getId())) {
             offersToBeEdited.remove(openOffer.getId());
-            if (originalState.equals(OpenOffer.State.AVAILABLE)) {
+            if (originalState.equals(OpenOffer.State.AVAILABLE) && isNewTradeStopped() &&
+                    !cannotActivateOffer(openOffer.getOffer())) {
+                // Activation is refused while stopped, but the offer was available before, so it is published again
+                // when the stop ends. A clone which the user has activated meanwhile keeps it deactivated, as below.
+                openOffer.setState(OpenOffer.State.AVAILABLE);
+                requestPersistence();
+                resultHandler.handleResult();
+            } else if (originalState.equals(OpenOffer.State.AVAILABLE)) {
                 activateOpenOffer(openOffer, resultHandler, errorMessageHandler);
             } else {
                 resultHandler.handleResult();
@@ -1006,6 +1045,11 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
         // A take offer request would be ignored, so we answer as for a reserved offer
         if (takeOfferHandshakePending.test(openOffer.getId())) {
             return new AvailabilityCheckResult(AvailabilityResult.OFFER_TAKEN, null, null);
+        }
+
+        // The first step of the trade would fail. Other nodes show the offer until it expires.
+        if (isNewTradeStopped()) {
+            return new AvailabilityCheckResult(AvailabilityResult.NEW_TRADES_STOPPED, null, null);
         }
 
         Offer offer = openOffer.getOffer();
@@ -1446,7 +1490,8 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
     }
 
     private boolean preventedFromPublishing(OpenOffer openOffer) {
-        return openOffer.isDeactivated() ||
+        return isNewTradeStopped() ||
+                openOffer.isDeactivated() ||
                 openOffer.isBsqSwapOfferHasMissingFunds() ||
                 cannotActivateOffer(openOffer.getOffer());
     }
