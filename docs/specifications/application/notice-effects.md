@@ -64,6 +64,10 @@ are accepted is defined in [notice-decisions.md](notice-decisions.md).
    options, so that the bans of the filter of the last start stay in place until then.
    - If the user withdraws an answer or a newer notice lifts a ban meanwhile, the node removes only an
      entry which it has added since the start. An older one can also be a ban of the filter.
+   - The node knows it when it holds a filter, or when it has received the initial data of another node
+     which contains none. If it has already given up on the seed nodes when that data arrives, it knows
+     it from the next start at which a seed node answers. A node whose bans cover every seed node
+     requests no data at its start and usually does not learn it.
 
 ## Reasons
 

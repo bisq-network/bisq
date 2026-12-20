@@ -113,6 +113,10 @@ public class P2PService implements SetupListener, MessageListener, ConnectionLis
 
     private final Subscription networkReadySubscription;
     private boolean isBootstrapped;
+    // For services which start later, as a listener which they add is not called any more. The node can be bootstrapped
+    // without the data if no seed node is available.
+    @Getter
+    private boolean initialDataReceived;
     private final KeepAliveManager keepAliveManager;
     private final Socks5ProxyProvider socks5ProxyProvider;
 
@@ -328,6 +332,7 @@ public class P2PService implements SetupListener, MessageListener, ConnectionLis
 
     @Override
     public void onDataReceived() {
+        initialDataReceived = true;
         applyIsBootstrapped(P2PServiceListener::onDataReceived);
 
     }

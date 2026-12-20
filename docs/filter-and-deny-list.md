@@ -55,6 +55,19 @@ The node then treats every filter as with `--ignoreNetworkFilter=true` (see belo
 relays filters, so older versions keep applying them until they are updated. The filter stays on until the
 maintainers decide otherwise; publishing an empty filter is the other way to end its effect, also for older versions.
 
+A filter is empty for older versions only without the legacy fields which the window copies (see above). The window
+copies none if the node has no active filter and its data directory has published none. Both ways to get there start
+with empty fields, and the window takes payment accounts as plain account data only, not as hashes: the account bans
+of the filter end unless their plain account data is entered again. So first note the values which are to stay, and
+take the hashed account bans over into the deny-list, where they apply from the release which carries them (see
+"Adding a payment account ban to the deny-list"). Then the key holder whose data directory published the active
+filter removes it with "Remove filter", which also deletes the plain account data stored there, enters the values
+which are to stay and publishes at once: no filter applies in between, and a node which starts then warns its user
+(see below). Or a key holder publishes from a new data directory which runs with `--ignoreNetworkFilter=true`.
+
+Do not end the filter by removing it without a new one. A mainnet node of this version which receives no filter
+warns its user at every start that this is unexpected, as long as the release has not turned the filter off.
+
 Only one active network filter is used. `FilterManager` accepts signed filters from trusted developer keys, rejects signatures that do not verify, rejects filters too far in the future, and prefers the newest valid filter by creation date, whichever trusted key signed it.
 
 Some filter node settings are persisted into the local options file because they must be available before the next P2P or wallet startup:

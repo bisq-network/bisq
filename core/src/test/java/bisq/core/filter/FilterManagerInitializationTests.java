@@ -249,5 +249,12 @@ public class FilterManagerInitializationTests {
 
         assertEquals(List.of("bannedSeedNodes=notice-seed.onion:8000"),
                 Files.readString(configFilePath).lines().toList());
+
+        // Usually the node has received the data before the services start, so it does not call the listener any more
+        Files.writeString(configFilePath, "bannedSeedNodes=filter-seed.onion:8000\n");
+        doReturn(true).when(p2PService).isInitialDataReceived();
+        filterManager.onAllServicesInitialized();
+        assertEquals(List.of("bannedSeedNodes=notice-seed.onion:8000"),
+                Files.readString(configFilePath).lines().toList());
     }
 }

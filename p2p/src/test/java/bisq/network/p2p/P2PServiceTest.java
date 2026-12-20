@@ -56,6 +56,7 @@ import javax.annotation.Nullable;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.same;
@@ -68,6 +69,19 @@ public class P2PServiceTest {
     private static final NodeAddress MY_NODE_ADDRESS = new NodeAddress("my.onion", 9999);
     private static final NodeAddress ENVELOPE_SENDER = new NodeAddress("sender.onion", 9999);
     private static final NodeAddress OTHER_SENDER = new NodeAddress("other.onion", 9999);
+
+    // Services which start when the node is bootstrapped cannot learn it from a listener
+    @Test
+    public void tellsWhetherTheInitialDataWasReceived() throws Exception {
+        P2PService p2PService = new DirectReceiveFixture(new MockPayload("msg"), ENVELOPE_SENDER, ENVELOPE_SENDER)
+                .p2PService;
+        p2PService.onNoSeedNodeAvailable();
+        assertTrue(p2PService.isBootstrapped());
+        assertFalse(p2PService.isInitialDataReceived());
+
+        p2PService.onDataReceived();
+        assertTrue(p2PService.isInitialDataReceived());
+    }
 
     @Test
     public void onMessageDispatchesDirectMessageWhenPayloadEnvelopeAndConnectionSendersMatch() throws Exception {
