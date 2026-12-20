@@ -32,7 +32,7 @@ class MobileNotificationServiceTest {
         }).when(ntfy).publish(anyString(), anyString(), anyString(), any(), anyBoolean(), anyBoolean());
         relay = mock(HttpClient.class);
         service = new MobileNotificationService(preferences, mock(MobileMessageEncryption.class),
-                mock(MobileNotificationValidator.class), new MobileModel(), relay, ntfy, false);
+                mock(MobileNotificationValidator.class), new MobileModel(), relay, ntfy, false, false);
         when(preferences.isUseNtfyNotifications()).thenReturn(true);
         when(preferences.getNtfyServerUrl()).thenReturn("http://localhost:8080");
         when(preferences.getNtfyTopic()).thenReturn("bisq");

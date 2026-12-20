@@ -50,7 +50,7 @@ class HttpClientImplSensitiveTest {
             client.setBaseUrl(baseUrl + "/error");
             IOException error = assertThrows(IOException.class, () ->
                     client.post("private-trade-123", "Authorization", "Bearer tk_private"));
-            assertEquals("Sensitive HTTP request failed", error.getMessage());
+            assertEquals("Sensitive HTTP request failed (HTTP 403)", error.getMessage());
             assertNull(error.getCause());
             String logs = appender.list.stream().map(ILoggingEvent::getFormattedMessage)
                     .reduce("", (a, b) -> a + "\n" + b);

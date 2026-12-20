@@ -72,6 +72,7 @@ public class MobileNotificationService {
     private final MobileNotificationValidator mobileNotificationValidator;
     private final HttpClient httpClient;
     private final NtfyNotificationService ntfyNotificationService;
+    private final boolean allowLanForHttpRequests;
 
     private final ListeningExecutorService executorService = Utilities.getListeningExecutorService(
             "MobileNotificationService", 10, 15, 10 * 60);
@@ -96,12 +97,14 @@ public class MobileNotificationService {
                                      MobileModel mobileModel,
                                      HttpClient httpClient,
                                      NtfyNotificationService ntfyNotificationService,
-                                     @Named(Config.USE_LOCALHOST_FOR_P2P) boolean useLocalHost) {
+                                     @Named(Config.USE_LOCALHOST_FOR_P2P) boolean useLocalHost,
+                                     @Named(Config.ALLOW_LAN_FOR_HTTP_REQUESTS) boolean allowLanForHttpRequests) {
         this.preferences = preferences;
         this.mobileMessageEncryption = mobileMessageEncryption;
         this.mobileNotificationValidator = mobileNotificationValidator;
         this.httpClient = httpClient;
         this.ntfyNotificationService = ntfyNotificationService;
+        this.allowLanForHttpRequests = allowLanForHttpRequests;
         this.mobileModel = mobileModel;
 
         // httpClient.setBaseUrl(useLocalHost ? DEV_URL_LOCALHOST : URL);
@@ -245,7 +248,8 @@ public class MobileNotificationService {
             return setupConfirmationSent;
         try {
             NtfyNotificationService.validate(preferences.getNtfyServerUrl(), preferences.getNtfyTopic(),
-                    preferences.getNtfyAccessToken(), preferences.isNtfyAllowInsecureLan());
+                    preferences.getNtfyAccessToken(),
+                    preferences.isNtfyAllowInsecureLan() || allowLanForHttpRequests);
             return true;
         } catch (IllegalArgumentException e) {
             return false;
@@ -263,7 +267,7 @@ public class MobileNotificationService {
         String topic = preferences.getNtfyTopic();
         String accessToken = preferences.getNtfyAccessToken();
         boolean includeDetails = preferences.isNtfyIncludeDetails();
-        boolean allowInsecureLan = preferences.isNtfyAllowInsecureLan();
+        boolean allowInsecureLan = preferences.isNtfyAllowInsecureLan() || allowLanForHttpRequests;
         NtfyNotificationService.validate(serverUrl, topic, accessToken, allowInsecureLan);
         ListenableFuture<String> future = executorService.submit(() ->
                 ntfyNotificationService.publish(serverUrl, topic, accessToken, message, includeDetails, allowInsecureLan));
@@ -275,7 +279,8 @@ public class MobileNotificationService {
 
             @Override
             public void onFailure(@NotNull Throwable throwable) {
-                UserThread.execute(() -> errorHandler.accept(new Exception("ntfy delivery failed")));
+                UserThread.execute(() -> errorHandler.accept(
+                        new Exception("ntfy delivery failed: " + throwable.getMessage())));
             }
         }, MoreExecutors.directExecutor());
     }

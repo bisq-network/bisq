@@ -107,10 +107,11 @@ public class HttpClientImpl implements HttpClient {
     // estimators, mempool/explorer JSON, or XMR proof endpoints. A larger cap
     // just widens the memory-exhaustion window without enabling any real use.
     static final long MAX_RESPONSE_BYTES = 512L * 1024;
+    static final String SENSITIVE_FAILURE_MSG = "Sensitive HTTP request failed";
 
     @Nullable
     private final Socks5ProxyProvider socks5ProxyProvider;
-    private final boolean allowLanForHttpRequests;
+    private volatile boolean allowLanForHttpRequests;
     private final boolean allowClearnetHttpRequests;
     @Nullable
     private volatile HttpURLConnection connection;
@@ -121,6 +122,8 @@ public class HttpClientImpl implements HttpClient {
     private volatile String baseUrl;
     private volatile boolean ignoreSocks5Proxy;
     private volatile boolean sensitive;
+    @Nullable
+    private volatile String contentType;
     @Getter
     private final String uid;
     private final AtomicBoolean hasPendingRequest = new AtomicBoolean(false);
@@ -168,6 +171,16 @@ public class HttpClientImpl implements HttpClient {
     @Override
     public void setSensitive(boolean sensitive) {
         this.sensitive = sensitive;
+    }
+
+    @Override
+    public void setAllowLanForHttpRequests(boolean allowLanForHttpRequests) {
+        this.allowLanForHttpRequests = allowLanForHttpRequests;
+    }
+
+    @Override
+    public void setContentType(@Nullable String contentType) {
+        this.contentType = contentType;
     }
 
     @Override
@@ -276,10 +289,11 @@ public class HttpClientImpl implements HttpClient {
             }
 
             throw new IOException("No SOCKS5 proxy available, refusing to send "
-                    + httpMethod + " to non-local " + baseUrl);
+                    + httpMethod + " to non-local " + (sensitive ? "[redacted]" : baseUrl));
         } catch (IOException e) {
             if (sensitive)
-                throw new IOException("Sensitive HTTP request failed");
+                throw e.getMessage() != null && e.getMessage().startsWith(SENSITIVE_FAILURE_MSG)
+                        ? e : new IOException(SENSITIVE_FAILURE_MSG);
             throw e;
         } finally {
             hasPendingRequest.set(false);
@@ -306,6 +320,9 @@ public class HttpClientImpl implements HttpClient {
             conn.setConnectTimeout((int) TimeUnit.SECONDS.toMillis(CONNECT_TIMEOUT_SEC));
             conn.setReadTimeout((int) TimeUnit.SECONDS.toMillis(READ_TIMEOUT_SEC));
             conn.setRequestProperty("User-Agent", "bisq/" + Version.VERSION);
+            if (contentType != null) {
+                conn.setRequestProperty("Content-Type", contentType);
+            }
             if (headerKey != null && headerValue != null) {
                 conn.setRequestProperty(headerKey, headerValue);
             }
@@ -349,7 +366,7 @@ public class HttpClientImpl implements HttpClient {
         } catch (Exception e) {
             // HttpException ends up here too; callers retrieve it via getCause().
             if (sensitive)
-                throw new IOException("Sensitive HTTP request failed");
+                throw sensitiveFailure(e);
             throw new IOException("Direct request to " + baseUrl + " failed: " + rootCauseMessage(e), e);
         } finally {
             HttpURLConnection c = connection;
@@ -455,7 +472,7 @@ public class HttpClientImpl implements HttpClient {
         } catch (Exception e) {
             // HttpException ends up here too; callers retrieve it via getCause().
             if (sensitive)
-                throw new IOException("Sensitive HTTP request failed");
+                throw sensitiveFailure(e);
             throw new IOException("Request via SOCKS proxy to " + baseUrl + " failed: " + rootCauseMessage(e), e);
         } finally {
             CloseableHttpClient client = closeableHttpClient;
@@ -476,7 +493,10 @@ public class HttpClientImpl implements HttpClient {
                 return new HttpGet(baseUrl + param);
             case POST:
                 HttpPost httpPost = new HttpPost(baseUrl);
-                HttpEntity httpEntity = new StringEntity(param, StandardCharsets.UTF_8);
+                StringEntity httpEntity = new StringEntity(param, StandardCharsets.UTF_8);
+                if (contentType != null) {
+                    httpEntity.setContentType(contentType);
+                }
                 httpPost.setEntity(httpEntity);
                 return httpPost;
 
@@ -508,6 +528,15 @@ public class HttpClientImpl implements HttpClient {
                 instanceof UserPasswordAuthentication userPasswordAuthentication ?
                 Optional.of(userPasswordAuthentication.getUser()) :
                 Optional.empty();
+    }
+
+    private static IOException sensitiveFailure(Exception e) {
+        // Keep the HTTP status code so callers can tell a rejected request
+        // (e.g. a bad token) from an unreachable server without leaking the
+        // URL, payload or response body.
+        if (e instanceof HttpException)
+            return new IOException(SENSITIVE_FAILURE_MSG + " (HTTP " + ((HttpException) e).getResponseCode() + ")");
+        return new IOException(SENSITIVE_FAILURE_MSG);
     }
 
     static boolean isSuccess(int statusCode) {

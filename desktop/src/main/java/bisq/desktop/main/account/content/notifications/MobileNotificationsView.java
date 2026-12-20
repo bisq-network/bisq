@@ -53,10 +53,12 @@ import bisq.core.util.validation.FiatPriceValidator;
 import bisq.core.util.validation.InputValidator;
 
 import bisq.common.UserThread;
+import bisq.common.config.Config;
 import bisq.common.util.Tuple2;
 import bisq.common.util.Tuple3;
 
 import javax.inject.Inject;
+import javax.inject.Named;
 
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
@@ -90,6 +92,7 @@ public class MobileNotificationsView extends ActivatableView<GridPane, Void> {
     private final PriceFeedService priceFeedService;
     private final MarketAlerts marketAlerts;
     private final MobileNotificationService mobileNotificationService;
+    private final boolean allowLanForHttpRequests;
 
     private ComboBox<String> backendComboBox;
     private InputTextField ntfyServerUrlField, ntfyTopicField;
@@ -128,13 +131,15 @@ public class MobileNotificationsView extends ActivatableView<GridPane, Void> {
                                     User user,
                                     PriceFeedService priceFeedService,
                                     MarketAlerts marketAlerts,
-                                    MobileNotificationService mobileNotificationService) {
+                                    MobileNotificationService mobileNotificationService,
+                                    @Named(Config.ALLOW_LAN_FOR_HTTP_REQUESTS) boolean allowLanForHttpRequests) {
         super();
         this.preferences = preferences;
         this.user = user;
         this.priceFeedService = priceFeedService;
         this.marketAlerts = marketAlerts;
         this.mobileNotificationService = mobileNotificationService;
+        this.allowLanForHttpRequests = allowLanForHttpRequests;
     }
 
     @Override
@@ -619,7 +624,8 @@ public class MobileNotificationsView extends ActivatableView<GridPane, Void> {
         String topic = ntfyTopicField.getText().strip();
         String token = ntfyAccessTokenField.getText().strip();
         try {
-            NtfyNotificationService.validate(url, topic, token, ntfyAllowInsecureLanToggle.isSelected());
+            NtfyNotificationService.validate(url, topic, token,
+                    ntfyAllowInsecureLanToggle.isSelected() || allowLanForHttpRequests);
         } catch (IllegalArgumentException e) {
             new Popup().warning(Res.get("account.notifications.ntfy.invalid")).show();
             return false;

@@ -28,6 +28,10 @@ public interface HttpClient {
 
     void setSensitive(boolean sensitive);
 
+    void setAllowLanForHttpRequests(boolean allowLanForHttpRequests);
+
+    void setContentType(@Nullable String contentType);
+
     String get(String param,
                @Nullable String headerKey,
                @Nullable String headerValue) throws IOException;

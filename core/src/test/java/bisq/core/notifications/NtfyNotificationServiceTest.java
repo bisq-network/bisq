@@ -24,7 +24,7 @@ class NtfyNotificationServiceTest {
     @Test
     void publishesTitleAndMessageWithBearerToken() throws Exception {
         HttpClient client = mock(HttpClient.class);
-        NtfyNotificationService service = new NtfyNotificationService(client);
+        NtfyNotificationService service = new NtfyNotificationService(client, false);
         service.publish("http://localhost:8080", "bisq-trades", "tk_test",
                 new MobileMessage("Trade update", "Payment received", MobileMessageType.TRADE), true, false);
         verify(client).setBaseUrl("http://localhost:8080/");
@@ -40,7 +40,7 @@ class NtfyNotificationServiceTest {
     @Test
     void supportsAnonymousPublishingAndServerPath() throws Exception {
         HttpClient client = mock(HttpClient.class);
-        new NtfyNotificationService(client).publish("http://localhost:8080/ntfy/", "bisq", "",
+        new NtfyNotificationService(client, false).publish("http://localhost:8080/ntfy/", "bisq", "",
                 new MobileMessage("Bisq", "Test", MobileMessageType.TRADE), false, false);
         verify(client).setBaseUrl("http://localhost:8080/ntfy/");
         verify(client).post(anyString(), eq("Authorization"), isNull());
@@ -49,7 +49,7 @@ class NtfyNotificationServiceTest {
     @Test
     void genericPayloadDoesNotIncludeTradeDetails() throws Exception {
         HttpClient client = mock(HttpClient.class);
-        new NtfyNotificationService(client).publish("http://localhost:8080", "bisq", "tk_secret",
+        new NtfyNotificationService(client, false).publish("http://localhost:8080", "bisq", "tk_secret",
                 new MobileMessage("Payment received", "Trade private-id-123", MobileMessageType.TRADE), false, false);
         ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
         verify(client).post(body.capture(), eq("Authorization"), eq("Bearer tk_secret"));
@@ -79,7 +79,7 @@ class NtfyNotificationServiceTest {
     @Test
     void rejectsInvalidConfigurationBeforeMakingRequests() {
         HttpClient client = mock(HttpClient.class);
-        var service = new NtfyNotificationService(client);
+        var service = new NtfyNotificationService(client, false);
         for (String url : new String[]{"", "file:///tmp/ntfy", "http://user:pass@localhost", "http://localhost/?a=b"})
             assertThrows(IllegalArgumentException.class, () ->
                     service.publish(url, "bisq", "", new MobileMessage("", "", MobileMessageType.TRADE), false, false));
@@ -89,6 +89,7 @@ class NtfyNotificationServiceTest {
         assertThrows(IllegalArgumentException.class, () ->
                 NtfyNotificationService.validate("http://localhost", "bisq", "token\r\nHeader: value", false));
         verify(client).setSensitive(true);
+        verify(client).setContentType("application/json");
         verifyNoMoreInteractions(client);
     }
 }
