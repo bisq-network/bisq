@@ -804,6 +804,10 @@ public abstract class MutableOfferDataModel extends OfferDataModel implements Bs
                 GUIUtil.canStartNewTradeOrShowPopup(openOfferManager, false);
     }
 
+    boolean isNewTradeStopped() {
+        return openOfferManager.getNewTradeStopReason(false).isPresent();
+    }
+
     public boolean isMinBuyerSecurityDeposit() {
         return !getBuyerSecurityDepositAsCoin().isGreaterThan(Restrictions.getMinBuyerSecurityDepositAsCoin());
     }

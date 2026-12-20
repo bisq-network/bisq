@@ -32,6 +32,14 @@ public class AddToOfferBook extends Task<PlaceOfferModel> {
     protected void run() {
         try {
             runInterceptHook();
+
+            // A stop can begin while the maker fee transaction is broadcast. The fee is paid, so we keep the offer, and
+            // the OpenOfferManager publishes it when the stop ends.
+            if (model.getOfferBookService().isPublicationStopped(model.getOffer())) {
+                complete();
+                return;
+            }
+
             model.getOfferBookService().addOffer(model.getOffer(),
                     () -> {
                         model.setOfferAddedToOfferBook(true);

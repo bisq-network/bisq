@@ -23,6 +23,7 @@ import static bisq.core.offer.OfferMaker.btcUsdOffer;
 import static com.natpryce.makeiteasy.MakeItEasy.make;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
@@ -63,10 +64,12 @@ public class OfferBookServiceTest {
 
         assertEquals(Res.get("offerbook.warning.bsqSwapsStopped"), addError.get());
         assertEquals(Res.get("offerbook.warning.bsqSwapsStopped"), refreshError.get());
+        assertTrue(service.isPublicationStopped(bsqSwapOffer));
         verify(p2PService, never()).addProtectedStorageEntry(any());
         verify(p2PService, never()).refreshTTL(any());
 
         Offer bisqV1Offer = make(btcUsdOffer);
+        assertFalse(service.isPublicationStopped(bisqV1Offer));
         service.addOffer(bisqV1Offer, () -> {
         }, error -> {
         });
@@ -141,6 +144,7 @@ public class OfferBookServiceTest {
 
         assertEquals(Res.get("popup.warning.mandatoryUpdate.trading"), addError.get());
         assertEquals(Res.get("popup.warning.mandatoryUpdate.trading"), refreshError.get());
+        assertTrue(service.isPublicationStopped(make(btcUsdOffer)));
         verify(p2PService, never()).addProtectedStorageEntry(any());
         verify(p2PService, never()).refreshTTL(any());
     }
@@ -159,6 +163,7 @@ public class OfferBookServiceTest {
 
         assertEquals(Res.get("popup.warning.newTradesPaused"), addError.get());
         assertEquals(Res.get("popup.warning.newTradesPaused"), refreshError.get());
+        assertTrue(service.isPublicationStopped(make(btcUsdOffer)));
         verify(p2PService, never()).addProtectedStorageEntry(any());
         verify(p2PService, never()).refreshTTL(any());
     }
