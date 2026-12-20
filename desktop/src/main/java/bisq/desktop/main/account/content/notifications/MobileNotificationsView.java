@@ -82,6 +82,7 @@ import javafx.util.StringConverter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.RejectedExecutionException;
 
 import static bisq.desktop.util.FormBuilder.*;
 
@@ -170,15 +171,21 @@ public class MobileNotificationsView extends ActivatableView<GridPane, Void> {
             if (saveNtfySettings() && !ntfyTestPending) {
                 ntfyTestPending = true;
                 updateBackendFields();
-                mobileNotificationService.sendNtfyTestMessage(result -> {
-                    ntfyTestPending = false;
-                    updateBackendFields();
-                    new Popup().feedback(Res.get("account.notifications.ntfy.testSuccess")).show();
-                }, error -> {
+                try {
+                    mobileNotificationService.sendNtfyTestMessage(result -> {
+                        ntfyTestPending = false;
+                        updateBackendFields();
+                        new Popup().feedback(Res.get("account.notifications.ntfy.testSuccess")).show();
+                    }, error -> {
+                        ntfyTestPending = false;
+                        updateBackendFields();
+                        new Popup().error(Res.get("account.notifications.ntfy.testFailure")).show();
+                    });
+                } catch (RejectedExecutionException | IllegalArgumentException ex) {
                     ntfyTestPending = false;
                     updateBackendFields();
                     new Popup().error(Res.get("account.notifications.ntfy.testFailure")).show();
-                });
+                }
             }
         });
 
