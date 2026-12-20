@@ -43,7 +43,7 @@ are accepted is defined in [notice-decisions.md](notice-decisions.md).
 5. An accepted mediator or refund agent of a node notice is not selected for new trades. An accepted
    seed node or Bitcoin node is avoided from the next start, as the node selects them before it
    receives notices, unless the command line of that start sets the ban option, see rule 8. An
-   accepted price relay node is avoided at once.
+   accepted price relay node is avoided from the next request of prices, unless no other one is left.
 6. A change of the network filter, of a notice or of a decision takes effect without a restart, with
    two exceptions: the seed nodes and Bitcoin nodes of rule 5, and the end of a stop of the
    auto-confirmation for the open trades whose proof was already sent, which it checks again only

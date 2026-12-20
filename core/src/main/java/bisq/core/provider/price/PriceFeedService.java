@@ -166,6 +166,12 @@ public class PriceFeedService {
         if (shutDownRequested)
             return;
 
+        // A ban of price relay nodes selects another node. A pending request still needs its provider, as its failure
+        // starts a retry only if the provider is the current one.
+        String baseUrl = priceFeedNodeAddressProvider.getBaseUrl();
+        if (!httpClient.hasPendingRequest() && !baseUrl.isEmpty() && !baseUrl.equals(priceProvider.getBaseUrl()))
+            priceProvider = new PriceProvider(httpClient, baseUrl);
+
         if (requestTs == 0)
             log.debug("request from provider {}",
                     priceFeedNodeAddressProvider.getBaseUrl());
