@@ -2,7 +2,9 @@ package bisq.common.config;
 
 import java.io.File;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.io.PrintWriter;
+import java.io.UncheckedIOException;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -10,6 +12,7 @@ import org.junit.jupiter.api.Test;
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class ConfigFileEditorTests {
@@ -116,6 +119,49 @@ public class ConfigFileEditorTests {
         assertTrue(file.delete());
         editor.clearOption("opt1");
         assertFalse(file.exists());
+    }
+
+    @Test
+    public void whenAWriteFails_thenSetOptionAndClearOptionThrow() {
+        writer.println("opt1=val1");
+        writer.println("opt2=val2");
+        writer.flush();
+        ConfigFileEditor failingEditor = new ConfigFileEditor(file) {
+            @Override
+            PrintWriter newWriter() {
+                return new PrintWriter(new OutputStream() {
+                    @Override
+                    public void write(int b) throws IOException {
+                        throw new IOException("No space left on device");
+                    }
+                });
+            }
+        };
+
+        assertThrows(UncheckedIOException.class, () -> failingEditor.setOption("opt3", "val3"));
+        assertThrows(UncheckedIOException.class, () -> failingEditor.clearOption("opt1"));
+    }
+
+    // A file system can report a failed write only when the file is closed
+    @Test
+    public void whenTheCloseFails_thenSetOptionThrows() {
+        ConfigFileEditor failingEditor = new ConfigFileEditor(file) {
+            @Override
+            PrintWriter newWriter() {
+                return new PrintWriter(new OutputStream() {
+                    @Override
+                    public void write(int b) {
+                    }
+
+                    @Override
+                    public void close() throws IOException {
+                        throw new IOException("Disk quota exceeded");
+                    }
+                });
+            }
+        };
+
+        assertThrows(UncheckedIOException.class, () -> failingEditor.setOption("opt1", "val1"));
     }
 
     // The file is emptied before it is written again, so a failure in between would lose its content

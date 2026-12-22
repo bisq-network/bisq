@@ -80,16 +80,29 @@ public class ConfigFileEditor {
         if (newLines.equals(lines))
             return;
 
-        try (PrintWriter writer = newWriter()) {
-            newLines.forEach(writer::println);
+        PrintWriter writer;
+        try {
+            writer = newWriter();
         } catch (FileNotFoundException ex) {
             throw new UncheckedIOException(ex);
         }
+        try (writer) {
+            newLines.forEach(writer::println);
+        }
+        // After the close, as a file system can report a failed write only then
+        checkWritten(writer);
     }
 
     @VisibleForTesting
     PrintWriter newWriter() throws FileNotFoundException {
         return new PrintWriter(file);
+    }
+
+    // A PrintWriter does not throw if a write fails, for example on a full disk
+    private void checkWritten(PrintWriter writer) {
+        if (writer.checkError()) {
+            throw new UncheckedIOException(new IOException("Config file " + file + " could not be written"));
+        }
     }
 
     private void tryCreate(File file) {
