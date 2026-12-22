@@ -6,7 +6,10 @@ import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.UncheckedIOException;
 
+import java.util.ArrayList;
 import java.util.List;
+
+import com.google.common.annotations.VisibleForTesting;
 
 import org.slf4j.LoggerFactory;
 
@@ -31,28 +34,26 @@ public class ConfigFileEditor {
     public void setOption(String name, String arg) {
         tryCreate(file);
         List<String> lines = reader.getLines();
-        try (PrintWriter writer = new PrintWriter(file)) {
-            boolean fileAlreadyContainsTargetOption = false;
-            for (String line : lines) {
-                if (ConfigFileOption.isOption(line)) {
-                    ConfigFileOption existingOption = ConfigFileOption.parse(line);
-                    if (existingOption.name.equals(name)) {
-                        fileAlreadyContainsTargetOption = true;
-                        if (!existingOption.arg.equals(arg)) {
-                            ConfigFileOption newOption = new ConfigFileOption(name, arg);
-                            writer.println(newOption);
-                            log.warn("Overwrote existing config file option '{}' as '{}'", existingOption, newOption);
-                            continue;
-                        }
+        List<String> newLines = new ArrayList<>();
+        boolean fileAlreadyContainsTargetOption = false;
+        for (String line : lines) {
+            if (ConfigFileOption.isOption(line)) {
+                ConfigFileOption existingOption = ConfigFileOption.parse(line);
+                if (existingOption.name.equals(name)) {
+                    fileAlreadyContainsTargetOption = true;
+                    if (!existingOption.arg.equals(arg)) {
+                        ConfigFileOption newOption = new ConfigFileOption(name, arg);
+                        newLines.add(newOption.toString());
+                        log.warn("Overwrote existing config file option '{}' as '{}'", existingOption, newOption);
+                        continue;
                     }
                 }
-                writer.println(line);
             }
-            if (!fileAlreadyContainsTargetOption)
-                writer.println(new ConfigFileOption(name, arg));
-        } catch (FileNotFoundException ex) {
-            throw new UncheckedIOException(ex);
+            newLines.add(line);
         }
+        if (!fileAlreadyContainsTargetOption)
+            newLines.add(new ConfigFileOption(name, arg).toString());
+        write(lines, newLines);
     }
 
     public void clearOption(String name) {
@@ -60,20 +61,35 @@ public class ConfigFileEditor {
             return;
 
         List<String> lines = reader.getLines();
-        try (PrintWriter writer = new PrintWriter(file)) {
-            for (String line : lines) {
-                if (ConfigFileOption.isOption(line)) {
-                    ConfigFileOption option = ConfigFileOption.parse(line);
-                    if (option.name.equals(name)) {
-                        log.debug("Cleared existing config file option '{}'", option);
-                        continue;
-                    }
+        List<String> newLines = new ArrayList<>();
+        for (String line : lines) {
+            if (ConfigFileOption.isOption(line)) {
+                ConfigFileOption option = ConfigFileOption.parse(line);
+                if (option.name.equals(name)) {
+                    log.debug("Cleared existing config file option '{}'", option);
+                    continue;
                 }
-                writer.println(line);
             }
+            newLines.add(line);
+        }
+        write(lines, newLines);
+    }
+
+    // The file is emptied before it is written again, so it is left alone if nothing changes
+    private void write(List<String> lines, List<String> newLines) {
+        if (newLines.equals(lines))
+            return;
+
+        try (PrintWriter writer = newWriter()) {
+            newLines.forEach(writer::println);
         } catch (FileNotFoundException ex) {
             throw new UncheckedIOException(ex);
         }
+    }
+
+    @VisibleForTesting
+    PrintWriter newWriter() throws FileNotFoundException {
+        return new PrintWriter(file);
     }
 
     private void tryCreate(File file) {

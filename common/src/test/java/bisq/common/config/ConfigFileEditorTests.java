@@ -117,4 +117,22 @@ public class ConfigFileEditorTests {
         editor.clearOption("opt1");
         assertFalse(file.exists());
     }
+
+    // The file is emptied before it is written again, so a failure in between would lose its content
+    @Test
+    public void whenNothingChanges_thenTheFileIsNotWritten() {
+        writer.println("opt1=val1");
+        writer.flush();
+        ConfigFileEditor editorWithoutWriter = new ConfigFileEditor(file) {
+            @Override
+            PrintWriter newWriter() {
+                throw new AssertionError("The file must not be written");
+            }
+        };
+
+        editorWithoutWriter.setOption("opt1", "val1");
+        editorWithoutWriter.clearOption("opt2");
+
+        assertThat(reader.getLines(), contains("opt1=val1"));
+    }
 }
