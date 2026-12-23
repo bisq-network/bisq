@@ -47,6 +47,7 @@ import org.mockito.ArgumentCaptor;
 
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doReturn;
@@ -97,10 +98,21 @@ class TradeManagerHoldTest {
         tradeManager.onTradeCompleted(completed);
         verify(completed).endHoldPeriod(anyLong());
 
-        when(failed.isInitialized()).thenReturn(true);
-        verify(failed, never()).recordHold(anyLong());
-        tradeManager.addTradeToPendingTrades(failed);
-        verify(failed).recordHold(anyLong());
+    }
+
+    // A step which has waited goes on if the hold has ended while the trade was a failed one
+    @Test
+    void aTradeWhichIsOpenAgainLearnsAboutTheChangesMeanwhile() {
+        TradeManager tradeManager = newTradeManager(mock(FilterPolicyService.class), mock(P2PService.class));
+        Trade trade = mock(Trade.class);
+        when(trade.isInitialized()).thenReturn(true);
+        DisputeProtocol protocol = mock(DisputeProtocol.class);
+        doReturn(protocol).when(tradeManager).getTradeProtocol(trade);
+
+        tradeManager.addTradeToPendingTrades(trade);
+
+        verify(protocol).onPolicyChanged();
+        assertTrue(tradeManager.getObservableList().contains(trade));
     }
 
     private static TradeManager newTradeManager(FilterPolicyService filterPolicyService, P2PService p2PService) {

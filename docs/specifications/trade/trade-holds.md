@@ -67,6 +67,8 @@ continues. What stops new trades is defined in
 
 8. When the hold ends, the node takes the steps which have waited. It takes no step for the user: a
    buyer reports the payment and a seller confirms it again.
+   A trade which the user moves back from the failed trades continues in the same way if the hold has
+   ended meanwhile.
 9. The auto-confirmation starts again after the hold with all its checks. It does not start if the
    user has turned it off or accepted its stop, or if the trade has moved on.
 10. A stored hold decides nothing: after a restart, the trade is on hold if the reason still applies.
