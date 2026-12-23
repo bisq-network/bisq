@@ -570,9 +570,12 @@ public class BuyerStep2View extends TradeStepView {
 
     @Override
     protected String getFirstHalfOverWarnText() {
-        return Res.get("portfolio.pending.step2_buyer.warn",
-                getCurrencyCode(trade),
-                model.getDateForOpenDispute());
+        // The text urges the buyer to pay
+        return trade.getHold()
+                .map(hold -> hold.getDescription(trade))
+                .orElseGet(() -> Res.get("portfolio.pending.step2_buyer.warn",
+                        getCurrencyCode(trade),
+                        model.getDateForOpenDispute()));
     }
 
     ///////////////////////////////////////////////////////////////////////////////////////////

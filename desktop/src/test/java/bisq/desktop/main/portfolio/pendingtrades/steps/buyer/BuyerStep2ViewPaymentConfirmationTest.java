@@ -22,6 +22,8 @@ import bisq.desktop.main.portfolio.pendingtrades.PendingTradesDataModel;
 import bisq.desktop.main.portfolio.pendingtrades.PendingTradesViewModel;
 
 import bisq.core.locale.Res;
+import bisq.core.offer.Offer;
+import bisq.core.payment.payload.PaymentMethod;
 import bisq.core.trade.bisq_v1.TradeHold;
 import bisq.core.trade.model.bisq_v1.Trade;
 import bisq.core.trade.protocol.Provider;
@@ -78,6 +80,7 @@ class BuyerStep2ViewPaymentConfirmationTest {
     private Trade trade;
     private ProcessModel processModel;
     private PendingTradesDataModel dataModel;
+    private PendingTradesViewModel model;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -105,7 +108,7 @@ class BuyerStep2ViewPaymentConfirmationTest {
         when(processModel.getProvider()).thenReturn(mock(Provider.class));
         when(processModel.isSellerPaymentAccountScreened()).thenReturn(true);
         dataModel = mock(PendingTradesDataModel.class);
-        PendingTradesViewModel model = mock(PendingTradesViewModel.class);
+        model = mock(PendingTradesViewModel.class);
         setField(model, "dataModel", dataModel);
         setField(view, "model", model);
         setField(view, "trade", trade);
@@ -172,6 +175,22 @@ class BuyerStep2ViewPaymentConfirmationTest {
         confirmPaymentStarted();
 
         verify(popups.constructed().get(0)).warning(Res.get("trade.hold.NOTICE_WAITS"));
+    }
+
+    // The panel next to the step shows this text in the second half of the trade period
+    @Test
+    void theInfoPanelDoesNotUrgeToPayDuringAHold() {
+        Offer offer = mock(Offer.class);
+        when(offer.getPaymentMethod()).thenReturn(PaymentMethod.SEPA);
+        when(offer.getCurrencyCode()).thenReturn("EUR");
+        when(trade.getOffer()).thenReturn(offer);
+        when(model.getDateForOpenDispute()).thenReturn("tomorrow");
+
+        when(trade.getHold()).thenReturn(Optional.of(TradeHold.NOTICE_WAITS));
+        assertEquals(Res.get("trade.hold.NOTICE_WAITS"), view.getFirstHalfOverWarnText());
+
+        when(trade.getHold()).thenReturn(Optional.empty());
+        assertEquals(Res.get("portfolio.pending.step2_buyer.warn", "EUR", "tomorrow"), view.getFirstHalfOverWarnText());
     }
 
     // The popup asks the user to send the payment

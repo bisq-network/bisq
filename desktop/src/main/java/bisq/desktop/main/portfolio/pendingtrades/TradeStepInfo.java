@@ -100,6 +100,13 @@ public class TradeStepInfo {
         this.periodOverWarnTextSupplier = periodOverWarnTextSupplier;
     }
 
+    // The text also depends on whether the trade is on hold, which does not change the state
+    public void updateFirstHalfOverWarnText() {
+        if (state == State.WARN_HALF_PERIOD) {
+            label.updateContent(firstHalfOverWarnTextSupplier.get());
+        }
+    }
+
     public void setState(State state) {
         this.state = state;
         switch (state) {

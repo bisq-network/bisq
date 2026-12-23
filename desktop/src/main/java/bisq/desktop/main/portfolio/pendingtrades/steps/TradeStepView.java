@@ -334,6 +334,9 @@ public abstract class TradeStepView extends AnchorPane {
 
     protected void updateHold() {
         showHold(trade.getHold().map(hold -> hold.getDescription(trade)).orElse(""));
+        if (tradeStepInfo != null) {
+            tradeStepInfo.updateFirstHalfOverWarnText();
+        }
     }
 
     @VisibleForTesting
