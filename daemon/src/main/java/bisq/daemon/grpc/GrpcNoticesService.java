@@ -105,7 +105,7 @@ class GrpcNoticesService extends NoticesImplBase {
     public void setNoticeChoices(SetNoticeChoicesRequest req, StreamObserver<SetNoticeChoicesReply> responseObserver) {
         try {
             coreApi.setNoticeChoices(req.hasBanListAccepted() ? req.getBanListAccepted() : null,
-                    req.getAwayChoice());
+                    req.getArrivalChoice());
             responseObserver.onNext(SetNoticeChoicesReply.newBuilder().build());
             responseObserver.onCompleted();
         } catch (Throwable cause) {
@@ -115,8 +115,8 @@ class GrpcNoticesService extends NoticesImplBase {
 
     static GetNoticesReply toReply(NoticeStatus status) {
         GetNoticesReply.Builder builder = GetNoticesReply.newBuilder()
-                .setAwayChoice(status.awayChoice().map(Enum::name).orElse(""))
-                .setAwayChoiceSetByOption(status.awayChoiceSetByOption())
+                .setArrivalChoice(status.arrivalChoice().map(Enum::name).orElse(""))
+                .setArrivalChoiceSetByOption(status.arrivalChoiceSetByOption())
                 .setNewTradesPaused(status.newTradesPaused());
         status.banListAccepted().ifPresent(builder::setBanListAccepted);
         status.pendingNotices().forEach(notice -> builder.addPendingNotices(PendingNotice.newBuilder()

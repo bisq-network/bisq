@@ -26,7 +26,7 @@ import bisq.desktop.main.portfolio.PortfolioView;
 import bisq.desktop.main.portfolio.cloneoffer.CloneOfferView;
 import bisq.desktop.main.portfolio.duplicateoffer.DuplicateOfferView;
 
-import bisq.core.notice.AwayChoice;
+import bisq.core.notice.ArrivalChoice;
 import bisq.core.notice.NoticeDecisionService;
 import bisq.core.notice.NoticeEntry;
 import bisq.core.notice.NoticeSigner;
@@ -56,7 +56,7 @@ import org.mockito.MockedStatic;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import static bisq.desktop.main.notices.NoticePresentation.Choice.AWAY;
+import static bisq.desktop.main.notices.NoticePresentation.Choice.ARRIVAL;
 import static bisq.desktop.main.notices.NoticePresentation.Choice.BAN_LIST;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
@@ -81,6 +81,7 @@ class NoticePresentationTest {
     private final ObservableList<OpenOffer> openOffers = FXCollections.observableArrayList();
     private final Navigation navigation = mock(Navigation.class);
     private final List<Object> shownWindows = new ArrayList<>();
+    private final List<PendingNotice> informations = new ArrayList<>();
     private boolean isWindowOpen;
     private int discardedWindows;
 
@@ -103,6 +104,12 @@ class NoticePresentationTest {
         }
 
         @Override
+        void showInformation(PendingNotice notice) {
+            informations.add(notice);
+            isWindowOpen = true;
+        }
+
+        @Override
         void discardWindow() {
             discardedWindows++;
         }
@@ -117,7 +124,7 @@ class NoticePresentationTest {
     @BeforeEach
     void setUp() {
         when(service.getBanListAccepted()).thenReturn(Optional.of(true));
-        when(service.getAwayChoice()).thenReturn(Optional.empty());
+        when(service.getArrivalChoice()).thenReturn(Optional.empty());
         setPending();
     }
 
@@ -134,23 +141,23 @@ class NoticePresentationTest {
         assertEquals(List.of(EnumSet.of(BAN_LIST), SOFTWARE_NOTICE), shownWindows);
     }
 
-    // The away choice matters only for open offers
+    // The arrival choice matters only for open offers
     @Test
-    void asksForTheAwayChoiceAtTheStartOnlyWithOpenOffers() {
+    void asksForTheArrivalChoiceAtTheStartOnlyWithOpenOffers() {
         presentation.askNext();
         assertEquals(List.of(), shownWindows);
 
         openOffers.add(mock(OpenOffer.class));
         presentation.askNext();
-        assertEquals(List.of(EnumSet.of(AWAY)), shownWindows);
+        assertEquals(List.of(EnumSet.of(ARRIVAL)), shownWindows);
 
-        when(service.getAwayChoice()).thenReturn(Optional.of(AwayChoice.CARRY_ON));
+        when(service.getArrivalChoice()).thenReturn(Optional.of(ArrivalChoice.ACCEPT));
         closeWindow();
         assertEquals(1, shownWindows.size());
     }
 
     @Test
-    void asksForTheAwayChoiceWhenTheUserStartsToCreateAnOffer() {
+    void asksForTheArrivalChoiceWhenTheUserStartsToCreateAnOffer() {
         presentation.onMainWindowShown();
         Navigation.Listener listener = captureNavigationListener();
 
@@ -162,28 +169,28 @@ class NoticePresentationTest {
         listener.onNavigationRequested(ViewPath.to(MainView.class, PortfolioView.class, CloneOfferView.class), null);
         isWindowOpen = false;
         listener.onNavigationRequested(ViewPath.to(CreateOfferView.class), null);
-        assertEquals(List.of(EnumSet.of(AWAY), EnumSet.of(AWAY), EnumSet.of(AWAY)), shownWindows);
+        assertEquals(List.of(EnumSet.of(ARRIVAL), EnumSet.of(ARRIVAL), EnumSet.of(ARRIVAL)), shownWindows);
 
         // One window is enough
         listener.onNavigationRequested(ViewPath.to(CreateOfferView.class), null);
         assertEquals(3, shownWindows.size());
 
         isWindowOpen = false;
-        when(service.getAwayChoice()).thenReturn(Optional.of(AwayChoice.PAUSE));
+        when(service.getArrivalChoice()).thenReturn(Optional.of(ArrivalChoice.PAUSE));
         listener.onNavigationRequested(ViewPath.to(CreateOfferView.class), null);
         assertEquals(3, shownWindows.size());
     }
 
     // The start restores the last view before the main window is shown, so there is no navigation to listen to
     @Test
-    void asksForTheAwayChoiceWhenTheStartHasRestoredAViewForANewOffer() {
+    void asksForTheArrivalChoiceWhenTheStartHasRestoredAViewForANewOffer() {
         when(navigation.getCurrentPath()).thenReturn(ViewPath.to(MainView.class, MarketView.class));
         presentation.onMainWindowShown();
         assertEquals(List.of(), shownWindows);
 
         when(navigation.getCurrentPath()).thenReturn(ViewPath.to(MainView.class, CreateOfferView.class));
         presentation.onMainWindowShown();
-        assertEquals(List.of(EnumSet.of(AWAY)), shownWindows);
+        assertEquals(List.of(EnumSet.of(ARRIVAL)), shownWindows);
 
         presentation.onChoicesPostponed();
         closeWindow();
@@ -202,12 +209,12 @@ class NoticePresentationTest {
     }
 
     @Test
-    void thePreferencesShowAllChoicesAndTheAwayChoiceOnlyWithoutTheOption() {
+    void thePreferencesShowAllChoicesAndTheArrivalChoiceOnlyWithoutTheOption() {
         presentation.showAllChoices();
-        when(service.isAwayChoiceSetByOption()).thenReturn(true);
+        when(service.isArrivalChoiceSetByOption()).thenReturn(true);
         presentation.showAllChoices();
 
-        assertEquals(List.of(EnumSet.of(BAN_LIST, AWAY), EnumSet.of(BAN_LIST)), shownWindows);
+        assertEquals(List.of(EnumSet.of(BAN_LIST, ARRIVAL), EnumSet.of(BAN_LIST)), shownWindows);
     }
 
     @Test
@@ -223,7 +230,7 @@ class NoticePresentationTest {
         presentation.askNext();
         assertEquals(1, discardedWindows);
         closeWindow();
-        assertEquals(List.of(SOFTWARE_NOTICE, EnumSet.of(BAN_LIST, AWAY), TRADE_NOTICE), shownWindows);
+        assertEquals(List.of(SOFTWARE_NOTICE, EnumSet.of(BAN_LIST, ARRIVAL), TRADE_NOTICE), shownWindows);
     }
 
     @Test
@@ -232,10 +239,10 @@ class NoticePresentationTest {
         presentation.showAllChoices();
         assertEquals(List.of(EnumSet.allOf(NoticePresentation.Choice.class)), shownWindows);
 
-        presentation.saveChoices(true, AwayChoice.PAUSE, false);
+        presentation.saveChoices(true, ArrivalChoice.PAUSE, false);
         verify(service, never()).withdrawAnswers();
 
-        presentation.saveChoices(true, AwayChoice.PAUSE, true);
+        presentation.saveChoices(true, ArrivalChoice.PAUSE, true);
         verify(service).withdrawAnswers();
     }
 
@@ -243,11 +250,31 @@ class NoticePresentationTest {
     void savesOnlyTheChoicesWhichWereAsked() {
         presentation.saveChoices(false, null, false);
         verify(service).setBanListAccepted(false);
-        verify(service, never()).setAwayChoice(any());
+        verify(service, never()).setArrivalChoice(any());
 
-        presentation.saveChoices(null, AwayChoice.CARRY_ON, false);
+        presentation.saveChoices(null, ArrivalChoice.ACCEPT, false);
         verify(service, never()).setBanListAccepted(true);
-        verify(service).setAwayChoice(AwayChoice.CARRY_ON);
+        verify(service).setArrivalChoice(ArrivalChoice.ACCEPT);
+    }
+
+    @Test
+    void informsAboutTheAutomaticAnswersAfterTheQuestions() {
+        when(service.getNoticesToInformAbout()).thenReturn(List.of(TRADE_NOTICE, SOFTWARE_NOTICE));
+        setPending(SOFTWARE_NOTICE);
+        presentation.askNext();
+        assertEquals(List.of(), informations);
+
+        setPending();
+        closeWindow();
+        assertEquals(List.of(TRADE_NOTICE), informations);
+
+        // A change does not replace the information
+        presentation.askNext();
+        assertEquals(1, informations.size());
+
+        when(service.getNoticesToInformAbout()).thenReturn(List.of());
+        closeWindow();
+        assertEquals(1, informations.size());
     }
 
     // Only the newest notice is shown. An older one follows when the user has answered or closed it.

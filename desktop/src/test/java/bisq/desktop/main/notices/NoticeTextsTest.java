@@ -58,7 +58,7 @@ class NoticeTextsTest {
                 .map(kind -> new NoticeEntry(kind, "9.8.7"))
                 .toList();
 
-        String description = NoticeTexts.getDescription(NoticeType.SOFTWARE, entries, List.of());
+        String description = NoticeTexts.getDescription(NoticeType.SOFTWARE, entries, List.of(), false);
 
         assertFalse(description.contains("notice.software."), description);
         assertTrue(description.split("\n").length > entries.size(), description);
@@ -71,13 +71,16 @@ class NoticeTextsTest {
         NoticeEntry tradeStop = new NoticeEntry(NoticeEntry.Kind.TRADE_BELOW_VERSION, "9.8.7");
         NoticeEntry daoStop = new NoticeEntry(NoticeEntry.Kind.DAO_BELOW_VERSION, "9.8.7");
 
-        String[] lines = NoticeTexts.getDescription(NoticeType.SOFTWARE, List.of(tradeStop, daoStop), List.of(daoStop))
+        String[] lines = NoticeTexts.getDescription(NoticeType.SOFTWARE, List.of(tradeStop, daoStop), List.of(daoStop), false)
                 .split("\n");
 
         assertEquals("- " + Res.get("notice.software.TRADE_BELOW_VERSION", "9.8.7"), lines[1]);
         assertEquals("- " + Res.get("notice.software.goesOn", Res.get("notice.software.DAO_BELOW_VERSION", "9.8.7")),
                 lines[2]);
         assertTrue(lines[2].contains("stays in force until you answer"), lines[2]);
+
+        lines = NoticeTexts.getDescription(NoticeType.SOFTWARE, List.of(daoStop), List.of(daoStop), true).split("\n");
+        assertTrue(lines[1].endsWith("so it stays in force)"), lines[1]);
     }
 
     // Another source can stop new trades as well, so the text for no pause must not say that new trades go on
@@ -93,11 +96,14 @@ class NoticeTextsTest {
     void aTradeNoticeTellsNothingAboutTheTraders() {
         String description = NoticeTexts.getDescription(NoticeType.TRADE, List.of(
                 new NoticeEntry(NoticeEntry.Kind.TRADER, "trader.onion:9999"),
-                new NoticeEntry(NoticeEntry.Kind.PAYMENT_ACCOUNT, "SEPA|getIban|hash")), List.of());
+                new NoticeEntry(NoticeEntry.Kind.PAYMENT_ACCOUNT, "SEPA|getIban|hash")), List.of(), false);
 
         assertFalse(description.contains("trader.onion"), description);
         assertFalse(description.contains("SEPA"), description);
         assertFalse(description.startsWith("notice."), description);
+        assertTrue(description.endsWith(Res.get("notice.trade.question")), description);
+        assertEquals(Res.get("notice.trade"),
+                NoticeTexts.getDescription(NoticeType.TRADE, List.of(), List.of(), true));
     }
 
     @Test
@@ -108,7 +114,7 @@ class NoticeTextsTest {
                 new NoticeEntry(NoticeEntry.Kind.REFUND_AGENT, "c.onion:9999"),
                 new NoticeEntry(NoticeEntry.Kind.SEED_NODE, "d.onion:8000"),
                 new NoticeEntry(NoticeEntry.Kind.BTC_NODE, "e.onion:8333"),
-                new NoticeEntry(NoticeEntry.Kind.PRICE_RELAY_NODE, "f.example.com")), List.of());
+                new NoticeEntry(NoticeEntry.Kind.PRICE_RELAY_NODE, "f.example.com")), List.of(), false);
 
         assertFalse(description.contains("notice.node."), description);
         assertFalse(description.contains(".onion"), description);

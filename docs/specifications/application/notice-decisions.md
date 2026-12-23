@@ -23,24 +23,33 @@ which entries of the notices their node follows.
    contains. The accepted stop below a version of rule 4 is the one exception.
 4. When a newer notice no longer contains an entry, the node drops the answer about it. If a later
    notice contains the entry again, the node asks again. A node which has not received the notice
-   without the entry keeps its answer. The node also drops the rejection of a stop
-   without a version, such as the one of BSQ swaps, when a newer software notice arrives, and asks
-   again if that notice contains the stop. An accepted stop goes on.
+   without the entry keeps its answer. The node also drops the rejection of a stop without a
+   version, such as the one of BSQ swaps, when a newer software notice arrives, and asks again if
+   that notice contains the stop. The desktop application also informs again about an automatic
+   answer to it. An accepted stop goes on.
    - When a newer software notice names another version for a stop below a version, the node asks
      about the new entry. If the user has accepted the stop with the earlier version, and the node
      is still below that version, the stop goes on until the user has answered. The answer about the
      new version then replaces the earlier one. A stop which the user has rejected does not apply
      meanwhile.
-5. Only accepted entries apply. An entry which the user has rejected or not answered yet does not
-   apply, except for the stop which goes on by rule 4.
+5. Only accepted entries apply, by an answer of the user or by the arrival choice of rule 6. An
+   entry which is rejected or not answered yet does not apply, except for the stop which goes on by
+   rule 4.
 
 ### Choices made in advance
 
-6. The away choice says what the node does while an entry waits for an answer: it pauses new trades
-   until the user has answered, or it carries on. Until the user has chosen, it pauses. What a pause
-   stops is defined in [`../offer/new-trade-stops.md`](../offer/new-trade-stops.md).
-7. With the option `--pauseUntilNoticeAnswered`, the operator sets the away choice for the run. The
-   option overrides the stored choice and does not change it.
+6. The arrival choice says what the node does with an entry which the user has not answered:
+   - pause: the entry waits for an answer, and new trades pause until the user has answered. What a
+     pause stops is defined in [`../offer/new-trade-stops.md`](../offer/new-trade-stops.md),
+   - accept automatically: the entry applies,
+   - reject automatically: the entry does not apply.
+
+   Until the user has chosen, the node pauses. The node does not store an automatic answer. It
+   follows from the choice, so another choice changes it at once. An answer which the user has given
+   about an entry counts before the choice. An automatic rejection does not end a stop which goes on
+   by rule 4.
+7. With the option `--onNotice=pause|accept|reject`, the operator sets the arrival choice for the
+   run. The option overrides the stored choice and does not change it.
 8. The ban list choice says whether the node refuses trades with the traders, offers and payment
    accounts on the ban list of the release. Until the user has chosen, it does.
 9. The ban list and the accepted entries of a trade notice also halt open trades with a trader who is
@@ -51,14 +60,14 @@ which entries of the notices their node follows.
 
 ### Asking the user
 
-11. The desktop application asks for the ban list choice at its first start. It asks for the away
-    choice at the first start if the user has open offers, otherwise when the user starts to create an
-    offer or the start opens the view for a new offer again, and not at all if the option of rule 7 is
-    set.
+11. The desktop application asks for the ban list choice at its first start. It asks for the arrival
+    choice at the first start if the user has open offers, otherwise when the user starts to create
+    an offer or the start opens the view for a new offer again, and not at all if the option of rule
+    7 is set.
 12. No answer is preselected for a choice or a notice which the user has not answered yet, and the
     user can save only when every question in the window is answered. A user who postpones the
     choices keeps the defaults of rules 6 and 8 and is asked again at the next start, or for the
-    away choice when they start to create the next offer.
+    arrival choice when they start to create the next offer.
 13. The desktop application shows the newest notice, by its date, which has pending entries, in one
     window at a time. The window has a fixed text for the type of the notice, names the date of the
     notice and the public key which has signed it, and lists the addresses of a node notice. It says
@@ -69,26 +78,32 @@ which entries of the notices their node follows.
     is open, the window closes without an answer, and the newest notice is shown. A postponed notice
     comes back after a restart, when the notice has a new entry, when one of its entries waits again
     after it was answered or withdrawn, or when the user opens the choices in the preferences.
+
+    An entry with an automatic answer waits for none. The desktop application informs about it once,
+    after the questions, in a window which says that the application follows the notice or does not
+    follow it because of the arrival choice, and which asks nothing.
 14. The window of a trade notice says only that accounts of traders were banned for trade violations,
     usually a chargeback or a scam attempt. It names neither the traders nor their accounts.
-15. A rejection, and the away choice to carry on, show that the support of the maintainers may be
-    reduced. The application promises no refund.
+15. A rejection, and the arrival choice to reject automatically, show that the support of the
+    maintainers may be reduced. The application promises no refund. The arrival choice to accept
+    automatically says that a ban can halt an open trade until a mediator or arbitrator has decided.
 16. The user can change the choices of rules 6 and 8 at any time in the preferences. There they can
-    also withdraw their answers. The node then asks again about every entry of the current notices,
-    and none applies until the user accepts it again. Node bans which the config file contained at the
-    start can stay longer, see rule 9 of [notice-effects.md](notice-effects.md).
+    also withdraw their answers. The arrival choice then decides about every entry of the current
+    notices as if it had just arrived. Node bans which the config file contained at the start can
+    stay longer, see rule 9 of [notice-effects.md](notice-effects.md).
 17. A node without the desktop application logs the entries which wait for an answer, those of a
     trade notice only as their number per kind. With them it logs whether they pause new trades and
-    which stops go on by rule 4. Its operator gets the notices with waiting entries, the newest one
-    first, and the choices with the API, answers all waiting entries of a notice together, sets the
-    choices of rules 6 and 8 and withdraws the answers as in rule 16. The API also says whether
-    the waiting entries pause new trades and which of them is a stop that goes on by rule 4. An
-    away choice which the operator sets while the option of rule 7 overrides it is stored for the
-    runs without the option. The log and the API name the date of each notice and the public key
-    which has signed it. An answer names the notice by an ID which the node derives from its content
-    and its waiting entries, and the node refuses it if the notice has been replaced or other entries
-    wait since, or if it does not say whether the entries are accepted. As in rule 14, the API names
-    no traders or accounts of a trade notice.
+    which stops go on by rule 4. It also logs the entries with an automatic answer and this answer.
+    Its operator gets the notices with waiting entries, the newest one first, and the choices with
+    the API, answers all waiting entries of a notice together, sets the choices of rules 6 and 8 and
+    withdraws the answers as in rule 16. The API also says whether the waiting entries pause new
+    trades and which of them is a stop that goes on by rule 4. An arrival choice which the operator
+    sets while the option of rule 7 overrides it is stored for the runs without the option. The log
+    and the API name the date of each notice and the public key which has signed it. An answer names
+    the notice by an ID which the node derives from its content and its waiting entries, and the
+    node refuses it if the notice has been replaced or other entries wait since, or if it does not
+    say whether the entries are accepted. As in rule 14, the API names no traders or accounts of a
+    trade notice.
 
 ## Reasons
 
@@ -108,12 +123,15 @@ which entries of the notices their node follows.
   updated, so the stop must not end because the question about the new version waits. The new
   version is still a new entry: the window names it, and the user may reject the longer stop.
 - Rule 6: a user who is away cannot answer, while their node answers take requests on its own. A
-  notice tells everyone that there is a risk. The user decides in advance whether this costs them
-  trades or exposes them to the risk. Pausing is the default, as security comes first.
+  notice tells everyone that there is a risk. The user decides in advance whether their node pauses
+  until they are back or follows or ignores the notice. The default lets no decision be made without
+  the user.
+- Rule 6, storage: a stored automatic answer would look like one which the user has given, and would
+  stay when the user changes the choice.
 - Rule 8: the default keeps the protection which the network filter gave so far. The user can reject
   it, but the support of the maintainers may then be reduced.
-- Rule 11: the away choice matters only while the node has open offers. A user who only takes offers
-  is at the computer when they trade.
+- Rule 11: the arrival choice matters only while the node has open offers. A user who only takes
+  offers is at the computer when they trade.
 - Rule 12: a preselected answer would let users accept or reject without reading the question.
 - Rule 13: one answer for all entries of a notice keeps the friction low, as the notices exist mainly
   to make the decision one of the user. The newest notice is the most relevant one. An older notice
@@ -130,5 +148,5 @@ which entries of the notices their node follows.
 ## Known gaps
 
 - The command line client `bisq-cli` has no commands for notices. An operator without another client
-  for the API can start the daemon with `--pauseUntilNoticeAnswered=false`, so that its trades do not
-  pause, but cannot accept a notice.
+  for the API can start the daemon with `--onNotice=accept` or `--onNotice=reject`, but cannot
+  answer a single notice.

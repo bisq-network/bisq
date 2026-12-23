@@ -20,7 +20,7 @@ package bisq.desktop.main.notices;
 import bisq.desktop.components.AutoTooltipCheckBox;
 
 import bisq.core.locale.Res;
-import bisq.core.notice.AwayChoice;
+import bisq.core.notice.ArrivalChoice;
 import bisq.core.notice.NoticeDecisionService;
 
 import javafx.scene.control.CheckBox;
@@ -36,14 +36,14 @@ import javax.annotation.Nullable;
 class NoticeChoicesWindow extends QuestionWindow {
     interface SaveHandler {
         void save(@Nullable Boolean banListAccepted,
-                  @Nullable AwayChoice awayChoice,
+                  @Nullable ArrivalChoice arrivalChoice,
                   boolean askAgain);
     }
 
     private final Set<NoticePresentation.Choice> choices;
     private final NoticeDecisionService noticeDecisionService;
     @Nullable
-    private ToggleGroup banList, away;
+    private ToggleGroup banList, arrival;
     @Nullable
     private CheckBox askAgain;
 
@@ -57,8 +57,8 @@ class NoticeChoicesWindow extends QuestionWindow {
         headLine(Res.get("notice.choices.headline"));
         actionButtonText(Res.get("shared.save"));
         closeButtonText(Res.get(isEveryChoiceMade() ? "shared.cancel" : "notice.decideLater"));
-        onAction(() -> saveHandler.save(isAccepted(banList),
-                away == null ? null : isFirstSelected(away) ? AwayChoice.PAUSE : AwayChoice.CARRY_ON,
+        onAction(() -> saveHandler.save(banList == null ? null : (Boolean) getSelected(banList),
+                arrival == null ? null : (ArrivalChoice) getSelected(arrival),
                 askAgain != null && askAgain.isSelected()));
     }
 
@@ -67,17 +67,19 @@ class NoticeChoicesWindow extends QuestionWindow {
         addText(Res.get("notice.choices.info"));
         if (choices.contains(NoticePresentation.Choice.BAN_LIST)) {
             addText(Res.get("notice.choices.banList"));
-            banList = addQuestion(Res.get("notice.choices.banList.accept"),
-                    Res.get("notice.choices.banList.reject"),
-                    noticeDecisionService.getBanListAccepted().orElse(null));
+            banList = addQuestion(noticeDecisionService.getBanListAccepted().orElse(null),
+                    new Answer(true, Res.get("notice.choices.banList.accept")),
+                    Answer.withReducedSupport(false, Res.get("notice.choices.banList.reject")));
         }
-        if (choices.contains(NoticePresentation.Choice.AWAY)) {
-            addText(Res.get("notice.choices.away"));
-            away = addQuestion(Res.get("notice.choices.away.pause"),
-                    Res.get("notice.choices.away.carryOn"),
-                    noticeDecisionService.getAwayChoice().map(choice -> choice == AwayChoice.PAUSE).orElse(null));
-        } else if (noticeDecisionService.isAwayChoiceSetByOption()) {
-            addText(Res.get("notice.choices.awaySetByOption"));
+        if (choices.contains(NoticePresentation.Choice.ARRIVAL)) {
+            addText(Res.get("notice.choices.arrival"));
+            arrival = addQuestion(noticeDecisionService.getArrivalChoice().orElse(null),
+                    new Answer(ArrivalChoice.PAUSE, Res.get("notice.choices.arrival.pause")),
+                    new Answer(ArrivalChoice.ACCEPT, Res.get("notice.choices.arrival.accept"),
+                            Res.get("notice.choices.arrival.accept.halt"), false),
+                    Answer.withReducedSupport(ArrivalChoice.REJECT, Res.get("notice.choices.arrival.reject")));
+        } else if (noticeDecisionService.isArrivalChoiceSetByOption()) {
+            addText(Res.get("notice.choices.arrivalSetByOption"));
         }
         if (choices.contains(NoticePresentation.Choice.ANSWERS)) {
             askAgain = new AutoTooltipCheckBox(Res.get("notice.choices.askAgain"));
@@ -87,11 +89,6 @@ class NoticeChoicesWindow extends QuestionWindow {
 
     private boolean isEveryChoiceMade() {
         return noticeDecisionService.getBanListAccepted().isPresent() &&
-                (!choices.contains(NoticePresentation.Choice.AWAY) || noticeDecisionService.getAwayChoice().isPresent());
-    }
-
-    @Nullable
-    private static Boolean isAccepted(@Nullable ToggleGroup group) {
-        return group == null ? null : isFirstSelected(group);
+                (!choices.contains(NoticePresentation.Choice.ARRIVAL) || noticeDecisionService.getArrivalChoice().isPresent());
     }
 }

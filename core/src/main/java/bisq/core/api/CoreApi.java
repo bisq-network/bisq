@@ -154,8 +154,8 @@ public class CoreApi {
         coreNoticesService.withdrawNoticeAnswers();
     }
 
-    public void setNoticeChoices(@Nullable Boolean banListAccepted, String awayChoice) {
-        coreNoticesService.setNoticeChoices(banListAccepted, awayChoice);
+    public void setNoticeChoices(@Nullable Boolean banListAccepted, String arrivalChoice) {
+        coreNoticesService.setNoticeChoices(banListAccepted, arrivalChoice);
     }
 
 

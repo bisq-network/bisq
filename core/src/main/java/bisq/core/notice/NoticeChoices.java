@@ -20,7 +20,9 @@ package bisq.core.notice;
 import java.util.Arrays;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 
 import lombok.Getter;
 import lombok.Setter;
@@ -37,18 +39,23 @@ public class NoticeChoices {
     private static final String REJECT = "REJECT";
 
     @Nullable
-    private AwayChoice awayChoice;
+    private ArrivalChoice arrivalChoice;
     // Whether the node refuses trades with the traders, offers and payment accounts of the ban list of the release
     @Nullable
     private Boolean banListAccepted;
     @Setter(lombok.AccessLevel.NONE)
     private final Map<String, Boolean> answerByEntry = new TreeMap<>();
+    // The entries with an automatic answer about which the user was informed
+    @Setter(lombok.AccessLevel.NONE)
+    private final Set<String> informedEntries = new TreeSet<>();
 
     void setAll(NoticeChoices choices) {
-        awayChoice = choices.awayChoice;
+        arrivalChoice = choices.arrivalChoice;
         banListAccepted = choices.banListAccepted;
         answerByEntry.clear();
         answerByEntry.putAll(choices.answerByEntry);
+        informedEntries.clear();
+        informedEntries.addAll(choices.informedEntries);
     }
 
 
@@ -58,8 +65,9 @@ public class NoticeChoices {
 
     protobuf.NoticeChoices toProtoMessage() {
         protobuf.NoticeChoices.Builder builder = protobuf.NoticeChoices.newBuilder()
-                .setAwayChoice(awayChoice != null ? awayChoice.name() : "")
-                .setBanListChoice(toProto(banListAccepted));
+                .setArrivalChoice(arrivalChoice != null ? arrivalChoice.name() : "")
+                .setBanListChoice(toProto(banListAccepted))
+                .addAllInformedEntries(informedEntries);
         answerByEntry.forEach((entry, accepted) -> {
             if (accepted) {
                 builder.addAcceptedEntries(entry);
@@ -73,14 +81,15 @@ public class NoticeChoices {
     // A value which this version does not know counts as a choice which is not made yet
     static NoticeChoices fromProto(protobuf.NoticeChoices proto) {
         NoticeChoices choices = new NoticeChoices();
-        choices.awayChoice = Arrays.stream(AwayChoice.values())
-                .filter(choice -> choice.name().equals(proto.getAwayChoice()))
+        choices.arrivalChoice = Arrays.stream(ArrivalChoice.values())
+                .filter(choice -> choice.name().equals(proto.getArrivalChoice()))
                 .findAny()
                 .orElse(null);
         choices.banListAccepted = fromProto(proto.getBanListChoice()).orElse(null);
         proto.getRejectedEntriesList().forEach(entry -> choices.answerByEntry.put(entry, false));
         // An acceptance only keeps a protection, so it wins over a rejection of the same entry
         proto.getAcceptedEntriesList().forEach(entry -> choices.answerByEntry.put(entry, true));
+        choices.informedEntries.addAll(proto.getInformedEntriesList());
         return choices;
     }
 

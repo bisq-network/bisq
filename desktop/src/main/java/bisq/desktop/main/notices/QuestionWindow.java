@@ -44,9 +44,8 @@ import java.util.List;
 import javax.annotation.Nullable;
 
 /**
- * A window with questions which have two answers each. The user can save only when every question is answered, and
- * no answer is preselected for a question which the user has not answered before. The second answer is the riskier
- * one and shows a warning.
+ * A window with questions. The user can save only when every question is answered, and no answer is preselected for a
+ * question which the user has not answered before.
  */
 abstract class QuestionWindow extends Popup {
     private static final double CONTENT_WIDTH = 640;
@@ -101,25 +100,55 @@ abstract class QuestionWindow extends Popup {
         content.getChildren().add(node);
     }
 
-    protected ToggleGroup addQuestion(String firstAnswer, String secondAnswer, @Nullable Boolean isFirstSelected) {
-        ToggleGroup group = new ToggleGroup();
-        RadioButton first = answer(firstAnswer, group, true);
-        RadioButton second = answer(secondAnswer, group, false);
-        if (isFirstSelected != null) {
-            group.selectToggle(isFirstSelected ? first : second);
+    /**
+     * @param hint shown while the answer is selected
+     */
+    protected record Answer(Object value, String text, @Nullable String hint, boolean isWarning) {
+        Answer(Object value, String text) {
+            this(value, text, null, false);
         }
-        Label warning = label(Res.get("notice.reducedSupport"), ANSWER_INDENT);
-        warning.getStyleClass().add("error-text");
-        warning.visibleProperty().bind(second.selectedProperty());
-        warning.managedProperty().bind(warning.visibleProperty());
-        second.selectedProperty().addListener((observable, oldValue, newValue) -> resize());
-        content.getChildren().addAll(first, second, warning);
+
+        // Of the answers which reduce the protection of the user
+        static Answer withReducedSupport(Object value, String text) {
+            return new Answer(value, text, Res.get("notice.reducedSupport"), true);
+        }
+    }
+
+    /**
+     * @param selected the value of the answer which the user has given before
+     */
+    protected ToggleGroup addQuestion(@Nullable Object selected, Answer... answers) {
+        ToggleGroup group = new ToggleGroup();
+        for (Answer answer : answers) {
+            RadioButton radioButton = new AutoTooltipRadioButton(answer.text());
+            radioButton.setToggleGroup(group);
+            radioButton.setUserData(answer.value());
+            VBox.setMargin(radioButton, new Insets(4, 0, 0, ANSWER_INDENT));
+            content.getChildren().add(radioButton);
+            if (answer.value().equals(selected)) {
+                group.selectToggle(radioButton);
+            }
+            if (answer.hint() != null) {
+                addHint(answer, radioButton);
+            }
+        }
         questions.add(group);
         return group;
     }
 
-    static boolean isFirstSelected(ToggleGroup group) {
-        return Boolean.TRUE.equals(group.getSelectedToggle().getUserData());
+    private void addHint(Answer answer, RadioButton radioButton) {
+        Label hint = label(answer.hint(), 2 * ANSWER_INDENT);
+        if (answer.isWarning()) {
+            hint.getStyleClass().add("error-text");
+        }
+        hint.visibleProperty().bind(radioButton.selectedProperty());
+        hint.managedProperty().bind(hint.visibleProperty());
+        radioButton.selectedProperty().addListener((observable, oldValue, newValue) -> resize());
+        content.getChildren().add(hint);
+    }
+
+    static Object getSelected(ToggleGroup group) {
+        return group.getSelectedToggle().getUserData();
     }
 
     static BooleanBinding isAnyUnanswered(List<ToggleGroup> questions) {
@@ -133,7 +162,10 @@ abstract class QuestionWindow extends Popup {
     @Override
     protected void addButtons() {
         super.addButtons();
-        actionButton.disableProperty().bind(isAnyUnanswered(questions));
+        // A window without a question informs only
+        if (actionButton != null) {
+            actionButton.disableProperty().bind(isAnyUnanswered(questions));
+        }
     }
 
     // The enter key would discard the answers
@@ -145,14 +177,6 @@ abstract class QuestionWindow extends Popup {
                 doClose();
             }
         });
-    }
-
-    private RadioButton answer(String text, ToggleGroup group, boolean isFirst) {
-        RadioButton radioButton = new AutoTooltipRadioButton(text);
-        radioButton.setToggleGroup(group);
-        radioButton.setUserData(isFirst);
-        VBox.setMargin(radioButton, new Insets(4, 0, 0, ANSWER_INDENT));
-        return radioButton;
     }
 
     private void resize() {

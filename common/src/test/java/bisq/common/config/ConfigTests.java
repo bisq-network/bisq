@@ -30,6 +30,7 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.emptyString;
 import static org.hamcrest.Matchers.is;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -443,20 +444,19 @@ public class ConfigTests {
     }
 
     @Test
-    public void whenPauseUntilNoticeAnsweredOptionIsSet_thenPropertyReflectsItsValue() {
-        assertNull(new Config().pauseUntilNoticeAnswered);
-        assertFalse(configWithOpts(opt(PAUSE_UNTIL_NOTICE_ANSWERED, false)).pauseUntilNoticeAnswered);
-        assertTrue(configWithOpts(opt(PAUSE_UNTIL_NOTICE_ANSWERED, true)).pauseUntilNoticeAnswered);
-        assertTrue(configWithOpts(opt(PAUSE_UNTIL_NOTICE_ANSWERED, "TRUE")).pauseUntilNoticeAnswered);
+    public void whenOnNoticeOptionIsSet_thenPropertyReflectsItsValue() {
+        assertNull(new Config().onNotice);
+        for (String value : List.of("pause", "accept", "reject", "REJECT")) {
+            assertEquals(value, configWithOpts(opt(ON_NOTICE, value)).onNotice);
+        }
     }
 
-    // Any other text would count as false and carry on with new trades
     @Test
-    public void whenPauseUntilNoticeAnsweredOptionIsNeitherTrueNorFalse_thenConfigExceptionIsThrown() {
-        for (String value : List.of("yes", "1", "ture", "")) {
+    public void whenOnNoticeOptionHasAnotherValue_thenConfigExceptionIsThrown() {
+        for (String value : List.of("true", "false", "accepted", "")) {
             Exception exception = assertThrows(ConfigException.class,
-                    () -> configWithOpts(opt(PAUSE_UNTIL_NOTICE_ANSWERED, value)), value);
-            assertTrue(exception.getMessage().contains(PAUSE_UNTIL_NOTICE_ANSWERED), exception.getMessage());
+                    () -> configWithOpts(opt(ON_NOTICE, value)), value);
+            assertTrue(exception.getMessage().contains(ON_NOTICE), exception.getMessage());
         }
     }
 

@@ -25,7 +25,7 @@ import bisq.desktop.main.overlays.popups.PopupManager;
 import bisq.desktop.main.portfolio.cloneoffer.CloneOfferView;
 import bisq.desktop.main.portfolio.duplicateoffer.DuplicateOfferView;
 
-import bisq.core.notice.AwayChoice;
+import bisq.core.notice.ArrivalChoice;
 import bisq.core.notice.NoticeDecisionService;
 import bisq.core.notice.NoticeEntry;
 import bisq.core.notice.PendingNotice;
@@ -56,7 +56,7 @@ import javax.annotation.Nullable;
 public class NoticePresentation {
     enum Choice {
         BAN_LIST,
-        AWAY,
+        ARRIVAL,
         // Whether the user wants to answer the current notices again
         ANSWERS
     }
@@ -93,7 +93,7 @@ public class NoticePresentation {
         noticeDecisionService.addListener(this::askNext);
         navigation.addListener((path, data) -> {
             if (isNewOfferView(path)) {
-                askAwayChoice();
+                askArrivalChoice();
             }
         });
         askNext();
@@ -104,8 +104,8 @@ public class NoticePresentation {
         postponedEntries.clear();
         choicesPostponed = false;
         Set<Choice> choices = EnumSet.of(Choice.BAN_LIST);
-        if (!noticeDecisionService.isAwayChoiceSetByOption()) {
-            choices.add(Choice.AWAY);
+        if (!noticeDecisionService.isArrivalChoiceSetByOption()) {
+            choices.add(Choice.ARRIVAL);
         }
         if (noticeDecisionService.hasAnswers()) {
             choices.add(Choice.ANSWERS);
@@ -135,10 +135,12 @@ public class NoticePresentation {
             showChoices(missingChoices);
             return;
         }
-        nextNotice.ifPresent(notice -> {
-            shownNotice = notice;
-            showNotice(notice);
-        });
+        if (nextNotice.isPresent()) {
+            shownNotice = nextNotice.get();
+            showNotice(shownNotice);
+            return;
+        }
+        noticeDecisionService.getNoticesToInformAbout().stream().findFirst().ifPresent(this::showInformation);
     }
 
     // The newest one
@@ -158,7 +160,7 @@ public class NoticePresentation {
         return path != null && path.tip() != null && NEW_OFFER_VIEWS.contains(path.tip());
     }
 
-    // The away choice matters only for open offers, so without them it is asked before the first offer. The start can
+    // The arrival choice matters only for open offers, so without them it is asked before the first offer. The start can
     // restore a view for a new offer before the main window is shown.
     @VisibleForTesting
     Set<Choice> getMissingChoices() {
@@ -166,18 +168,18 @@ public class NoticePresentation {
         if (noticeDecisionService.getBanListAccepted().isEmpty()) {
             choices.add(Choice.BAN_LIST);
         }
-        if (noticeDecisionService.getAwayChoice().isEmpty() &&
+        if (noticeDecisionService.getArrivalChoice().isEmpty() &&
                 (!openOfferManager.getObservableList().isEmpty() || isNewOfferView(navigation.getCurrentPath()))) {
-            choices.add(Choice.AWAY);
+            choices.add(Choice.ARRIVAL);
         }
         return choices;
     }
 
     @VisibleForTesting
-    void askAwayChoice() {
+    void askArrivalChoice() {
         // The user can open several views for a new offer before they answer
-        if (!isWindowOpen() && noticeDecisionService.getAwayChoice().isEmpty() && !DevEnv.isIgnorePopupsInDevMode()) {
-            showChoices(EnumSet.of(Choice.AWAY));
+        if (!isWindowOpen() && noticeDecisionService.getArrivalChoice().isEmpty() && !DevEnv.isIgnorePopupsInDevMode()) {
+            showChoices(EnumSet.of(Choice.ARRIVAL));
         }
     }
 
@@ -200,13 +202,13 @@ public class NoticePresentation {
 
     @VisibleForTesting
     void saveChoices(@Nullable Boolean banListAccepted,
-                     @Nullable AwayChoice awayChoice,
+                     @Nullable ArrivalChoice arrivalChoice,
                      boolean askAgain) {
         if (banListAccepted != null) {
             noticeDecisionService.setBanListAccepted(banListAccepted);
         }
-        if (awayChoice != null) {
-            noticeDecisionService.setAwayChoice(awayChoice);
+        if (arrivalChoice != null) {
+            noticeDecisionService.setArrivalChoice(arrivalChoice);
         }
         if (askAgain) {
             noticeDecisionService.withdrawAnswers();
@@ -220,6 +222,16 @@ public class NoticePresentation {
                 noticeDecisionService.isNewTradePaused(),
                 accepted -> answer(notice, accepted));
         window.onClose(() -> onNoticePostponed(notice));
+        show(window);
+    }
+
+    // A notice which arrives meanwhile follows, so a newer one does not replace this window
+    @VisibleForTesting
+    void showInformation(PendingNotice notice) {
+        NoticeWindow window = new NoticeWindow(notice,
+                noticeDecisionService.getStopsWhichGoOn(notice.entries()),
+                noticeDecisionService.getArrivalChoice().orElseThrow() == ArrivalChoice.ACCEPT);
+        window.onClose(() -> noticeDecisionService.onInformed(notice.entries()));
         show(window);
     }
 

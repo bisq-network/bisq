@@ -32,8 +32,11 @@ import javafx.scene.control.ToggleGroup;
 import java.util.List;
 import java.util.function.Consumer;
 
+import javax.annotation.Nullable;
+
 /**
  * Asks the user to accept or reject the pending entries of a notice together. Closing the window leaves them pending.
+ * If the choice of the user has answered them already, the window informs about it.
  */
 class NoticeWindow extends QuestionWindow {
     private static final int MAX_VISIBLE_LINES = 6;
@@ -41,6 +44,8 @@ class NoticeWindow extends QuestionWindow {
     private final PendingNotice notice;
     private final List<NoticeEntry> stopsWhichGoOn;
     private final boolean isNewTradePaused;
+    @Nullable
+    private final Boolean automaticAnswer;
     private ToggleGroup answer;
 
     NoticeWindow(PendingNotice notice,
@@ -50,23 +55,45 @@ class NoticeWindow extends QuestionWindow {
         this.notice = notice;
         this.stopsWhichGoOn = stopsWhichGoOn;
         this.isNewTradePaused = isNewTradePaused;
+        this.automaticAnswer = null;
 
         type = Type.Warning;
         headLine(NoticeTexts.getHeadline(notice.type()));
         actionButtonText(Res.get("shared.save"));
         closeButtonText(Res.get("notice.decideLater"));
-        onAction(() -> answerHandler.accept(isFirstSelected(answer)));
+        onAction(() -> answerHandler.accept((Boolean) getSelected(answer)));
+    }
+
+    /**
+     * @param automaticAnswer whether the choice of the user has accepted or rejected the entries
+     */
+    NoticeWindow(PendingNotice notice, List<NoticeEntry> stopsWhichGoOn, boolean automaticAnswer) {
+        this.notice = notice;
+        this.stopsWhichGoOn = automaticAnswer ? List.of() : stopsWhichGoOn;
+        this.isNewTradePaused = false;
+        this.automaticAnswer = automaticAnswer;
+
+        type = Type.Information;
+        headLine(NoticeTexts.getHeadline(notice.type()));
+        closeButtonText(Res.get("shared.ok"));
     }
 
     @Override
     protected void addContent() {
-        addText(NoticeTexts.getDescription(notice.type(), notice.entries(), stopsWhichGoOn));
+        addText(NoticeTexts.getDescription(notice.type(), notice.entries(), stopsWhichGoOn,
+                automaticAnswer != null));
         if (notice.type() == NoticeType.NODE) {
             addAddresses();
         }
         addSigner();
-        addText(NoticeTexts.getEffectUntilAnswered(isNewTradePaused));
-        answer = addQuestion(Res.get("notice.accept"), Res.get("notice.reject"), null);
+        if (automaticAnswer != null) {
+            addText(Res.get(automaticAnswer ? "notice.acceptedAutomatically" : "notice.rejectedAutomatically"));
+        } else {
+            addText(NoticeTexts.getEffectUntilAnswered(isNewTradePaused));
+            answer = addQuestion(null,
+                    new Answer(true, Res.get("notice.accept")),
+                    Answer.withReducedSupport(false, Res.get("notice.reject")));
+        }
     }
 
     private void addAddresses() {

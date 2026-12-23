@@ -40,24 +40,32 @@ class NoticeTexts {
     }
 
     /**
-     * @param stopsWhichGoOn those of the entries whose stop stays in force until the user has answered
+     * @param stopsWhichGoOn those of the entries whose stop stays in force, as the user has accepted it for another
+     *                       version
+     * @param isInformation  whether the choice of the user has answered the entries, so that there is no question
      */
-    static String getDescription(NoticeType type, List<NoticeEntry> entries, List<NoticeEntry> stopsWhichGoOn) {
+    static String getDescription(NoticeType type, List<NoticeEntry> entries, List<NoticeEntry> stopsWhichGoOn,
+                                 boolean isInformation) {
         return switch (type) {
             case SOFTWARE -> Res.get("notice.software") + "\n" + entries.stream()
-                    .map(entry -> "- " + getStop(entry, stopsWhichGoOn.contains(entry)))
+                    .map(entry -> "- " + getStop(entry, stopsWhichGoOn.contains(entry), isInformation))
                     .collect(Collectors.joining("\n"));
             // No details, so that the notice does not expose the traders
-            case TRADE -> Res.get("notice.trade");
+            case TRADE -> isInformation ?
+                    Res.get("notice.trade") :
+                    Res.get("notice.trade") + " " + Res.get("notice.trade.question");
             case NODE -> Res.get("notice.node") + "\n" + groupByKind(entries).entrySet().stream()
                     .map(entry -> "- " + getNumberOfNodes(entry.getKey(), entry.getValue()))
                     .collect(Collectors.joining("\n")) + "\n\n" + Res.get("notice.node.effect");
         };
     }
 
-    private static String getStop(NoticeEntry entry, boolean goesOn) {
+    private static String getStop(NoticeEntry entry, boolean goesOn, boolean isInformation) {
         String stop = Res.get("notice.software." + entry.kind().name(), entry.value());
-        return goesOn ? Res.get("notice.software.goesOn", stop) : stop;
+        if (!goesOn) {
+            return stop;
+        }
+        return Res.get(isInformation ? "notice.software.goesOnWithoutQuestion" : "notice.software.goesOn", stop);
     }
 
     // Says only what the answer changes. Another source can stop new trades as well.

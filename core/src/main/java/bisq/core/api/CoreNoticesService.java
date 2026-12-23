@@ -20,7 +20,7 @@ package bisq.core.api;
 import bisq.core.api.exception.FailedPreconditionException;
 import bisq.core.api.exception.NotFoundException;
 import bisq.core.api.model.NoticeStatus;
-import bisq.core.notice.AwayChoice;
+import bisq.core.notice.ArrivalChoice;
 import bisq.core.notice.NoticeDecisionService;
 import bisq.core.notice.NoticeEntry;
 import bisq.core.notice.NoticeService;
@@ -62,8 +62,8 @@ class CoreNoticesService {
                         .flatMap(notice -> noticeDecisionService.getStopsWhichGoOn(notice.entries()).stream())
                         .toList(),
                 noticeDecisionService.getBanListAccepted(),
-                noticeDecisionService.getAwayChoice(),
-                noticeDecisionService.isAwayChoiceSetByOption(),
+                noticeDecisionService.getArrivalChoice(),
+                noticeDecisionService.isArrivalChoiceSetByOption(),
                 noticeDecisionService.isNewTradePaused());
     }
 
@@ -89,12 +89,12 @@ class CoreNoticesService {
         noticeDecisionService.withdrawAnswers();
     }
 
-    void setNoticeChoices(@Nullable Boolean banListAccepted, String awayChoice) {
-        Optional<AwayChoice> parsedAwayChoice = toAwayChoice(awayChoice);
+    void setNoticeChoices(@Nullable Boolean banListAccepted, String arrivalChoice) {
+        Optional<ArrivalChoice> parsedArrivalChoice = toArrivalChoice(arrivalChoice);
         if (banListAccepted != null) {
             noticeDecisionService.setBanListAccepted(banListAccepted);
         }
-        parsedAwayChoice.ifPresent(noticeDecisionService::setAwayChoice);
+        parsedArrivalChoice.ifPresent(noticeDecisionService::setArrivalChoice);
     }
 
     // A trade notice names no traders and accounts to the user
@@ -114,15 +114,15 @@ class CoreNoticesService {
     }
 
     // Empty keeps the choice
-    private static Optional<AwayChoice> toAwayChoice(String awayChoice) {
-        if (awayChoice.isEmpty()) {
+    private static Optional<ArrivalChoice> toArrivalChoice(String arrivalChoice) {
+        if (arrivalChoice.isEmpty()) {
             return Optional.empty();
         }
         try {
-            return Optional.of(AwayChoice.valueOf(awayChoice.toUpperCase(Locale.ROOT)));
+            return Optional.of(ArrivalChoice.valueOf(arrivalChoice.toUpperCase(Locale.ROOT)));
         } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException("unknown away choice '" + awayChoice + "', use one of " +
-                    Arrays.toString(AwayChoice.values()));
+            throw new IllegalArgumentException("unknown arrival choice '" + arrivalChoice + "', use one of " +
+                    Arrays.toString(ArrivalChoice.values()));
         }
     }
 }

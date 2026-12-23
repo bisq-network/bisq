@@ -19,7 +19,7 @@ package bisq.daemon.grpc;
 
 import bisq.core.api.CoreApi;
 import bisq.core.api.model.NoticeStatus;
-import bisq.core.notice.AwayChoice;
+import bisq.core.notice.ArrivalChoice;
 import bisq.core.notice.NoticeEntry;
 import bisq.core.notice.NoticeSigners;
 import bisq.core.notice.NoticeType;
@@ -69,7 +69,7 @@ class GrpcNoticesServiceTest {
                 true));
 
         assertFalse(reply.hasBanListAccepted());
-        assertEquals("", reply.getAwayChoice());
+        assertEquals("", reply.getArrivalChoice());
         assertTrue(reply.getNewTradesPaused());
         assertEquals("SOFTWARE", reply.getPendingNotices(0).getType());
         assertEquals("notice-id", reply.getPendingNotices(0).getId());
@@ -82,7 +82,7 @@ class GrpcNoticesServiceTest {
         assertTrue(reply.getPendingNotices(0).getEntries(1).getStopGoesOn());
 
         assertEquals("PAUSE", GrpcNoticesService.toReply(new NoticeStatus(List.of(), List.of(), Optional.of(true),
-                Optional.of(AwayChoice.PAUSE), true, false)).getAwayChoice());
+                Optional.of(ArrivalChoice.PAUSE), true, false)).getArrivalChoice());
     }
 
     // An absent value must not count as a rejection
@@ -126,7 +126,7 @@ class GrpcNoticesServiceTest {
         @SuppressWarnings("unchecked")
         StreamObserver<SetNoticeChoicesReply> responseObserver = mock(StreamObserver.class);
 
-        service.setNoticeChoices(SetNoticeChoicesRequest.newBuilder().setAwayChoice("PAUSE")
+        service.setNoticeChoices(SetNoticeChoicesRequest.newBuilder().setArrivalChoice("PAUSE")
                 .build(), responseObserver);
 
         verify(coreApi).setNoticeChoices(null, "PAUSE");

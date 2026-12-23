@@ -85,7 +85,7 @@ public class Config {
     public static final String USE_DEV_MODE_HEADER = "useDevModeHeader";
     public static final String IGNORE_POPUPS_IN_DEV_MODE = "ignorePopupsInDevMode";
     public static final String ACCEPT_TERMS = "acceptTerms";
-    public static final String PAUSE_UNTIL_NOTICE_ANSWERED = "pauseUntilNoticeAnswered";
+    public static final String ON_NOTICE = "onNotice";
     public static final String TOR_DIR = "torDir";
     public static final String STORAGE_DIR = "storageDir";
     public static final String KEY_STORAGE_DIR = "keyStorageDir";
@@ -228,7 +228,7 @@ public class Config {
     public final boolean acceptTerms;
     // Null if the option is not set
     @Nullable
-    public final Boolean pauseUntilNoticeAnswered;
+    public final String onNotice;
     public final boolean useDevPrivilegeKeys;
     public final boolean allowMainnetSignedWitnessesWithDevPrivilegeKeys;
     public final boolean dumpStatistics;
@@ -477,15 +477,14 @@ public class Config {
                         .ofType(boolean.class)
                         .defaultsTo(true);
 
-        // A boolean option reads every text except true as false, which would turn the pause off
-        ArgumentAcceptingOptionSpec<String> pauseUntilNoticeAnsweredOpt =
-                parser.accepts(PAUSE_UNTIL_NOTICE_ANSWERED,
-                                "Whether new trades pause while a notice of the maintainers waits for an answer. " +
-                                        "Without the option, the choice of the user applies, and new trades pause " +
-                                        "if the user has not chosen")
+        ArgumentAcceptingOptionSpec<String> onNoticeOpt =
+                parser.accepts(ON_NOTICE,
+                                "What to do when a notice of the maintainers arrives: pause trading until the notice " +
+                                        "is answered, accept it or reject it. Without the option, the choice which " +
+                                        "the user has made in the desktop application applies")
                         .withRequiredArg()
-                        .describedAs("true|false")
-                        .withValuesConvertedBy(new RegexMatcher("true|false", Pattern.CASE_INSENSITIVE));
+                        .describedAs("pause|accept|reject")
+                        .withValuesConvertedBy(new RegexMatcher("pause|accept|reject", Pattern.CASE_INSENSITIVE));
 
         ArgumentAcceptingOptionSpec<Boolean> acceptTermsOpt =
                 parser.accepts(ACCEPT_TERMS,
@@ -1071,9 +1070,7 @@ public class Config {
             this.useDevModeHeader = options.valueOf(useDevModeHeaderOpt);
             this.ignorePopupsInDevMode = options.valueOf(ignorePopupsInDevModeOpt);
             this.acceptTerms = options.valueOf(acceptTermsOpt);
-            this.pauseUntilNoticeAnswered = Optional.ofNullable(options.valueOf(pauseUntilNoticeAnsweredOpt))
-                    .map(Boolean::valueOf)
-                    .orElse(null);
+            this.onNotice = options.valueOf(onNoticeOpt);
             this.useDevPrivilegeKeys = options.valueOf(useDevPrivilegeKeysOpt);
             this.allowMainnetSignedWitnessesWithDevPrivilegeKeys =
                     this.useDevPrivilegeKeys && options.valueOf(allowMainnetSignedWitnessesWithDevPrivilegeKeysOpt);

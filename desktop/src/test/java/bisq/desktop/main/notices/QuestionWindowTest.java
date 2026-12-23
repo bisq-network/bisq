@@ -27,6 +27,7 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
@@ -46,14 +47,14 @@ class QuestionWindowTest {
 
         second.selectToggle(answer(second, false));
         assertFalse(unanswered.get());
-        assertTrue(QuestionWindow.isFirstSelected(first));
-        assertFalse(QuestionWindow.isFirstSelected(second));
+        assertEquals(true, QuestionWindow.getSelected(first));
+        assertEquals(false, QuestionWindow.getSelected(second));
     }
 
-    private static Toggle answer(ToggleGroup group, boolean isFirst) {
+    private static Toggle answer(ToggleGroup group, boolean value) {
         Toggle toggle = mock(Toggle.class);
         when(toggle.getToggleGroup()).thenReturn(group);
-        when(toggle.getUserData()).thenReturn(isFirst);
+        when(toggle.getUserData()).thenReturn(value);
         when(toggle.selectedProperty()).thenReturn(new SimpleBooleanProperty());
         return toggle;
     }

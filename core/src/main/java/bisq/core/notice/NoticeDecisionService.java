@@ -33,10 +33,12 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -55,7 +57,7 @@ public class NoticeDecisionService implements NoticePolicy {
     private final NoticeChoices choices;
     // The option of the operator overrides the stored choice
     @Nullable
-    private final AwayChoice awayChoiceOfOption;
+    private final ArrivalChoice arrivalChoiceOfOption;
     private final List<Runnable> listeners = new CopyOnWriteArrayList<>();
     private boolean initialized;
 
@@ -63,15 +65,15 @@ public class NoticeDecisionService implements NoticePolicy {
     public NoticeDecisionService(NoticeService noticeService, Config config) {
         this.noticeService = noticeService;
         choices = noticeService.getChoices();
-        awayChoiceOfOption = config.pauseUntilNoticeAnswered == null ? null :
-                config.pauseUntilNoticeAnswered ? AwayChoice.PAUSE : AwayChoice.CARRY_ON;
+        arrivalChoiceOfOption = config.onNotice == null ? null :
+                ArrivalChoice.valueOf(config.onNotice.toUpperCase(Locale.ROOT));
 
         noticeService.addListener(notice -> {
-            dropRejectionsOfStopsWithoutVersion(notice);
+            dropAnswersOfStopsWithoutVersion(notice);
             dropAnswersOfWithdrawnEntries();
             // The start logs the notices of the initial P2P data together with those of the last run
             if (initialized) {
-                logPendingNotices(notice.getType());
+                logNotices(notice.getType());
             }
             notifyListeners();
         });
@@ -80,7 +82,7 @@ public class NoticeDecisionService implements NoticePolicy {
     public void onAllServicesInitialized() {
         initialized = true;
         dropAnswersOfWithdrawnEntries();
-        logPendingNotices(NoticeType.values());
+        logNotices(NoticeType.values());
     }
 
     @Override
@@ -97,16 +99,16 @@ public class NoticeDecisionService implements NoticePolicy {
     // Choices made in advance
     ///////////////////////////////////////////////////////////////////////////////////////////
 
-    public Optional<AwayChoice> getAwayChoice() {
-        return Optional.ofNullable(awayChoiceOfOption != null ? awayChoiceOfOption : choices.getAwayChoice());
+    public Optional<ArrivalChoice> getArrivalChoice() {
+        return Optional.ofNullable(arrivalChoiceOfOption != null ? arrivalChoiceOfOption : choices.getArrivalChoice());
     }
 
-    public boolean isAwayChoiceSetByOption() {
-        return awayChoiceOfOption != null;
+    public boolean isArrivalChoiceSetByOption() {
+        return arrivalChoiceOfOption != null;
     }
 
-    public void setAwayChoice(AwayChoice awayChoice) {
-        choices.setAwayChoice(awayChoice);
+    public void setArrivalChoice(ArrivalChoice arrivalChoice) {
+        choices.setArrivalChoice(arrivalChoice);
         onDecided();
     }
 
@@ -138,7 +140,7 @@ public class NoticeDecisionService implements NoticePolicy {
 
     public List<NoticeEntry> getPendingEntries(NoticeType type) {
         return getEntries(type).stream()
-                .filter(entry -> !choices.getAnswerByEntry().containsKey(entry.getKey()))
+                .filter(entry -> getAnswer(entry).isEmpty())
                 .toList();
     }
 
@@ -146,15 +148,23 @@ public class NoticeDecisionService implements NoticePolicy {
      * @return the notices with entries which wait for an answer, the newest one first
      */
     public List<PendingNotice> getPendingNotices() {
-        return Arrays.stream(NoticeType.values())
-                .filter(type -> !getPendingEntries(type).isEmpty())
-                .map(type -> new PendingNotice(type,
-                        getIdOfPendingEntries(type),
-                        noticeService.getNotice(type).orElseThrow().getDate(),
-                        noticeService.getSigner(type).orElseThrow(),
-                        getPendingEntries(type)))
-                .sorted(Comparator.comparingLong(PendingNotice::date).reversed())
-                .toList();
+        return getNotices(this::getPendingEntries);
+    }
+
+    /**
+     * @return the notices with entries which the choice of the user has answered and about which the user was not
+     * informed yet, the newest one first
+     */
+    public List<PendingNotice> getNoticesToInformAbout() {
+        return getNotices(type -> getAutomaticallyAnsweredEntries(type).stream()
+                .filter(entry -> !choices.getInformedEntries().contains(entry.getKey()))
+                .toList());
+    }
+
+    public void onInformed(Collection<NoticeEntry> entries) {
+        entries.stream().map(NoticeEntry::getKey).forEach(choices.getInformedEntries()::add);
+        dropAnswersOfWithdrawnEntries();
+        noticeService.requestPersistence();
     }
 
     public boolean hasPendingEntries() {
@@ -167,12 +177,26 @@ public class NoticeDecisionService implements NoticePolicy {
      */
     public List<NoticeEntry> getStopsWhichGoOn(Collection<NoticeEntry> entries) {
         return entries.stream()
-                .filter(entry -> getAnswer(entry).isEmpty() && isOtherVersionAccepted(entry))
+                .filter(entry -> getAnswerOfUser(entry).isEmpty() && isOtherVersionAccepted(entry))
                 .toList();
     }
 
+    // The choice of the user answers every entry which the user has not answered. This answer is not stored, so it
+    // changes with the choice.
     public Optional<Boolean> getAnswer(NoticeEntry entry) {
+        return getAnswerOfUser(entry).or(() -> getArrivalChoice()
+                .filter(choice -> choice != ArrivalChoice.PAUSE)
+                .map(choice -> choice == ArrivalChoice.ACCEPT));
+    }
+
+    private Optional<Boolean> getAnswerOfUser(NoticeEntry entry) {
         return Optional.ofNullable(choices.getAnswerByEntry().get(entry.getKey()));
+    }
+
+    private List<NoticeEntry> getAutomaticallyAnsweredEntries(NoticeType type) {
+        return getEntries(type).stream()
+                .filter(entry -> getAnswerOfUser(entry).isEmpty() && getAnswer(entry).isPresent())
+                .toList();
     }
 
     /**
@@ -194,17 +218,17 @@ public class NoticeDecisionService implements NoticePolicy {
     }
 
     /**
-     * The node asks again about every entry of the current notices, and none applies until the user accepts it again.
+     * The node asks again about every entry of the current notices, or the choice of the user answers them.
      */
     public void withdrawAnswers() {
         choices.getAnswerByEntry().clear();
         onDecided();
-        logPendingNotices(NoticeType.values());
+        logNotices(NoticeType.values());
     }
 
     @Override
     public boolean isNewTradePaused() {
-        return getAwayChoice().orElse(AwayChoice.PAUSE) == AwayChoice.PAUSE && hasPendingEntries();
+        return hasPendingEntries();
     }
 
 
@@ -216,7 +240,7 @@ public class NoticeDecisionService implements NoticePolicy {
     public List<String> getAppliedValues(NoticeEntry.Kind kind) {
         return getEntries(kind.getType()).stream()
                 .filter(entry -> entry.kind() == kind)
-                .filter(entry -> getAnswer(entry).orElseGet(() -> isOtherVersionAccepted(entry)))
+                .filter(this::isApplied)
                 .map(NoticeEntry::value)
                 .toList();
     }
@@ -238,9 +262,26 @@ public class NoticeDecisionService implements NoticePolicy {
     // Private
     ///////////////////////////////////////////////////////////////////////////////////////////
 
+    // An automatic rejection does not end a stop which the user has accepted for another version
+    private boolean isApplied(NoticeEntry entry) {
+        return getAnswerOfUser(entry).orElseGet(() -> isOtherVersionAccepted(entry) || getAnswer(entry).orElse(false));
+    }
+
+    private List<PendingNotice> getNotices(Function<NoticeType, List<NoticeEntry>> entriesOfType) {
+        return Arrays.stream(NoticeType.values())
+                .filter(type -> !entriesOfType.apply(type).isEmpty())
+                .map(type -> new PendingNotice(type,
+                        getId(type, entriesOfType.apply(type)),
+                        noticeService.getNotice(type).orElseThrow().getDate(),
+                        noticeService.getSigner(type).orElseThrow(),
+                        entriesOfType.apply(type)))
+                .sorted(Comparator.comparingLong(PendingNotice::date).reversed())
+                .toList();
+    }
+
     // Changes with the notice, and also if the user withdraws the answers about other entries of the same notice
-    private String getIdOfPendingEntries(NoticeType type) {
-        String keys = getPendingEntries(type).stream().map(NoticeEntry::getKey).collect(Collectors.joining("\n"));
+    private String getId(NoticeType type, List<NoticeEntry> entries) {
+        String keys = entries.stream().map(NoticeEntry::getKey).collect(Collectors.joining("\n"));
         return Hex.encode(Hash.getSha256Hash(noticeService.getNoticeId(type).orElseThrow() + "\n" + keys));
     }
 
@@ -249,8 +290,9 @@ public class NoticeDecisionService implements NoticePolicy {
     }
 
     // Such a stop does not show for which problem it is. The signers can have ended it and used it again for another
-    // one while this node was offline. An accepted stop goes on, as the protection must not end while a question waits.
-    private void dropRejectionsOfStopsWithoutVersion(Notice newerNotice) {
+    // one while this node was offline, so the user learns about it again. An accepted stop goes on, as the protection
+    // must not end while a question waits.
+    private void dropAnswersOfStopsWithoutVersion(Notice newerNotice) {
         Set<String> keys = newerNotice.getContent().getEntries().stream()
                 .filter(NoticeEntry::isStopWithoutVersion)
                 .map(NoticeEntry::getKey)
@@ -258,14 +300,18 @@ public class NoticeDecisionService implements NoticePolicy {
         // Persisted together with the newer notice
         choices.getAnswerByEntry().entrySet()
                 .removeIf(answer -> !answer.getValue() && keys.contains(answer.getKey()));
+        choices.getInformedEntries().removeAll(keys);
     }
 
     // An entry which the signers withdraw and add again later is asked again
     private void dropAnswersOfWithdrawnEntries() {
         Set<String> currentKeys = getCurrentEntries().map(NoticeEntry::getKey).collect(Collectors.toSet());
-        List<NoticeEntry> pendingEntries = getCurrentEntries().filter(entry -> getAnswer(entry).isEmpty()).toList();
+        List<NoticeEntry> pendingEntries = getCurrentEntries()
+                .filter(entry -> getAnswerOfUser(entry).isEmpty())
+                .toList();
         boolean dropped = choices.getAnswerByEntry().entrySet().removeIf(answer ->
                 !currentKeys.contains(answer.getKey()) && !isHeldOver(answer, pendingEntries));
+        dropped |= choices.getInformedEntries().retainAll(currentKeys);
         if (dropped) {
             noticeService.requestPersistence();
         }
@@ -285,22 +331,38 @@ public class NoticeDecisionService implements NoticePolicy {
 
     // A node without a user interface has no other way to tell it. Like the user interface, it names no traders or
     // accounts of a trade notice.
-    private void logPendingNotices(NoticeType... types) {
+    private void logNotices(NoticeType... types) {
+        getNotices(this::getAutomaticallyAnsweredEntries).stream()
+                .filter(notice -> List.of(types).contains(notice.type()))
+                .forEach(notice -> log.warn("A {} notice of {}, signed with the key {}, was {} automatically, as " +
+                                "chosen in advance. Entries: {}.{}",
+                        notice.type(), Instant.ofEpochMilli(notice.date()), notice.signer().getId(),
+                        getArrivalChoice().orElseThrow() == ArrivalChoice.ACCEPT ? "accepted" : "rejected",
+                        describeEntries(notice),
+                        describeStopsWhichGoOn(notice, "")));
         getPendingNotices().stream()
                 .filter(notice -> List.of(types).contains(notice.type()))
                 .forEach(notice -> log.warn("A {} notice of {}, signed with the key {}, waits for an answer, in the " +
                                 "desktop application or with the API. Entries: {}. {}",
                         notice.type(), Instant.ofEpochMilli(notice.date()), notice.signer().getId(),
-                        notice.type() == NoticeType.TRADE ? countByKind(notice.entries()) : notice.entries(),
+                        describeEntries(notice),
                         getEffectUntilAnswered(notice)));
     }
 
     // Other sources can stop new trades as well, so it does not say that trading goes on
     private String getEffectUntilAnswered(PendingNotice notice) {
         String effect = isNewTradePaused() ? "New trades are paused until then." : "This does not pause new trades.";
+        return effect + describeStopsWhichGoOn(notice, " until then");
+    }
+
+    private String describeStopsWhichGoOn(PendingNotice notice, String until) {
         List<NoticeEntry> stopsWhichGoOn = getStopsWhichGoOn(notice.entries());
-        return stopsWhichGoOn.isEmpty() ? effect : effect + " These stops were accepted for another version and " +
-                "stay in force until then: " + stopsWhichGoOn + ".";
+        return stopsWhichGoOn.isEmpty() ? "" : " These stops were accepted for another version and stay in force" +
+                until + ": " + stopsWhichGoOn + ".";
+    }
+
+    private static Object describeEntries(PendingNotice notice) {
+        return notice.type() == NoticeType.TRADE ? countByKind(notice.entries()) : notice.entries();
     }
 
     private static Map<NoticeEntry.Kind, Long> countByKind(List<NoticeEntry> entries) {

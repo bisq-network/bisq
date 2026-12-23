@@ -20,7 +20,7 @@ package bisq.core.api;
 import bisq.core.api.exception.FailedPreconditionException;
 import bisq.core.api.exception.NotFoundException;
 import bisq.core.api.model.NoticeStatus;
-import bisq.core.notice.AwayChoice;
+import bisq.core.notice.ArrivalChoice;
 import bisq.core.notice.Notice;
 import bisq.core.notice.NoticeDecisionService;
 import bisq.core.notice.NoticeEntry;
@@ -70,7 +70,7 @@ class CoreNoticesServiceTest {
     // A trade notice names no traders and accounts to the user, also not with the API
     @Test
     void theStatusListsTheNoticesWithPendingEntriesWithoutTheTraders() {
-        when(noticeDecisionService.getAwayChoice()).thenReturn(Optional.of(AwayChoice.CARRY_ON));
+        when(noticeDecisionService.getArrivalChoice()).thenReturn(Optional.of(ArrivalChoice.ACCEPT));
         when(noticeDecisionService.getBanListAccepted()).thenReturn(Optional.of(false));
 
         NoticeStatus status = service.getNoticeStatus();
@@ -79,7 +79,7 @@ class CoreNoticesServiceTest {
                         List.of(new NoticeEntry(NoticeEntry.Kind.TRADER, ""))),
                 new PendingNotice(NoticeType.SOFTWARE, "software-id", DATE, SIGNER, List.of(TRADE_STOP))),
                 status.pendingNotices());
-        assertEquals(Optional.of(AwayChoice.CARRY_ON), status.awayChoice());
+        assertEquals(Optional.of(ArrivalChoice.ACCEPT), status.arrivalChoice());
         assertEquals(Optional.of(false), status.banListAccepted());
     }
 
@@ -129,16 +129,16 @@ class CoreNoticesServiceTest {
     void onlyTheGivenChoicesChange() {
         service.setNoticeChoices(false, "");
         verify(noticeDecisionService).setBanListAccepted(false);
-        verify(noticeDecisionService, never()).setAwayChoice(any());
+        verify(noticeDecisionService, never()).setArrivalChoice(any());
 
-        service.setNoticeChoices(null, "carry_on");
+        service.setNoticeChoices(null, "accept");
         verify(noticeDecisionService, never()).setBanListAccepted(true);
-        verify(noticeDecisionService).setAwayChoice(AwayChoice.CARRY_ON);
+        verify(noticeDecisionService).setArrivalChoice(ArrivalChoice.ACCEPT);
     }
 
     // A request with an error changes nothing
     @Test
-    void anUnknownAwayChoiceChangesNoChoice() {
+    void anUnknownArrivalChoiceChangesNoChoice() {
         assertThrows(IllegalArgumentException.class, () -> service.setNoticeChoices(true, "later"));
         verify(noticeDecisionService, never()).setBanListAccepted(anyBoolean());
     }

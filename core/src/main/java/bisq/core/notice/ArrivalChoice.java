@@ -18,10 +18,12 @@
 package bisq.core.notice;
 
 /**
- * What the node does while a notice waits for the answer of the user.
+ * What the node does when a notice arrives, as the user has chosen in advance. See
+ * docs/specifications/application/notice-decisions.md.
  */
-public enum AwayChoice {
-    // No new trades until the user has answered, as with a stop of the trading of a version
+public enum ArrivalChoice {
+    // The entries wait for an answer, and trading pauses until then
     PAUSE,
-    CARRY_ON
+    ACCEPT,
+    REJECT
 }

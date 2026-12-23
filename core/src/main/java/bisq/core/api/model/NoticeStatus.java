@@ -17,7 +17,7 @@
 
 package bisq.core.api.model;
 
-import bisq.core.notice.AwayChoice;
+import bisq.core.notice.ArrivalChoice;
 import bisq.core.notice.NoticeEntry;
 import bisq.core.notice.PendingNotice;
 
@@ -33,7 +33,7 @@ import java.util.Optional;
 public record NoticeStatus(List<PendingNotice> pendingNotices,
                            List<NoticeEntry> stopsWhichGoOn,
                            Optional<Boolean> banListAccepted,
-                           Optional<AwayChoice> awayChoice,
-                           boolean awayChoiceSetByOption,
+                           Optional<ArrivalChoice> arrivalChoice,
+                           boolean arrivalChoiceSetByOption,
                            boolean newTradesPaused) {
 }

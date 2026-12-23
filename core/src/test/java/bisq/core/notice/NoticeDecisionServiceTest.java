@@ -40,6 +40,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -109,41 +110,125 @@ public class NoticeDecisionServiceTest {
     }
 
     @Test
-    void newTradesPauseWhileAnEntryWaitsUntilTheUserChoosesToCarryOn() {
+    void newTradesPauseWhileAnEntryWaits() {
         assertFalse(decisionService.isNewTradePaused());
 
         receive(traders("a.onion:9999"));
         assertTrue(decisionService.isNewTradePaused());
 
-        decisionService.setAwayChoice(AwayChoice.CARRY_ON);
-        assertFalse(decisionService.isNewTradePaused());
-
-        decisionService.setAwayChoice(AwayChoice.PAUSE);
+        decisionService.setArrivalChoice(ArrivalChoice.PAUSE);
         assertTrue(decisionService.isNewTradePaused());
 
         decisionService.answer(List.of(TRADER_A), false);
         assertFalse(decisionService.isNewTradePaused());
     }
 
+    // The automatic answer is not stored, so it changes with the choice
     @Test
-    void theOptionOverridesTheStoredAwayChoice() {
-        decisionService.setAwayChoice(AwayChoice.PAUSE);
+    void theArrivalChoiceAnswersTheEntriesWhichTheUserHasNotAnswered() {
+        receive(traders("a.onion:9999", "b.onion:9999"));
+        decisionService.answer(List.of(TRADER_A), false);
+
+        decisionService.setArrivalChoice(ArrivalChoice.ACCEPT);
+        assertEquals(List.of("b.onion:9999"), decisionService.getAppliedValues(NoticeEntry.Kind.TRADER));
+        assertEquals(List.of(), decisionService.getPendingNotices());
+        assertFalse(decisionService.isNewTradePaused());
+        receive(traders("b.onion:9999", "c.onion:9999"));
+        assertEquals(List.of("b.onion:9999", "c.onion:9999"),
+                decisionService.getAppliedValues(NoticeEntry.Kind.TRADER));
+
+        decisionService.setArrivalChoice(ArrivalChoice.REJECT);
+        assertEquals(List.of(), decisionService.getAppliedValues(NoticeEntry.Kind.TRADER));
+        assertEquals(List.of(), decisionService.getPendingNotices());
+        assertFalse(decisionService.isNewTradePaused());
+        assertFalse(decisionService.hasAnswers());
+
+        decisionService.setArrivalChoice(ArrivalChoice.PAUSE);
+        assertEquals(List.of(), decisionService.getAppliedValues(NoticeEntry.Kind.TRADER));
+        assertEquals(2, decisionService.getPendingEntries(NoticeType.TRADE).size());
+        assertTrue(decisionService.isNewTradePaused());
+    }
+
+    @Test
+    void anAcceptedPaymentAccountOfTheArrivalChoiceIsBanned() {
+        receive(new TradeNotice(List.of(), List.of(accountFilter("DE1"))));
+        assertEquals(List.of(), decisionService.getBannedPaymentAccounts());
+
+        decisionService.setArrivalChoice(ArrivalChoice.ACCEPT);
+        assertEquals(List.of(accountFilter("DE1")), decisionService.getBannedPaymentAccounts());
+    }
+
+    // The user has agreed to stop until they have updated, and only their own answer ends that
+    @Test
+    void anAutomaticRejectionDoesNotEndAStopWhichTheUserHasAcceptedForAnotherVersion() {
+        receive(stopsBelow("99.0.0"));
+        decisionService.answer(List.of(new NoticeEntry(TRADE_STOP, "99.0.0")), true);
+        decisionService.setArrivalChoice(ArrivalChoice.REJECT);
+
+        receive(stopsBelow("99.0.1"));
+
+        assertTrue(decisionService.isApplied(TRADE_STOP));
+        assertFalse(decisionService.isApplied(DAO_STOP));
+        assertEquals(List.of(new NoticeEntry(TRADE_STOP, "99.0.1")),
+                decisionService.getStopsWhichGoOn(decisionService.getEntries(NoticeType.SOFTWARE)));
+    }
+
+    @Test
+    void informsOnceAboutTheEntriesWithAnAutomaticAnswer() {
+        receive(traders("a.onion:9999", "b.onion:9999"));
+        decisionService.answer(List.of(TRADER_A), false);
+        assertEquals(List.of(), decisionService.getNoticesToInformAbout());
+
+        decisionService.setArrivalChoice(ArrivalChoice.ACCEPT);
+        assertEquals(List.of(List.of(TRADER_B)),
+                decisionService.getNoticesToInformAbout().stream().map(PendingNotice::entries).toList());
+
+        clearInvocations(persistenceManager);
+        decisionService.onInformed(List.of(TRADER_B));
+        assertEquals(List.of(), decisionService.getNoticesToInformAbout());
+        verify(persistenceManager).requestPersistence();
+        assertEquals(List.of("b.onion:9999"), decisionService.getAppliedValues(NoticeEntry.Kind.TRADER));
+
+        // The signers withdraw the entry and add it again
+        receive(traders());
+        receive(traders("b.onion:9999"));
+        assertEquals(1, decisionService.getNoticesToInformAbout().size());
+    }
+
+    @Test
+    void theOptionOverridesTheStoredArrivalChoice() {
+        decisionService.setArrivalChoice(ArrivalChoice.PAUSE);
         receive(traders("a.onion:9999"));
 
-        NoticeDecisionService carryOn = createDecisionService("--pauseUntilNoticeAnswered=false");
-        assertEquals(Optional.of(AwayChoice.CARRY_ON), carryOn.getAwayChoice());
-        assertTrue(carryOn.isAwayChoiceSetByOption());
-        assertFalse(carryOn.isNewTradePaused());
+        NoticeDecisionService accept = createDecisionService("--onNotice=accept");
+        assertEquals(Optional.of(ArrivalChoice.ACCEPT), accept.getArrivalChoice());
+        assertTrue(accept.isArrivalChoiceSetByOption());
+        assertFalse(accept.isNewTradePaused());
+        assertTrue(accept.isApplied(NoticeEntry.Kind.TRADER));
+        assertFalse(createDecisionService("--onNotice=Reject").isApplied(NoticeEntry.Kind.TRADER));
 
-        decisionService.setAwayChoice(AwayChoice.CARRY_ON);
-        NoticeDecisionService pause = createDecisionService("--pauseUntilNoticeAnswered=true");
-        assertTrue(pause.isNewTradePaused());
-        assertFalse(decisionService.isAwayChoiceSetByOption());
+        decisionService.setArrivalChoice(ArrivalChoice.ACCEPT);
+        assertTrue(createDecisionService("--onNotice=pause").isNewTradePaused());
+        assertFalse(decisionService.isArrivalChoiceSetByOption());
+    }
 
-        // A choice which is set during such a run is stored and counts in a run without the option
-        carryOn.setAwayChoice(AwayChoice.PAUSE);
-        assertEquals(Optional.of(AwayChoice.CARRY_ON), carryOn.getAwayChoice());
-        assertEquals(Optional.of(AwayChoice.PAUSE), decisionService.getAwayChoice());
+    @Test
+    void theLogNamesTheAutomaticAnswer() {
+        decisionService.setArrivalChoice(ArrivalChoice.REJECT);
+
+        List<String> messages = LogCapture.captureMessages(NoticeDecisionService.class,
+                () -> receive(traders("a.onion:9999")));
+
+        assertEquals(1, messages.size(), messages.toString());
+        assertTrue(messages.get(0).contains("was rejected automatically"), messages.get(0));
+        assertTrue(messages.get(0).contains("{TRADER=1}"), messages.get(0));
+
+        decisionService.setArrivalChoice(ArrivalChoice.ACCEPT);
+        messages = LogCapture.captureMessages(NoticeDecisionService.class, () -> receive(stopsBelow("99.0.0")));
+
+        assertEquals(1, messages.size(), messages.toString());
+        assertTrue(messages.get(0).contains("was accepted automatically"), messages.get(0));
+        assertTrue(messages.get(0).contains("99.0.0"), messages.get(0));
     }
 
     @Test
@@ -279,6 +364,22 @@ public class NoticeDecisionServiceTest {
         assertEquals(List.of(bsqSwap), decisionService.getPendingEntries(NoticeType.SOFTWARE));
         assertEquals(Optional.of(false), decisionService.getAnswer(version));
         assertTrue(decisionService.isApplied(NoticeEntry.Kind.AUTO_CONF));
+    }
+
+    // The stop can be for another problem than the one about which the window has informed
+    @Test
+    void aNewerNoticeInformsAgainAboutAStopWithoutAVersion() {
+        NoticeEntry version = new NoticeEntry(NoticeEntry.Kind.TRADE_BELOW_VERSION, "99.0.0");
+        NoticeEntry bsqSwap = new NoticeEntry(NoticeEntry.Kind.BSQ_SWAP, "");
+        decisionService.setArrivalChoice(ArrivalChoice.REJECT);
+        receive(new SoftwareNotice("99.0.0", "", false, true, false, false));
+        decisionService.onInformed(List.of(version, bsqSwap));
+        assertEquals(List.of(), decisionService.getNoticesToInformAbout());
+
+        receive(new SoftwareNotice("99.0.0", "", false, true, false, false));
+
+        assertEquals(List.of(List.of(bsqSwap)),
+                decisionService.getNoticesToInformAbout().stream().map(PendingNotice::entries).toList());
     }
 
     // The user can have answered by mistake
@@ -495,7 +596,7 @@ public class NoticeDecisionServiceTest {
         decisionService.answer(List.of(TRADER_A), true);
         verify(persistenceManager).requestPersistence();
 
-        decisionService.setAwayChoice(AwayChoice.CARRY_ON);
+        decisionService.setArrivalChoice(ArrivalChoice.ACCEPT);
         decisionService.setBanListAccepted(false);
         decisionService.withdrawAnswers();
         verify(persistenceManager, times(4)).requestPersistence();
@@ -547,7 +648,7 @@ public class NoticeDecisionServiceTest {
 
         receive(traders("a.onion:9999"));
         decisionService.answer(List.of(TRADER_A), true);
-        decisionService.setAwayChoice(AwayChoice.CARRY_ON);
+        decisionService.setArrivalChoice(ArrivalChoice.ACCEPT);
 
         assertEquals(3, changes.get());
     }
@@ -555,29 +656,31 @@ public class NoticeDecisionServiceTest {
     @Test
     void persistsTheChoices() {
         receive(traders("a.onion:9999", "b.onion:9999"));
-        decisionService.setAwayChoice(AwayChoice.CARRY_ON);
+        decisionService.setArrivalChoice(ArrivalChoice.ACCEPT);
         decisionService.setBanListAccepted(false);
         decisionService.answer(List.of(TRADER_A), true);
         decisionService.answer(List.of(TRADER_B), false);
+        decisionService.onInformed(List.of(TRADER_A));
 
         protobuf.NoticeChoices proto = noticeService.getChoices().toProtoMessage();
         NoticeChoices restored = NoticeChoices.fromProto(proto);
 
-        assertEquals(AwayChoice.CARRY_ON, restored.getAwayChoice());
+        assertEquals(ArrivalChoice.ACCEPT, restored.getArrivalChoice());
         assertEquals(false, restored.getBanListAccepted());
         assertEquals(noticeService.getChoices().getAnswerByEntry(), restored.getAnswerByEntry());
+        assertEquals(Set.of("TRADER/a.onion:9999"), restored.getInformedEntries());
     }
 
     @Test
     void aStoredValueWhichThisVersionDoesNotKnowCountsAsNotChosen() {
         NoticeChoices restored = NoticeChoices.fromProto(protobuf.NoticeChoices.newBuilder()
-                .setAwayChoice("LATER")
+                .setArrivalChoice("LATER")
                 .setBanListChoice("MAYBE")
                 .addRejectedEntries("TRADER/a.onion:9999")
                 .addAcceptedEntries("TRADER/a.onion:9999")
                 .build());
 
-        assertEquals(null, restored.getAwayChoice());
+        assertEquals(null, restored.getArrivalChoice());
         assertEquals(null, restored.getBanListAccepted());
         assertEquals(true, restored.getAnswerByEntry().get("TRADER/a.onion:9999"));
     }
@@ -645,13 +748,12 @@ public class NoticeDecisionServiceTest {
         receive(stopsBelow("99.0.0"));
         decisionService.answer(List.of(new NoticeEntry(TRADE_STOP, "99.0.0")), true);
         decisionService.answer(List.of(new NoticeEntry(DAO_STOP, "99.0.0")), false);
-        decisionService.setAwayChoice(AwayChoice.CARRY_ON);
 
         List<String> messages = LogCapture.captureMessages(NoticeDecisionService.class,
                 () -> receive(stopsBelow("99.0.1")));
 
         assertEquals(1, messages.size(), messages.toString());
-        assertTrue(messages.get(0).endsWith("This does not pause new trades. These stops were accepted for another " +
+        assertTrue(messages.get(0).endsWith("New trades are paused until then. These stops were accepted for another " +
                 "version and stay in force until then: [NoticeEntry[kind=TRADE_BELOW_VERSION, value=99.0.1]]."),
                 messages.get(0));
     }

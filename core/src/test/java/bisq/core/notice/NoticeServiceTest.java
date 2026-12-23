@@ -340,7 +340,7 @@ public class NoticeServiceTest {
     @Test
     void restoresTheChoicesOfTheUser() {
         NoticeChoices choices = new NoticeChoices();
-        choices.setAwayChoice(AwayChoice.CARRY_ON);
+        choices.setArrivalChoice(ArrivalChoice.REJECT);
         choices.getAnswerByEntry().put("TRADER/a.onion:9999", true);
         NoticeStore persisted = new NoticeStore();
         persisted.getChoices().setAll(choices);
