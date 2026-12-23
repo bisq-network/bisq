@@ -71,7 +71,7 @@ public class BtcNodesSetupPreferences {
                     log.warn("Custom btcNodes is set but no valid btcNodes are provided. " +
                             "We fall back to provided btcNodes option.");
                     preferences.setBitcoinNodesOptionOrdinal(BtcNodes.BitcoinNodesOption.PROVIDED.ordinal());
-                    result = btcNodes.getProvidedBtcNodes();
+                    result = getUnbannedProvidedNodes(btcNodes);
                 }
                 break;
             case PUBLIC:
@@ -79,15 +79,17 @@ public class BtcNodesSetupPreferences {
                 break;
             case PROVIDED:
             default:
-                Stream<BtcNode> hardcodedBtcNodes = btcNodes.getProvidedBtcNodes().stream();
-                Stream<String> persistedBannedBtcNodes = config.bannedBtcNodes.stream();
-                Stream<String> deniedBtcNodes = denyList.getBannedBtcNodes().stream();
-                Stream<String> bannedBtcNodes = Stream.concat(persistedBannedBtcNodes, deniedBtcNodes);
-                result = FederatedBtcNodeProvider.getNodes(hardcodedBtcNodes, bannedBtcNodes);
+                result = getUnbannedProvidedNodes(btcNodes);
                 break;
         }
 
         return result;
+    }
+
+    private List<BtcNode> getUnbannedProvidedNodes(BtcNodes btcNodes) {
+        Stream<String> bannedBtcNodes = Stream.concat(config.bannedBtcNodes.stream(),
+                denyList.getBannedBtcNodes().stream());
+        return FederatedBtcNodeProvider.getNodes(btcNodes.getProvidedBtcNodes().stream(), bannedBtcNodes);
     }
 
     public boolean isUseCustomNodes() {
