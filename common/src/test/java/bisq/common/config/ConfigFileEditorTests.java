@@ -1,13 +1,19 @@
 package bisq.common.config;
 
 import java.io.File;
+import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.io.PrintWriter;
 import java.io.UncheckedIOException;
+import java.nio.file.FileSystemException;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermission;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.AfterEach;
@@ -22,6 +28,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 public class ConfigFileEditorTests {
 
@@ -285,6 +293,134 @@ public class ConfigFileEditorTests {
         assertTrue(Files.isSymbolicLink(linkFile));
         assertThat(new ConfigFileReader(realFile.toFile()).getLines(), contains("opt2=val2", "opt3=val3"));
         assertEquals(List.of(realFile), listFiles(targetDir));
+    }
+
+    // A mounted file or, on Windows, one which another program has open
+    @Test
+    public void whenTheFileCannotBeReplaced_thenItIsOverwritten() throws IOException {
+        writer.println("opt1=val1");
+        writer.println("opt2=val2");
+        writer.close();
+        ConfigFileEditor editorOfMountedFile = new ConfigFileEditor(file) {
+            @Override
+            void move(Path source, Path target) throws IOException {
+                throw new FileSystemException(source.toString(), target.toString(), "Device or resource busy");
+            }
+        };
+
+        editorOfMountedFile.setOption("opt3", "val3");
+        editorOfMountedFile.clearOption("opt1");
+
+        assertThat(reader.getLines(), contains("opt2=val2", "opt3=val3"));
+        assertEquals(List.of(file.toPath()), listFiles(tempDir));
+    }
+
+    // Some mounts refuse a change of the permissions, and a new file belongs to the user and their main group
+    @Test
+    public void whenTheFileCannotKeepItsPermissions_thenItIsOverwritten() throws IOException {
+        writer.println("opt1=val1");
+        writer.close();
+        ConfigFileEditor editorOfSharedFile = new ConfigFileEditor(file) {
+            @Override
+            void copyPermissions(Path source, Path target) throws IOException {
+                throw new FileSystemException(target.toString(), null, "Operation not permitted");
+            }
+
+            @Override
+            void move(Path source, Path target) {
+                throw new AssertionError("The file must not be replaced");
+            }
+        };
+
+        editorOfSharedFile.setOption("opt2", "val2");
+
+        assertThat(reader.getLines(), contains("opt1=val1", "opt2=val2"));
+        assertEquals(List.of(file.toPath()), listFiles(tempDir));
+    }
+
+    @Test
+    public void whenTheOverwriteFails_thenTheOptionsAreKept() {
+        writer.println("opt1=val1");
+        writer.println("opt2=val2");
+        writer.close();
+        ConfigFileEditor failingEditor = new ConfigFileEditor(file) {
+            private boolean hasFailed;
+
+            @Override
+            void move(Path source, Path target) throws IOException {
+                throw new FileSystemException(source.toString(), target.toString(), "Device or resource busy");
+            }
+
+            @Override
+            PrintWriter newWriter(File target) throws FileNotFoundException {
+                PrintWriter targetWriter = super.newWriter(target);
+                if (hasFailed || !target.getName().equals(file.getName())) {
+                    return targetWriter;
+                }
+                hasFailed = true;
+                targetWriter.close();
+                return new PrintWriter(new OutputStream() {
+                    @Override
+                    public void write(int b) throws IOException {
+                        throw new IOException("No space left on device");
+                    }
+                });
+            }
+        };
+
+        assertThrows(UncheckedIOException.class, () -> failingEditor.setOption("opt3", "val3"));
+
+        assertThat(reader.getLines(), contains("opt1=val1", "opt2=val2"));
+    }
+
+    @Test
+    public void whenTheDirectoryIsReadOnly_thenTheFileIsOverwritten() throws IOException {
+        assumePosix();
+        writer.println("opt1=val1");
+        writer.close();
+        Files.setPosixFilePermissions(tempDir, PosixFilePermissions.fromString("r-x------"));
+        try {
+            assumeFalse(Files.isWritable(tempDir), "The user can write everywhere");
+
+            editor.setOption("opt2", "val2");
+
+            assertThat(reader.getLines(), contains("opt1=val1", "opt2=val2"));
+        } finally {
+            Files.setPosixFilePermissions(tempDir, PosixFilePermissions.fromString("rwx------"));
+        }
+    }
+
+    @Test
+    public void whenTheFileIsReadOnly_thenSetOptionThrowsAndPreservesOriginal() {
+        writer.println("opt1=val1");
+        writer.close();
+        assertTrue(file.setReadOnly());
+        try {
+            assumeFalse(Files.isWritable(file.toPath()), "The user can write everywhere");
+
+            assertThrows(UncheckedIOException.class, () -> editor.setOption("opt2", "val2"));
+            assertThat(reader.getLines(), contains("opt1=val1"));
+        } finally {
+            assertTrue(file.setWritable(true));
+        }
+    }
+
+    @Test
+    public void whenTheFileIsWritten_thenItKeepsItsPermissions() throws IOException {
+        assumePosix();
+        writer.println("opt1=val1");
+        writer.close();
+        Set<PosixFilePermission> readableForGroup = PosixFilePermissions.fromString("rw-r-----");
+        Files.setPosixFilePermissions(file.toPath(), readableForGroup);
+
+        editor.setOption("opt2", "val2");
+
+        assertThat(reader.getLines(), contains("opt1=val1", "opt2=val2"));
+        assertEquals(readableForGroup, Files.getPosixFilePermissions(file.toPath()));
+    }
+
+    private static void assumePosix() {
+        assumeTrue(FileSystems.getDefault().supportedFileAttributeViews().contains("posix"));
     }
 
     private static List<Path> listFiles(Path dir) throws IOException {
