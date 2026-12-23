@@ -1,17 +1,18 @@
 # Filter and deny-list policy
 
-Bisq has three policy sources for emergency bans and feature switches:
+Bisq has these policy sources for emergency bans and feature switches:
 
-* The signed network `Filter`, managed by `FilterManager` and distributed over P2P.
+* The signed network `Filter`, managed by `FilterManager` and distributed over P2P. This release has turned it off, so only
+  older versions apply it.
 * The static startup `DenyList`, loaded from `core/src/main/resources/denylist/<network>.denylist`.
 * The [signed notices](specifications/application/signed-notices.md), of which only the entries apply which the
   user has accepted, see [notice-effects.md](specifications/application/notice-effects.md).
 
-Use `FilterPolicyService` for policy decisions in application code. It merges the static deny-list, the active signed filter and the accepted entries of the notices where these sources apply. Direct `FilterManager` usage should be limited to filter lifecycle concerns, filter property listeners, developer filter publishing, and compatibility paths where the signed filter object itself is required.
+Use `FilterPolicyService` for policy decisions in application code. It merges the static deny-list, the active signed filter, if the release applies it, and the accepted entries of the notices where these sources apply. Direct `FilterManager` usage should be limited to filter lifecycle concerns, filter property listeners, developer filter publishing, and compatibility paths where the signed filter object itself is required.
 
 ## Signed network filter
 
-The signed network filter is mutable operational policy. Privileged developers publish it through the filter window. It can ban offers, trading peers, network peers, payment account data, witness signer keys, mediators, refund agents, infrastructure nodes, the API, BSQ swaps, auto-confirm, and DAO/trading versions.
+The signed network filter is mutable operational policy for versions which apply it. Privileged developers publish it through the filter window. It can ban offers, trading peers, network peers, payment account data, witness signer keys, mediators, refund agents, infrastructure nodes, the API, BSQ swaps, auto-confirm, and DAO/trading versions.
 
 Some fields of the filter are kept for older versions and have no effect in this version. The filter window has
 no input for them:
@@ -50,10 +51,16 @@ data directory if there is no active filter. Older versions continue to apply th
   and `filterProvidedBtcNodes` and used them after the next start. This version removes both options at every
   start.
 
-A release can turn the network filter off with the constant `NETWORK_FILTER_ENABLED_BY_RELEASE` of `FilterManager`.
-The node then treats every filter as with `--ignoreNetworkFilter=true` (see below). The P2P network still stores and
-relays filters, so older versions keep applying them until they are updated. The filter stays on until the
-maintainers decide otherwise; publishing an empty filter is the other way to end its effect, also for older versions.
+The release turns the network filter off with the constant `NETWORK_FILTER_ENABLED_BY_RELEASE` of `FilterManager`.
+The node treats every filter as with `--ignoreNetworkFilter=true` (see below), whatever the value of that option is.
+The P2P network still stores and relays filters, so older versions keep applying them until they are updated.
+Publishing an empty filter would end its effect for older versions as well.
+
+The filter window still publishes filters for older versions. As the node has no active filter, the window knows only
+the filter which its own data directory published last. Publish from that data directory, or a backup made after that,
+and compare all values with the filter which is active in the network. The window does not show the fields
+which are kept for older versions (see above): from another data directory it publishes them empty.
+
 
 A filter is empty for older versions only without the legacy fields which the window copies (see above). The window
 copies none if the node has no active filter and its data directory has published none. Both ways to get there start
@@ -62,16 +69,17 @@ of the filter end unless their plain account data is entered again. So first not
 take the hashed account bans over into the deny-list, where they apply from the release which carries them (see
 "Adding a payment account ban to the deny-list"). Then the key holder whose data directory published the active
 filter removes it with "Remove filter", which also deletes the plain account data stored there, enters the values
-which are to stay and publishes at once: no filter applies in between, and a node which starts then warns its user
+which are to stay and publishes at once: no filter applies in between, and an older node which starts then warns its user
 (see below). Or a key holder publishes from a new data directory which runs with `--ignoreNetworkFilter=true`.
 
-Do not end the filter by removing it without a new one. A mainnet node of this version which receives no filter
-warns its user at every start that this is unexpected, as long as the release has not turned the filter off.
+Do not end the filter by removing it without a new one. A mainnet node of a version which applies the filter
+warns its user at every start if it receives none.
 
-Before a release turns the filter off:
+Before the first release with the filter turned off:
 
 * Publish a software notice with the stops of the active filter which are still needed, for example of the API or of
   the auto-confirmation. They end for the nodes of this release unless their users accept such a notice.
+* Take the bans of the active filter which are still needed over into the deny-list, or into a trade or node notice.
 * Keep the minimum version for trading (`disableTradeBelowVersion`) in the published filter, also if it is otherwise
   empty. It keeps versions out of trades which do not know notices, see the reasons for rule 7 in
   [notice-effects.md](specifications/application/notice-effects.md).
@@ -116,8 +124,8 @@ apply.
 
 The deny-list does not hold a required trading version. The resource ships inside the release that
 reads it, and the value would only be compared with the version of that same release, so it could
-never require an update. The required trading version belongs to the signed network filter, which
-can be raised after a release.
+never require an update. A required trading version belongs to a software notice, and for older
+versions to the signed network filter, as both can be published after a release.
 
 Set `--ignoreDenyList=true` to skip loading the bundled resource. This is intended for development and controlled recovery scenarios.
 Set `--denyListResource=<classpath-resource>` only for tests or controlled recovery when a non-network-specific resource must be loaded explicitly.
@@ -169,7 +177,8 @@ own list of keys in `NoticeSigners`, and one signature of one of them is enough.
   and replaces the other one at the next start of each node. After publishing, check on a second node that it holds
   the new notice.
 * Every newer software notice, also one with the same entries, asks the users again who have rejected a stop without a
-  version. Their new trades pause until they answer, unless they have chosen to carry on.
+  version. The trades which such a stop concerns pause until they answer, unless they have chosen to accept or
+  reject notices automatically.
 * Before a release removes a key from `NoticeSigners`, publish every current notice which that key has signed again
   with another key of its type. A node of the new release drops a stored notice whose signer is no longer listed,
   and would then accept an older notice of a remaining signer which is still in the P2P network.

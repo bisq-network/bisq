@@ -12,7 +12,8 @@ are accepted is defined in [notice-decisions.md](notice-decisions.md).
 
 1. The node bans and stops what at least one of these sources bans or stops:
    - the ban list of the release,
-   - the network filter, as long as the release still applies it,
+   - the network filter, if the release applies it. The release has turned it off, so only older
+     versions apply it. The rules below which name it describe a release which applies it,
    - the accepted entries of the notices.
 
    No source can lift what another one bans or stops. The choices of the user decide only which
@@ -89,8 +90,8 @@ are accepted is defined in [notice-decisions.md](notice-decisions.md).
 
 ## Reasons
 
-- Rule 1: the network filter stays the base protection until it is turned off. The notices only add
-  bans and stops, so they cannot lower that protection.
+- Rule 1: the notices only add bans and stops, so they cannot lower the protection of the ban list.
+  The network filter applied without a decision of the user, and the notices replace it.
 - Rule 2: the bans of network peers, agents, signers and nodes protect the network or values which
   both traders need to be the same. A node which ignored them would fail trades with others or put
   other users at risk.

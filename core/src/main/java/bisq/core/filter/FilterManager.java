@@ -80,10 +80,10 @@ import static org.bitcoinj.core.Utils.HEX;
 @Slf4j
 public class FilterManager {
     private static final long MAX_FILTER_DATE_DRIFT = TimeUnit.HOURS.toMillis(2);
-    // A release turns the network filter off by setting this to false. The node then treats every filter as with
+    // The release has turned the network filter off. The node treats every filter as with
     // --ignoreNetworkFilter: it has no effect and the node bans which a filter persisted are cleared. The P2P network
     // still stores and relays filters, so older versions keep applying them.
-    private static final boolean NETWORK_FILTER_ENABLED_BY_RELEASE = true;
+    private static final boolean NETWORK_FILTER_ENABLED_BY_RELEASE = false;
 
     private static final String FILTER_PROVIDED_SEED_NODES = "filterProvidedSeedNodes";
     private static final String FILTER_PROVIDED_BTC_NODES = "filterProvidedBtcNodes";

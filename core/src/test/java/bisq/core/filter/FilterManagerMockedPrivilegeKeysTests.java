@@ -110,6 +110,7 @@ public class FilterManagerMockedPrivilegeKeysTests {
                     mock(BanFilter.class),
                     mock(PriceFeedService.class),
                     false,
+                    true,
                     true
             );
 

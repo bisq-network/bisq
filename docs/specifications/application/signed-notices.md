@@ -216,12 +216,9 @@ the first notice is published.
 - A node notice can name every node of a kind, as the network filter can. The window lists the
   addresses, but it does not say that no other node of the kind is left. Without a Bitcoin node of
   the release, the wallet connects to the public Bitcoin network from the next start on. Without a
-  seed node of the release, the node requests no data when it starts, from the next start on. It then
-  usually does not learn whether there is a network filter, so these bans stay in its config file,
-  also after the user has withdrawn the answers (rule 9 of
-  [`notice-effects.md`](notice-effects.md)). The user ends this by removing the option
-  `bannedSeedNodes` from that file. A limit belongs to the selection of the nodes, where it counts
-  for every source of a ban. The maintainers have not decided about one.
+  seed node of the release, the node requests no data when it starts, from the next start on. The
+  user ends this by withdrawing the answer and restarting. A limit belongs to the selection of the
+  nodes, where it counts for every source of a ban. The maintainers have not decided about one.
 - Nodes store and relay a notice which they do not accept, as they do with alerts and filters. The
   P2P network limits the size of an entry. Like alerts and filters, the entries of notices have the
   priority HIGH, which the size limit of a response to a request for data does not count, see the

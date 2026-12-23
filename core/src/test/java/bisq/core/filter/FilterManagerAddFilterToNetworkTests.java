@@ -124,6 +124,7 @@ public class FilterManagerAddFilterToNetworkTests {
                 mock(BanFilter.class),
                 mock(PriceFeedService.class),
                 false,
+                true,
                 true
         );
     }
@@ -284,7 +285,7 @@ public class FilterManagerAddFilterToNetworkTests {
     }
 
     @Test
-    void aReleaseCanTurnTheNetworkFilterOff() throws IOException {
+    void theReleaseTurnsTheNetworkFilterOff() throws IOException {
         // Written by the filter at an earlier start
         Files.writeString(configFile, "bannedSeedNodes=seed1.onion:8001\notherOption=keep\n");
         Config config = mock(Config.class);
@@ -298,8 +299,7 @@ public class FilterManagerAddFilterToNetworkTests {
                 mock(BanFilter.class),
                 mock(PriceFeedService.class),
                 false,
-                true,
-                false);
+                true);
         Filter filterWithSig = MockFilterFactory.createSignedFilter(ownerPublicKey, privilegedDevEcKey);
         p2pStorageMap.put(
                 new P2PDataStorage.ByteArray(new byte[100]),
