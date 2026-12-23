@@ -527,6 +527,13 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
     // API
     ///////////////////////////////////////////////////////////////////////////////////////////
 
+    /**
+     * @return the text for the user why this node starts no new trades of the kind
+     */
+    public Optional<String> getNewTradeStopReason(TradeKind tradeKind) {
+        return getNewTradeStopKey(tradeKind).map(Res::get);
+    }
+
     public void placeOffer(Offer offer,
                            double buyerSecurityDeposit,
                            boolean useSavingsWallet,
@@ -547,7 +554,7 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
         }
 
         // The offer book would refuse the offer after the maker fee is paid
-        Optional<String> stopReason = getNewTradeStopKey(TradeKind.of(offer)).map(Res::get);
+        Optional<String> stopReason = getNewTradeStopReason(TradeKind.of(offer));
         if (stopReason.isPresent()) {
             offer.setErrorMessage(stopReason.get());
             errorMessageHandler.handleErrorMessage(stopReason.get());

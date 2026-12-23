@@ -12,7 +12,9 @@ which trades continue.
 2. While new trades are stopped, the node:
    - neither publishes its offers nor extends their lifetime, so they leave the offer book of other
      nodes when their lifetime ends,
-   - refuses to create an offer, for a Bisq v1 offer before it creates the maker fee transaction,
+   - refuses to create an offer, for a Bisq v1 offer before it creates the maker fee transaction. If
+     the stop begins when the maker fee transaction is already created, the node keeps the offer
+     without publishing it, and the desktop application says so,
    - refuses to activate a deactivated offer, but keeps an offer available when the user cancels
      editing it, unless a clone of the offer which shares its maker fee, payment method and
      currencies was activated meanwhile,
@@ -28,7 +30,8 @@ which trades continue.
 ## Reasons
 
 - Rule 2, maker fee: the offer book refuses an offer only after the maker fee transaction is
-  published. The maker would pay the fee for an offer which is never published.
+  published. The maker would pay the fee for an offer which is never published. For the same reason
+  the node keeps an offer whose fee is paid when the stop begins, and rule 4 publishes it.
 - Rule 2, availability requests: the taker would otherwise start a trade which the maker fails at its
   first step, and would learn it only from the timeout of the trade protocol. Earlier versions do not
   know this answer and show an error without the reason.

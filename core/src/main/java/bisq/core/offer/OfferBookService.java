@@ -138,6 +138,15 @@ public class OfferBookService {
     // API
     ///////////////////////////////////////////////////////////////////////////////////////////
 
+    /**
+     * @return whether the node keeps the offer unpublished until a stop of new trades ends, see
+     * docs/specifications/offer/new-trade-stops.md
+     */
+    public boolean isPublicationStopped(Offer offer) {
+        return filterPolicyService.requireUpdateToNewVersionForTrading() ||
+                (offer.isBsqSwapOffer() && filterPolicyService.isBsqSwapDisabled());
+    }
+
     public void addOffer(Offer offer, ResultHandler resultHandler, ErrorMessageHandler errorMessageHandler) {
         if (filterPolicyService.requireUpdateToNewVersionForTrading()) {
             errorMessageHandler.handleErrorMessage(Res.get("popup.warning.mandatoryUpdate.trading"));

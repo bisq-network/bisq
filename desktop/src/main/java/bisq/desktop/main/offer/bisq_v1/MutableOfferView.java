@@ -807,6 +807,15 @@ public abstract class MutableOfferView<M extends MutableOfferViewModel<?>> exten
         placeOfferCompletedListener = (o, oldValue, newValue) -> {
             if (newValue && DevEnv.isIgnorePopupsInDevMode()) {
                 close();
+            } else if (newValue && model.getDataModel().isNewTradeStopped()) {
+                // The stop began while the maker fee was paid, see new-trade-stops.md
+                UserThread.runAfter(() -> new Popup().headLine(Res.get("createOffer.unpublished.headline"))
+                                .information(Res.get("createOffer.unpublished.info"))
+                                .actionButtonTextWithGoTo("navigation.portfolio.myOpenOffers")
+                                .onAction(this::closeAndGoToOpenOffers)
+                                .onClose(this::close)
+                                .show(),
+                        1);
             } else if (newValue) {
                 // We need a bit of delay to avoid issues with fade out/fade in of 2 popups
                 String key = "createOfferSuccessInfo";
