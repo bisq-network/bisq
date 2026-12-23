@@ -109,8 +109,9 @@ public class SellerPublishesDepositTx extends TradeTask {
     }
 
     /**
-     * Watches the deposit output once the seller's fiat deposit transaction is finalized for delivery to the buyer,
-     * because the buyer can broadcast it independently while the seller waits on validation, delivery, or a hold.
+     * Watches the deposit output once the seller's deposit transaction is finalized for delivery to the buyer, because
+     * the buyer can broadcast it independently: while the seller of a fiat trade waits on validation, delivery, or a
+     * hold, and after the seller of an altcoin trade has failed as the buyer has not confirmed the delivery.
      */
     public static void watchFinalizedDepositTx(Trade trade) {
         if (trade.isDepositPublished() || trade.getDepositTx() != null) {

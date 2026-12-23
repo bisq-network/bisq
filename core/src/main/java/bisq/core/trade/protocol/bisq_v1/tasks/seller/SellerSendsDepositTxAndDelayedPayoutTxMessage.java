@@ -138,9 +138,8 @@ public class SellerSendsDepositTxAndDelayedPayoutTxMessage extends SendMailboxMe
         try {
             runInterceptHook();
 
-            if (trade.getOffer() != null && trade.getOffer().isFiatOffer()) {
-                SellerPublishesDepositTx.watchFinalizedDepositTx(trade);
-            }
+            // The buyer can publish the deposit tx as soon as it has got it, also if we fail here and do not publish it
+            SellerPublishesDepositTx.watchFinalizedDepositTx(trade);
 
             // Before the send, as a send which fails at once has already scheduled the next one when it returns
             cleanup();

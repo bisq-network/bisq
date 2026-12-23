@@ -57,16 +57,23 @@ public abstract class SellerProtocol extends DisputeProtocol {
     protected void onInitialized() {
         super.onInitialized();
         runResumableStepsUnlessOnHold();
-        if (trade.getTradePhase() == Trade.Phase.TAKER_FEE_PUBLISHED && isDepositReadyToPublish()) {
-            TradeHold.showAsError(trade);
+        if (trade.getTradePhase() == Trade.Phase.TAKER_FEE_PUBLISHED && isDepositFinalized()) {
+            if (isDepositReadyToPublish()) {
+                TradeHold.showAsError(trade);
+            }
             SellerPublishesDepositTx.watchFinalizedDepositTx(trade);
         }
     }
 
+    // The seller of an altcoin trade publishes the deposit only right after the buyer has got it
     private boolean isDepositReadyToPublish() {
         return trade.getOffer() != null &&
                 trade.getOffer().isFiatOffer() &&
-                processModel.getFinalizedDepositTx() != null &&
+                isDepositFinalized();
+    }
+
+    private boolean isDepositFinalized() {
+        return processModel.getFinalizedDepositTx() != null &&
                 trade.getDelayedPayoutTxBytes() != null;
     }
 

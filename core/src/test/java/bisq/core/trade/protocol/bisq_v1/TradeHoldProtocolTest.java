@@ -105,6 +105,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -309,6 +310,34 @@ class TradeHoldProtocolTest {
     @EnumSource(value = Role.class, names = {"SELLER_AS_MAKER", "SELLER_AS_TAKER"})
     void afterARestartDuringAHoldTheSellerWatchesTheDepositTx(Role role) {
         createProtocol(role, Trade.State.TAKER_PUBLISHED_TAKER_FEE_TX);
+        BtcWalletService btcWalletService = mockFinalizedDepositTx();
+        setPaused(true);
+
+        protocol.onInitialized();
+
+        assertEquals(List.of(), executedTasks);
+        verify(btcWalletService).addAddressConfidenceListener(any(AddressConfidenceListener.class));
+        verify(trade).setHoldError(Res.get("trade.hold.NOTICE_WAITS"));
+    }
+
+    // The seller of an altcoin trade has failed as the buyer has not confirmed the message with the deposit tx, but the
+    // buyer can get it later from its mailbox. The seller does not publish the deposit, so no hold keeps it back.
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void theSellerOfAnAltcoinTradeOnlyWatchesTheDepositTxAfterARestart(boolean isPaused) {
+        when(offer.isFiatOffer()).thenReturn(false);
+        createProtocol(Role.SELLER_AS_MAKER, Trade.State.TAKER_PUBLISHED_TAKER_FEE_TX);
+        BtcWalletService btcWalletService = mockFinalizedDepositTx();
+        setPaused(isPaused);
+
+        protocol.onInitialized();
+
+        assertEquals(List.of(), executedTasks);
+        verify(btcWalletService).addAddressConfidenceListener(any(AddressConfidenceListener.class));
+        verify(trade, never()).setHoldError(any());
+    }
+
+    private BtcWalletService mockFinalizedDepositTx() {
         Transaction depositTx = new Transaction(MainNetParams.get());
         depositTx.addOutput(Coin.valueOf(10_000),
                 ScriptBuilder.createP2WPKHOutputScript(new ECKey().getPubKeyHash()));
@@ -320,12 +349,7 @@ class TradeHoldProtocolTest {
         when(processModel.getFinalizedDepositTx()).thenReturn(new byte[]{1});
         when(processModel.tryStartDepositTxWatcher()).thenReturn(true);
         when(trade.getDelayedPayoutTxBytes()).thenReturn(new byte[]{1});
-        setPaused(true);
-
-        protocol.onInitialized();
-
-        assertEquals(List.of(), executedTasks);
-        verify(btcWalletService).addAddressConfidenceListener(any(AddressConfidenceListener.class));
+        return btcWalletService;
     }
 
     // The step which has waited also starts those which follow, so a second start would send the message twice

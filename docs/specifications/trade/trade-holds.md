@@ -35,8 +35,9 @@ continues. What stops new trades is defined in
    - The buyer cannot report the payment, also not again. The node does not repeat a report which
      the seller has not confirmed.
    - The seller does not repeat the message with the deposit transaction and its payment account, if
-     the buyer has not confirmed it. An altcoin trade then fails, as the deposit is not published
-     without that message.
+     the buyer has not confirmed it. An altcoin trade then fails, as the seller does not publish the
+     deposit without that confirmation. The buyer can still get the message from its mailbox and
+     publish the deposit, so the node of the seller goes on to watch it.
    - The seller cannot confirm the payment, so the payout is not published.
    - The auto-confirmation of a payment in XMR does not confirm it.
    - The steps which the node repeats after a restart wait: the publication of the deposit

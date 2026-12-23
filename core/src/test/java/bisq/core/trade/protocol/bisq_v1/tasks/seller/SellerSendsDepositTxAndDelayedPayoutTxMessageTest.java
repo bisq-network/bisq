@@ -54,6 +54,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.mockito.Mockito.*;
 
@@ -124,6 +126,36 @@ class SellerSendsDepositTxAndDelayedPayoutTxMessageTest {
         verify(trade).setHoldError(TradeHold.NOTICE_WAITS.getDescription(trade));
     }
 
+    // The buyer can publish the deposit tx on its own once it has got the message, also from its mailbox
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void theSellerWatchesTheDepositTxWhichItSends(boolean isFiatOffer) {
+        ProcessModel processModel = mock(ProcessModel.class);
+        P2PService p2PService = mock(P2PService.class);
+        when(p2PService.getMailboxMessageService()).thenReturn(mock(MailboxMessageService.class));
+        when(processModel.getP2PService()).thenReturn(p2PService);
+        when(processModel.getTradePeer()).thenReturn(mock(TradingPeer.class));
+        Transaction depositTx = new Transaction(MainNetParams.get());
+        depositTx.addOutput(Coin.valueOf(10_000),
+                ScriptBuilder.createP2WPKHOutputScript(new ECKey().getPubKeyHash()));
+        when(processModel.getDepositTx()).thenReturn(depositTx);
+        BtcWalletService btcWalletService = mock(BtcWalletService.class);
+        when(btcWalletService.getParams()).thenReturn(MainNetParams.get());
+        when(processModel.getBtcWalletService()).thenReturn(btcWalletService);
+        when(processModel.getTradeWalletService()).thenReturn(mock(TradeWalletService.class));
+        when(processModel.tryStartDepositTxWatcher()).thenReturn(true);
+        Offer offer = mock(Offer.class);
+        when(offer.isFiatOffer()).thenReturn(isFiatOffer);
+        Trade trade = mock(Trade.class);
+        when(trade.getProcessModel()).thenReturn(processModel);
+        when(trade.getOffer()).thenReturn(offer);
+
+        new TestTask(mockTaskRunner(), trade).start();
+
+        verify(btcWalletService).addAddressConfidenceListener(any(AddressConfidenceListener.class));
+        verify(p2PService.getMailboxMessageService()).sendEncryptedMailboxMessage(any(), any(), any(), any());
+    }
+
     // A hold can end while the node has no connection. The send then fails before it returns.
     @Test
     void theMessageIsSentAgainAfterASendWhichFailedAtOnce() {
@@ -143,19 +175,8 @@ class SellerSendsDepositTxAndDelayedPayoutTxMessageTest {
         Trade trade = mock(Trade.class);
         when(trade.getProcessModel()).thenReturn(processModel);
         when(trade.getOffer()).thenReturn(mock(Offer.class));
-        DepositTxAndDelayedPayoutTxMessage message = mock(DepositTxAndDelayedPayoutTxMessage.class);
-        var task = new SellerSendsDepositTxAndDelayedPayoutTxMessage(mockTaskRunner(), trade) {
-            @Override
-            protected TradeMailboxMessage getTradeMailboxMessage(String tradeId) {
-                return message;
-            }
 
-            void start() {
-                run();
-            }
-        };
-
-        task.start();
+        new TestTask(mockTaskRunner(), trade).start();
         verify(mailboxMessageService, times(1)).sendEncryptedMailboxMessage(any(), any(), any(), any());
 
         ManualTimer.firePendingTimers();
@@ -169,8 +190,19 @@ class SellerSendsDepositTxAndDelayedPayoutTxMessageTest {
     }
 
     private static final class TestTask extends SellerSendsDepositTxAndDelayedPayoutTxMessage {
+        private final DepositTxAndDelayedPayoutTxMessage message = mock(DepositTxAndDelayedPayoutTxMessage.class);
+
         private TestTask(TaskRunner<Trade> taskHandler, Trade trade) {
             super(taskHandler, trade);
+        }
+
+        @Override
+        protected TradeMailboxMessage getTradeMailboxMessage(String tradeId) {
+            return message;
+        }
+
+        private void start() {
+            run();
         }
 
         private void messageArrived() {
