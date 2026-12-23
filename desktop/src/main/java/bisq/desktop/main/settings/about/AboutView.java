@@ -115,7 +115,7 @@ public class AboutView extends ActivatableView<GridPane, Void> {
                         Version.LOCAL_DB_VERSION,
                         Version.TRADE_PROTOCOL_VERSION));
 
-        addTitledGroupBg(root, ++gridRow, 17, Res.get("setting.about.shortcuts"), Layout.GROUP_DISTANCE);
+        addTitledGroupBg(root, ++gridRow, 18, Res.get("setting.about.shortcuts"), Layout.GROUP_DISTANCE);
 
         // basics
         addCompactTopLabelTextField(root, gridRow, Res.get("setting.about.shortcuts.menuNav"),
@@ -172,6 +172,9 @@ public class AboutView extends ActivatableView<GridPane, Void> {
 
         addCompactTopLabelTextField(root, ++gridRow, Res.get("setting.about.shortcuts.sendFilter"),
                 Res.get("setting.about.shortcuts.ctrlOrAltOrCmd", "f"));
+
+        addCompactTopLabelTextField(root, ++gridRow, Res.get("setting.about.shortcuts.publishNotice"),
+                Res.get("setting.about.shortcuts.ctrlOrAltOrCmd", "p"));
 
         addCompactTopLabelTextField(root, ++gridRow, Res.get("setting.about.shortcuts.sendPrivateNotification"),
                 Res.get("setting.about.shortcuts.sendPrivateNotification.value",
