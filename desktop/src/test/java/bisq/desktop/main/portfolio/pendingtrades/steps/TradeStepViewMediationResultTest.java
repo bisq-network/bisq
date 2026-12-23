@@ -23,6 +23,7 @@ import bisq.desktop.main.portfolio.pendingtrades.PendingTradesViewModel;
 import bisq.desktop.main.portfolio.pendingtrades.TradeStepInfo;
 
 import bisq.core.btc.wallet.BtcWalletService;
+import bisq.core.filter.FilterPolicyService;
 import bisq.core.locale.Res;
 import bisq.core.support.dispute.Dispute;
 import bisq.core.support.dispute.DisputeResult;
@@ -287,6 +288,7 @@ class TradeStepViewMediationResultTest {
             when(manager.findDispute("trade-id")).thenReturn(Optional.of(dispute));
             PendingTradesDataModel dataModel = mock(PendingTradesDataModel.class);
             setField(dataModel, "mediationManager", manager);
+            setField(dataModel, "filterPolicyService", mock(FilterPolicyService.class));
             setField(dataModel, "btcWalletService", mock(BtcWalletService.class));
             PendingTradesViewModel model = mock(PendingTradesViewModel.class);
             CoinFormatter formatter = mock(CoinFormatter.class);

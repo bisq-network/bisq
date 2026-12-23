@@ -551,6 +551,8 @@ message TradeInfo {
     string auto_conf_tx_id = 32;
     // tx key used for XMR auto conf.
     string auto_conf_tx_key = 33;
+    // Why the node takes no own step of the open trade at the moment, or empty. A buyer must not send the payment then.
+    string hold = 34;
 }
 
 message ContractInfo {

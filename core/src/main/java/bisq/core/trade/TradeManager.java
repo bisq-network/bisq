@@ -56,6 +56,7 @@ import bisq.core.trade.model.bsq_swap.BsqSwapTrade;
 import bisq.core.trade.protocol.Provider;
 import bisq.core.trade.protocol.TradeProtocol;
 import bisq.core.trade.protocol.TradeProtocolFactory;
+import bisq.core.trade.protocol.bisq_v1.DisputeProtocol;
 import bisq.core.trade.protocol.bisq_v1.MakerProtocol;
 import bisq.core.trade.protocol.bisq_v1.TakerProtocol;
 import bisq.core.trade.protocol.bisq_v1.messages.InputsForDepositTxRequest;
@@ -513,6 +514,7 @@ public class TradeManager implements PersistedDataHost, DecryptedDirectMessageLi
             requestPersistence();
         }
 
+        provider.getFilterPolicyService().addListener(this::onPolicyChanged);
         persistedTradesInitialized.set(true);
 
         // We do not include failed trades as they should not be counted anyway in the trade statistics
@@ -522,6 +524,19 @@ public class TradeManager implements PersistedDataHost, DecryptedDirectMessageLi
         String referralId = referralIdService.getOptionalReferralId().orElse(null);
         boolean isTorNetworkNode = p2PService.getNetworkNode() instanceof TorNetworkNode;
         tradeStatisticsManager.maybeRepublishTradeStatistics(allTrades, referralId, isTorNetworkNode);
+    }
+
+    private void onPolicyChanged() {
+        // The steps which continue can remove a trade from the list
+        for (Trade trade : List.copyOf(tradableList.getList())) {
+            if (getTradeProtocol(trade) instanceof DisputeProtocol disputeProtocol) {
+                try {
+                    disputeProtocol.onPolicyChanged();
+                } catch (RuntimeException e) {
+                    log.error("Continuing the trade after a hold failed. tradeId={}", trade.getId(), e);
+                }
+            }
+        }
     }
 
     private boolean initPersistedTrade(TradeModel tradeModel) {

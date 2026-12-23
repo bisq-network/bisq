@@ -22,6 +22,7 @@ import bisq.core.btc.model.AddressEntry;
 import bisq.core.btc.wallet.BtcWalletService;
 import bisq.core.btc.wallet.TradeWalletService;
 import bisq.core.btc.wallet.utils.PayoutTransactionUtil;
+import bisq.core.filter.FilterPolicyService;
 import bisq.core.offer.Offer;
 import bisq.core.offer.OfferDirection;
 import bisq.core.offer.OfferMaker;
@@ -121,6 +122,7 @@ class BuyerPayoutSeenAfterWalletResyncTest {
         when(p2PService.getMailboxMessageService()).thenReturn(mock(MailboxMessageService.class));
         when(provider.getP2PService()).thenReturn(p2PService);
         when(provider.getUser()).thenReturn(mock(User.class));
+        when(provider.getFilterPolicyService()).thenReturn(mock(FilterPolicyService.class));
         when(provider.getBtcWalletService()).thenReturn(btcWalletService);
         when(provider.getTradeWalletService()).thenReturn(tradeWalletService);
         when(btcWalletService.getParams()).thenReturn(PARAMS);

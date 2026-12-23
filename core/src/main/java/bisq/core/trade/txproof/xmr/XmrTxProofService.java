@@ -58,8 +58,10 @@ import javafx.collections.ListChangeListener;
 import javafx.collections.ObservableList;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Stream;
 
 import lombok.extern.slf4j.Slf4j;
@@ -86,6 +88,8 @@ public class XmrTxProofService implements AssetTxProofService {
     private final boolean allowLanForHttpRequests;
     private final boolean allowClearnetHttpRequests;
     private final Map<String, XmrTxProofRequestsPerTrade> servicesByTradeId = new HashMap<>();
+    // Trades whose proof has succeeded during a hold
+    private final Set<SellerTrade> tradesOnHold = new HashSet<>();
     private AutoConfirmSettings autoConfirmSettings;
     private final Map<String, ChangeListener<Trade.State>> tradeStateListenerMap = new HashMap<>();
     private ChangeListener<Number> btcPeersListener, btcBlockListener;
@@ -188,6 +192,7 @@ public class XmrTxProofService implements AssetTxProofService {
                 tradeManager.requestPersistence();
                 shutDown();
             }
+            requestAgainAfterHold();
         });
 
         // We listen on new trades
@@ -232,6 +237,16 @@ public class XmrTxProofService implements AssetTxProofService {
             tradeStateListenerMap.put(trade.getId(), tradeStateListener);
             trade.stateProperty().addListener(tradeStateListener);
         }
+    }
+
+    // The trade can have changed during the hold, and the auto-confirmation can be stopped or turned off, so all checks
+    // are done again
+    private void requestAgainAfterHold() {
+        List<SellerTrade> trades = tradesOnHold.stream().filter(trade -> trade.getHold().isEmpty()).toList();
+        trades.forEach(tradesOnHold::remove);
+        trades.stream()
+                .filter(trade -> isExpectedTradeState(trade.getTradeState()))
+                .forEach(this::startRequestsIfValid);
     }
 
     private void startRequestsIfValid(SellerTrade trade) {
@@ -281,6 +296,13 @@ public class XmrTxProofService implements AssetTxProofService {
         servicesByTradeId.put(trade.getId(), service);
         service.requestFromAllServices(
                 assetTxProofResult -> {
+                    if (assetTxProofResult == AssetTxProofResult.COMPLETED && trade.getHold().isPresent()) {
+                        log.info("We auto-confirm trade {} only after its hold has ended", trade.getShortId());
+                        tradesOnHold.add(trade);
+                        servicesByTradeId.remove(trade.getId());
+                        return;
+                    }
+
                     trade.setAssetTxProofResult(assetTxProofResult);
 
                     if (assetTxProofResult == AssetTxProofResult.COMPLETED) {

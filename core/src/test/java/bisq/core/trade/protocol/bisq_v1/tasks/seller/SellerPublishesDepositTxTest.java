@@ -22,7 +22,9 @@ import bisq.core.btc.wallet.BtcWalletService;
 import bisq.core.btc.wallet.TradeWalletService;
 import bisq.core.btc.wallet.TxBroadcaster;
 import bisq.core.offer.Offer;
+import bisq.core.locale.Res;
 import bisq.core.trade.TradeManager;
+import bisq.core.trade.bisq_v1.TradeHold;
 import bisq.core.trade.model.TradeModel;
 import bisq.core.trade.model.bisq_v1.Trade;
 import bisq.core.trade.protocol.bisq_v1.model.ProcessModel;
@@ -35,6 +37,7 @@ import bisq.common.taskrunner.TaskRunner;
 import org.bitcoinj.core.Transaction;
 import org.bitcoinj.params.MainNetParams;
 
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -90,6 +93,40 @@ class SellerPublishesDepositTxTest {
     }
 
     @Test
+    void fiatDepositIsNotBroadcastDuringAHold() {
+        ProcessModel processModel = processModel(true, true);
+        Trade trade = trade(processModel);
+        when(trade.holdStep()).thenReturn(true);
+        when(trade.getHold()).thenReturn(Optional.of(TradeHold.NOTICE_WAITS));
+        Res.setup();
+
+        TaskResult result = runTask(trade);
+
+        // The user sees why the trade waits and can move it to the failed trades
+        verify(trade).setErrorMessage(Res.get("trade.hold.NOTICE_WAITS"));
+
+        assertTrue(result.completed());
+        assertNull(result.errorMessage());
+        verify(processModel, never()).getTradeWalletService();
+    }
+
+    // The buyer has the deposit tx already
+    @Test
+    void cryptoDepositIsBroadcastDuringAHold() {
+        ProcessModel processModel = processModel(true, true);
+        Transaction depositTx = new Transaction(MainNetParams.get());
+        TradeWalletService tradeWalletService = mock(TradeWalletService.class);
+        when(processModel.getDepositTx()).thenReturn(depositTx);
+        when(processModel.getTradeWalletService()).thenReturn(tradeWalletService);
+        Trade trade = trade(processModel, false);
+        when(trade.holdStep()).thenReturn(true);
+
+        runTask(trade);
+
+        verify(tradeWalletService).broadcastTx(same(depositTx), any(TxBroadcaster.Callback.class));
+    }
+
+    @Test
     void anOverlappingCryptoTaskRunnerDoesNotBroadcastTheDepositASecondTime() {
         ProcessModel processModel = processModel(true, true);
         Transaction depositTx = new Transaction(MainNetParams.get());
@@ -98,6 +135,8 @@ class SellerPublishesDepositTxTest {
         when(processModel.getTradeWalletService()).thenReturn(tradeWalletService);
         when(processModel.getBtcWalletService()).thenReturn(mock(BtcWalletService.class));
         Trade trade = trade(processModel, false);
+
+        when(trade.hasFailed()).thenReturn(true);
 
         // The callback of the first broadcast stays pending, so the trade phase does not advance yet.
         TaskResult firstResult = runTask(trade);
@@ -112,6 +151,7 @@ class SellerPublishesDepositTxTest {
 
         assertTrue(firstResult.completed());
         verify(trade).applyDepositTx(same(depositTx));
+        verify(trade).setErrorMessage(null);
 
         // The callback releases the guard. The mock deliberately keeps the persisted phase unpublished so a third
         // task proves that publication can be retried after the in-flight operation ended.

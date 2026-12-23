@@ -17,7 +17,7 @@ specification says so explicitly instead of describing the implementation as if 
 | Specification | Covers |
 |---|---|
 | [`application/signed-notices.md`](application/signed-notices.md) | The notices with which the maintainers tell users about a risk: their types, who signs them, which notices a node accepts and holds until a newer one replaces them, and how they are published. |
-| [`application/notice-decisions.md`](application/notice-decisions.md) | What a user decides about notices: the answer about each entry, the choices made in advance about pausing new trades, the ban list of the release and open trades with banned traders, and which entries apply. |
+| [`application/notice-decisions.md`](application/notice-decisions.md) | What a user decides about notices: the answer about each entry, the choices made in advance about notices which arrive and about the ban list of the release, which trades a waiting entry pauses, and which entries apply. |
 | [`application/notice-effects.md`](application/notice-effects.md) | What an accepted entry of a notice changes in the node, how the bans of the release, the network filter and the notices add up, and how the node bans are persisted. |
 | [`application/alert-admission.md`](application/alert-admission.md) | Which alert messages a node accepts, how they are signed and dated, and which alert a node shows for how long, including the version format of update alerts. |
 | [`application/popup-links.md`](application/popup-links.md) | Which link tags in the message of a popup become links: only a tag which one of the application's own texts contains, also when it stands in text of others such as the error of a trade or the reject message of a Bitcoin node. |
@@ -132,6 +132,7 @@ specification says so explicitly instead of describing the implementation as if 
 
 | Specification | Covers |
 |---|---|
+| [`trade/trade-holds.md`](trade/trade-holds.md) | When a node takes no own step of a running trade, which steps wait and which go on, and how the trade continues after the hold. |
 | [`trade/altcoin-volume-precision.md`](trade/altcoin-volume-precision.md) | Rounding of altcoin trade volumes to the asset's chain precision, and the rejection of volumes that round to zero. |
 | [`trade/deposit-transaction-liveness.md`](trade/deposit-transaction-liveness.md) | The block-explorer evidence rules for classifying a deposit transaction as dead and for authorizing the move to failed trades. |
 | [`trade/delayed-payout-receivers.md`](trade/delayed-payout-receivers.md) | Proposal authenticity, address-list versioning, and fail-closed receiver rules for Burning Man delayed payout transactions. |

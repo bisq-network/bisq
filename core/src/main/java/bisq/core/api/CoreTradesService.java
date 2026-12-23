@@ -334,6 +334,8 @@ class CoreTradesService {
                 throw new FailedPreconditionException("Seller payment account details do not match the payment rail of the offer.");
             }
 
+            verifyIsNotOnHold(trade);
+
             // The protocol carries this as a FluentProtocol precondition, which returns
             // before the task runner holding our handlers is built, so the call would look
             // successful while nothing was sent.
@@ -382,6 +384,8 @@ class CoreTradesService {
                                 trade.getId()));
             }
 
+            verifyIsNotOnHold(trade);
+
             // Same reason as on the buyer side: the protocol precondition cannot report back.
             if (!trade.confirmPermitted()) {
                 throw new FailedPreconditionException(
@@ -398,6 +402,12 @@ class CoreTradesService {
                     }
             );
         }
+    }
+
+    private static void verifyIsNotOnHold(Trade trade) {
+        trade.getHold().ifPresent(hold -> {
+            throw new FailedPreconditionException(hold.getDescription(trade));
+        });
     }
 
     void closeTrade(String tradeId) {

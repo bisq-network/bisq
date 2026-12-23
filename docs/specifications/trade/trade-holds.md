@@ -1,0 +1,80 @@
+# Trade holds
+
+## Scope
+
+When a node takes no own step of a running Bisq v1 trade, which steps wait, and how the trade
+continues. What stops new trades is defined in
+[`../offer/new-trade-stops.md`](../offer/new-trade-stops.md).
+
+## Rules
+
+### When a trade is on hold
+
+1. A trade is on hold while an entry of a notice waits for an answer and pauses the trades of its
+   kind, see rule 18 of [`../application/notice-decisions.md`](../application/notice-decisions.md).
+2. A hold can begin at any step of the trade. A trade whose payout is published is not on hold.
+
+### What waits
+
+3. During a hold, the node takes no own step which moves the trade forward:
+   - The steps of the take offer process after the taker fee is published wait: the answer to the
+     deposit transaction of the taker, to the request to sign the delayed payout transaction, and to
+     that signature. They continue if the hold ends before the take offer process times out. After
+     the timeout they do not continue, and the trade fails without a deposit. The taker fee is then
+     lost.
+   - The seller of a fiat trade does not publish the deposit transaction. The trade shows the reason
+     as its error, so the user can move it to the failed trades. The error goes when the hold ends.
+     It does not replace another error of the trade.
+   - The buyer cannot report the payment, also not again. The node does not repeat a report which
+     the seller has not confirmed.
+   - The seller does not repeat the message with the deposit transaction and its payment account, if
+     the buyer has not confirmed it. An altcoin trade then fails, as the deposit is not published
+     without that message.
+   - The seller cannot confirm the payment, so the payout is not published.
+   - The auto-confirmation of a payment in XMR does not confirm it.
+   - The steps which the node repeats after a restart wait: the publication of the deposit
+     transaction and the repeated report of the payment.
+4. A trade which has not reached the fee of the taker is a new trade. The taker checks the stop of
+   new trades again when it gets the answer of the maker, before it publishes its fee, and fails the
+   trade.
+5. The node processes what the peer has done also during a hold: the deposit and delayed payout
+   transaction with the payment account of the seller, the payment account of the buyer, the report
+   of the payment and the payout. It answers these messages as usual, and the buyer sends the seller
+   its payment account. The node goes on to watch the deposit transaction and the payout
+   transaction.
+6. A dispute goes on during a hold: opening it, accepting the result of a mediation, publishing the
+   mediated payout, and the arbitration.
+7. The trade shows the reason of the hold, and asks a buyer who has not reported the payment not to
+   send it. The API refuses to confirm a payment with this reason and names the hold in the data of
+   the trade.
+
+### How a trade continues
+
+8. When the hold ends, the node takes the steps which have waited. It takes no step for the user: a
+   buyer reports the payment and a seller confirms it again.
+9. The auto-confirmation starts again after the hold with all its checks. It does not start if the
+   user has turned it off or accepted its stop, or if the trade has moved on.
+10. A hold is not stored. After a restart, the trade is on hold if the reason still applies.
+
+### BSQ swaps
+
+11. A BSQ swap checks the stops only at its first step and is not put on hold later.
+
+## Reasons
+
+- Rule 1: a security problem can also concern the later steps of a trade, and the payout is the step
+  which cannot be undone.
+- Rule 3, take offer process: the peer waits for the answer only until its own timeout.
+- Rule 3, deposit: the buyer has got the complete deposit transaction before the seller publishes it
+  and can publish it on its own. The seller of a fiat trade waits for the payment account of the
+  buyer anyway, so holding the deposit back usually keeps the bitcoin of both traders free. The
+  seller of an altcoin trade publishes it right after sending it, without a step in between which
+  could wait.
+- Rule 5: a message which has arrived is not sent again. If the node ignored it, the trade could not
+  continue after the hold. The account of the buyer is sent as well, because the seller has all
+  signatures of the buyer at that step.
+- Rule 6: a dispute is the way out for a trade which stays on hold, and an agent decides it.
+- Rule 9: the end of a pause can be the acceptance of the stop of the auto-confirmation.
+- Rule 11: a BSQ swap is completed within seconds after its first step, and a signature which the
+  peer has got cannot be taken back.
+- The trade period goes on during a hold. A mediator can consider the delay.

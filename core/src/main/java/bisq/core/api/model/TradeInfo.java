@@ -97,6 +97,7 @@ public class TradeInfo implements Payload {
     private final String autoConfTxKey;
     private final boolean hasFailed;
     private final String errorMessage;
+    private final String hold;
     // Optional BSQ swap trade protocol details (post v1).
     private BsqSwapTradeInfo bsqSwapTradeInfo;
     private final String closingStatus;
@@ -134,6 +135,7 @@ public class TradeInfo implements Payload {
         this.closingStatus = builder.getClosingStatus();
         this.hasFailed = builder.isHasFailed();
         this.errorMessage = builder.getErrorMessage();
+        this.hold = builder.getHold();
     }
 
     public static TradeInfo toNewTradeInfo(BsqSwapTrade trade, String role) {
@@ -258,6 +260,7 @@ public class TradeInfo implements Payload {
                 .withAutoConfTxKey(trade.getCounterCurrencyExtraData() == null ? "" : trade.getCounterCurrencyExtraData())
                 .withHasFailed(trade.hasFailed())
                 .withErrorMessage(trade.hasErrorMessage() ? trade.getErrorMessage() : "")
+                .withHold(trade.getHold().map(hold -> hold.getDescription(trade)).orElse(""))
                 .build();
     }
 
@@ -295,6 +298,7 @@ public class TradeInfo implements Payload {
                         .setIsCompleted(isCompleted)
                         .setHasFailed(hasFailed)
                         .setErrorMessage(errorMessage == null ? "" : errorMessage)
+                        .setHold(hold == null ? "" : hold)
                         .setAutoConfTxId(autoConfTxId == null ? "" : autoConfTxId)
                         .setAutoConfTxKey(autoConfTxKey == null ? "" : autoConfTxKey)
                         .setClosingStatus(closingStatus);
@@ -382,6 +386,7 @@ public class TradeInfo implements Payload {
                 ", closingStatus=" + closingStatus + "\n" +
                 ", hasFailed=" + hasFailed + "\n" +
                 ", errorMessage=" + errorMessage + "\n" +
+                ", hold=" + hold + "\n" +
                 ", autoConfTxId=" + autoConfTxId + "\n" +
                 ", autoConfTxKey=" + autoConfTxKey + "\n" +
                 '}';

@@ -20,6 +20,7 @@ package bisq.core.trade.protocol.bisq_v1.tasks.seller;
 import bisq.core.btc.exceptions.TxBroadcastException;
 import bisq.core.btc.model.AddressEntry;
 import bisq.core.btc.wallet.TxBroadcaster;
+import bisq.core.trade.bisq_v1.TradeHold;
 import bisq.core.trade.model.bisq_v1.Trade;
 import bisq.core.trade.protocol.bisq_v1.tasks.TradeTask;
 
@@ -55,6 +56,15 @@ public class SellerPublishesDepositTx extends TradeTask {
                 return;
             }
 
+            // The buyer of an altcoin trade got the deposit tx before we publish it, so a hold cannot stop it anymore
+            if (trade.getOffer().isFiatOffer() && trade.holdStep()) {
+                log.info("The trade is on hold, so the deposit tx is published once the hold has ended. tradeId={}",
+                        trade.getId());
+                TradeHold.showAsError(trade);
+                complete();
+                return;
+            }
+
             Transaction depositTx = checkCanonicalDepositTxFields(processModel.getDepositTx());
             if (!processModel.tryStartDepositTxBroadcast()) {
                 log.info("A broadcast of the deposit tx is already pending, so we do not broadcast it again.");
@@ -85,6 +95,10 @@ public class SellerPublishesDepositTx extends TradeTask {
 
                             if (!trade.isDepositConfirmed()) {
                                 trade.setState(Trade.State.SELLER_PUBLISHED_DEPOSIT_TX);
+                            }
+                            // An earlier hold or timeout has set it, but the trade goes on now
+                            if (trade.hasFailed()) {
+                                trade.setErrorMessage(null);
                             }
 
                             processModel.getBtcWalletService().swapTradeEntryToAvailableEntry(processModel.getOffer().getId(),

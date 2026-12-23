@@ -32,6 +32,7 @@ import bisq.core.account.witness.AccountAgeWitnessService;
 import bisq.core.btc.setup.WalletsSetup;
 import bisq.core.btc.wallet.BtcWalletService;
 import bisq.core.dao.DaoFacade;
+import bisq.core.filter.FilterPolicyService;
 import bisq.core.locale.Res;
 import bisq.core.offer.Offer;
 import bisq.core.offer.OfferDirection;
@@ -127,6 +128,7 @@ public class PendingTradesDataModel extends ActivatableDataModel {
     @Getter
     private final TraderChatManager traderChatManager;
     public final Preferences preferences;
+    public final FilterPolicyService filterPolicyService;
     private boolean activated;
     private ChangeListener<Trade.State> tradeStateChangeListener;
     private Trade selectedTrade;
@@ -145,6 +147,7 @@ public class PendingTradesDataModel extends ActivatableDataModel {
                                   RefundManager refundManager,
                                   TraderChatManager traderChatManager,
                                   Preferences preferences,
+                                  FilterPolicyService filterPolicyService,
                                   P2PService p2PService,
                                   WalletsSetup walletsSetup,
                                   AccountAgeWitnessService accountAgeWitnessService,
@@ -161,6 +164,7 @@ public class PendingTradesDataModel extends ActivatableDataModel {
         this.refundManager = refundManager;
         this.traderChatManager = traderChatManager;
         this.preferences = preferences;
+        this.filterPolicyService = filterPolicyService;
         this.p2PService = p2PService;
         this.walletsSetup = walletsSetup;
         this.accountAgeWitnessService = accountAgeWitnessService;

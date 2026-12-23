@@ -182,7 +182,7 @@ public class BuyerSendCounterCurrencyTransferStartedMessage extends SendMailboxM
         if (timer != null) {
             timer.stop();
         }
-        timer = UserThread.runAfter(this::run, delayInMin, TimeUnit.MINUTES);
+        timer = UserThread.runAfter(this::sendAgainUnlessOnHold, delayInMin, TimeUnit.MINUTES);
 
         if (listener == null) {
             // We want to register listener only once
@@ -193,6 +193,15 @@ public class BuyerSendCounterCurrencyTransferStartedMessage extends SendMailboxM
 
         delayInMin = delayInMin * 2;
         resendCounter++;
+    }
+
+    private void sendAgainUnlessOnHold() {
+        if (trade.holdStep()) {
+            // After the hold, the protocol starts a new task if the message still has to be sent
+            cleanup();
+        } else {
+            run();
+        }
     }
 
     private void onMessageStateChange(MessageState newValue) {
