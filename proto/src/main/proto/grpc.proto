@@ -837,9 +837,8 @@ message GetNoticesRequest {
 message GetNoticesReply {
     repeated PendingNotice pending_notices = 1; // The notices with entries which wait for an answer, the newest first.
     optional bool ban_list_accepted = 2;        // Absent until chosen. Until then the ban list applies.
-    string arrival_choice = 3;                  // PAUSE, ACCEPT or REJECT, empty until chosen. Until then trading pauses.
-    bool arrival_choice_set_by_option = 4;      // The option onNotice sets the arrival choice.
-    bool new_trades_paused = 5;                 // New trades are paused until the pending entries are answered.
+    string arrival_choice = 3;                  // PAUSE, ACCEPT or REJECT, as the option onNotice sets it.
+    bool new_trades_paused = 4;                 // New trades are paused until the pending entries are answered.
 }
 
 // The entries of a notice which wait for an answer.
@@ -873,14 +872,11 @@ message WithdrawNoticeAnswersRequest {
 message WithdrawNoticeAnswersReply {
 }
 
-message SetNoticeChoicesRequest {
-    optional bool ban_list_accepted = 1;        // Absent keeps the choice.
-    // PAUSE, ACCEPT or REJECT, empty keeps the choice. The choice is stored. While the node runs with the option
-    // onNotice, the option decides and GetNotices returns its value.
-    string arrival_choice = 2;
+message SetBanListChoiceRequest {
+    optional bool accept = 1;                   // Required. Whether the ban list applies.
 }
 
-message SetNoticeChoicesReply {
+message SetBanListChoiceReply {
 }
 
 

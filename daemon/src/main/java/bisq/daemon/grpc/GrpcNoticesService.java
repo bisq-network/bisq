@@ -26,8 +26,8 @@ import bisq.proto.grpc.GetNoticesReply;
 import bisq.proto.grpc.GetNoticesRequest;
 import bisq.proto.grpc.PendingNotice;
 import bisq.proto.grpc.PendingNoticeEntry;
-import bisq.proto.grpc.SetNoticeChoicesReply;
-import bisq.proto.grpc.SetNoticeChoicesRequest;
+import bisq.proto.grpc.SetBanListChoiceReply;
+import bisq.proto.grpc.SetBanListChoiceRequest;
 import bisq.proto.grpc.WithdrawNoticeAnswersReply;
 import bisq.proto.grpc.WithdrawNoticeAnswersRequest;
 
@@ -45,7 +45,7 @@ import static bisq.daemon.grpc.interceptor.GrpcServiceRateMeteringConfig.getCust
 import static bisq.proto.grpc.NoticesGrpc.NoticesImplBase;
 import static bisq.proto.grpc.NoticesGrpc.getAnswerNoticeMethod;
 import static bisq.proto.grpc.NoticesGrpc.getGetNoticesMethod;
-import static bisq.proto.grpc.NoticesGrpc.getSetNoticeChoicesMethod;
+import static bisq.proto.grpc.NoticesGrpc.getSetBanListChoiceMethod;
 import static bisq.proto.grpc.NoticesGrpc.getWithdrawNoticeAnswersMethod;
 import static com.google.common.base.Preconditions.checkArgument;
 import static java.util.concurrent.TimeUnit.SECONDS;
@@ -102,11 +102,11 @@ class GrpcNoticesService extends NoticesImplBase {
     }
 
     @Override
-    public void setNoticeChoices(SetNoticeChoicesRequest req, StreamObserver<SetNoticeChoicesReply> responseObserver) {
+    public void setBanListChoice(SetBanListChoiceRequest req, StreamObserver<SetBanListChoiceReply> responseObserver) {
         try {
-            coreApi.setNoticeChoices(req.hasBanListAccepted() ? req.getBanListAccepted() : null,
-                    req.getArrivalChoice());
-            responseObserver.onNext(SetNoticeChoicesReply.newBuilder().build());
+            checkArgument(req.hasAccept(), "the choice does not say whether the ban list is accepted");
+            coreApi.setBanListChoice(req.getAccept());
+            responseObserver.onNext(SetBanListChoiceReply.newBuilder().build());
             responseObserver.onCompleted();
         } catch (Throwable cause) {
             exceptionHandler.handleException(log, cause, responseObserver);
@@ -116,7 +116,6 @@ class GrpcNoticesService extends NoticesImplBase {
     static GetNoticesReply toReply(NoticeStatus status) {
         GetNoticesReply.Builder builder = GetNoticesReply.newBuilder()
                 .setArrivalChoice(status.arrivalChoice().map(Enum::name).orElse(""))
-                .setArrivalChoiceSetByOption(status.arrivalChoiceSetByOption())
                 .setNewTradesPaused(status.newTradesPaused());
         status.banListAccepted().ifPresent(builder::setBanListAccepted);
         status.pendingNotices().forEach(notice -> builder.addPendingNotices(PendingNotice.newBuilder()
@@ -147,7 +146,7 @@ class GrpcNoticesService extends NoticesImplBase {
                             put(getGetNoticesMethod().getFullMethodName(), new GrpcCallRateMeter(1, SECONDS));
                             put(getAnswerNoticeMethod().getFullMethodName(), new GrpcCallRateMeter(1, SECONDS));
                             put(getWithdrawNoticeAnswersMethod().getFullMethodName(), new GrpcCallRateMeter(1, SECONDS));
-                            put(getSetNoticeChoicesMethod().getFullMethodName(), new GrpcCallRateMeter(1, SECONDS));
+                            put(getSetBanListChoiceMethod().getFullMethodName(), new GrpcCallRateMeter(1, SECONDS));
                         }}
                 )));
     }

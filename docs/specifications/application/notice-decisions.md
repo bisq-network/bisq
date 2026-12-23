@@ -49,7 +49,9 @@ which entries of the notices their node follows.
    about an entry counts before the choice. An automatic rejection does not end a stop which goes on
    by rule 4.
 7. With the option `--onNotice=pause|accept|reject`, the operator sets the arrival choice for the
-   run. The option overrides the stored choice and does not change it.
+   run. The option overrides the stored choice and does not change it. The daemon does not start
+   without the option, and the error names it and its values. Seed nodes and other nodes which do
+   not trade need no choice.
 8. The ban list choice says whether the node refuses trades with the traders, offers and payment
    accounts on the ban list of the release. Until the user has chosen, it does.
 9. The ban list and the accepted entries of a trade notice also halt open trades with a trader who is
@@ -94,15 +96,13 @@ which entries of the notices their node follows.
     trade notice only as their number per kind. With them it logs whether they pause new trades and
     which stops go on by rule 4. It also logs the entries with an automatic answer and this answer.
     Its operator gets the notices with waiting entries, the newest one first, and the choices with
-    the API, answers all waiting entries of a notice together, sets the choices of rules 6 and 8 and
-    withdraws the answers as in rule 16. The API also says whether the waiting entries pause new
-    trades and which of them is a stop that goes on by rule 4. An arrival choice which the operator
-    sets while the option of rule 7 overrides it is stored for the runs without the option. The log
-    and the API name the date of each notice and the public key which has signed it. An answer names
-    the notice by an ID which the node derives from its content and its waiting entries, and the
-    node refuses it if the notice has been replaced or other entries wait since, or if it does not
-    say whether the entries are accepted. As in rule 14, the API names no traders or accounts of a
-    trade notice.
+    the API, answers all waiting entries of a notice together, sets the ban list choice of rule 8
+    and withdraws the answers as in rule 16. The API also says whether the waiting entries pause new
+    trades and which of them is a stop that goes on by rule 4. The log and the API name the date of
+    each notice and the public key which has signed it. An answer names the notice by an ID which
+    the node derives from its content and its waiting entries, and the node refuses it if the notice
+    has been replaced or other entries wait since, or if it does not say whether the entries are
+    accepted. As in rule 14, the API names no traders or accounts of a trade notice.
 
 ## Reasons
 
@@ -127,6 +127,9 @@ which entries of the notices their node follows.
   the user.
 - Rule 6, storage: a stored automatic answer would look like one which the user has given, and would
   stay when the user changes the choice.
+- Rule 7: nobody sees a question of a node without the desktop application, so its operator decides
+  before the node can trade. As the option is set at each start, the API does not change this
+  choice.
 - Rule 8: the default keeps the protection which the network filter gave so far. The user can reject
   it, but the support of the maintainers may then be reduced.
 - Rule 11: a notice can arrive at any time, also during a trade of a user who has no open offers. So

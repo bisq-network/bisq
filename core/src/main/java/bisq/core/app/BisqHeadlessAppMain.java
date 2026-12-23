@@ -22,6 +22,7 @@ import bisq.core.payment.TradeLimits;
 import bisq.common.UserThread;
 import bisq.common.app.AppModule;
 import bisq.common.app.Version;
+import bisq.common.config.Config;
 import bisq.common.util.SingleThreadExecutorUtils;
 
 import java.util.concurrent.ExecutorService;
@@ -49,9 +50,20 @@ public class BisqHeadlessAppMain extends BisqExecutable {
 
     @Override
     protected void doExecute() {
+        // Nobody sees a question of such a node, so its operator decides before anything starts
+        if (config.onNotice == null) {
+            handleConfigError(getMissingOnNoticeMessage());
+            return;
+        }
         super.doExecute();
 
         keepRunning();
+    }
+
+    private static String getMissingOnNoticeMessage() {
+        return String.format("The '%s' option must be set to pause, accept or reject. It says what the node does when " +
+                "a notice of the maintainers about a security problem or banned traders arrives: it pauses trading " +
+                "until you have answered the notice with the API, accepts the notice or rejects it.", Config.ON_NOTICE);
     }
 
     ///////////////////////////////////////////////////////////////////////////////////////////

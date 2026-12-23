@@ -8,18 +8,28 @@ endpoints.
 
 To run daemon.jar on Mainnet:
 
-`$ java -jar daemon.jar --apiPassword=becareful`
+`$ java -jar daemon.jar --apiPassword=becareful --onNotice=pause`
 
-The daemon does not start without `--apiPassword`. It also does not start before you accepted the terms and
+The daemon does not start without `--apiPassword` and `--onNotice`. It also does not start before you accepted the terms and
 conditions of Bisq: at the first start it prints them and shuts down. Read them, and if you accept them, start once
 with
 
-`$ java -jar daemon.jar --apiPassword=becareful --acceptTerms=true`
+`$ java -jar daemon.jar --apiPassword=becareful --onNotice=pause --acceptTerms=true`
 
 The daemon stores the acceptance, so later starts do not need the option. Do not keep the option in a start script,
 or you also accept later versions of the terms without seeing them. The API listens on `127.0.0.1` and `::1` only. `--apiHost` sets another
 address, but the API has no TLS, so the password and all calls then cross the network in clear text. To use the API
 from another host, prefer an SSH tunnel to the loopback address.
+
+`--onNotice` says what the daemon does when the maintainers publish a notice about a security problem or about banned
+traders, as nobody sees a question of a daemon:
+
+- `pause`: it pauses trading until you have answered the notice.
+- `accept`: it follows the notice. If the notice bans a trader you trade with, your bitcoin in the trade stay locked
+  until a mediator or arbitrator has decided about the trade.
+- `reject`: it does not follow the notice. The support of the maintainers may then be reduced for you.
+
+The daemon logs each notice. For the rules, see the [specification](specifications/application/notice-decisions.md).
 
 If you just want to control your headless daemon within your terminal you have to run the Bisq cli as well.
 Again just download the bisq-cli archive and extract it locally.

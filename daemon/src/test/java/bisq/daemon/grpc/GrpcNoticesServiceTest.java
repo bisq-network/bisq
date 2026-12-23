@@ -30,8 +30,8 @@ import bisq.common.config.Config;
 import bisq.proto.grpc.AnswerNoticeReply;
 import bisq.proto.grpc.AnswerNoticeRequest;
 import bisq.proto.grpc.GetNoticesReply;
-import bisq.proto.grpc.SetNoticeChoicesReply;
-import bisq.proto.grpc.SetNoticeChoicesRequest;
+import bisq.proto.grpc.SetBanListChoiceReply;
+import bisq.proto.grpc.SetBanListChoiceRequest;
 import bisq.proto.grpc.WithdrawNoticeAnswersReply;
 import bisq.proto.grpc.WithdrawNoticeAnswersRequest;
 
@@ -65,7 +65,6 @@ class GrpcNoticesServiceTest {
                 List.of(daoStop),
                 Optional.empty(),
                 Optional.empty(),
-                false,
                 true));
 
         assertFalse(reply.hasBanListAccepted());
@@ -82,7 +81,7 @@ class GrpcNoticesServiceTest {
         assertTrue(reply.getPendingNotices(0).getEntries(1).getStopGoesOn());
 
         assertEquals("PAUSE", GrpcNoticesService.toReply(new NoticeStatus(List.of(), List.of(), Optional.of(true),
-                Optional.of(ArrivalChoice.PAUSE), true, false)).getArrivalChoice());
+                Optional.of(ArrivalChoice.PAUSE), false)).getArrivalChoice());
     }
 
     // An absent value must not count as a rejection
@@ -118,17 +117,19 @@ class GrpcNoticesServiceTest {
         verify(responseObserver).onCompleted();
     }
 
-    // An absent choice keeps the choice of the user
+    // An absent value must not turn the ban list off
     @Test
-    void anAbsentChoiceIsNotSet() {
+    void aBanListChoiceWithoutAValueIsRefused() {
         CoreApi coreApi = mock(CoreApi.class);
         GrpcNoticesService service = new GrpcNoticesService(coreApi, new GrpcExceptionHandler());
         @SuppressWarnings("unchecked")
-        StreamObserver<SetNoticeChoicesReply> responseObserver = mock(StreamObserver.class);
+        StreamObserver<SetBanListChoiceReply> responseObserver = mock(StreamObserver.class);
 
-        service.setNoticeChoices(SetNoticeChoicesRequest.newBuilder().setArrivalChoice("PAUSE")
-                .build(), responseObserver);
+        assertThrows(StatusRuntimeException.class, () -> service.setBanListChoice(
+                SetBanListChoiceRequest.getDefaultInstance(), responseObserver));
+        verify(coreApi, never()).setBanListChoice(anyBoolean());
 
-        verify(coreApi).setNoticeChoices(null, "PAUSE");
+        service.setBanListChoice(SetBanListChoiceRequest.newBuilder().setAccept(false).build(), responseObserver);
+        verify(coreApi).setBanListChoice(false);
     }
 }

@@ -34,6 +34,5 @@ public record NoticeStatus(List<PendingNotice> pendingNotices,
                            List<NoticeEntry> stopsWhichGoOn,
                            Optional<Boolean> banListAccepted,
                            Optional<ArrivalChoice> arrivalChoice,
-                           boolean arrivalChoiceSetByOption,
                            boolean newTradesPaused) {
 }

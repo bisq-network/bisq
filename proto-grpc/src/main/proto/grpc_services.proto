@@ -247,20 +247,20 @@ service GetVersion {
 
 /*
 * The Notices service lets the operator of a node without a user interface answer the notices of the
-* maintainers and make the choices in advance which the desktop application asks for.
+* maintainers and decide about the ban list of the release.
 */
 service Notices {
-    // Get the notices which wait for an answer and the choices made in advance.
+    // Get the notices which wait for an answer, the ban list choice and what the node does with a notice.
     rpc GetNotices (GetNoticesRequest) returns (GetNoticesReply) {
     }
     // Accept or reject the entries of a notice which wait for an answer.
     rpc AnswerNotice (AnswerNoticeRequest) returns (AnswerNoticeReply) {
     }
-    // Withdraw all answers, so that the entries of the current notices wait for an answer again.
+    // Withdraw all answers. The option onNotice then decides about the entries of the current notices.
     rpc WithdrawNoticeAnswers (WithdrawNoticeAnswersRequest) returns (WithdrawNoticeAnswersReply) {
     }
-    // Set the choices made in advance.
-    rpc SetNoticeChoices (SetNoticeChoicesRequest) returns (SetNoticeChoicesReply) {
+    // Accept or reject the ban list of the release.
+    rpc SetBanListChoice (SetBanListChoiceRequest) returns (SetBanListChoiceReply) {
     }
 }
 

@@ -20,7 +20,6 @@ package bisq.core.api;
 import bisq.core.api.exception.FailedPreconditionException;
 import bisq.core.api.exception.NotFoundException;
 import bisq.core.api.model.NoticeStatus;
-import bisq.core.notice.ArrivalChoice;
 import bisq.core.notice.NoticeDecisionService;
 import bisq.core.notice.NoticeEntry;
 import bisq.core.notice.NoticeService;
@@ -33,12 +32,9 @@ import javax.inject.Singleton;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
-import java.util.Optional;
-
-import javax.annotation.Nullable;
 
 /**
- * Lets the operator of a node without a user interface answer notices and make the choices in advance, see
+ * Lets the operator of a node without a user interface answer notices and decide about the ban list, see
  * docs/specifications/application/notice-decisions.md.
  */
 @Singleton
@@ -63,7 +59,6 @@ class CoreNoticesService {
                         .toList(),
                 noticeDecisionService.getBanListAccepted(),
                 noticeDecisionService.getArrivalChoice(),
-                noticeDecisionService.isArrivalChoiceSetByOption(),
                 noticeDecisionService.isNewTradePaused());
     }
 
@@ -89,12 +84,8 @@ class CoreNoticesService {
         noticeDecisionService.withdrawAnswers();
     }
 
-    void setNoticeChoices(@Nullable Boolean banListAccepted, String arrivalChoice) {
-        Optional<ArrivalChoice> parsedArrivalChoice = toArrivalChoice(arrivalChoice);
-        if (banListAccepted != null) {
-            noticeDecisionService.setBanListAccepted(banListAccepted);
-        }
-        parsedArrivalChoice.ifPresent(noticeDecisionService::setArrivalChoice);
+    void setBanListChoice(boolean accept) {
+        noticeDecisionService.setBanListAccepted(accept);
     }
 
     // A trade notice names no traders and accounts to the user
@@ -110,19 +101,6 @@ class CoreNoticesService {
         } catch (IllegalArgumentException e) {
             throw new IllegalArgumentException("unknown notice type '" + type + "', use one of " +
                     Arrays.toString(NoticeType.values()));
-        }
-    }
-
-    // Empty keeps the choice
-    private static Optional<ArrivalChoice> toArrivalChoice(String arrivalChoice) {
-        if (arrivalChoice.isEmpty()) {
-            return Optional.empty();
-        }
-        try {
-            return Optional.of(ArrivalChoice.valueOf(arrivalChoice.toUpperCase(Locale.ROOT)));
-        } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException("unknown arrival choice '" + arrivalChoice + "', use one of " +
-                    Arrays.toString(ArrivalChoice.values()));
         }
     }
 }

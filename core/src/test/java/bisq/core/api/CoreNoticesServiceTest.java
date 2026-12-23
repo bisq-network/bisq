@@ -126,20 +126,11 @@ class CoreNoticesServiceTest {
     }
 
     @Test
-    void onlyTheGivenChoicesChange() {
-        service.setNoticeChoices(false, "");
+    void theBanListCanBeAcceptedAndRejected() {
+        service.setBanListChoice(false);
         verify(noticeDecisionService).setBanListAccepted(false);
-        verify(noticeDecisionService, never()).setArrivalChoice(any());
 
-        service.setNoticeChoices(null, "accept");
-        verify(noticeDecisionService, never()).setBanListAccepted(true);
-        verify(noticeDecisionService).setArrivalChoice(ArrivalChoice.ACCEPT);
-    }
-
-    // A request with an error changes nothing
-    @Test
-    void anUnknownArrivalChoiceChangesNoChoice() {
-        assertThrows(IllegalArgumentException.class, () -> service.setNoticeChoices(true, "later"));
-        verify(noticeDecisionService, never()).setBanListAccepted(anyBoolean());
+        service.setBanListChoice(true);
+        verify(noticeDecisionService).setBanListAccepted(true);
     }
 }
