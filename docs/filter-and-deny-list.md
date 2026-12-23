@@ -103,6 +103,56 @@ can be raised after a release.
 Set `--ignoreDenyList=true` to skip loading the bundled resource. This is intended for development and controlled recovery scenarios.
 Set `--denyListResource=<classpath-resource>` only for tests or controlled recovery when a non-network-specific resource must be loaded explicitly.
 
+## Signed notices
+
+A signer publishes a notice with the notice window of the desktop application (`Cmd + P`). Each type of notice has its
+own list of keys in `NoticeSigners`, and one signature of one of them is enough. The rules are in
+[signed-notices.md](specifications/application/signed-notices.md); for the signers this means:
+
+* For now, every type of notice is signed with one of the PGP keys of the releases. Choose the key in the window, copy
+  the command, run it where the private key is, and paste its output into the window. Bisq never needs the private key.
+  The command changes with the entries, so complete them first. Use the window of your own
+  Bisq application for this, as the signed text contains only a hash of the entries.
+* Sign with the latest release. A later release can add a schema version of notices. Its window creates a notice in
+  that schema version only if the notice needs it, and earlier versions refuse such a notice. Use its fields in trade
+  and node notices only once that release is required for trading, and in no software notice, which has to reach the
+  versions that it stops. The window of an earlier version starts from an older notice if the current one has a later
+  schema version, and the new notice then ends the entries of the newer one.
+* To add a PGP key for a type, save the public key as `<last 8 digits of the fingerprint>.asc` in the directory of the
+  type below `core/src/main/resources/keys/notices/` (`software`, `trade` or `node`) and add the full fingerprint to the
+  list of the type in `NoticeSigners`. Update the expected signers in `NoticeSignersTest`, which names every key of each
+  type. Only PGP keys sign notices. Use a new key for each type, and none of the network filter. The files directly in
+  `core/src/main/resources/keys/` verify the in-app update and sign no notices.
+* On testnet and regtest, also those of the DAO, a node which runs with `--useDevPrivilegeKeys` also accepts the
+  developer key `5559F1C2EB08B1B9F22CF7A4B682233DAB2E96D7` for every type, and the window chooses it. Anyone can sign
+  with it, so mainnet and the DAO beta network, which uses real bitcoin, never accept it. Its secret key has no
+  passphrase: keep it out of the GnuPG home with your own keys. Import it into a separate one with
+  `export GNUPGHOME=$(mktemp -d)` and `gpg --import core/src/test/resources/notices/developer-secret-key.asc`, and run
+  the command of the window in the same shell.
+* Publish with a separate data directory (`--appName` or `--userDataDir`) which you do not use for trading. The entry of
+  a notice in the P2P network carries the public key of the node which published it, and the offers of that node carry
+  the same key.
+* A notice replaces the current notice of its type entirely. The window starts with the entries of the current
+  notice and shows what the new one adds and removes. An entry which is left out no longer applies.
+* A trade or node notice carries the bans added since the ban list of the latest release. Add its entries to the
+  deny-list of the next release, and keep them in the notice until that release is required for trading.
+* A notice leaves the P2P network 180 days after it was published. Publish the current entries again before, which
+  the window does when nothing is changed. A node keeps a notice also after that, but a node which starts later
+  does not receive it. Keep a notice without entries which has lifted another one published in the same way: a node
+  which was offline since keeps the lifted notice until it receives the empty one.
+* Check the clock of the computer before you publish. Nodes refuse a notice whose date is more than 2 hours ahead of
+  their clock and do not check it again when that time has come: they accept it at their next start after that. If
+  your clock was ahead, your node can publish no notice of this type which others accept until that date is at most
+  2 hours ahead, as a new notice gets a later date than the one which the node holds. Publish again then, with the
+  entries which are to apply. If another signer has published meanwhile, your node has not taken that notice, and
+  the window starts with the entries of your own one: take the entries of the other notice from its signer, or from
+  a second node which holds it, and enter them. Publish also in that case, as the refused notice has the later date
+  and replaces the other one at the next start of each node. After publishing, check on a second node that it holds
+  the new notice.
+* Before a release removes a key from `NoticeSigners`, publish every current notice which that key has signed again
+  with another key of its type. A node of the new release drops a stored notice whose signer is no longer listed,
+  and would then accept an older notice of a remaining signer which is still in the P2P network.
+
 ## Startup behavior
 
 Startup policy is split by timing:
