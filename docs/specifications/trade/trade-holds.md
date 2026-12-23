@@ -11,8 +11,8 @@ continues. What stops new trades is defined in
 ### When a trade is on hold
 
 1. A trade is on hold while at least one of these reasons applies:
-   - a ban concerns it: of the peer by the address which the trade or the last message has, of the
-     payment account of the peer, of the offer, the currency or the payment method. Which bans count
+   - a ban concerns it: of the peer by its address in the contract, in the trade or in the last
+     message, of the payment account of the peer, of the offer, the currency or the payment method. Which bans count
      is defined in [`../application/notice-effects.md`](../application/notice-effects.md),
    - the network filter or an accepted software notice requires a newer version for trading than the
      one of the node, until the update,

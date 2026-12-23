@@ -29,6 +29,7 @@ import bisq.core.trade.bisq_v1.TradeHold;
 import bisq.core.trade.model.TradeModel;
 import bisq.core.trade.model.bisq_v1.BuyerAsMakerTrade;
 import bisq.core.trade.model.bisq_v1.BuyerAsTakerTrade;
+import bisq.core.trade.model.bisq_v1.Contract;
 import bisq.core.trade.model.bisq_v1.SellerAsMakerTrade;
 import bisq.core.trade.model.bisq_v1.SellerAsTakerTrade;
 import bisq.core.trade.model.bisq_v1.Trade;
@@ -114,8 +115,10 @@ class TradeHoldProtocolTest {
     private static final NodeAddress PEER = new NodeAddress("peer.onion:9999");
 
     private static final NodeAddress OTHER_ADDRESS_OF_PEER = new NodeAddress("other.onion:9999");
+    private static final NodeAddress FIRST_ADDRESS_OF_PEER = new NodeAddress("first.onion:9999");
 
     private enum Ban {
+        ADDRESS_OF_CONTRACT,
         ADDRESS_OF_TRADE,
         ADDRESS_OF_LAST_MESSAGE,
         OFFER,
@@ -423,7 +426,8 @@ class TradeHoldProtocolTest {
 
     // Accepting the result gives the peer our signature, with which it can publish the payout
     @ParameterizedTest
-    @EnumSource(value = Ban.class, names = {"ADDRESS_OF_TRADE", "ADDRESS_OF_LAST_MESSAGE", "OFFER", "ACCOUNT"})
+    @EnumSource(value = Ban.class, mode = EnumSource.Mode.EXCLUDE,
+            names = {"CURRENCY", "PAYMENT_METHOD"})
     void aBanOfThePeerHoldsTheMediatedPayout(Ban ban) {
         createProtocol(Role.SELLER_AS_MAKER, Trade.State.DEPOSIT_CONFIRMED_IN_BLOCK_CHAIN);
         PaymentAccountPayload account = setUpBannableTrade();
@@ -528,6 +532,9 @@ class TradeHoldProtocolTest {
         when(trade.isDepositPublished()).thenReturn(true);
         when(trade.getTradingPeerNodeAddress()).thenReturn(PEER);
         when(processModel.getTempTradingPeerNodeAddress()).thenReturn(OTHER_ADDRESS_OF_PEER);
+        Contract contract = mock(Contract.class);
+        when(contract.getPeersNodeAddress(any())).thenReturn(FIRST_ADDRESS_OF_PEER);
+        when(trade.getContract()).thenReturn(contract);
         when(offer.getPaymentMethod()).thenReturn(PaymentMethod.SEPA);
         PaymentAccountPayload account = mock(PaymentAccountPayload.class);
         when(processModel.getTradePeer().getPaymentAccountPayload()).thenReturn(account);
@@ -544,6 +551,8 @@ class TradeHoldProtocolTest {
 
     private void setBanned(Ban ban, PaymentAccountPayload account, boolean isBanned) {
         switch (ban) {
+            case ADDRESS_OF_CONTRACT ->
+                    when(filterPolicyService.isNodeAddressBanned(FIRST_ADDRESS_OF_PEER)).thenReturn(isBanned);
             case ADDRESS_OF_TRADE -> when(filterPolicyService.isNodeAddressBanned(PEER)).thenReturn(isBanned);
             case ADDRESS_OF_LAST_MESSAGE ->
                     when(filterPolicyService.isNodeAddressBanned(OTHER_ADDRESS_OF_PEER)).thenReturn(isBanned);
