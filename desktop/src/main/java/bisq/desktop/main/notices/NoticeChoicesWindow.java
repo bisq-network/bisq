@@ -49,6 +49,7 @@ class NoticeChoicesWindow extends QuestionWindow {
 
     NoticeChoicesWindow(Set<NoticePresentation.Choice> choices,
                         NoticeDecisionService noticeDecisionService,
+                        boolean isCancelable,
                         SaveHandler saveHandler) {
         this.choices = choices;
         this.noticeDecisionService = noticeDecisionService;
@@ -56,7 +57,11 @@ class NoticeChoicesWindow extends QuestionWindow {
         type = Type.Attention;
         headLine(Res.get("notice.choices.headline"));
         actionButtonText(Res.get("shared.save"));
-        closeButtonText(Res.get(isEveryChoiceMade() ? "shared.cancel" : "notice.decideLater"));
+        if (isCancelable) {
+            closeButtonText(Res.get("shared.cancel"));
+        } else {
+            hideCloseButton();
+        }
         onAction(() -> saveHandler.save(banList == null ? null : (Boolean) getSelected(banList),
                 arrival == null ? null : (ArrivalChoice) getSelected(arrival),
                 askAgain != null && askAgain.isSelected()));
@@ -85,10 +90,5 @@ class NoticeChoicesWindow extends QuestionWindow {
             askAgain = new AutoTooltipCheckBox(Res.get("notice.choices.askAgain"));
             addParagraph(askAgain);
         }
-    }
-
-    private boolean isEveryChoiceMade() {
-        return noticeDecisionService.getBanListAccepted().isPresent() &&
-                (!choices.contains(NoticePresentation.Choice.ARRIVAL) || noticeDecisionService.getArrivalChoice().isPresent());
     }
 }

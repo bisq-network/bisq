@@ -17,15 +17,6 @@
 
 package bisq.desktop.main.notices;
 
-import bisq.desktop.Navigation;
-import bisq.desktop.common.view.ViewPath;
-import bisq.desktop.main.MainView;
-import bisq.desktop.main.market.MarketView;
-import bisq.desktop.main.offer.bisq_v1.createoffer.CreateOfferView;
-import bisq.desktop.main.portfolio.PortfolioView;
-import bisq.desktop.main.portfolio.cloneoffer.CloneOfferView;
-import bisq.desktop.main.portfolio.duplicateoffer.DuplicateOfferView;
-
 import bisq.core.notice.ArrivalChoice;
 import bisq.core.notice.NoticeDecisionService;
 import bisq.core.notice.NoticeEntry;
@@ -33,16 +24,11 @@ import bisq.core.notice.NoticeSigner;
 import bisq.core.notice.NoticeSigners;
 import bisq.core.notice.NoticeType;
 import bisq.core.notice.PendingNotice;
-import bisq.core.offer.OpenOffer;
-import bisq.core.offer.OpenOfferManager;
 
 import bisq.common.UserThread;
 import bisq.common.config.Config;
 
 import javafx.beans.property.SimpleBooleanProperty;
-
-import javafx.collections.FXCollections;
-import javafx.collections.ObservableList;
 
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -59,6 +45,8 @@ import org.junit.jupiter.api.Test;
 import static bisq.desktop.main.notices.NoticePresentation.Choice.ARRIVAL;
 import static bisq.desktop.main.notices.NoticePresentation.Choice.BAN_LIST;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
@@ -78,22 +66,22 @@ class NoticePresentationTest {
             List.of(TRADER));
 
     private final NoticeDecisionService service = mock(NoticeDecisionService.class);
-    private final ObservableList<OpenOffer> openOffers = FXCollections.observableArrayList();
-    private final Navigation navigation = mock(Navigation.class);
     private final List<Object> shownWindows = new ArrayList<>();
     private final List<PendingNotice> informations = new ArrayList<>();
     private boolean isWindowOpen;
+    private boolean isChoicesWindowCancelable;
     private int discardedWindows;
 
-    private final NoticePresentation presentation = new NoticePresentation(service, mockOpenOfferManager(), navigation) {
+    private final NoticePresentation presentation = new NoticePresentation(service) {
         @Override
         boolean isWindowOpen() {
             return isWindowOpen;
         }
 
         @Override
-        void showChoices(Set<Choice> choices) {
+        void showChoices(Set<Choice> choices, boolean isCancelable) {
             shownWindows.add(choices);
+            isChoicesWindowCancelable = isCancelable;
             isWindowOpen = true;
         }
 
@@ -115,102 +103,41 @@ class NoticePresentationTest {
         }
     };
 
-    private OpenOfferManager mockOpenOfferManager() {
-        OpenOfferManager openOfferManager = mock(OpenOfferManager.class);
-        when(openOfferManager.getObservableList()).thenReturn(openOffers);
-        return openOfferManager;
-    }
-
     @BeforeEach
     void setUp() {
         when(service.getBanListAccepted()).thenReturn(Optional.of(true));
-        when(service.getArrivalChoice()).thenReturn(Optional.empty());
+        when(service.getArrivalChoice()).thenReturn(Optional.of(ArrivalChoice.PAUSE));
         setPending();
     }
 
+    // Every user, and they cannot postpone it
     @Test
-    void asksForTheMissingChoicesBeforeTheNotices() {
+    void theFirstStartAsksForBothChoicesBeforeTheNotices() {
         when(service.getBanListAccepted()).thenReturn(Optional.empty());
+        when(service.getArrivalChoice()).thenReturn(Optional.empty());
         setPending(SOFTWARE_NOTICE);
 
         presentation.onMainWindowShown();
-        assertEquals(List.of(EnumSet.of(BAN_LIST)), shownWindows);
+        assertEquals(List.of(EnumSet.of(BAN_LIST, ARRIVAL)), shownWindows);
+        assertFalse(isChoicesWindowCancelable);
 
         when(service.getBanListAccepted()).thenReturn(Optional.of(false));
-        closeWindow();
-        assertEquals(List.of(EnumSet.of(BAN_LIST), SOFTWARE_NOTICE), shownWindows);
-    }
-
-    // The arrival choice matters only for open offers
-    @Test
-    void asksForTheArrivalChoiceAtTheStartOnlyWithOpenOffers() {
-        presentation.askNext();
-        assertEquals(List.of(), shownWindows);
-
-        openOffers.add(mock(OpenOffer.class));
-        presentation.askNext();
-        assertEquals(List.of(EnumSet.of(ARRIVAL)), shownWindows);
-
-        when(service.getArrivalChoice()).thenReturn(Optional.of(ArrivalChoice.ACCEPT));
-        closeWindow();
-        assertEquals(1, shownWindows.size());
-    }
-
-    @Test
-    void asksForTheArrivalChoiceWhenTheUserStartsToCreateAnOffer() {
-        presentation.onMainWindowShown();
-        Navigation.Listener listener = captureNavigationListener();
-
-        listener.onNavigationRequested(ViewPath.to(MainView.class, MarketView.class), null);
-        assertEquals(List.of(), shownWindows);
-
-        listener.onNavigationRequested(ViewPath.to(MainView.class, PortfolioView.class, DuplicateOfferView.class), null);
-        isWindowOpen = false;
-        listener.onNavigationRequested(ViewPath.to(MainView.class, PortfolioView.class, CloneOfferView.class), null);
-        isWindowOpen = false;
-        listener.onNavigationRequested(ViewPath.to(CreateOfferView.class), null);
-        assertEquals(List.of(EnumSet.of(ARRIVAL), EnumSet.of(ARRIVAL), EnumSet.of(ARRIVAL)), shownWindows);
-
-        // One window is enough
-        listener.onNavigationRequested(ViewPath.to(CreateOfferView.class), null);
-        assertEquals(3, shownWindows.size());
-
-        isWindowOpen = false;
         when(service.getArrivalChoice()).thenReturn(Optional.of(ArrivalChoice.PAUSE));
-        listener.onNavigationRequested(ViewPath.to(CreateOfferView.class), null);
-        assertEquals(3, shownWindows.size());
+        closeWindow();
+        assertEquals(List.of(EnumSet.of(BAN_LIST, ARRIVAL), SOFTWARE_NOTICE), shownWindows);
     }
 
-    // The start restores the last view before the main window is shown, so there is no navigation to listen to
     @Test
-    void asksForTheArrivalChoiceWhenTheStartHasRestoredAViewForANewOffer() {
-        when(navigation.getCurrentPath()).thenReturn(ViewPath.to(MainView.class, MarketView.class));
-        presentation.onMainWindowShown();
-        assertEquals(List.of(), shownWindows);
-
-        when(navigation.getCurrentPath()).thenReturn(ViewPath.to(MainView.class, CreateOfferView.class));
+    void theStartAsksOnlyForAMissingChoice() {
+        when(service.getArrivalChoice()).thenReturn(Optional.empty());
         presentation.onMainWindowShown();
         assertEquals(List.of(EnumSet.of(ARRIVAL)), shownWindows);
-
-        presentation.onChoicesPostponed();
-        closeWindow();
-        assertEquals(1, shownWindows.size());
-    }
-
-    @Test
-    void postponedChoicesAreAskedAgainOnlyAfterARestartOrFromThePreferences() {
-        when(service.getBanListAccepted()).thenReturn(Optional.empty());
-        setPending(TRADE_NOTICE);
-        presentation.askNext();
-
-        presentation.onChoicesPostponed();
-        closeWindow();
-        assertEquals(List.of(EnumSet.of(BAN_LIST), TRADE_NOTICE), shownWindows);
     }
 
     @Test
     void thePreferencesShowAllChoicesAndTheArrivalChoiceOnlyWithoutTheOption() {
         presentation.showAllChoices();
+        assertTrue(isChoicesWindowCancelable);
         when(service.isArrivalChoiceSetByOption()).thenReturn(true);
         presentation.showAllChoices();
 
@@ -428,12 +355,6 @@ class NoticePresentationTest {
 
         retry.getValue().run();
         assertEquals(List.of(SOFTWARE_NOTICE), shownWindows);
-    }
-
-    private Navigation.Listener captureNavigationListener() {
-        ArgumentCaptor<Navigation.Listener> listener = ArgumentCaptor.forClass(Navigation.Listener.class);
-        verify(navigation).addListener(listener.capture());
-        return listener.getValue();
     }
 
     private void setPending(PendingNotice... newestFirst) {

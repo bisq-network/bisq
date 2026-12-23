@@ -10,7 +10,7 @@ which trades continue.
 1. A node stops new trades while:
    - the network filter or an accepted software notice requires a newer version for trading than its
      own, see [`../application/notice-effects.md`](../application/notice-effects.md), or
-   - entries of a notice wait for an answer see
+   - entries of a notice wait for an answer, see
      [`../application/notice-decisions.md`](../application/notice-decisions.md).
 2. While new trades are stopped, the node:
    - neither publishes its offers nor extends their lifetime, so they leave the offer book of other

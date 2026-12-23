@@ -17,19 +17,12 @@
 
 package bisq.desktop.main.notices;
 
-import bisq.desktop.Navigation;
-import bisq.desktop.common.view.View;
-import bisq.desktop.common.view.ViewPath;
-import bisq.desktop.main.offer.bisq_v1.createoffer.CreateOfferView;
 import bisq.desktop.main.overlays.popups.PopupManager;
-import bisq.desktop.main.portfolio.cloneoffer.CloneOfferView;
-import bisq.desktop.main.portfolio.duplicateoffer.DuplicateOfferView;
 
 import bisq.core.notice.ArrivalChoice;
 import bisq.core.notice.NoticeDecisionService;
 import bisq.core.notice.NoticeEntry;
 import bisq.core.notice.PendingNotice;
-import bisq.core.offer.OpenOfferManager;
 
 import bisq.common.UserThread;
 import bisq.common.app.DevEnv;
@@ -62,18 +55,11 @@ public class NoticePresentation {
     }
 
     private static final long RETRY_DELAY_SEC = 10;
-    // The user starts to create an offer in these views
-    private static final Set<Class<? extends View>> NEW_OFFER_VIEWS = Set.of(CreateOfferView.class,
-            DuplicateOfferView.class,
-            CloneOfferView.class);
 
     private final NoticeDecisionService noticeDecisionService;
-    private final OpenOfferManager openOfferManager;
-    private final Navigation navigation;
     // Asked again after a restart, when the notice has a new entry, when an entry waits again after it was answered
     // or withdrawn, or when the user opens the choices
     private final Set<NoticeEntry> postponedEntries = new HashSet<>();
-    private boolean choicesPostponed;
     @Nullable
     private QuestionWindow openWindow;
     // The notice of the open window, until the user has answered or closed it
@@ -81,28 +67,18 @@ public class NoticePresentation {
     private PendingNotice shownNotice;
 
     @Inject
-    public NoticePresentation(NoticeDecisionService noticeDecisionService,
-                              OpenOfferManager openOfferManager,
-                              Navigation navigation) {
+    public NoticePresentation(NoticeDecisionService noticeDecisionService) {
         this.noticeDecisionService = noticeDecisionService;
-        this.openOfferManager = openOfferManager;
-        this.navigation = navigation;
     }
 
     public void onMainWindowShown() {
         noticeDecisionService.addListener(this::askNext);
-        navigation.addListener((path, data) -> {
-            if (isNewOfferView(path)) {
-                askArrivalChoice();
-            }
-        });
         askNext();
     }
 
     // From the preferences
     public void showAllChoices() {
         postponedEntries.clear();
-        choicesPostponed = false;
         Set<Choice> choices = EnumSet.of(Choice.BAN_LIST);
         if (!noticeDecisionService.isArrivalChoiceSetByOption()) {
             choices.add(Choice.ARRIVAL);
@@ -115,7 +91,7 @@ public class NoticePresentation {
             shownNotice = null;
             discardWindow();
         }
-        showChoices(choices);
+        showChoices(choices, true);
     }
 
     @VisibleForTesting
@@ -131,8 +107,8 @@ public class NoticePresentation {
         }
         shownNotice = null;
         Set<Choice> missingChoices = getMissingChoices();
-        if (!choicesPostponed && !missingChoices.isEmpty() && !DevEnv.isIgnorePopupsInDevMode()) {
-            showChoices(missingChoices);
+        if (!missingChoices.isEmpty() && !DevEnv.isIgnorePopupsInDevMode()) {
+            showChoices(missingChoices, false);
             return;
         }
         if (nextNotice.isPresent()) {
@@ -156,31 +132,17 @@ public class NoticePresentation {
                 .findFirst();
     }
 
-    private static boolean isNewOfferView(@Nullable ViewPath path) {
-        return path != null && path.tip() != null && NEW_OFFER_VIEWS.contains(path.tip());
-    }
-
-    // The arrival choice matters only for open offers, so without them it is asked before the first offer. The start can
-    // restore a view for a new offer before the main window is shown.
+    // The start asks for them. The option of the operator replaces the arrival choice.
     @VisibleForTesting
     Set<Choice> getMissingChoices() {
         Set<Choice> choices = EnumSet.noneOf(Choice.class);
         if (noticeDecisionService.getBanListAccepted().isEmpty()) {
             choices.add(Choice.BAN_LIST);
         }
-        if (noticeDecisionService.getArrivalChoice().isEmpty() &&
-                (!openOfferManager.getObservableList().isEmpty() || isNewOfferView(navigation.getCurrentPath()))) {
+        if (noticeDecisionService.getArrivalChoice().isEmpty()) {
             choices.add(Choice.ARRIVAL);
         }
         return choices;
-    }
-
-    @VisibleForTesting
-    void askArrivalChoice() {
-        // The user can open several views for a new offer before they answer
-        if (!isWindowOpen() && noticeDecisionService.getArrivalChoice().isEmpty() && !DevEnv.isIgnorePopupsInDevMode()) {
-            showChoices(EnumSet.of(Choice.ARRIVAL));
-        }
     }
 
     @VisibleForTesting
@@ -189,15 +151,8 @@ public class NoticePresentation {
     }
 
     @VisibleForTesting
-    void showChoices(Set<Choice> choices) {
-        NoticeChoicesWindow window = new NoticeChoicesWindow(choices, noticeDecisionService, this::saveChoices);
-        window.onClose(this::onChoicesPostponed);
-        show(window);
-    }
-
-    @VisibleForTesting
-    void onChoicesPostponed() {
-        choicesPostponed = true;
+    void showChoices(Set<Choice> choices, boolean isCancelable) {
+        show(new NoticeChoicesWindow(choices, noticeDecisionService, isCancelable, this::saveChoices));
     }
 
     @VisibleForTesting

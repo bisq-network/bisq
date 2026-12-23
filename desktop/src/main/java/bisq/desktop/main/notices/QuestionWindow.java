@@ -22,12 +22,15 @@ import bisq.desktop.main.overlays.popups.Popup;
 
 import bisq.core.locale.Res;
 
+import com.google.common.annotations.VisibleForTesting;
+
 import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Label;
 import javafx.scene.control.RadioButton;
 import javafx.scene.control.ToggleGroup;
 import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyEvent;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
@@ -168,15 +171,18 @@ abstract class QuestionWindow extends Popup {
         }
     }
 
-    // The enter key would discard the answers
+    // The enter key would discard the answers, and without a close button the user has to answer
     @Override
     protected void setupKeyHandler(Scene scene) {
-        scene.setOnKeyPressed(event -> {
-            if (event.getCode() == KeyCode.ESCAPE) {
-                event.consume();
-                doClose();
-            }
-        });
+        scene.setOnKeyPressed(this::onKeyPressed);
+    }
+
+    @VisibleForTesting
+    void onKeyPressed(KeyEvent event) {
+        if (event.getCode() == KeyCode.ESCAPE && !hideCloseButton) {
+            event.consume();
+            doClose();
+        }
     }
 
     private void resize() {

@@ -60,14 +60,13 @@ which entries of the notices their node follows.
 
 ### Asking the user
 
-11. The desktop application asks for the ban list choice at its first start. It asks for the arrival
-    choice at the first start if the user has open offers, otherwise when the user starts to create
-    an offer or the start opens the view for a new offer again, and not at all if the option of rule
-    7 is set.
+11. The desktop application asks every user for the arrival choice and the ban list choice in one
+    window at its first start. It does not ask for the arrival choice if the option of rule 7 is
+    set.
 12. No answer is preselected for a choice or a notice which the user has not answered yet, and the
-    user can save only when every question in the window is answered. A user who postpones the
-    choices keeps the defaults of rules 6 and 8 and is asked again at the next start, or for the
-    arrival choice when they start to create the next offer.
+    user can save only when every question in the window is answered. The user cannot postpone the
+    choices. If they stop the application instead, the defaults of rules 6 and 8 apply and the next
+    start asks again.
 13. The desktop application shows the newest notice, by its date, which has pending entries, in one
     window at a time. The window has a fixed text for the type of the notice, names the date of the
     notice and the public key which has signed it, and lists the addresses of a node notice. It says
@@ -130,8 +129,8 @@ which entries of the notices their node follows.
   stay when the user changes the choice.
 - Rule 8: the default keeps the protection which the network filter gave so far. The user can reject
   it, but the support of the maintainers may then be reduced.
-- Rule 11: the arrival choice matters only while the node has open offers. A user who only takes
-  offers is at the computer when they trade.
+- Rule 11: a notice can arrive at any time, also during a trade of a user who has no open offers. So
+  every user makes the choice before the first notice.
 - Rule 12: a preselected answer would let users accept or reject without reading the question.
 - Rule 13: one answer for all entries of a notice keeps the friction low, as the notices exist mainly
   to make the decision one of the user. The newest notice is the most relevant one. An older notice
