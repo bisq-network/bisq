@@ -225,19 +225,19 @@ class TradeHoldProtocolTest {
     @Test
     void theErrorFollowsTheReasonOfTheHold() {
         createProtocol(Role.SELLER_AS_MAKER, Trade.State.TAKER_PUBLISHED_TAKER_FEE_TX);
-        when(trade.getErrorMessage()).thenReturn(Res.get("trade.hold.NOTICE_WAITS"));
+        when(trade.isHoldError()).thenReturn(true);
         when(filterPolicyService.requireUpdateToNewVersionForTrading()).thenReturn(true);
         protocol.onPolicyChanged();
-        verify(trade).setErrorMessage(Res.get("trade.hold.UPDATE_REQUIRED"));
+        verify(trade).setHoldError(Res.get("trade.hold.UPDATE_REQUIRED"));
 
-        when(trade.getErrorMessage()).thenReturn(Res.get("trade.hold.UPDATE_REQUIRED"));
         when(filterPolicyService.requireUpdateToNewVersionForTrading()).thenReturn(false);
         protocol.onPolicyChanged();
-        verify(trade).setErrorMessage(null);
+        verify(trade).setHoldError(null);
 
+        when(trade.isHoldError()).thenReturn(false);
         when(trade.getErrorMessage()).thenReturn("Timeout reached.");
         protocol.onPolicyChanged();
-        verify(trade, times(2)).setErrorMessage(any());
+        verify(trade, times(2)).setHoldError(any());
     }
 
     @Test
@@ -270,12 +270,12 @@ class TradeHoldProtocolTest {
         when(trade.getErrorMessage()).thenReturn("Timeout reached.");
 
         protocol.onInitialized();
-        verify(trade, never()).setErrorMessage(any());
+        verify(trade, never()).setHoldError(any());
 
         // Without it, the user could not move the trade to the failed trades after the hold
         setPaused(true);
         protocol.onInitialized();
-        verify(trade, never()).setErrorMessage(any());
+        verify(trade, never()).setHoldError(any());
     }
 
     // The step which has waited also starts those which follow, so a second start would send the message twice
@@ -423,7 +423,7 @@ class TradeHoldProtocolTest {
 
         protocol.onInitialized();
         assertEquals(List.of(), executedTasks);
-        verify(trade).setErrorMessage(Res.get("trade.hold.NOTICE_WAITS"));
+        verify(trade).setHoldError(Res.get("trade.hold.NOTICE_WAITS"));
 
         setPaused(false);
         assertTrue(executedTasks.contains(SellerPublishesDepositTx.class));

@@ -109,7 +109,7 @@ class SellerPublishesDepositTxTest {
         TaskResult result = runTask(trade);
 
         // The user sees why the trade waits and can move it to the failed trades
-        verify(trade).setErrorMessage(Res.get("trade.hold.NOTICE_WAITS"));
+        verify(trade).setHoldError(Res.get("trade.hold.NOTICE_WAITS"));
 
         assertTrue(result.completed());
         assertNull(result.errorMessage());
@@ -228,6 +228,7 @@ class SellerPublishesDepositTxTest {
         String holdError = TradeHold.BANNED.getDescription(trade);
         when(trade.hasFailed()).thenReturn(true);
         when(trade.getErrorMessage()).thenReturn(holdError);
+        when(trade.isHoldError()).thenReturn(true);
         doAnswer(invocation -> {
             when(trade.isDepositPublished()).thenReturn(true);
             return null;
@@ -276,6 +277,7 @@ class SellerPublishesDepositTxTest {
         when(trade.hasFailed()).thenReturn(true);
         String holdError = TradeHold.NOTICE_WAITS.getDescription(trade);
         when(trade.getErrorMessage()).thenReturn(holdError);
+        when(trade.isHoldError()).thenReturn(true);
 
         SellerPublishesDepositTx.watchFinalizedDepositTx(trade);
 

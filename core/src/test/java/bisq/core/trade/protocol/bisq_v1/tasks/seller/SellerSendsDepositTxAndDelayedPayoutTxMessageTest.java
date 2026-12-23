@@ -114,7 +114,7 @@ class SellerSendsDepositTxAndDelayedPayoutTxMessageTest {
         ManualTimer.latest().fire();
 
         verify(btcWalletService).addAddressConfidenceListener(any(AddressConfidenceListener.class));
-        verify(trade).setErrorMessage(TradeHold.NOTICE_WAITS.getDescription(trade));
+        verify(trade).setHoldError(TradeHold.NOTICE_WAITS.getDescription(trade));
     }
 
     @SuppressWarnings("unchecked")

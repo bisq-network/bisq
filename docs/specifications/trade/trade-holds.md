@@ -29,8 +29,9 @@ continues. What stops new trades is defined in
      the timeout they do not continue, and the trade fails without a deposit. The taker fee is then
      lost.
    - The seller of a fiat trade does not publish the deposit transaction. The trade shows the reason
-     as its error, so the user can move it to the failed trades. The error goes when the hold ends.
-     It does not replace another error of the trade.
+     as its error, so the user can move it to the failed trades. The error goes when the hold ends,
+     also if the language or the version of the application has changed meanwhile. It does not replace
+     another error of the trade.
    - The buyer cannot report the payment, also not again. The node does not repeat a report which
      the seller has not confirmed.
    - The seller does not repeat the message with the deposit transaction and its payment account, if

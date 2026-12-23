@@ -1871,6 +1871,7 @@ message Trade {
     string uid = 39;
     int64 sellerConfirmedPaymentReceiptDate = 40;
     repeated TradeHoldPeriod hold_periods = 41;
+    bool is_hold_error = 42; // error_message is the reason of a hold, which goes when the hold ends
 }
 
 message BuyerAsMakerTrade {

@@ -233,7 +233,7 @@ class StartupTradeHoldTest {
         tradeManager.onAllServicesInitialized();
 
         assertEquals(List.of(), executedTasks);
-        verify(trade).setErrorMessage(Res.get("trade.hold.NOTICE_WAITS"));
+        verify(trade).setHoldError(Res.get("trade.hold.NOTICE_WAITS"));
 
         assertTrue(noticeDecisionService.answer(noticeDecisionService.getPendingNotices().get(0), false));
         assertTrue(executedTasks.contains(SellerPublishesDepositTx.class));
@@ -255,7 +255,7 @@ class StartupTradeHoldTest {
         bootstrapListeners.forEach(P2PServiceListener::onDataReceived);
 
         assertEquals(List.of(), executedTasks);
-        verify(trade).setErrorMessage(Res.get("trade.hold.NOTICE_WAITS"));
+        verify(trade).setHoldError(Res.get("trade.hold.NOTICE_WAITS"));
 
         while (!queuedUserThreadTasks.isEmpty()) {
             queuedUserThreadTasks.remove().run();

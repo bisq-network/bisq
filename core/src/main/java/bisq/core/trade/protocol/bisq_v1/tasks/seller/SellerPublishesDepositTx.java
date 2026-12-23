@@ -276,7 +276,7 @@ public class SellerPublishesDepositTx extends TradeTask {
         if (!trade.hasFailed() || error == null) {
             return false;
         }
-        return TradeHold.isHoldError(trade) ||
+        return trade.isHoldError() ||
                 error.startsWith(TIMEOUT_ERROR_PREFIX) ||
                 error.startsWith(DEPOSIT_PUBLISH_TASK_ERROR_PREFIX) ||
                 error.startsWith(DEPOSIT_SEND_TASK_ERROR_PREFIX);

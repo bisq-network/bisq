@@ -377,6 +377,9 @@ public abstract class Trade extends TradeModel {
     @Getter
     private final ObservableList<ChatMessage> chatMessages = FXCollections.observableArrayList();
     private final List<TradeHoldPeriod> holdPeriods = new ArrayList<>();
+    // Whether the error is the reason of a hold. Its text cannot tell, as it changes with the language and the version.
+    @Getter
+    private boolean isHoldError;
 
     // Transient
     // Immutable
@@ -548,6 +551,7 @@ public abstract class Trade extends TradeModel {
                 .addAllHoldPeriods(holdPeriods.stream()
                         .map(TradeHoldPeriod::toProtoMessage)
                         .collect(Collectors.toList()))
+                .setIsHoldError(isHoldError)
                 .addAllChatMessage(chatMessages.stream()
                         .map(msg -> msg.toProtoNetworkEnvelope().getChatMessage())
                         .collect(Collectors.toList()))
@@ -598,7 +602,7 @@ public abstract class Trade extends TradeModel {
         trade.setMediatorNodeAddress(proto.hasMediatorNodeAddress() ? NodeAddress.fromProto(proto.getMediatorNodeAddress()) : null);
         trade.setRefundAgentNodeAddress(proto.hasRefundAgentNodeAddress() ? NodeAddress.fromProto(proto.getRefundAgentNodeAddress()) : null);
         trade.setTakerPaymentAccountId(ProtoUtil.stringOrNullFromProto(proto.getTakerPaymentAccountId()));
-        trade.setErrorMessage(ProtoUtil.stringOrNullFromProto(proto.getErrorMessage()));
+        trade.setErrorMessage(ProtoUtil.stringOrNullFromProto(proto.getErrorMessage()), proto.getIsHoldError());
         trade.setMediatorPubKeyRing(proto.hasMediatorPubKeyRing() ? PubKeyRing.fromProto(proto.getMediatorPubKeyRing()) : null);
         trade.setRefundAgentPubKeyRing(proto.hasRefundAgentPubKeyRing() ? PubKeyRing.fromProto(proto.getRefundAgentPubKeyRing()) : null);
         trade.setCounterCurrencyTxId(proto.getCounterCurrencyTxId().isEmpty() ? null : proto.getCounterCurrencyTxId());
@@ -981,6 +985,23 @@ public abstract class Trade extends TradeModel {
     public void setMediationResultState(MediationResultState mediationResultState) {
         this.mediationResultState = mediationResultState;
         mediationResultStateProperty.set(mediationResultState);
+    }
+
+    @Override
+    public void setErrorMessage(String errorMessage) {
+        setErrorMessage(errorMessage, false);
+    }
+
+    /**
+     * @param description the reason of the hold, or null if the hold has ended
+     */
+    public void setHoldError(@Nullable String description) {
+        setErrorMessage(description, description != null);
+    }
+
+    private void setErrorMessage(@Nullable String errorMessage, boolean isHoldError) {
+        this.isHoldError = isHoldError;
+        super.setErrorMessage(errorMessage);
     }
 
     public void setRefundResultState(RefundResultState refundResultState) {
