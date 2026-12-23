@@ -29,6 +29,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -129,13 +130,38 @@ public class PriceFeedNodeAddressProvider {
         } else {
             providers = providersFromProgramArgs;
         }
-        providerList = providers.stream()
-                .filter(e -> bannedNodes == null ||
-                        !bannedNodes.contains(e.replace("http://", "")
-                                .replace("/", "")
-                                .replace(".onion", "")))
-                .map(e -> e.endsWith("/") ? e : e + "/")
-                .map(e -> e.startsWith("http") ? e : "http://" + e)
+        Set<String> normalizedDenyListNodes = denyList.getBannedPriceRelayNodes().stream()
+                .map(PriceFeedNodeAddressProvider::normalizeForBanComparison)
+                .collect(Collectors.toSet());
+        List<String> allowedByDenyList = providers.stream()
+                .filter(e -> !normalizedDenyListNodes.contains(normalizeForBanComparison(e)))
                 .collect(Collectors.toList());
+        Set<String> normalizedBannedNodes = bannedNodes == null ? Set.of() :
+                bannedNodes.stream()
+                        .map(PriceFeedNodeAddressProvider::normalizeForBanComparison)
+                        .collect(Collectors.toSet());
+        List<String> filtered = allowedByDenyList.stream()
+                .filter(e -> !normalizedBannedNodes.contains(normalizeForBanComparison(e)))
+                .collect(Collectors.toList());
+        if (filtered.isEmpty() && !allowedByDenyList.isEmpty()) {
+            // Rule 5 of notice-effects.md: avoid an accepted price relay node unless no other one is left
+            log.warn("All remaining price relay nodes are banned by policy, keeping fallback providers: {}",
+                    allowedByDenyList);
+            filtered = allowedByDenyList;
+        }
+        providerList = filtered.stream()
+                .map(e -> e.endsWith("/") ? e : e + "/")
+                .map(e -> {
+                    String lower = e.toLowerCase(Locale.ROOT);
+                    return lower.startsWith("http://") || lower.startsWith("https://") ? e : "http://" + e;
+                })
+                .collect(Collectors.toList());
+    }
+
+    private static String normalizeForBanComparison(String address) {
+        return address.toLowerCase(Locale.ROOT)
+                .replaceFirst("^https?://", "")
+                .replace("/", "")
+                .replace(".onion", "");
     }
 }

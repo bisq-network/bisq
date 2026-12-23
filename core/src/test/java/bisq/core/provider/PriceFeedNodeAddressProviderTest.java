@@ -18,6 +18,9 @@
 package bisq.core.provider;
 
 import bisq.core.filter.DenyList;
+import bisq.core.provider.fee.FeeService;
+import bisq.core.provider.price.PriceFeedService;
+import bisq.core.user.Preferences;
 
 import bisq.common.config.Config;
 
@@ -26,7 +29,10 @@ import java.util.Properties;
 
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.mockito.Mockito.mock;
 
 public class PriceFeedNodeAddressProviderTest {
     @Test
@@ -63,5 +69,90 @@ public class PriceFeedNodeAddressProviderTest {
 
         assertEquals("http://baz.onion/", provider.getBaseUrl());
         assertEquals(List.of("bar", "foo"), provider.getBannedNodes());
+    }
+
+    @Test
+    void excludesHttpsPriceRelayNodesMatchingNoticeBanEntries() {
+        DenyList denyList = DenyList.fromProperties(new Properties());
+        PriceFeedNodeAddressProvider provider = new PriceFeedNodeAddressProvider(
+                new Config(),
+                List.of("https://relay.example/", "http://backup.onion/"),
+                false,
+                denyList);
+
+        provider.applyBannedNodes(List.of("relay.example"));
+
+        assertEquals("http://backup.onion/", provider.getBaseUrl());
+        // Rotate past list length to verify the banned HTTPS relay was removed rather than merely skipped once
+        provider.selectNextProviderBaseUrl();
+        assertEquals("http://backup.onion/", provider.getBaseUrl());
+        provider.selectNextProviderBaseUrl();
+        assertEquals("http://backup.onion/", provider.getBaseUrl());
+    }
+
+    @Test
+    void excludesMixedCaseConfiguredPriceRelayBansSymmetrically() {
+        DenyList denyList = DenyList.fromProperties(new Properties());
+        PriceFeedNodeAddressProvider provider = new PriceFeedNodeAddressProvider(
+                new Config("--ignoreNetworkFilter=true", "--bannedPriceRelayNodes=Relay.Example:8443"),
+                List.of("HTTPS://Relay.Example:8443/", "http://backup.onion/"),
+                false,
+                denyList);
+
+        assertEquals("http://backup.onion/", provider.getBaseUrl());
+        provider.selectNextProviderBaseUrl();
+        assertEquals("http://backup.onion/", provider.getBaseUrl());
+    }
+
+    @Test
+    void retainsSoleConfiguredHttpsRelayAndAllDefaultRelaysWhenNoticeBansExhaustList() {
+        DenyList denyList = DenyList.fromProperties(new Properties());
+        Config soleRelayConfig = new Config("--bannedPriceRelayNodes=relay.example");
+        PriceFeedNodeAddressProvider soleProvider = new PriceFeedNodeAddressProvider(
+                soleRelayConfig,
+                List.of("https://relay.example/"),
+                false,
+                denyList);
+
+        // Rule 5 of notice-effects.md: avoid accepted price relays unless no other one is left
+        assertEquals("https://relay.example/", soleProvider.getBaseUrl());
+        assertDoesNotThrow(() -> new PriceFeedService(
+                new PriceHttpClient(null, false, true),
+                mock(FeeService.class),
+                soleProvider,
+                mock(Preferences.class)));
+
+        // Banning all three default relays also falls back instead of producing an empty startup URL
+        String allDefaults = "ro7nv73awqs3ga2qtqeqawrjpbxwarsazznszvr6whv7tes5ehffopid," +
+                "runbtcpn7gmbj5rgqeyfyvepqokrijem6rbw7o5wgqbguimuoxrmcdyd," +
+                "bsqprcgpyw7z337btcbjxvvtmud4mr6k552piui4xq62qdeqej2cgryd";
+        PriceFeedNodeAddressProvider allDefaultsProvider = new PriceFeedNodeAddressProvider(
+                new Config("--bannedPriceRelayNodes=" + allDefaults),
+                List.of(),
+                false,
+                denyList);
+        assertFalse(allDefaultsProvider.getBaseUrl().isEmpty());
+        assertDoesNotThrow(() -> new PriceFeedService(
+                new PriceHttpClient(null, false, false),
+                mock(FeeService.class),
+                allDefaultsProvider,
+                mock(Preferences.class)));
+
+        // Release deny list bans still apply even if they exhaust all configured providers,
+        // and PriceFeedService startup must not throw on an empty baseUrl
+        Properties denyProps = new Properties();
+        denyProps.setProperty("bannedPriceRelayNodes", "relay.example");
+        DenyList blockingDenyList = DenyList.fromProperties(denyProps);
+        PriceFeedNodeAddressProvider denyExhausted = new PriceFeedNodeAddressProvider(
+                new Config(),
+                List.of("https://relay.example/"),
+                false,
+                blockingDenyList);
+        assertEquals("", denyExhausted.getBaseUrl());
+        assertDoesNotThrow(() -> new PriceFeedService(
+                new PriceHttpClient(null, false, true),
+                mock(FeeService.class),
+                denyExhausted,
+                mock(Preferences.class)));
     }
 }
