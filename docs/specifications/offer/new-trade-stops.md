@@ -31,8 +31,9 @@ which trades continue.
    - answers the availability requests of takers that it starts no new trades,
    - fails a new trade at the first step of the trade protocol, as maker and as taker, and as taker
      again before it publishes its fee.
-3. A trade which has passed the first step of the trade protocol continues, unless it is on hold,
-   see [`../trade/trade-holds.md`](../trade/trade-holds.md).
+3. A Bisq v1 trade which has passed the first step of the trade protocol continues, unless it is on
+   hold. A BSQ swap fails if the node has not signed it yet. Both are defined in
+   [`../trade/trade-holds.md`](../trade/trade-holds.md).
 4. When a stop or pause ends for a kind of trades, the node publishes its open offers of this kind
    again at once. At the start, it takes the notices and the network filter which it holds into
    account before it publishes its offers.
@@ -58,7 +59,7 @@ which trades continue.
   payment method and currencies is available. The node learns about some refusals only when it
   publishes the offer, so it applies the edit before. The client can enable the offer later without
   repeating the edit.
-- Rule 3: a stop alone must not take the steps which complete a running trade from its funds.
+- Rule 3: the stop of BSQ swaps concerns no Bisq v1 trade.
 - Rule 4: the offers have expired at the other nodes during the stop.
 - Rule 5: each user decides about a stop of a notice, and the trade fails if the decisions of the
   traders differ. Earlier versions stopped BSQ swaps only as taker, so the BSQ swap offers of a

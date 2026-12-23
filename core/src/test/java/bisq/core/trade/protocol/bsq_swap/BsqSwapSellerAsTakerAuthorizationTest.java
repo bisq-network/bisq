@@ -19,6 +19,8 @@ package bisq.core.trade.protocol.bsq_swap;
 
 import bisq.core.btc.model.RawTransactionInput;
 import bisq.core.btc.wallet.WalletsManager;
+import bisq.core.filter.FilterPolicyService;
+import bisq.core.offer.TradeKind;
 import bisq.core.testutil.ManualTimer;
 import bisq.core.trade.TradeManager;
 import bisq.core.trade.model.bsq_swap.BsqSwapSellerAsTakerTrade;
@@ -48,6 +50,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import org.mockito.ArgumentCaptor;
 
@@ -113,6 +116,32 @@ class BsqSwapSellerAsTakerAuthorizationTest {
     void tearDown() {
         ManualTimer.clear();
         UserThread.resetForTests();
+    }
+
+    // A notice arrives after the first step, or its answer stops the swaps. The signature cannot be withdrawn later.
+    @ParameterizedTest
+    @EnumSource(Stop.class)
+    void aStoppedSwapIsNotSigned(Stop stop) {
+        FilterPolicyService filterPolicyService = env.provider.getFilterPolicyService();
+        switch (stop) {
+            case NOTICE_WAITS -> when(filterPolicyService.isNewTradePaused(TradeKind.BSQ_SWAP)).thenReturn(true);
+            case SWAPS_STOPPED -> when(filterPolicyService.isBsqSwapDisabled()).thenReturn(true);
+            case UPDATE_REQUIRED -> when(filterPolicyService.requireUpdateToNewVersionForTrading()).thenReturn(true);
+            case MAKER_BANNED -> when(filterPolicyService.isNodeAddressBanned(BUYER)).thenReturn(true);
+        }
+
+        receiveInputs();
+
+        assertTrue(env.sentRequests.isEmpty());
+        assertNull(trade.getBsqSwapProtocolModel().getTx());
+        assertTrue(trade.hasFailed());
+    }
+
+    private enum Stop {
+        NOTICE_WAITS,
+        SWAPS_STOPPED,
+        UPDATE_REQUIRED,
+        MAKER_BANNED
     }
 
     @Test

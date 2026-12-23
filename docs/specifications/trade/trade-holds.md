@@ -77,6 +77,16 @@ continues. What stops new trades is defined in
     published, and when the buyer gets the payment account of the seller. In the second case the
     buyer does not send its own payment account.
 
+### BSQ swaps
+
+12. A BSQ swap checks the stops, pauses and bans at its first step and again at each later step
+    before the node signs the swap transaction, as maker and as taker. The seller as maker checks them
+    once more before it sends its signature, as it closes its offer in between. If one applies, the
+    node does not sign or keeps its signature, and the swap fails at once with the reason. It is not
+    put on hold, and does not continue when the reason ends. The closed offer stays closed.
+13. A swap for which the node has sent its signature goes on. The buyer publishes the transaction in the same step in
+    which it signs, and the seller processes the published transaction of the buyer.
+
 ## Reasons
 
 - Rule 1, required update: the problem of the version can be in a step which a running trade still
@@ -105,4 +115,10 @@ continues. What stops new trades is defined in
 - Rule 9: the end of a pause can be the acceptance of the stop of the auto-confirmation.
 - Rule 11: the buyer must not give its account data to a banned trader. The seller of a fiat trade
   does not publish the deposit without them.
+- Rule 12: a swap times out after 40 seconds and locks no funds before its transaction is published, so
+  failing it costs nothing, and the user can start another one. A hold would mostly end by the
+  timeout, without a reason for the user.
+- Rule 13: a signature which the peer has got cannot be taken back. If a notice arrives after the seller
+  has sent its signature and stops the swap at the buyer, the rules of
+  [`bsq-swap-seller-signing.md`](bsq-swap-seller-signing.md) apply to that signature.
 - The trade period goes on during a hold. A mediator can consider the delay.
