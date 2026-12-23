@@ -70,6 +70,29 @@ public class ConfigFileEditorTests {
     }
 
     @Test
+    public void whenFileContainsOptionWithoutArg_thenSetOptionOverwritesIt() {
+        writer.println("opt1");
+        writer.println("opt2=val2");
+        writer.flush();
+
+        editor.setOption("opt1", "val1");
+
+        assertThat(reader.getLines(), contains(
+                "opt1=val1",
+                "opt2=val2"));
+    }
+
+    @Test
+    public void whenFileContainsOptionWithoutArg_thenSettingItAgainChangesNothing() {
+        writer.println("opt1");
+        writer.flush();
+
+        editor.setOption("opt1");
+
+        assertThat(reader.getLines(), contains("opt1"));
+    }
+
+    @Test
     public void whenFileHasBlankOrCommentLines_thenTheyArePreserved() {
         writer.println("# Comment 1");
         writer.println("opt1=val1");

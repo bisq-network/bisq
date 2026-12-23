@@ -8,6 +8,7 @@ import java.io.UncheckedIOException;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 import com.google.common.annotations.VisibleForTesting;
 
@@ -41,7 +42,7 @@ public class ConfigFileEditor {
                 ConfigFileOption existingOption = ConfigFileOption.parse(line);
                 if (existingOption.name.equals(name)) {
                     fileAlreadyContainsTargetOption = true;
-                    if (!existingOption.arg.equals(arg)) {
+                    if (!Objects.equals(existingOption.arg, arg)) {
                         ConfigFileOption newOption = new ConfigFileOption(name, arg);
                         newLines.add(newOption.toString());
                         log.warn("Overwrote existing config file option '{}' as '{}'", existingOption, newOption);
