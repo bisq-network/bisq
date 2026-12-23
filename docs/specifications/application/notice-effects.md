@@ -31,7 +31,7 @@ are accepted is defined in [notice-decisions.md](notice-decisions.md).
 
    | Entry | Effect |
    | --- | --- |
-   | Trading below a version | New trades stop, see [`../offer/new-trade-stops.md`](../offer/new-trade-stops.md) |
+   | Trading below a version | New trades stop, see [`../offer/new-trade-stops.md`](../offer/new-trade-stops.md), and running trades are on hold until the update, see [`../trade/trade-holds.md`](../trade/trade-holds.md). The windows say that an update is needed to continue them |
    | DAO below a version, or the DAO | The DAO stops |
    | BSQ swaps | BSQ swaps stop, as maker and as taker, see [`../offer/new-trade-stops.md`](../offer/new-trade-stops.md) |
    | API | Offers cannot be taken with the API |

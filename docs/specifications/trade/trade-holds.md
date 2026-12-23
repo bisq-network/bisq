@@ -14,6 +14,8 @@ continues. What stops new trades is defined in
    - a ban concerns it: of the peer by the address which the trade or the last message has, of the
      payment account of the peer, of the offer, the currency or the payment method. Which bans count
      is defined in [`../application/notice-effects.md`](../application/notice-effects.md),
+   - the network filter or an accepted software notice requires a newer version for trading than the
+     one of the node, until the update,
    - an entry of a notice waits for an answer and pauses the trades of its kind, see rule 18 of
      [`../application/notice-decisions.md`](../application/notice-decisions.md).
 2. A hold can begin at any step of the trade. A trade whose payout is published is not on hold.
@@ -72,6 +74,8 @@ continues. What stops new trades is defined in
 
 ## Reasons
 
+- Rule 1, required update: the problem of the version can be in a step which a running trade still
+  takes, and the payout cannot be undone.
 - Rule 1, bans: a banned trader must not complete a trade because the ban arrived after the deposit.
   A ban which ends, for example because the user withdraws the answer to a notice, must not leave a
   failed trade behind.

@@ -59,7 +59,7 @@ which trades continue.
   payment method and currencies is available. The node learns about some refusals only when it
   publishes the offer, so it applies the edit before. The client can enable the offer later without
   repeating the edit.
-- Rule 3: a stop alone must not take the steps which complete a running trade from its funds.
+- Rule 3: the stop of BSQ swaps does not concern the trades which run already.
 - Rule 4: the offers have expired at the other nodes during the stop.
 - Rule 5: each user decides about a stop of a notice, and the trade fails if the decisions of the
   traders differ. Earlier versions stopped BSQ swaps only as taker, so the BSQ swap offers of a

@@ -101,6 +101,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -210,6 +211,25 @@ class TradeHoldProtocolTest {
         executedTasks.clear();
         protocol.onPolicyChanged();
         assertEquals(List.of(), executedTasks);
+    }
+
+    // The answer to a notice can end the hold or bring another reason. An error of the trade itself stays.
+    @Test
+    void theErrorFollowsTheReasonOfTheHold() {
+        createProtocol(Role.SELLER_AS_MAKER, Trade.State.TAKER_PUBLISHED_TAKER_FEE_TX);
+        when(trade.getErrorMessage()).thenReturn(Res.get("trade.hold.NOTICE_WAITS"));
+        when(filterPolicyService.requireUpdateToNewVersionForTrading()).thenReturn(true);
+        protocol.onPolicyChanged();
+        verify(trade).setErrorMessage(Res.get("trade.hold.UPDATE_REQUIRED"));
+
+        when(trade.getErrorMessage()).thenReturn(Res.get("trade.hold.UPDATE_REQUIRED"));
+        when(filterPolicyService.requireUpdateToNewVersionForTrading()).thenReturn(false);
+        protocol.onPolicyChanged();
+        verify(trade).setErrorMessage(null);
+
+        when(trade.getErrorMessage()).thenReturn("Timeout reached.");
+        protocol.onPolicyChanged();
+        verify(trade, times(2)).setErrorMessage(any());
     }
 
     @Test
@@ -472,6 +492,28 @@ class TradeHoldProtocolTest {
                     when(filterPolicyService.isPaymentMethodBanned(PaymentMethod.SEPA)).thenReturn(isBanned);
         }
         protocol.onPolicyChanged();
+    }
+
+    // The version can have a problem in any step, of any kind of trade
+    @ParameterizedTest
+    @EnumSource(Role.class)
+    void aRequiredUpdateHoldsEachTrade(Role role) {
+        createProtocol(role, role.isBuyer() ?
+                Trade.State.DEPOSIT_CONFIRMED_IN_BLOCK_CHAIN :
+                Trade.State.SELLER_RECEIVED_FIAT_PAYMENT_INITIATED_MSG);
+        when(filterPolicyService.requireUpdateToNewVersionForTrading()).thenReturn(true);
+
+        if (role.isBuyer()) {
+            onPaymentStarted();
+        } else {
+            onPaymentReceived();
+        }
+
+        assertEquals(List.of(), executedTasks);
+        String reason = Res.get("trade.hold.UPDATE_REQUIRED");
+        assertEquals(List.of(role.isBuyer() ? reason + " " + Res.get("trade.hold.doNotPay") : reason), errors);
+        when(offer.getCurrencyCode()).thenReturn("XMR");
+        assertTrue(trade.getHold().isPresent());
     }
 
     @Test
