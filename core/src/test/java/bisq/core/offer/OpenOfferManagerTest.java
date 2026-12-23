@@ -1199,6 +1199,114 @@ public class OpenOfferManagerTest {
         assertFalse(errorHandled.get());
     }
 
+    // Other nodes drop an offer which is not refreshed before its lifetime ends
+    @Test
+    public void testAnActivatedOfferIsRefreshedIfNoOfferWasPublishedBefore() {
+        OfferBookService offerBookService = mock(OfferBookService.class);
+        doAnswer(invocation -> {
+            invocation.getArgument(1, ResultHandler.class).handleResult();
+            return null;
+        }).when(offerBookService).activateOffer(any(Offer.class), any(ResultHandler.class),
+                any(ErrorMessageHandler.class));
+        OpenOfferManager manager = newManagerForPublishing(offerBookService);
+        OpenOffer openOffer = new OpenOffer(make(btcUsdOffer));
+        openOffer.setState(OpenOffer.State.DEACTIVATED);
+        manager.getObservableList().add(openOffer);
+
+        verifyIsRefreshedAfter(() -> manager.activateOpenOffer(openOffer, () -> {
+        }, errorMessage -> fail(errorMessage)), offerBookService, openOffer);
+    }
+
+    // Republishing ends the refresh of all offers
+    @Test
+    public void testARepublishedOfferIsRefreshed() {
+        OfferBookService offerBookService = mock(OfferBookService.class);
+        doAnswer(invocation -> {
+            invocation.getArgument(1, ResultHandler.class).handleResult();
+            return null;
+        }).when(offerBookService).addOffer(any(Offer.class), any(ResultHandler.class), any(ErrorMessageHandler.class));
+        OpenOfferManager manager = newManagerForPublishing(offerBookService);
+        OpenOffer openOffer = new OpenOffer(make(btcUsdOffer));
+        manager.getObservableList().add(openOffer);
+        when(filterPolicyService.requireUpdateToNewVersionForTrading()).thenReturn(true);
+        manager.onPolicyChanged();
+
+        when(filterPolicyService.requireUpdateToNewVersionForTrading()).thenReturn(false);
+        verifyIsRefreshedAfter(manager::onPolicyChanged, offerBookService, openOffer);
+    }
+
+    // A stop can begin after the offer was published, so the refresh asks again
+    @Test
+    public void testAPublishedOfferIsNotRefreshedWhileNewTradesAreStopped() {
+        OfferBookService offerBookService = mock(OfferBookService.class);
+        doAnswer(invocation -> {
+            invocation.getArgument(1, ResultHandler.class).handleResult();
+            return null;
+        }).when(offerBookService).addOffer(any(Offer.class), any(ResultHandler.class), any(ErrorMessageHandler.class));
+        OpenOfferManager manager = newManagerForPublishing(offerBookService);
+        OpenOffer openOffer = new OpenOffer(make(btcUsdOffer));
+        manager.getObservableList().add(openOffer);
+        when(filterPolicyService.requireUpdateToNewVersionForTrading()).thenReturn(true);
+        manager.onPolicyChanged();
+        when(filterPolicyService.requireUpdateToNewVersionForTrading()).thenReturn(false);
+        ManualTimer.clear();
+        UserThread.setTimerClass(ManualTimer.class);
+        try {
+            manager.onPolicyChanged();
+            verify(offerBookService).addOffer(eq(openOffer.getOffer()), any(ResultHandler.class),
+                    any(ErrorMessageHandler.class));
+            when(filterPolicyService.requireUpdateToNewVersionForTrading()).thenReturn(true);
+
+            // The periodic timer starts one timer for each offer
+            ManualTimer.firePendingTimers();
+            ManualTimer.latest().fire();
+
+            verify(offerBookService, never()).refreshTTL(any(), any(), any());
+        } finally {
+            ManualTimer.clear();
+            UserThread.setTimerClass(FrameRateTimer.class);
+        }
+    }
+
+    // The result of a publication can arrive while the node shuts down
+    @Test
+    public void testAnOfferPublishedAtTheShutdownStartsNoRefresh() {
+        OpenOfferManager manager = newManagerForStart(mock(OfferBookService.class));
+        ManualTimer.clear();
+        UserThread.setTimerClass(ManualTimer.class);
+        try {
+            manager.shutDown(null);
+            ManualTimer lastTimer = new ManualTimer();
+
+            manager.onOfferPublished();
+
+            assertSame(lastTimer, ManualTimer.latest());
+        } finally {
+            ManualTimer.clear();
+            UserThread.setTimerClass(FrameRateTimer.class);
+        }
+    }
+
+    private static void verifyIsRefreshedAfter(Runnable publication,
+                                               OfferBookService offerBookService,
+                                               OpenOffer openOffer) {
+        ManualTimer.clear();
+        UserThread.setTimerClass(ManualTimer.class);
+        try {
+            publication.run();
+
+            // The periodic timer starts one timer for each offer
+            ManualTimer.firePendingTimers();
+            ManualTimer.latest().fire();
+
+            verify(offerBookService).refreshTTL(eq(openOffer.getOffer().getOfferPayloadBase()),
+                    any(ResultHandler.class), any(ErrorMessageHandler.class));
+        } finally {
+            ManualTimer.clear();
+            UserThread.setTimerClass(FrameRateTimer.class);
+        }
+    }
+
     @Test
     public void testMaybeRepublishOfferSkipsRetryWhileNotBootstrapped() {
         P2PService p2PService = mock(P2PService.class);
