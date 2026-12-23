@@ -138,6 +138,10 @@ public class SellerSendsDepositTxAndDelayedPayoutTxMessage extends SendMailboxMe
         try {
             runInterceptHook();
 
+            if (trade.getOffer() != null && trade.getOffer().isFiatOffer()) {
+                SellerPublishesDepositTx.watchFinalizedDepositTx(trade);
+            }
+
             super.run();
         } catch (Throwable t) {
             failed(t);
@@ -190,6 +194,7 @@ public class SellerSendsDepositTxAndDelayedPayoutTxMessage extends SendMailboxMe
         // After the hold, the protocol starts a new task for a fiat trade. An altcoin trade has no such step.
         if (checkNotNull(trade.getOffer()).isFiatOffer()) {
             TradeHold.showAsError(trade);
+            SellerPublishesDepositTx.watchFinalizedDepositTx(trade);
         } else {
             failed(trade.getHold().orElseThrow().getDescription(trade));
         }

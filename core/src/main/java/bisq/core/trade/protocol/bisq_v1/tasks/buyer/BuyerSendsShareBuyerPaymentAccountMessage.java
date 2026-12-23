@@ -99,6 +99,11 @@ public class BuyerSendsShareBuyerPaymentAccountMessage extends SendMailboxMessag
     protected void setStateStoredInMailbox() {
         if (!trade.isDepositConfirmed()) {
             tryToSendAgainLater();
+        } else {
+            // Once the deposit is confirmed, the seller already published it and our account message is stored
+            // in the seller's mailbox; complete so final delayed-payout verification and screening can finish.
+            cleanup();
+            complete();
         }
     }
 
@@ -119,12 +124,11 @@ public class BuyerSendsShareBuyerPaymentAccountMessage extends SendMailboxMessag
     protected void run() {
         try {
             runInterceptHook();
-
+            cleanup();
             super.run();
         } catch (Throwable t) {
-            failed(t);
-        } finally {
             cleanup();
+            failed(t);
         }
     }
 

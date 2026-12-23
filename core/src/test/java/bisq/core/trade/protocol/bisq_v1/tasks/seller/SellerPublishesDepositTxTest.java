@@ -18,6 +18,8 @@
 package bisq.core.trade.protocol.bisq_v1.tasks.seller;
 
 import bisq.core.btc.exceptions.TxBroadcastException;
+import bisq.core.btc.listeners.AddressConfidenceListener;
+import bisq.core.btc.model.AddressEntry;
 import bisq.core.btc.wallet.BtcWalletService;
 import bisq.core.btc.wallet.TradeWalletService;
 import bisq.core.btc.wallet.TxBroadcaster;
@@ -34,8 +36,12 @@ import bisq.common.crypto.PubKeyRing;
 import bisq.common.crypto.Sig;
 import bisq.common.taskrunner.TaskRunner;
 
+import org.bitcoinj.core.Coin;
+import org.bitcoinj.core.ECKey;
 import org.bitcoinj.core.Transaction;
+import org.bitcoinj.core.TransactionConfidence;
 import org.bitcoinj.params.MainNetParams;
+import org.bitcoinj.script.ScriptBuilder;
 
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -137,6 +143,7 @@ class SellerPublishesDepositTxTest {
         Trade trade = trade(processModel, false);
 
         when(trade.hasFailed()).thenReturn(true);
+        when(trade.getErrorMessage()).thenReturn("Timeout reached. Protocol did not complete in 120 sec.");
 
         // The callback of the first broadcast stays pending, so the trade phase does not advance yet.
         TaskResult firstResult = runTask(trade);
@@ -178,6 +185,320 @@ class SellerPublishesDepositTxTest {
         verify(tradeWalletService, times(2)).broadcastTx(same(depositTx), any(TxBroadcaster.Callback.class));
     }
 
+    @Test
+    void concurrentValidationErrorDuringBroadcastIsPreserved() {
+        Res.setup();
+        ProcessModel processModel = processModel(true, true);
+        Transaction depositTx = new Transaction(MainNetParams.get());
+        TradeWalletService tradeWalletService = mock(TradeWalletService.class);
+        when(processModel.getDepositTx()).thenReturn(depositTx);
+        when(processModel.getTradeWalletService()).thenReturn(tradeWalletService);
+        when(processModel.getBtcWalletService()).thenReturn(mock(BtcWalletService.class));
+        Trade trade = trade(processModel, false);
+
+        runTask(trade);
+        ArgumentCaptor<TxBroadcaster.Callback> callback = ArgumentCaptor.forClass(TxBroadcaster.Callback.class);
+        verify(tradeWalletService).broadcastTx(same(depositTx), callback.capture());
+
+        // An unrelated concurrent task fails while the deposit broadcast is in flight
+        when(trade.hasFailed()).thenReturn(true);
+        when(trade.getErrorMessage()).thenReturn("Hash of payment account is invalid");
+
+        callback.getValue().onSuccess(depositTx);
+
+        verify(trade).applyDepositTx(same(depositTx));
+        verify(trade, never()).setErrorMessage(null);
+    }
+
+    @Test
+    void heldFiatDepositWatcherDetectsPeerBroadcastAndClearsHoldError() {
+        Res.setup();
+        ProcessModel processModel = processModel(true, true);
+        Transaction depositTx = depositTxWithOutput();
+        BtcWalletService btcWalletService = mock(BtcWalletService.class);
+        TradeWalletService tradeWalletService = mock(TradeWalletService.class);
+        when(btcWalletService.getParams()).thenReturn(MainNetParams.get());
+        when(tradeWalletService.getWalletTx(depositTx.getTxId())).thenReturn(depositTx);
+        when(processModel.getDepositTx()).thenReturn(depositTx);
+        when(processModel.getBtcWalletService()).thenReturn(btcWalletService);
+        when(processModel.getTradeWalletService()).thenReturn(tradeWalletService);
+        Trade trade = trade(processModel, true);
+        when(trade.holdStep()).thenReturn(true);
+        when(trade.getHold()).thenReturn(Optional.of(TradeHold.BANNED));
+        String holdError = TradeHold.BANNED.getDescription(trade);
+        when(trade.hasFailed()).thenReturn(true);
+        when(trade.getErrorMessage()).thenReturn(holdError);
+        doAnswer(invocation -> {
+            when(trade.isDepositPublished()).thenReturn(true);
+            return null;
+        }).when(trade).setState(Trade.State.SELLER_PUBLISHED_DEPOSIT_TX);
+
+        runTask(trade);
+
+        ArgumentCaptor<AddressConfidenceListener> listenerCaptor =
+                ArgumentCaptor.forClass(AddressConfidenceListener.class);
+        verify(btcWalletService).addAddressConfidenceListener(listenerCaptor.capture());
+
+        TransactionConfidence confidence = new TransactionConfidence(depositTx.getTxId());
+        confidence.setConfidenceType(TransactionConfidence.ConfidenceType.PENDING);
+        confidence.setSource(TransactionConfidence.Source.NETWORK);
+        listenerCaptor.getValue().onTransactionConfidenceChanged(confidence);
+
+        verify(trade).applyDepositTx(same(depositTx));
+        verify(trade).setState(Trade.State.SELLER_PUBLISHED_DEPOSIT_TX);
+        verify(trade).setErrorMessage(null);
+        verify(btcWalletService).swapTradeEntryToAvailableEntry("offer-id", AddressEntry.Context.RESERVED_FOR_TRADE);
+        verify(btcWalletService).removeAddressConfidenceListener(same(listenerCaptor.getValue()));
+    }
+
+    @Test
+    void heldFiatDepositWatcherAppliesAlreadyConfirmedDepositOnStartup() {
+        Res.setup();
+        ProcessModel processModel = processModel(true, true);
+        Transaction depositTx = depositTxWithOutput();
+        BtcWalletService btcWalletService = mock(BtcWalletService.class);
+        TradeWalletService tradeWalletService = mock(TradeWalletService.class);
+        TransactionConfidence confidence = new TransactionConfidence(depositTx.getTxId());
+        confidence.setConfidenceType(TransactionConfidence.ConfidenceType.BUILDING);
+        when(btcWalletService.getParams()).thenReturn(MainNetParams.get());
+        when(btcWalletService.getConfidenceForAddress(any())).thenReturn(confidence);
+        when(tradeWalletService.getWalletTx(depositTx.getTxId())).thenReturn(depositTx);
+        when(processModel.getDepositTx()).thenReturn(depositTx);
+        when(processModel.getBtcWalletService()).thenReturn(btcWalletService);
+        when(processModel.getTradeWalletService()).thenReturn(tradeWalletService);
+        Trade trade = trade(processModel, true);
+        AtomicBoolean depositConfirmed = new AtomicBoolean(false);
+        when(trade.isDepositConfirmed()).thenAnswer(invocation -> depositConfirmed.get());
+        doAnswer(invocation -> {
+            depositConfirmed.set(true);
+            return null;
+        }).when(trade).applyDepositTx(same(depositTx));
+        when(trade.hasFailed()).thenReturn(true);
+        String holdError = TradeHold.NOTICE_WAITS.getDescription(trade);
+        when(trade.getErrorMessage()).thenReturn(holdError);
+
+        SellerPublishesDepositTx.watchFinalizedDepositTx(trade);
+
+        ArgumentCaptor<AddressConfidenceListener> listenerCaptor =
+                ArgumentCaptor.forClass(AddressConfidenceListener.class);
+        verify(btcWalletService).addAddressConfidenceListener(listenerCaptor.capture());
+        verify(btcWalletService).removeAddressConfidenceListener(same(listenerCaptor.getValue()));
+        verify(trade).applyDepositTx(same(depositTx));
+        verify(trade, never()).setState(Trade.State.SELLER_PUBLISHED_DEPOSIT_TX);
+        verify(trade).setErrorMessage(null);
+    }
+
+    @Test
+    void fiatPublishTaskCompletesWithoutBroadcastWhenWatcherObservesConfirmedDeposit() {
+        Res.setup();
+        ProcessModel processModel = processModel(true, true);
+        Transaction depositTx = depositTxWithOutput();
+        BtcWalletService btcWalletService = mock(BtcWalletService.class);
+        TradeWalletService tradeWalletService = mock(TradeWalletService.class);
+        TransactionConfidence confidence = new TransactionConfidence(depositTx.getTxId());
+        confidence.setConfidenceType(TransactionConfidence.ConfidenceType.BUILDING);
+        when(btcWalletService.getParams()).thenReturn(MainNetParams.get());
+        when(btcWalletService.getConfidenceForAddress(any())).thenReturn(confidence);
+        when(tradeWalletService.getWalletTx(depositTx.getTxId())).thenReturn(depositTx);
+        when(processModel.getDepositTx()).thenReturn(depositTx);
+        when(processModel.getBtcWalletService()).thenReturn(btcWalletService);
+        when(processModel.getTradeWalletService()).thenReturn(tradeWalletService);
+        Trade trade = trade(processModel, true);
+        AtomicBoolean depositPublished = new AtomicBoolean(false);
+        AtomicBoolean depositConfirmed = new AtomicBoolean(false);
+        when(trade.isDepositPublished()).thenAnswer(invocation -> depositPublished.get());
+        when(trade.isDepositConfirmed()).thenAnswer(invocation -> depositConfirmed.get());
+        doAnswer(invocation -> {
+            depositPublished.set(true);
+            depositConfirmed.set(true);
+            return null;
+        }).when(trade).applyDepositTx(same(depositTx));
+
+        TaskResult result = runTask(trade);
+
+        assertTrue(result.completed());
+        assertNull(result.errorMessage());
+        verify(trade, times(1)).applyDepositTx(same(depositTx));
+        verify(trade, never()).setState(Trade.State.SELLER_PUBLISHED_DEPOSIT_TX);
+        verify(tradeWalletService, never()).broadcastTx(any(), any());
+    }
+
+    @Test
+    void fiatDepositWatcherRegistersBeforeAccountValidationAndDetectsPeerBroadcast() {
+        Res.setup();
+        ProcessModel processModel = processModel(false, true);
+        Transaction depositTx = depositTxWithOutput();
+        BtcWalletService btcWalletService = mock(BtcWalletService.class);
+        TradeWalletService tradeWalletService = mock(TradeWalletService.class);
+        when(btcWalletService.getParams()).thenReturn(MainNetParams.get());
+        when(tradeWalletService.getWalletTx(depositTx.getTxId())).thenReturn(depositTx);
+        when(processModel.getDepositTx()).thenReturn(depositTx);
+        when(processModel.getBtcWalletService()).thenReturn(btcWalletService);
+        when(processModel.getTradeWalletService()).thenReturn(tradeWalletService);
+        Trade trade = trade(processModel, true);
+
+        TaskResult result = runTask(trade);
+
+        assertTrue(result.completed());
+        verify(tradeWalletService, never()).broadcastTx(any(), any());
+        ArgumentCaptor<AddressConfidenceListener> listenerCaptor =
+                ArgumentCaptor.forClass(AddressConfidenceListener.class);
+        verify(btcWalletService).addAddressConfidenceListener(listenerCaptor.capture());
+
+        TransactionConfidence confidence = new TransactionConfidence(depositTx.getTxId());
+        confidence.setConfidenceType(TransactionConfidence.ConfidenceType.PENDING);
+        confidence.setSource(TransactionConfidence.Source.NETWORK);
+        listenerCaptor.getValue().onTransactionConfidenceChanged(confidence);
+
+        verify(trade).applyDepositTx(same(depositTx));
+        verify(trade).setState(Trade.State.SELLER_PUBLISHED_DEPOSIT_TX);
+        verify(btcWalletService).removeAddressConfidenceListener(same(listenerCaptor.getValue()));
+    }
+
+    @Test
+    void localWalletCommitPendingConfidenceDoesNotSuppressRetryAfterBroadcastFailure() {
+        Res.setup();
+        ProcessModel processModel = processModel(true, true);
+        Transaction depositTx = depositTxWithOutput();
+        BtcWalletService btcWalletService = mock(BtcWalletService.class);
+        TradeWalletService tradeWalletService = mock(TradeWalletService.class);
+        TransactionConfidence localCommit = new TransactionConfidence(depositTx.getTxId());
+        localCommit.setConfidenceType(TransactionConfidence.ConfidenceType.PENDING);
+        localCommit.setSource(TransactionConfidence.Source.SELF);
+        when(btcWalletService.getParams()).thenReturn(MainNetParams.get());
+        when(btcWalletService.getConfidenceForAddress(any())).thenReturn(localCommit);
+        when(tradeWalletService.getWalletTx(depositTx.getTxId())).thenReturn(depositTx);
+        when(processModel.getDepositTx()).thenReturn(depositTx);
+        when(processModel.getBtcWalletService()).thenReturn(btcWalletService);
+        when(processModel.getTradeWalletService()).thenReturn(tradeWalletService);
+        Trade trade = trade(processModel, true);
+
+        // First attempt: TxBroadcaster commits locally (Source.SELF, 0 peers) and peer broadcast fails
+        runTask(trade);
+        ArgumentCaptor<AddressConfidenceListener> listenerCaptor =
+                ArgumentCaptor.forClass(AddressConfidenceListener.class);
+        verify(btcWalletService).addAddressConfidenceListener(listenerCaptor.capture());
+        ArgumentCaptor<TxBroadcaster.Callback> firstCallback = ArgumentCaptor.forClass(TxBroadcaster.Callback.class);
+        verify(tradeWalletService, times(1)).broadcastTx(same(depositTx), firstCallback.capture());
+
+        // Local commit confidence event while broadcast is in flight must not mark trade published
+        listenerCaptor.getValue().onTransactionConfidenceChanged(localCommit);
+        verify(trade, never()).applyDepositTx(any());
+
+        firstCallback.getValue().onFailure(new TxBroadcastException("broadcast failed"));
+
+        // Retry (and restart with fresh ProcessModel) must still broadcast despite Source.SELF PENDING tx in wallet
+        ProcessModel restartedProcessModel = processModel(true, true);
+        when(restartedProcessModel.getDepositTx()).thenReturn(depositTx);
+        when(restartedProcessModel.getBtcWalletService()).thenReturn(btcWalletService);
+        when(restartedProcessModel.getTradeWalletService()).thenReturn(tradeWalletService);
+        Trade restartedTrade = trade(restartedProcessModel, true);
+
+        runTask(restartedTrade);
+        verify(restartedTrade, never()).applyDepositTx(any());
+        verify(tradeWalletService, times(2)).broadcastTx(same(depositTx), any(TxBroadcaster.Callback.class));
+    }
+
+    @Test
+    void lateBroadcastFailureIsIgnoredAfterIndependentBlockConfirmation() {
+        Res.setup();
+        ProcessModel processModel = processModel(true, true);
+        Transaction depositTx = depositTxWithOutput();
+        BtcWalletService btcWalletService = mock(BtcWalletService.class);
+        TradeWalletService tradeWalletService = mock(TradeWalletService.class);
+        when(btcWalletService.getParams()).thenReturn(MainNetParams.get());
+        when(tradeWalletService.getWalletTx(depositTx.getTxId())).thenReturn(depositTx);
+        when(processModel.getDepositTx()).thenReturn(depositTx);
+        when(processModel.getBtcWalletService()).thenReturn(btcWalletService);
+        when(processModel.getTradeWalletService()).thenReturn(tradeWalletService);
+        Trade trade = trade(processModel, true);
+        AtomicBoolean published = new AtomicBoolean(false);
+        AtomicBoolean confirmed = new AtomicBoolean(false);
+        when(trade.isDepositPublished()).thenAnswer(invocation -> published.get());
+        when(trade.isDepositConfirmed()).thenAnswer(invocation -> confirmed.get());
+        doAnswer(invocation -> {
+            published.set(true);
+            confirmed.set(true);
+            return null;
+        }).when(trade).applyDepositTx(same(depositTx));
+
+        TaskResult result = runTask(trade);
+        ArgumentCaptor<AddressConfidenceListener> listenerCaptor =
+                ArgumentCaptor.forClass(AddressConfidenceListener.class);
+        verify(btcWalletService).addAddressConfidenceListener(listenerCaptor.capture());
+        ArgumentCaptor<TxBroadcaster.Callback> callback = ArgumentCaptor.forClass(TxBroadcaster.Callback.class);
+        verify(tradeWalletService).broadcastTx(same(depositTx), callback.capture());
+
+        // Deposit confirms in a block while local broadcast is still pending
+        TransactionConfidence building = new TransactionConfidence(depositTx.getTxId());
+        building.setConfidenceType(TransactionConfidence.ConfidenceType.BUILDING);
+        listenerCaptor.getValue().onTransactionConfidenceChanged(building);
+        verify(trade).applyDepositTx(same(depositTx));
+
+        // Late broadcast failure must not overwrite confirmed trade with an error
+        callback.getValue().onFailure(new TxBroadcastException("late failure"));
+        assertTrue(result.completed());
+        assertNull(result.errorMessage());
+    }
+
+    @Test
+    void priorDepositTaskErrorClearsAfterRestartWhileUnrelatedTaskErrorStays() {
+        Res.setup();
+        ProcessModel firstProcessModel = processModel(true, true);
+        Transaction depositTx = new Transaction(MainNetParams.get());
+        TradeWalletService firstWalletService = mock(TradeWalletService.class);
+        when(firstProcessModel.getDepositTx()).thenReturn(depositTx);
+        when(firstProcessModel.getTradeWalletService()).thenReturn(firstWalletService);
+        Trade firstTrade = trade(firstProcessModel, false);
+
+        TaskResult failedResult = runTask(firstTrade);
+        ArgumentCaptor<TxBroadcaster.Callback> firstCallback = ArgumentCaptor.forClass(TxBroadcaster.Callback.class);
+        verify(firstWalletService).broadcastTx(same(depositTx), firstCallback.capture());
+        firstCallback.getValue().onFailure(new TxBroadcastException("broadcast failed"));
+
+        // Fresh ProcessModel simulates restart with persisted SellerPublishesDepositTx error
+        ProcessModel restartedProcessModel = processModel(true, true);
+        TradeWalletService restartedWalletService = mock(TradeWalletService.class);
+        when(restartedProcessModel.getDepositTx()).thenReturn(depositTx);
+        when(restartedProcessModel.getTradeWalletService()).thenReturn(restartedWalletService);
+        when(restartedProcessModel.getBtcWalletService()).thenReturn(mock(BtcWalletService.class));
+        Trade restartedTrade = trade(restartedProcessModel, false);
+        when(restartedTrade.hasFailed()).thenReturn(true);
+        when(restartedTrade.getErrorMessage()).thenReturn(failedResult.errorMessage());
+
+        runTask(restartedTrade);
+        ArgumentCaptor<TxBroadcaster.Callback> retryCallback = ArgumentCaptor.forClass(TxBroadcaster.Callback.class);
+        verify(restartedWalletService).broadcastTx(same(depositTx), retryCallback.capture());
+        retryCallback.getValue().onSuccess(depositTx);
+
+        verify(restartedTrade).setErrorMessage(null);
+
+        // Fresh ProcessModel with an unrelated persisted task error must preserve it
+        ProcessModel unrelatedProcessModel = processModel(true, true);
+        TradeWalletService unrelatedWalletService = mock(TradeWalletService.class);
+        when(unrelatedProcessModel.getDepositTx()).thenReturn(depositTx);
+        when(unrelatedProcessModel.getTradeWalletService()).thenReturn(unrelatedWalletService);
+        when(unrelatedProcessModel.getBtcWalletService()).thenReturn(mock(BtcWalletService.class));
+        Trade unrelatedTrade = trade(unrelatedProcessModel, false);
+        when(unrelatedTrade.hasFailed()).thenReturn(true);
+        when(unrelatedTrade.getErrorMessage()).thenReturn(
+                "An error occurred at task: SellerProcessShareBuyerPaymentAccountMessage\nHash mismatch");
+
+        runTask(unrelatedTrade);
+        ArgumentCaptor<TxBroadcaster.Callback> unrelatedCallback = ArgumentCaptor.forClass(TxBroadcaster.Callback.class);
+        verify(unrelatedWalletService).broadcastTx(same(depositTx), unrelatedCallback.capture());
+        unrelatedCallback.getValue().onSuccess(depositTx);
+
+        verify(unrelatedTrade, never()).setErrorMessage(null);
+    }
+
+    private static Transaction depositTxWithOutput() {
+        Transaction depositTx = new Transaction(MainNetParams.get());
+        depositTx.addOutput(Coin.valueOf(10_000),
+                ScriptBuilder.createP2WPKHOutputScript(new ECKey().getPubKeyHash()));
+        return depositTx;
+    }
+
     private static ProcessModel processModel(boolean accountValidated, boolean messageDelivered) {
         ProcessModel processModel = mock(ProcessModel.class);
         when(processModel.isBuyerPaymentAccountValidated()).thenReturn(accountValidated);
@@ -191,6 +512,12 @@ class SellerPublishesDepositTxTest {
             guard.finishDepositTxBroadcast();
             return null;
         }).when(processModel).finishDepositTxBroadcast();
+        when(processModel.isDepositTxBroadcastPending()).thenAnswer(invocation -> guard.isDepositTxBroadcastPending());
+        when(processModel.tryStartDepositTxWatcher()).thenAnswer(invocation -> guard.tryStartDepositTxWatcher());
+        doAnswer(invocation -> {
+            guard.finishDepositTxWatcher();
+            return null;
+        }).when(processModel).finishDepositTxWatcher();
         return processModel;
     }
 

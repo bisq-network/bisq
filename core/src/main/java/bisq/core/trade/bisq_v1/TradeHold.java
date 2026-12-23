@@ -112,8 +112,19 @@ public enum TradeHold {
         }
     }
 
-    private static boolean isHoldError(Trade trade) {
-        return Arrays.stream(values()).anyMatch(hold -> hold.getDescription(trade).equals(trade.getErrorMessage()));
+    public static boolean isHoldError(Trade trade) {
+        String error = trade.getErrorMessage();
+        if (error == null) {
+            return false;
+        }
+        String doNotPaySuffix = " " + Res.get("trade.hold.doNotPay");
+        String normalized = error.endsWith(doNotPaySuffix) ?
+                error.substring(0, error.length() - doNotPaySuffix.length()) :
+                error;
+        if (Res.get("trade.hold.BANNED.noDeposit").equals(normalized)) {
+            return true;
+        }
+        return Arrays.stream(values()).anyMatch(hold -> Res.get("trade.hold." + hold.name()).equals(normalized));
     }
 
     private static void setError(Trade trade, @Nullable String error) {
