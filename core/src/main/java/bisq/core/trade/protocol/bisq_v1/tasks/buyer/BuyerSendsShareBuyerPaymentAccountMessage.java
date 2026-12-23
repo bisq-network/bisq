@@ -97,14 +97,7 @@ public class BuyerSendsShareBuyerPaymentAccountMessage extends SendMailboxMessag
 
     @Override
     protected void setStateStoredInMailbox() {
-        if (!trade.isDepositConfirmed()) {
-            tryToSendAgainLater();
-        } else {
-            // Once the deposit is confirmed, the seller already published it and our account message is stored
-            // in the seller's mailbox; complete so final delayed-payout verification and screening can finish.
-            cleanup();
-            complete();
-        }
+        sendAgainLaterOrComplete();
     }
 
     // We override the default behaviour for onFault and do not call appendToErrorMessage and failed
@@ -115,9 +108,7 @@ public class BuyerSendsShareBuyerPaymentAccountMessage extends SendMailboxMessag
 
     @Override
     protected void setStateFault() {
-        if (!trade.isDepositConfirmed()) {
-            tryToSendAgainLater();
-        }
+        sendAgainLaterOrComplete();
     }
 
     @Override
@@ -138,6 +129,21 @@ public class BuyerSendsShareBuyerPaymentAccountMessage extends SendMailboxMessag
         }
         if (listener != null) {
             processModel.getDepositTxMessageStateProperty().removeListener(listener);
+        }
+    }
+
+    private void sendAgainLaterOrComplete() {
+        // One send can report its failure several times
+        if (completed) {
+            return;
+        }
+        if (trade.isDepositConfirmed()) {
+            // The deposit is published already. The following tasks verify the final delayed payout tx, and the buyer
+            // is asked to pay only after that, so they must not depend on the delivery of our account.
+            cleanup();
+            complete();
+        } else {
+            tryToSendAgainLater();
         }
     }
 

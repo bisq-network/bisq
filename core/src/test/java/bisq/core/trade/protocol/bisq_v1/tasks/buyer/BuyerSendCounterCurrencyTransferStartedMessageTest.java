@@ -53,6 +53,8 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -405,9 +407,11 @@ public class BuyerSendCounterCurrencyTransferStartedMessageTest {
         assertNull(errorMessage.get());
     }
 
-    @Test
+    // The buyer is asked to pay only after the tasks which follow, so the task must end in both cases
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
     @SuppressWarnings("unchecked")
-    public void buyerShareAccountCompletesOnMailboxStorageWhenDepositAlreadyConfirmed() {
+    public void buyerShareAccountCompletesWithoutArrivalWhenDepositAlreadyConfirmed(boolean isStoredInMailbox) {
         UserThread.setTimerClass(ManualTimer.class);
         P2PService p2PService = mock(P2PService.class);
         MailboxMessageService mailboxService = mock(MailboxMessageService.class);
@@ -423,19 +427,25 @@ public class BuyerSendCounterCurrencyTransferStartedMessageTest {
 
         doAnswer(invocation -> {
             SendMailboxMessageListener listener = invocation.getArgument(3);
-            listener.onStoredInMailbox();
+            if (isStoredInMailbox) {
+                listener.onStoredInMailbox();
+            } else {
+                // One send can report its failure several times
+                listener.onFault("no connections");
+                listener.onFault("no connections");
+            }
             return null;
         }).when(mailboxService).sendEncryptedMailboxMessage(any(), any(), any(), any());
 
-        AtomicBoolean shareCompleted = new AtomicBoolean();
+        AtomicInteger completions = new AtomicInteger();
         TaskRunner<TradeModel> taskRunner = new TaskRunner<>(trade,
                 (Class<TradeModel>) (Class<?>) Trade.class,
-                () -> shareCompleted.set(true),
+                completions::incrementAndGet,
                 errorMessage::set);
         taskRunner.addTasks(BuyerSendsShareBuyerPaymentAccountMessage.class);
         taskRunner.run();
 
-        assertTrue(shareCompleted.get());
+        assertEquals(1, completions.get());
         assertNull(errorMessage.get());
     }
 }
