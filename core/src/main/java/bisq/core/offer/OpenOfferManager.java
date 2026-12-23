@@ -306,6 +306,9 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
         if (filterPolicyService.requireUpdateToNewVersionForTrading()) {
             return Optional.of("popup.warning.mandatoryUpdate.trading");
         }
+        if (tradeKind == TradeKind.BSQ_SWAP && filterPolicyService.isBsqSwapDisabled()) {
+            return Optional.of("offerbook.warning.bsqSwapsStopped");
+        }
         return Optional.empty();
     }
 
@@ -648,8 +651,9 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
         }
 
         // If there is not enough funds for a BsqSwapOffer we do not publish the offer, but still apply the state change.
-        // Once the wallet gets funded the offer gets published automatically.
-        if (isBsqSwapOfferLackingFunds(openOffer)) {
+        // Once the wallet gets funded the offer gets published automatically. During a stop the offer book refuses the
+        // activation, as for any offer.
+        if (isBsqSwapOfferLackingFunds(openOffer) && !isNewTradeStopped(openOffer.getOffer())) {
             openOffer.setState(OpenOffer.State.AVAILABLE);
             requestPersistence();
             resultHandler.handleResult();
