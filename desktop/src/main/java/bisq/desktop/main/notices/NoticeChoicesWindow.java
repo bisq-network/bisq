@@ -17,6 +17,7 @@
 
 package bisq.desktop.main.notices;
 
+import bisq.desktop.app.BisqApp;
 import bisq.desktop.components.AutoTooltipCheckBox;
 
 import bisq.core.locale.Res;
@@ -25,6 +26,7 @@ import bisq.core.notice.NoticeDecisionService;
 
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ToggleGroup;
+import javafx.scene.input.KeyEvent;
 
 import java.util.Set;
 
@@ -42,6 +44,7 @@ class NoticeChoicesWindow extends QuestionWindow {
 
     private final Set<NoticePresentation.Choice> choices;
     private final NoticeDecisionService noticeDecisionService;
+    private final boolean isCancelable;
     @Nullable
     private ToggleGroup banList, arrival;
     @Nullable
@@ -53,6 +56,7 @@ class NoticeChoicesWindow extends QuestionWindow {
                         SaveHandler saveHandler) {
         this.choices = choices;
         this.noticeDecisionService = noticeDecisionService;
+        this.isCancelable = isCancelable;
 
         type = Type.Attention;
         headLine(Res.get("notice.choices.headline"));
@@ -60,11 +64,21 @@ class NoticeChoicesWindow extends QuestionWindow {
         if (isCancelable) {
             closeButtonText(Res.get("shared.cancel"));
         } else {
-            hideCloseButton();
+            // The window blocks the main window, so the user could not stop the application otherwise
+            closeButtonText(Res.get("shared.shutDown"));
+            onClose(() -> BisqApp.getShutDownHandler().run());
         }
         onAction(() -> saveHandler.save(banList == null ? null : (Boolean) getSelected(banList),
                 arrival == null ? null : (ArrivalChoice) getSelected(arrival),
                 askAgain != null && askAgain.isSelected()));
+    }
+
+    // The escape key must not shut down the application
+    @Override
+    void onKeyPressed(KeyEvent event) {
+        if (isCancelable) {
+            super.onKeyPressed(event);
+        }
     }
 
     @Override
