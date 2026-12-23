@@ -51,6 +51,8 @@ OPTIONS
 
 --enabled
         If true, enables a disabled offer.  Does nothing if offer is already enabled.
+        If Bisq refuses to enable the offer, for example while new trades are stopped, the command fails, but the
+        other edits are applied.
         If false, disabled an enabled offer.  Does nothing if offer is already disabled.
 
 EXAMPLES
