@@ -142,12 +142,12 @@ own list of keys in `NoticeSigners`, and one signature of one of them is enough.
   list of the type in `NoticeSigners`. Update the expected signers in `NoticeSignersTest`, which names every key of each
   type. Only PGP keys sign notices. Use a new key for each type, and none of the network filter. The files directly in
   `core/src/main/resources/keys/` verify the in-app update and sign no notices.
-* On every network except mainnet, a node which runs with `--useDevPrivilegeKeys` also accepts the developer key
-  `5559F1C2EB08B1B9F22CF7A4B682233DAB2E96D7` for every type, and the window chooses it. Anyone can sign with it, so
-  mainnet never accepts it. Its secret key has no passphrase: keep it out of the GnuPG home with your own keys. Import
-  it into a separate one with `export GNUPGHOME=$(mktemp -d)` and
-  `gpg --import core/src/test/resources/notices/developer-secret-key.asc`, and run the command of the window in the
-  same shell.
+* On testnet and regtest, also those of the DAO, a node which runs with `--useDevPrivilegeKeys` also accepts the
+  developer key `5559F1C2EB08B1B9F22CF7A4B682233DAB2E96D7` for every type, and the window chooses it. Anyone can sign
+  with it, so mainnet and the DAO beta network, which uses real bitcoin, never accept it. Its secret key has no
+  passphrase: keep it out of the GnuPG home with your own keys. Import it into a separate one with
+  `export GNUPGHOME=$(mktemp -d)` and `gpg --import core/src/test/resources/notices/developer-secret-key.asc`, and run
+  the command of the window in the same shell.
 * Publish with a separate data directory (`--appName` or `--userDataDir`) which you do not use for trading. The entry of
   a notice in the P2P network carries the public key of the node which published it, and the offers of that node carry
   the same key.

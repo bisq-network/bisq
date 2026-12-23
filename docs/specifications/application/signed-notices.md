@@ -34,9 +34,10 @@ accepts and holds, and how a notice is published.
    add or replace the keys of one type without a change for the others.
 
    These lists count on every network, so that the signers can practise on a test network.
-5. On the other networks, a PGP key for developers can sign every type of notice if the node runs
-   with `--useDevPrivilegeKeys`. Its secret key is published with the source code. Mainnet never
-   accepts this key, also not with this option.
+5. On the networks without real bitcoin, which are testnet and regtest, also those of the DAO, a
+   PGP key for developers can sign every type of notice if the node runs with
+   `--useDevPrivilegeKeys`. Its secret key is published with the source code. Mainnet and the DAO
+   beta network, which use real bitcoin, never accept this key, also not with this option.
 6. A notice is valid if one key of the list for its type has signed it. The type is read from the
    signed bytes. The list of the release alone decides: a node does not consider the expiry date or
    a revocation of a PGP key, and a subkey counts only if the list names it.
@@ -145,7 +146,8 @@ the list for the type. A notice has at most 150 KiB and its signature at most 10
 - Rule 4, PGP keys: users trust these keys already when they install a release, and their owners keep
   the private keys outside of Bisq. With PGP keys only, Bisq never gets a private key, and nodes
   verify one kind of signature.
-- Rule 5: anyone can sign with the developer key, as its secret key is in the source code.
+- Rule 5: anyone can sign with the developer key, as its secret key is in the source code, so no
+  network with real bitcoin accepts it.
 - Rule 6, expiry: a node knows only the expiry date from the time of its release, and it has no way
   to learn about a revocation. A key which must no longer sign leaves the list with a release.
 - Rule 7, addresses: they are compared as text. An entry with another spelling would have no effect,

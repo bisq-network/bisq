@@ -23,6 +23,8 @@ import bisq.common.crypto.Hash;
 import bisq.common.crypto.PgpPublicKey;
 import bisq.common.util.Hex;
 
+import org.bitcoinj.core.NetworkParameters;
+
 import com.google.protobuf.InvalidProtocolBufferException;
 
 import javax.inject.Inject;
@@ -69,8 +71,9 @@ public class NoticeSigners {
     @VisibleForTesting
     static Map<NoticeType, List<NoticeSigner>> getSignersByType(BaseCurrencyNetwork network,
                                                                 boolean useDevPrivilegeKeys) {
-        // The secret key of the developer key is public, so mainnet never accepts it
-        List<NoticeSigner> devSigners = network.isMainnet() || !useDevPrivilegeKeys ?
+        // The secret key of the developer key is public, so a network with real bitcoin never accepts it
+        boolean realBitcoin = NetworkParameters.ID_MAINNET.equals(network.getParameters().getId());
+        List<NoticeSigner> devSigners = realBitcoin || !useDevPrivilegeKeys ?
                 List.of() :
                 pgpKeys("developer", DEVELOPER_KEY);
         Map<NoticeType, List<NoticeSigner>> signersByType = new EnumMap<>(NoticeType.class);

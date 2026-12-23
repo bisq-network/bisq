@@ -22,6 +22,8 @@ import bisq.common.config.Config;
 import bisq.common.crypto.Hash;
 import bisq.common.util.Hex;
 
+import org.bitcoinj.core.NetworkParameters;
+
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -55,7 +57,7 @@ import static bisq.core.notice.NoticeFixtures.toSigner;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 public class NoticeSignersTest {
-    // Its secret key is in the source code, so that developers can sign on the other networks
+    // Its secret key is in the source code, so that developers can sign on the networks without real bitcoin
     private static final PgpTestKey DEVELOPER_KEY = PgpTestKey.read("/notices/developer-secret-key.asc");
     private static final String DEVELOPER_KEY_ID = "5559F1C2EB08B1B9F22CF7A4B682233DAB2E96D7";
     private static final List<NoticeContent> CONTENTS = List.of(SOFTWARE_NOTICE, TRADE_NOTICE, NODE_NOTICE);
@@ -98,9 +100,24 @@ public class NoticeSignersTest {
         }
     }
 
+    // Every network with the parameters of mainnet uses real bitcoin, also the DAO beta network
+    @ParameterizedTest
+    @EnumSource(BaseCurrencyNetwork.class)
+    void onlyNetworksWithoutRealBitcoinAcceptTheDeveloperKey(BaseCurrencyNetwork network) {
+        NoticeSigners signers = new NoticeSigners(NoticeSigners.getSignersByType(network, true));
+        boolean realBitcoin = NetworkParameters.ID_MAINNET.equals(network.getParameters().getId());
+
+        for (NoticeContent content : CONTENTS) {
+            SignedNotice signedNotice = signedNotice(content, 1, DEVELOPER_KEY);
+            assertEquals(!realBitcoin, signers.findSigner(signedNotice).isPresent());
+            assertEquals(!realBitcoin, getIds(signers, content.getType()).contains(DEVELOPER_KEY_ID));
+        }
+    }
+
     // The signers can practise on these networks, as a notice names its network
     @ParameterizedTest
-    @EnumSource(value = BaseCurrencyNetwork.class, names = {"BTC_REGTEST", "BTC_TESTNET"})
+    @EnumSource(value = BaseCurrencyNetwork.class, names = {"BTC_REGTEST", "BTC_TESTNET", "BTC_DAO_REGTEST",
+            "BTC_DAO_TESTNET"})
     void otherNetworksAcceptTheDeveloperKeyForEachTypeOnlyWithTheOption(BaseCurrencyNetwork network) {
         NoticeSigners mainnetSigners = new NoticeSigners(new Config());
         NoticeSigners signers = new NoticeSigners(NoticeSigners.getSignersByType(network, false));
