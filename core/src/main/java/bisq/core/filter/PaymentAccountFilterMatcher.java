@@ -77,8 +77,10 @@ public final class PaymentAccountFilterMatcher {
             return false;
         }
 
+        // An empty field names no account
         Optional<String> runtimeValue = readRuntimeValue(paymentAccountPayload, paymentAccountFilter);
         return runtimeValue
+                .filter(value -> !value.isBlank())
                 .map(value -> matchesValue(paymentAccountFilter, value))
                 .orElse(false);
     }
