@@ -29,7 +29,11 @@ traders, as nobody sees a question of a daemon:
   until a mediator or arbitrator has decided about the trade.
 - `reject`: it does not follow the notice. The support of the maintainers may then be reduced for you.
 
-The daemon logs each notice. For the rules, see the [specification](specifications/application/notice-decisions.md).
+The daemon logs each notice. With the Bisq cli, `getnotices` shows the notices which wait for an answer and which trades
+are paused. `answernotice` accepts or rejects one of them, `withdrawnoticeanswers` withdraws your answers, and
+`setbanlistchoice` decides about the ban list of the release.
+
+For the rules, see the [specification](specifications/application/notice-decisions.md).
 
 If you just want to control your headless daemon within your terminal you have to run the Bisq cli as well.
 Again just download the bisq-cli archive and extract it locally.

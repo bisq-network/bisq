@@ -1,0 +1,37 @@
+answernotice
+
+NAME
+----
+answernotice - accept or reject a notice
+
+SYNOPSIS
+--------
+answernotice
+		--notice-type=<software|trade|node>
+		--notice-id=<notice-id>
+		--accept=<true|false>
+
+DESCRIPTION
+-----------
+Accepts or rejects all entries of a notice which wait for an answer. If you accept a trade
+notice which bans a trader you trade with, your bitcoin in the trade stay locked until a mediator
+or arbitrator has decided about the trade. An accepted seed node or Bitcoin node is avoided from
+the next start of the daemon on.
+
+OPTIONS
+-------
+--notice-type
+		The type of the notice, as getnotices shows it.
+
+--notice-id
+		The ID of the notice, as getnotices shows it. The ID changes if other entries of the notice wait.
+
+--accept
+		true to accept, false to reject. The support of the maintainers may be reduced for you if you reject.
+
+EXAMPLES
+--------
+To accept a software notice:
+$ ./bisq-cli --password=xyz --port=9998 answernotice --notice-type=software \
+    --notice-id=<notice-id> \
+    --accept=true

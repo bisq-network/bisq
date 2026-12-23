@@ -106,7 +106,9 @@ which entries of the notices their node follows.
     notice and the public key which has signed it. An answer names the notice by an ID which the
     node derives from its content and its waiting entries, and the node refuses it if the notice has
     been replaced or other entries wait since, or if it does not say whether the entries are
-    accepted. As in rule 14, the API names no traders or accounts of a trade notice.
+    accepted. As in rule 14, the API names no traders or accounts of a trade notice. The command
+    line client `bisq-cli` has a command for each of these functions. It sends an answer or a ban
+    list choice only if the operator has written `true` or `false`.
 
 ### Which trades pause
 
@@ -176,9 +178,3 @@ which entries of the notices their node follows.
   another client can withdraw the answers, so that more entries of the same notice wait.
   The operator must not answer entries which they have not seen. The date of a notice is not enough,
   as two notices can have the same date.
-
-## Known gaps
-
-- The command line client `bisq-cli` has no commands for notices. An operator without another client
-  for the API can start the daemon with `--onNotice=accept` or `--onNotice=reject`, but cannot
-  answer a single notice.
