@@ -58,6 +58,7 @@ public class PaymentAccountFilter implements NetworkPayload, Canonical {
     // Canonical
     ///////////////////////////////////////////////////////////////////////////////////////////
 
+    // Also the encoding of a payment account in schema version 1 of trade notices, which never changes
     public static final CanonicalSchema<PaymentAccountFilter> SCHEMA =
             CanonicalSchema.<PaymentAccountFilter>newBuilder()
                     .string(1, PaymentAccountFilter::getPaymentMethodId)
