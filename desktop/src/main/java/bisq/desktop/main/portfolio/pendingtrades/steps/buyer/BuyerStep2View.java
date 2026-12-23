@@ -616,13 +616,8 @@ public class BuyerStep2View extends TradeStepView {
 
     @VisibleForTesting
     boolean isPaymentPromptAllowed() {
-        return trade.isDepositConfirmed() &&
-                !trade.isFiatSent() &&
-                !trade.hasFailed() &&
-                trade.getHold().isEmpty() &&
-                trade.getProcessModel() != null &&
-                trade.getProcessModel().getProvider() != null &&
-                trade.getProcessModel().isSellerPaymentAccountScreened();
+        // The hold is not known before the trade is initialized
+        return trade.getProcessModel().getProvider() != null && trade.isPaymentDue();
     }
 
     @VisibleForTesting

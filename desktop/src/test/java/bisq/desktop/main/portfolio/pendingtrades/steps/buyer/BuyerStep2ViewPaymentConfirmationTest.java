@@ -109,6 +109,8 @@ class BuyerStep2ViewPaymentConfirmationTest {
         trade = mock(Trade.class);
         processModel = mock(ProcessModel.class);
         when(trade.getProcessModel()).thenReturn(processModel);
+        when(trade.isPaymentDue()).thenCallRealMethod();
+        when(trade.getDisputeState()).thenReturn(Trade.DisputeState.NO_DISPUTE);
         when(processModel.getProvider()).thenReturn(mock(Provider.class));
         when(processModel.isSellerPaymentAccountScreened()).thenReturn(true);
         dataModel = mock(PendingTradesDataModel.class);
@@ -212,6 +214,21 @@ class BuyerStep2ViewPaymentConfirmationTest {
         view.showPaymentPopupAfterHold();
         view.showPaymentPopupAfterHold();
         verify(view).showPopup();
+    }
+
+    // The mediator or arbitrator decides then how the trade goes on
+    @Test
+    void thePaymentPopupDoesNotShowInADispute() {
+        doNothing().when(view).showPopup();
+        when(trade.isDepositConfirmed()).thenReturn(true);
+        when(trade.getHold()).thenReturn(Optional.of(TradeHold.BANNED));
+        view.showPaymentPopupUnlessOnHold();
+        when(trade.getDisputeState()).thenReturn(Trade.DisputeState.MEDIATION_REQUESTED);
+
+        when(trade.getHold()).thenReturn(Optional.empty());
+        view.showPaymentPopupAfterHold();
+
+        verify(view, never()).showPopup();
     }
 
     // The form of a view which was created before the account of the seller arrived has no payment details
