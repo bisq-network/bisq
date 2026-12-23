@@ -17,12 +17,18 @@
 
 package bisq.core.support.dispute.agent;
 
+import bisq.core.filter.DenyList;
+import bisq.core.filter.FilterManager;
+import bisq.core.filter.FilterPolicyService;
+import bisq.core.filter.TestNoticePolicy;
 import bisq.core.user.User;
 
 import bisq.network.p2p.NodeAddress;
 import bisq.network.p2p.storage.payload.ProtectedStorageEntry;
 
 import bisq.common.crypto.PubKeyRing;
+
+import javafx.beans.property.SimpleObjectProperty;
 
 import java.security.PublicKey;
 
@@ -59,6 +65,26 @@ class DisputeAgentManagerTest {
         assertThat(manager.getAcceptedDisputeAgents(), contains(secondAgent));
     }
 
+    // A notice which bans an agent takes effect at once
+    @Test
+    void updatesTheAgentsWhenTheBansChange() {
+        DisputeAgent firstAgent = mockDisputeAgent("agent-one:1");
+        DisputeAgent secondAgent = mockDisputeAgent("agent-two:1");
+        DisputeAgentService<DisputeAgent> disputeAgentService = mockDisputeAgentService();
+        FilterManager filterManager = mock(FilterManager.class);
+        when(filterManager.filterProperty()).thenReturn(new SimpleObjectProperty<>());
+        TestNoticePolicy noticePolicy = new TestNoticePolicy();
+        TestDisputeAgentManager manager = new TestDisputeAgentManager(disputeAgentService,
+                new FilterPolicyService(DenyList.empty(), filterManager, noticePolicy));
+        when(disputeAgentService.getUnbannedDisputeAgents()).thenReturn(Set.of(firstAgent, secondAgent));
+        manager.onAllServicesInitialized();
+
+        when(disputeAgentService.getUnbannedDisputeAgents()).thenReturn(Set.of(secondAgent));
+        noticePolicy.changed();
+
+        assertThat(manager.getAcceptedDisputeAgents(), contains(secondAgent));
+    }
+
     private DisputeAgent mockDisputeAgent(String fullAddress) {
         PubKeyRing pubKeyRing = mock(PubKeyRing.class);
         PublicKey publicKey = mock(PublicKey.class);
@@ -80,7 +106,12 @@ class DisputeAgentManagerTest {
         private final List<DisputeAgent> acceptedDisputeAgents = new ArrayList<>();
 
         private TestDisputeAgentManager(DisputeAgentService<DisputeAgent> disputeAgentService) {
-            super(null, disputeAgentService, mock(User.class), null, false);
+            this(disputeAgentService, null);
+        }
+
+        private TestDisputeAgentManager(DisputeAgentService<DisputeAgent> disputeAgentService,
+                                        FilterPolicyService filterPolicyService) {
+            super(null, disputeAgentService, mock(User.class), filterPolicyService, false);
         }
 
         private List<DisputeAgent> getAcceptedDisputeAgents() {

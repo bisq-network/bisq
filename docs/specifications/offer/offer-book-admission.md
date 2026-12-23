@@ -21,9 +21,10 @@ user can take a presented offer, for example with one of their payment accounts,
      follows the maximum trade limit which the DAO sets, which is capped at 0.5 BTC, see
      [`../../trade-limits.md`](../../trade-limits.md).
    - The ID of the offer is not banned, neither by the filter nor by the deny list which the application
-     ships.
-   - The address of the maker is not banned from trading, neither by the filter nor by the deny list
-     which the application ships.
+     ships. The bans of the deny list count unless the user has rejected them, see
+     [`../application/notice-effects.md`](../application/notice-effects.md).
+   - The address of the maker is not banned from trading, neither by these two sources nor by an entry
+     of a trade notice which the user has accepted.
    - The maker has a Tor v3 address. This does not apply on regtest.
 
    The proof of work which a BSQ swap offer carries is not checked.
@@ -31,8 +32,9 @@ user can take a presented offer, for example with one of their payment accounts,
    offers in the portfolio, whatever the rule says.
 3. The desktop application applies the rule when an offer arrives and each time it builds the list of
    offers. It rebuilds the list when the offer book opens, when the effective DAO trade limit changes
-   and when the filter changes. A lower limit removes offers above it, and a new ban removes the offers
-   which it bans. A higher limit or a lifted ban restores offers that now meet all admission rules.
+   and when the filter, a notice or a decision of the user about the notices or the deny list changes.
+   A lower limit removes offers above it, and a new ban removes the offers which it bans. A higher limit
+   or a lifted ban restores offers that now meet all admission rules.
 4. An offer in the list of the desktop application whose price has left the bounds is removed with the
    next update of the market prices.
 5. The API applies rule 1 at every request, to every offer which it lists or looks up for the requests

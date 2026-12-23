@@ -38,8 +38,6 @@ import bisq.core.btc.wallet.Restrictions;
 import bisq.core.dao.DaoFacade;
 import bisq.core.dao.burningman.accounting.BurningManAccountingService;
 import bisq.core.dao.governance.asset.AssetService;
-import bisq.core.filter.Filter;
-import bisq.core.filter.FilterManager;
 import bisq.core.filter.FilterPolicyService;
 import bisq.core.locale.Country;
 import bisq.core.locale.CountryUtil;
@@ -152,7 +150,6 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
     private final FeeService feeService;
     private final AssetService assetService;
     private final OfferFilterService offerFilterService;
-    private final FilterManager filterManager;
     private final FilterPolicyService filterPolicyService;
     private final DaoFacade daoFacade;
     private final boolean isBmFullNodeFromOptions;
@@ -182,7 +179,7 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
     private ChangeListener<Number> transactionFeeChangeListener;
     private final boolean daoFullModeFromOptionsSet;
     private final boolean displayStandbyModeFeature;
-    private ChangeListener<Filter> filterChangeListener;
+    private Runnable filterChangeListener;
 
 
     ///////////////////////////////////////////////////////////////////////////////////////////
@@ -195,7 +192,6 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
                            FeeService feeService,
                            AssetService assetService,
                            OfferFilterService offerFilterService,
-                           FilterManager filterManager,
                            FilterPolicyService filterPolicyService,
                            DaoFacade daoFacade,
                            Config config,
@@ -214,7 +210,6 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
         this.feeService = feeService;
         this.assetService = assetService;
         this.offerFilterService = offerFilterService;
-        this.filterManager = filterManager;
         this.filterPolicyService = filterPolicyService;
         this.daoFacade = daoFacade;
         this.isBmFullNodeFromOptions = isBmFullNodeFromOptions;
@@ -951,8 +946,7 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
             }
         };
 
-        filterChangeListener = (observable, oldValue, newValue) ->
-                autoConfirmGridPane.setDisable(filterPolicyService.isAutoConfDisabled());
+        filterChangeListener = () -> autoConfirmGridPane.setDisable(filterPolicyService.isAutoConfDisabled());
         autoConfirmGridPane.setDisable(filterPolicyService.isAutoConfDisabled());
     }
 
@@ -1392,7 +1386,9 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
             autoConfServiceAddressTf.focusedProperty().addListener(autoConfServiceAddressFocusOutListener);
             autoConfirmXmrToggle.setOnAction(e ->
                     preferences.setAutoConfEnabled(autoConfirmSettings.getCurrencyCode(), autoConfirmXmrToggle.isSelected()));
-            filterManager.filterProperty().addListener(filterChangeListener);
+            filterPolicyService.addListener(filterChangeListener);
+            // The view is cached, so it has missed the changes while it was closed
+            filterChangeListener.run();
         });
     }
 
@@ -1517,7 +1513,7 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
             autoConfServiceAddressTf.textProperty().removeListener(autoConfServiceAddressListener);
             autoConfServiceAddressTf.focusedProperty().removeListener(autoConfServiceAddressFocusOutListener);
             autoConfRequiredConfirmationsTf.focusedProperty().removeListener(autoConfRequiredConfirmationsFocusOutListener);
-            filterManager.filterProperty().removeListener(filterChangeListener);
+            filterPolicyService.removeListener(filterChangeListener);
         });
     }
 

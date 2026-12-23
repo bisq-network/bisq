@@ -18,7 +18,7 @@
 package bisq.core.support.dispute.agent;
 
 import bisq.core.crypto.LowRSigningKey;
-import bisq.core.filter.FilterManager;
+import bisq.core.filter.FilterPolicyService;
 import bisq.core.user.User;
 
 import bisq.network.p2p.BootstrapListener;
@@ -82,7 +82,7 @@ public abstract class DisputeAgentManager<T extends DisputeAgent> {
     protected final KeyRing keyRing;
     protected final DisputeAgentService<T> disputeAgentService;
     protected final User user;
-    protected final FilterManager filterManager;
+    protected final FilterPolicyService filterPolicyService;
     protected final ObservableMap<NodeAddress, T> observableMap = FXCollections.observableHashMap();
     protected List<T> persistedAcceptedDisputeAgents;
     protected Timer republishTimer, retryRepublishTimer;
@@ -95,12 +95,12 @@ public abstract class DisputeAgentManager<T extends DisputeAgent> {
     public DisputeAgentManager(KeyRing keyRing,
                                DisputeAgentService<T> disputeAgentService,
                                User user,
-                               FilterManager filterManager,
+                               FilterPolicyService filterPolicyService,
                                boolean useDevPrivilegeKeys) {
         this.keyRing = keyRing;
         this.disputeAgentService = disputeAgentService;
         this.user = user;
-        this.filterManager = filterManager;
+        this.filterPolicyService = filterPolicyService;
         publicKeys = useDevPrivilegeKeys ? Collections.singletonList(DevEnv.getDEV_PRIVILEGE_PUB_KEY()) : getPubKeyList();
     }
 
@@ -168,7 +168,7 @@ public abstract class DisputeAgentManager<T extends DisputeAgent> {
                 });
         }
 
-        filterManager.filterProperty().addListener((observable, oldValue, newValue) -> updateMap());
+        filterPolicyService.addListener(this::updateMap);
 
         updateMap();
     }
