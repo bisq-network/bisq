@@ -38,10 +38,13 @@ import bisq.common.taskrunner.TaskRunner;
 
 import org.bitcoinj.core.Coin;
 import org.bitcoinj.core.ECKey;
+import org.bitcoinj.core.PeerAddress;
 import org.bitcoinj.core.Transaction;
 import org.bitcoinj.core.TransactionConfidence;
 import org.bitcoinj.params.MainNetParams;
 import org.bitcoinj.script.ScriptBuilder;
+
+import java.net.InetAddress;
 
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -401,6 +404,43 @@ class SellerPublishesDepositTxTest {
         verify(tradeWalletService, times(2)).broadcastTx(same(depositTx), any(TxBroadcaster.Callback.class));
     }
 
+    // Anyone who knows the deposit address can pay to it
+    @Test
+    void anotherTransactionToTheDepositAddressIsNotTakenForTheDeposit() {
+        Transaction depositTx = depositTxWithOutput();
+        TransactionConfidence otherTx = new TransactionConfidence(depositTxWithOutput().getTxId());
+        otherTx.setConfidenceType(TransactionConfidence.ConfidenceType.BUILDING);
+
+        verify(observe(depositTx, otherTx), never()).applyDepositTx(any());
+    }
+
+    // After a restart, the wallet does not know anymore from where it got the transaction
+    @Test
+    void aDepositWhichPeersHaveAnnouncedIsApplied() {
+        Transaction depositTx = depositTxWithOutput();
+        TransactionConfidence confidence = new TransactionConfidence(depositTx.getTxId());
+        confidence.setConfidenceType(TransactionConfidence.ConfidenceType.PENDING);
+        confidence.setSource(TransactionConfidence.Source.UNKNOWN);
+        confidence.markBroadcastBy(new PeerAddress(MainNetParams.get(), InetAddress.getLoopbackAddress()));
+
+        verify(observe(depositTx, confidence)).applyDepositTx(same(depositTx));
+    }
+
+    private static Trade observe(Transaction depositTx, TransactionConfidence confidence) {
+        ProcessModel processModel = processModel(false, true);
+        BtcWalletService btcWalletService = mock(BtcWalletService.class);
+        when(btcWalletService.getParams()).thenReturn(MainNetParams.get());
+        when(processModel.getDepositTx()).thenReturn(depositTx);
+        when(processModel.getBtcWalletService()).thenReturn(btcWalletService);
+        when(processModel.getTradeWalletService()).thenReturn(mock(TradeWalletService.class));
+        Trade trade = trade(processModel, true);
+        SellerPublishesDepositTx.watchFinalizedDepositTx(trade);
+        ArgumentCaptor<AddressConfidenceListener> listener = ArgumentCaptor.forClass(AddressConfidenceListener.class);
+        verify(btcWalletService).addAddressConfidenceListener(listener.capture());
+        listener.getValue().onTransactionConfidenceChanged(confidence);
+        return trade;
+    }
+
     @Test
     void lateBroadcastFailureIsIgnoredAfterIndependentBlockConfirmation() {
         Res.setup();
@@ -474,6 +514,14 @@ class SellerPublishesDepositTxTest {
         retryCallback.getValue().onSuccess(depositTx);
 
         verify(restartedTrade).setErrorMessage(null);
+
+        // The error of the task before, which sends the deposit tx to the buyer
+        when(restartedTrade.getErrorMessage()).thenReturn(
+                "An error occurred at task: SellerSendsDepositTxAndDelayedPayoutTxMessage\nNo ACK message");
+        runTask(restartedTrade);
+        verify(restartedWalletService, times(2)).broadcastTx(same(depositTx), retryCallback.capture());
+        retryCallback.getValue().onSuccess(depositTx);
+        verify(restartedTrade, times(2)).setErrorMessage(null);
 
         // Fresh ProcessModel with an unrelated persisted task error must preserve it
         ProcessModel unrelatedProcessModel = processModel(true, true);

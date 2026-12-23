@@ -42,6 +42,7 @@ import bisq.common.crypto.Sig;
 import bisq.common.taskrunner.TaskRunner;
 
 import javafx.beans.property.ObjectProperty;
+import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.value.ChangeListener;
 
 import java.lang.reflect.Method;
@@ -371,6 +372,37 @@ public class BuyerSendCounterCurrencyTransferStartedMessageTest {
         paymentStartedMessageState.set(MessageState.ACKNOWLEDGED);
         verify(trade, times(1)).setStateIfValidTransitionTo(Trade.State.BUYER_SAW_ARRIVED_FIAT_PAYMENT_INITIATED_MSG);
         assertTrue(completed.get());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    public void buyerShareAccountIsSentAgainAfterASendWhichFailedAtOnce() {
+        UserThread.setTimerClass(ManualTimer.class);
+        P2PService p2PService = mock(P2PService.class);
+        MailboxMessageService mailboxService = mock(MailboxMessageService.class);
+        when(p2PService.getMailboxMessageService()).thenReturn(mailboxService);
+        when(processModel.getP2PService()).thenReturn(p2PService);
+        when(processModel.getTradePeer()).thenReturn(mock(TradingPeer.class));
+        when(processModel.getOfferId()).thenReturn("offer-id");
+        when(processModel.getMyNodeAddress()).thenReturn(new NodeAddress("me.onion:9999"));
+        when(processModel.getPaymentAccountPayload(trade)).thenReturn(mock(PaymentAccountPayload.class));
+        when(processModel.getDepositTxMessageStateProperty())
+                .thenReturn(new SimpleObjectProperty<>(MessageState.UNDEFINED));
+        doAnswer(invocation -> {
+            invocation.<SendMailboxMessageListener>getArgument(3).onFault("no connections");
+            return null;
+        }).when(mailboxService).sendEncryptedMailboxMessage(any(), any(), any(), any());
+        TaskRunner<TradeModel> taskRunner = new TaskRunner<>(trade,
+                (Class<TradeModel>) (Class<?>) Trade.class,
+                () -> completed.set(true),
+                errorMessage::set);
+        taskRunner.addTasks(BuyerSendsShareBuyerPaymentAccountMessage.class);
+
+        taskRunner.run();
+        ManualTimer.latest().fire();
+
+        verify(mailboxService, times(2)).sendEncryptedMailboxMessage(any(), any(), any(), any());
+        assertNull(errorMessage.get());
     }
 
     @Test

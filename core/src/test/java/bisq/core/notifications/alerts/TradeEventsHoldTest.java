@@ -190,6 +190,21 @@ class TradeEventsHoldTest {
         verify(mobileNotificationService, never()).sendMessage(any());
     }
 
+    @Test
+    void sendsNoAlertForAFailedTradeAndNoneToTheSeller() throws Exception {
+        when(trade.getHold()).thenReturn(Optional.empty());
+        sellerAccountScreened.set(true);
+        when(trade.hasFailed()).thenReturn(true);
+        phaseProperty.set(Trade.Phase.DEPOSIT_CONFIRMED);
+        verify(mobileNotificationService, never()).sendMessage(any());
+
+        when(trade.hasFailed()).thenReturn(false);
+        when(trade.getContract().getBuyerPubKeyRing()).thenReturn(mock(PubKeyRing.class));
+        phaseProperty.set(Trade.Phase.DEPOSIT_PUBLISHED);
+        phaseProperty.set(Trade.Phase.DEPOSIT_CONFIRMED);
+        verify(mobileNotificationService, never()).sendMessage(any());
+    }
+
     private void setHold(Optional<TradeHold> hold) {
         when(trade.getHold()).thenReturn(hold);
         policyListeners.forEach(Runnable::run);

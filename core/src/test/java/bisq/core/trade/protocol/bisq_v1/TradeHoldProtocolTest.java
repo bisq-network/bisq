@@ -17,6 +17,9 @@
 
 package bisq.core.trade.protocol.bisq_v1;
 
+import bisq.core.btc.listeners.AddressConfidenceListener;
+import bisq.core.btc.wallet.BtcWalletService;
+import bisq.core.btc.wallet.TradeWalletService;
 import bisq.core.filter.FilterPolicyService;
 import bisq.core.locale.Res;
 import bisq.core.offer.Offer;
@@ -81,7 +84,11 @@ import bisq.common.taskrunner.Task;
 
 import javafx.collections.FXCollections;
 
+import org.bitcoinj.core.Coin;
+import org.bitcoinj.core.ECKey;
 import org.bitcoinj.core.Transaction;
+import org.bitcoinj.params.MainNetParams;
+import org.bitcoinj.script.ScriptBuilder;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -103,6 +110,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -276,6 +284,48 @@ class TradeHoldProtocolTest {
         setPaused(true);
         protocol.onInitialized();
         verify(trade, never()).setHoldError(any());
+    }
+
+    // The buyer gets the request to pay only for a trade whose seller account has passed the bans
+    @ParameterizedTest
+    @EnumSource(value = Role.class, names = {"BUYER_AS_MAKER", "BUYER_AS_TAKER"})
+    void afterARestartTheCheckedAccountOfTheSellerStaysChecked(Role role) {
+        createProtocol(role, Trade.State.DEPOSIT_CONFIRMED_IN_BLOCK_CHAIN);
+        protocol.onInitialized();
+        verify(processModel, never()).setSellerPaymentAccountScreened(anyBoolean());
+
+        when(processModel.getTradePeer().getPaymentAccountPayload()).thenReturn(mock(PaymentAccountPayload.class));
+        when(trade.hasFailed()).thenReturn(true);
+        protocol.onInitialized();
+        verify(processModel, never()).setSellerPaymentAccountScreened(anyBoolean());
+
+        when(trade.hasFailed()).thenReturn(false);
+        protocol.onInitialized();
+        verify(processModel).setSellerPaymentAccountScreened(true);
+    }
+
+    // The buyer has the deposit tx and can publish it on its own
+    @ParameterizedTest
+    @EnumSource(value = Role.class, names = {"SELLER_AS_MAKER", "SELLER_AS_TAKER"})
+    void afterARestartDuringAHoldTheSellerWatchesTheDepositTx(Role role) {
+        createProtocol(role, Trade.State.TAKER_PUBLISHED_TAKER_FEE_TX);
+        Transaction depositTx = new Transaction(MainNetParams.get());
+        depositTx.addOutput(Coin.valueOf(10_000),
+                ScriptBuilder.createP2WPKHOutputScript(new ECKey().getPubKeyHash()));
+        BtcWalletService btcWalletService = mock(BtcWalletService.class);
+        when(btcWalletService.getParams()).thenReturn(MainNetParams.get());
+        when(processModel.getBtcWalletService()).thenReturn(btcWalletService);
+        when(processModel.getTradeWalletService()).thenReturn(mock(TradeWalletService.class));
+        when(processModel.getDepositTx()).thenReturn(depositTx);
+        when(processModel.getFinalizedDepositTx()).thenReturn(new byte[]{1});
+        when(processModel.tryStartDepositTxWatcher()).thenReturn(true);
+        when(trade.getDelayedPayoutTxBytes()).thenReturn(new byte[]{1});
+        setPaused(true);
+
+        protocol.onInitialized();
+
+        assertEquals(List.of(), executedTasks);
+        verify(btcWalletService).addAddressConfidenceListener(any(AddressConfidenceListener.class));
     }
 
     // The step which has waited also starts those which follow, so a second start would send the message twice
