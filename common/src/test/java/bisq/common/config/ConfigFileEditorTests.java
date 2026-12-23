@@ -10,6 +10,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.stream.Stream;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -39,6 +40,12 @@ public class ConfigFileEditorTests {
         reader = new ConfigFileReader(file);
         editor = new ConfigFileEditor(file);
         writer = new PrintWriter(file);
+    }
+
+    // Windows cannot delete the temporary directory while the file is open
+    @AfterEach
+    public void tearDown() {
+        writer.close();
     }
 
     @Test
