@@ -19,7 +19,6 @@ package bisq.core.trade.bisq_v1;
 
 import bisq.core.btc.wallet.BtcWalletService;
 import bisq.core.filter.FilterPolicyService;
-import bisq.core.filter.TradeFunds;
 import bisq.core.locale.Res;
 import bisq.core.offer.Offer;
 import bisq.core.payment.payload.PaymentAccountPayload;
@@ -34,8 +33,6 @@ import bisq.common.handlers.ErrorMessageHandler;
 import bisq.common.handlers.ResultHandler;
 import bisq.common.util.Tuple2;
 import bisq.common.util.Utilities;
-
-import com.google.common.annotations.VisibleForTesting;
 
 import javax.inject.Inject;
 import javax.inject.Singleton;
@@ -243,62 +240,46 @@ public class TradeUtil {
         }
     }
 
+    // The mediated payout uses neither the currency nor the payment method
     public static void applyFilter(TradeModel tradeModel,
-                                   TradeFunds tradeFunds,
+                                   boolean isMediatedPayout,
                                    FilterPolicyService filterPolicyService,
                                    NodeAddress nodeAddress,
                                    @Nullable PaymentAccountPayload paymentAccountPayload,
                                    ResultHandler complete,
                                    ErrorMessageHandler failed) {
         Offer offer = tradeModel.getOffer();
-        // The mediated payout uses neither the currency nor the payment method
-        boolean isMarketUsed = tradeFunds != TradeFunds.RELEASED_BY_MEDIATOR;
-        if (filterPolicyService.isNodeAddressBanned(nodeAddress, tradeFunds)) {
+        boolean isPeerBanned = isMediatedPayout ?
+                filterPolicyService.isNodeAddressBannedForMediatedPayout(nodeAddress) :
+                filterPolicyService.isNodeAddressBanned(nodeAddress);
+        boolean isOfferBanned = isMediatedPayout ?
+                filterPolicyService.isOfferIdBannedForMediatedPayout(tradeModel.getId()) :
+                filterPolicyService.isOfferIdBanned(tradeModel.getId());
+        boolean isAccountBanned = isMediatedPayout ?
+                filterPolicyService.arePeersPaymentAccountDataBannedForMediatedPayout(paymentAccountPayload) :
+                filterPolicyService.arePeersPaymentAccountDataBanned(paymentAccountPayload);
+        if (isPeerBanned) {
             failed.handleErrorMessage("Other trader is banned by their node address.\n" +
                     "tradingPeerNodeAddress=" + nodeAddress);
-        } else if (filterPolicyService.isOfferIdBanned(tradeModel.getId(), tradeFunds)) {
+        } else if (isOfferBanned) {
             failed.handleErrorMessage("Offer ID is banned.\n" + "Offer ID=" + tradeModel.getId());
         } else if (offer == null) {
             failed.handleErrorMessage("Offer is missing.\n" + "Offer ID=" + tradeModel.getId());
         } else if (tradeModel instanceof BsqSwapTrade && filterPolicyService.isBsqSwapDisabled()) {
             // Also the maker, as each user decides about the stop, see new-trade-stops.md
             failed.handleErrorMessage("BSQ swaps are stopped.");
-        } else if (isMarketUsed && filterPolicyService.isCurrencyBanned(offer.getCurrencyCode())) {
+        } else if (!isMediatedPayout && filterPolicyService.isCurrencyBanned(offer.getCurrencyCode())) {
             failed.handleErrorMessage("Currency is banned.\n" +
                     "Currency code=" + offer.getCurrencyCode());
-        } else if (isMarketUsed && filterPolicyService.isPaymentMethodBanned(offer.getPaymentMethod())) {
+        } else if (!isMediatedPayout && filterPolicyService.isPaymentMethodBanned(offer.getPaymentMethod())) {
             failed.handleErrorMessage("Payment method is banned.\n" +
                     "Payment method=" + offer.getPaymentMethod().getId());
-        } else if (paymentAccountPayload != null &&
-                filterPolicyService.arePeersPaymentAccountDataBanned(paymentAccountPayload, tradeFunds)) {
+        } else if (isAccountBanned) {
             failed.handleErrorMessage("Other trader is banned by their trading account data.\n" +
                     "paymentAccountPayload=" + paymentAccountPayload.getPaymentDetails());
         } else {
             complete.handleResult();
         }
-    }
-
-    public static TradeFunds getTradeFunds(Trade trade) {
-        Offer offer = trade.getOffer();
-        return areFundsLocked(trade.getTradeState(), trade.getProcessModel().isDepositTxBroadcastPending(),
-                offer != null && offer.isFiatOffer()) ?
-                TradeFunds.LOCKED :
-                TradeFunds.NOT_LOCKED;
-    }
-
-    // The deposit locks the funds of both traders until the trade completes or a dispute ends, see notice-effects.md.
-    // The phase does not tell when: the buyer enters it when it receives the deposit, which the seller of a fiat offer
-    // publishes only after the buyer has checked the seller and the seller of another offer when it sends it. The
-    // seller enters the phase only when its broadcast has ended.
-    @VisibleForTesting
-    static boolean areFundsLocked(Trade.State state, boolean depositTxBroadcastPending, boolean fiatOffer) {
-        if (depositTxBroadcastPending) {
-            return true;
-        }
-        if (state == Trade.State.BUYER_RECEIVED_DEPOSIT_TX_PUBLISHED_MSG) {
-            return !fiatOffer;
-        }
-        return state.getTradePhase().ordinal() >= Trade.Phase.DEPOSIT_PUBLISHED.ordinal();
     }
 
     public static void enforceFilterVersion(FilterPolicyService filterPolicyService,

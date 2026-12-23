@@ -133,31 +133,18 @@ public class FilterPolicyService {
                         filterManager.arePeersPaymentAccountDataBanned(paymentAccountPayload));
     }
 
-    // A ban halts a trade whose funds are locked until a dispute. Only the bans of the network filter do so without the
-    // consent of the user, see docs/specifications/application/notice-effects.md
-    public boolean isNodeAddressBanned(NodeAddress nodeAddress, TradeFunds tradeFunds) {
-        return isStoppedOnlyByFilter(tradeFunds) ?
-                nodeAddress != null && filterManager.isNodeAddressBanned(nodeAddress) :
-                isNodeAddressBanned(nodeAddress);
+    // A trade which a ban has halted waits for the result of a mediation, so only the bans of the network filter stop
+    // its payout, see docs/specifications/application/notice-effects.md
+    public boolean isNodeAddressBannedForMediatedPayout(NodeAddress nodeAddress) {
+        return nodeAddress != null && filterManager.isNodeAddressBanned(nodeAddress);
     }
 
-    public boolean isOfferIdBanned(String offerId, TradeFunds tradeFunds) {
-        return isStoppedOnlyByFilter(tradeFunds) ? filterManager.isOfferIdBanned(offerId) : isOfferIdBanned(offerId);
+    public boolean isOfferIdBannedForMediatedPayout(String offerId) {
+        return filterManager.isOfferIdBanned(offerId);
     }
 
-    public boolean arePeersPaymentAccountDataBanned(@Nullable PaymentAccountPayload paymentAccountPayload,
-                                                    TradeFunds tradeFunds) {
-        return isStoppedOnlyByFilter(tradeFunds) ?
-                paymentAccountPayload != null && filterManager.arePeersPaymentAccountDataBanned(paymentAccountPayload) :
-                arePeersPaymentAccountDataBanned(paymentAccountPayload);
-    }
-
-    private boolean isStoppedOnlyByFilter(TradeFunds tradeFunds) {
-        return switch (tradeFunds) {
-            case NOT_LOCKED -> false;
-            case LOCKED -> !noticePolicy.isHaltApplied();
-            case RELEASED_BY_MEDIATOR -> true;
-        };
+    public boolean arePeersPaymentAccountDataBannedForMediatedPayout(@Nullable PaymentAccountPayload paymentAccountPayload) {
+        return paymentAccountPayload != null && filterManager.arePeersPaymentAccountDataBanned(paymentAccountPayload);
     }
 
     private static boolean matchesAny(PaymentAccountPayload paymentAccountPayload,

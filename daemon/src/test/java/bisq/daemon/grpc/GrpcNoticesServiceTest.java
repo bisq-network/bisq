@@ -64,14 +64,11 @@ class GrpcNoticesServiceTest {
                         List.of(new NoticeEntry(NoticeEntry.Kind.TRADE_BELOW_VERSION, "9.9.9"), daoStop))),
                 List.of(daoStop),
                 Optional.empty(),
-                Optional.of(false),
                 Optional.empty(),
                 false,
                 true));
 
         assertFalse(reply.hasBanListAccepted());
-        assertTrue(reply.hasHaltAccepted());
-        assertFalse(reply.getHaltAccepted());
         assertEquals("", reply.getAwayChoice());
         assertTrue(reply.getNewTradesPaused());
         assertEquals("SOFTWARE", reply.getPendingNotices(0).getType());
@@ -85,7 +82,7 @@ class GrpcNoticesServiceTest {
         assertTrue(reply.getPendingNotices(0).getEntries(1).getStopGoesOn());
 
         assertEquals("PAUSE", GrpcNoticesService.toReply(new NoticeStatus(List.of(), List.of(), Optional.of(true),
-                Optional.of(true), Optional.of(AwayChoice.PAUSE), true, false)).getAwayChoice());
+                Optional.of(AwayChoice.PAUSE), true, false)).getAwayChoice());
     }
 
     // An absent value must not count as a rejection
@@ -129,9 +126,9 @@ class GrpcNoticesServiceTest {
         @SuppressWarnings("unchecked")
         StreamObserver<SetNoticeChoicesReply> responseObserver = mock(StreamObserver.class);
 
-        service.setNoticeChoices(SetNoticeChoicesRequest.newBuilder().setHaltAccepted(false).setAwayChoice("PAUSE")
+        service.setNoticeChoices(SetNoticeChoicesRequest.newBuilder().setAwayChoice("PAUSE")
                 .build(), responseObserver);
 
-        verify(coreApi).setNoticeChoices(null, false, "PAUSE");
+        verify(coreApi).setNoticeChoices(null, "PAUSE");
     }
 }

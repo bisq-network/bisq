@@ -30,7 +30,6 @@ import java.util.Map;
  */
 public class TestNoticePolicy implements NoticePolicy {
     public boolean banListApplied = true;
-    public boolean haltApplied = true;
     public boolean newTradePaused;
     public final Map<NoticeEntry.Kind, List<String>> appliedValues = new EnumMap<>(NoticeEntry.Kind.class);
     public final List<PaymentAccountFilter> bannedPaymentAccounts = new ArrayList<>();
@@ -48,11 +47,6 @@ public class TestNoticePolicy implements NoticePolicy {
     @Override
     public boolean isBanListApplied() {
         return banListApplied;
-    }
-
-    @Override
-    public boolean isHaltApplied() {
-        return haltApplied;
     }
 
     @Override

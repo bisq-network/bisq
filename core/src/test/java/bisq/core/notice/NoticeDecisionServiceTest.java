@@ -147,20 +147,15 @@ public class NoticeDecisionServiceTest {
     }
 
     @Test
-    void theBanListAndTheHaltApplyUntilTheUserRejectsThem() {
+    void theBanListAppliesUntilTheUserRejectsIt() {
         assertTrue(decisionService.isBanListApplied());
-        assertTrue(decisionService.isHaltApplied());
         assertEquals(Optional.empty(), decisionService.getBanListAccepted());
 
         decisionService.setBanListAccepted(false);
-        decisionService.setHaltAccepted(false);
         assertFalse(decisionService.isBanListApplied());
-        assertFalse(decisionService.isHaltApplied());
 
         decisionService.setBanListAccepted(true);
-        decisionService.setHaltAccepted(true);
         assertTrue(decisionService.isBanListApplied());
-        assertTrue(decisionService.isHaltApplied());
     }
 
     @Test
@@ -502,9 +497,8 @@ public class NoticeDecisionServiceTest {
 
         decisionService.setAwayChoice(AwayChoice.CARRY_ON);
         decisionService.setBanListAccepted(false);
-        decisionService.setHaltAccepted(false);
         decisionService.withdrawAnswers();
-        verify(persistenceManager, times(5)).requestPersistence();
+        verify(persistenceManager, times(4)).requestPersistence();
     }
 
     @Test
@@ -571,7 +565,6 @@ public class NoticeDecisionServiceTest {
 
         assertEquals(AwayChoice.CARRY_ON, restored.getAwayChoice());
         assertEquals(false, restored.getBanListAccepted());
-        assertEquals(null, restored.getHaltAccepted());
         assertEquals(noticeService.getChoices().getAnswerByEntry(), restored.getAnswerByEntry());
     }
 

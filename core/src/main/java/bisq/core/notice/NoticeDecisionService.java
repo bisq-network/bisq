@@ -125,21 +125,6 @@ public class NoticeDecisionService implements NoticePolicy {
         return !Boolean.FALSE.equals(choices.getBanListAccepted());
     }
 
-    public Optional<Boolean> getHaltAccepted() {
-        return Optional.ofNullable(choices.getHaltAccepted());
-    }
-
-    public void setHaltAccepted(boolean accepted) {
-        choices.setHaltAccepted(accepted);
-        onDecided();
-    }
-
-    // Until the user has chosen, open trades with a banned trader halt
-    @Override
-    public boolean isHaltApplied() {
-        return !Boolean.FALSE.equals(choices.getHaltAccepted());
-    }
-
 
     ///////////////////////////////////////////////////////////////////////////////////////////
     // Answers

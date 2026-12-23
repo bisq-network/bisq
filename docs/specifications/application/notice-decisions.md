@@ -43,21 +43,21 @@ which entries of the notices their node follows.
    option overrides the stored choice and does not change it.
 8. The ban list choice says whether the node refuses trades with the traders, offers and payment
    accounts on the ban list of the release. Until the user has chosen, it does.
-9. The halt choice says whether the node halts its open trades with a trader who is banned. Until the
-   user has chosen, it does. Which trades it concerns is defined in
-   [`notice-effects.md`](notice-effects.md).
+9. The ban list and the accepted entries of a trade notice also halt open trades with a trader who is
+   banned, see rule 7 of [`notice-effects.md`](notice-effects.md). The windows which ask for the ban
+   list choice and about a trade notice say so.
 10. The node stores the choices and answers together with the notices, so that both are loaded before
     the node connects to other nodes.
 
 ### Asking the user
 
-11. The desktop application asks for the ban list choice and the halt choice at its first start. It
-    asks for the away choice at the first start if the user has open offers, otherwise when the user
-    starts to create an offer or the start opens the view for a new offer again, and not at all if
-    the option of rule 7 is set.
+11. The desktop application asks for the ban list choice at its first start. It asks for the away
+    choice at the first start if the user has open offers, otherwise when the user starts to create an
+    offer or the start opens the view for a new offer again, and not at all if the option of rule 7 is
+    set.
 12. No answer is preselected for a choice or a notice which the user has not answered yet, and the
     user can save only when every question in the window is answered. A user who postpones the
-    choices keeps the defaults of rules 6, 8 and 9 and is asked again at the next start, or for the
+    choices keeps the defaults of rules 6 and 8 and is asked again at the next start, or for the
     away choice when they start to create the next offer.
 13. The desktop application shows the newest notice, by its date, which has pending entries, in one
     window at a time. The window has a fixed text for the type of the notice, names the date of the
@@ -73,7 +73,7 @@ which entries of the notices their node follows.
     usually a chargeback or a scam attempt. It names neither the traders nor their accounts.
 15. A rejection, and the away choice to carry on, show that the support of the maintainers may be
     reduced. The application promises no refund.
-16. The user can change the choices of rules 6, 8 and 9 at any time in the preferences. There they can
+16. The user can change the choices of rules 6 and 8 at any time in the preferences. There they can
     also withdraw their answers. The node then asks again about every entry of the current notices,
     and none applies until the user accepts it again. Node bans which the config file contained at the
     start can stay longer, see rule 9 of [notice-effects.md](notice-effects.md).
@@ -81,7 +81,7 @@ which entries of the notices their node follows.
     trade notice only as their number per kind. With them it logs whether they pause new trades and
     which stops go on by rule 4. Its operator gets the notices with waiting entries, the newest one
     first, and the choices with the API, answers all waiting entries of a notice together, sets the
-    choices of rules 6, 8 and 9 and withdraws the answers as in rule 16. The API also says whether
+    choices of rules 6 and 8 and withdraws the answers as in rule 16. The API also says whether
     the waiting entries pause new trades and which of them is a stop that goes on by rule 4. An
     away choice which the operator sets while the option of rule 7 overrides it is stored for the
     runs without the option. The log and the API name the date of each notice and the public key
@@ -110,8 +110,8 @@ which entries of the notices their node follows.
 - Rule 6: a user who is away cannot answer, while their node answers take requests on its own. A
   notice tells everyone that there is a risk. The user decides in advance whether this costs them
   trades or exposes them to the risk. Pausing is the default, as security comes first.
-- Rules 8 and 9: the defaults keep the protection which the network filter gave so far. The user can
-  reject it, but the support of the maintainers may then be reduced.
+- Rule 8: the default keeps the protection which the network filter gave so far. The user can reject
+  it, but the support of the maintainers may then be reduced.
 - Rule 11: the away choice matters only while the node has open offers. A user who only takes offers
   is at the computer when they trade.
 - Rule 12: a preselected answer would let users accept or reject without reading the question.

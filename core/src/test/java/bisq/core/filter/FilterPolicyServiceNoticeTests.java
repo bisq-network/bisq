@@ -135,44 +135,9 @@ public class FilterPolicyServiceNoticeTests {
         assertTrue(policy.isNewTradePaused());
     }
 
-    @Test
-    void withLockedFundsOnlyTheFilterBansUnlessTheUserAgreedToHalt() {
-        Properties properties = new Properties();
-        properties.setProperty("nodeAddressesBannedFromTrading", "bundled.onion:9999");
-        properties.setProperty("bannedOfferIds", "bundled-offer");
-        FilterPolicyService policy = new FilterPolicyService(DenyList.fromProperties(properties), filterManager,
-                noticePolicy);
-        noticePolicy.apply(NoticeEntry.Kind.TRADER, "notice.onion:9999");
-        noticePolicy.bannedPaymentAccounts.add(new PaymentAccountFilter("PERFECT_MONEY", "getAccountNr", ACCOUNT_HASH));
-        when(filterManager.isNodeAddressBanned(new NodeAddress("filter.onion:9999"))).thenReturn(true);
-        when(filterManager.isOfferIdBanned("filter-offer")).thenReturn(true);
-        PerfectMoneyAccountPayload filterAccount = account("99999");
-        when(filterManager.arePeersPaymentAccountDataBanned(filterAccount)).thenReturn(true);
-
-        for (TradeFunds tradeFunds : List.of(TradeFunds.NOT_LOCKED, TradeFunds.LOCKED)) {
-            assertTrue(policy.isNodeAddressBanned(new NodeAddress("bundled.onion:9999"), tradeFunds));
-            assertTrue(policy.isNodeAddressBanned(new NodeAddress("notice.onion:9999"), tradeFunds));
-            assertTrue(policy.isOfferIdBanned("bundled-offer", tradeFunds));
-            assertTrue(policy.arePeersPaymentAccountDataBanned(account("12345"), tradeFunds));
-        }
-
-        noticePolicy.haltApplied = false;
-
-        assertTrue(policy.isNodeAddressBanned(new NodeAddress("notice.onion:9999"), TradeFunds.NOT_LOCKED));
-        assertTrue(policy.isOfferIdBanned("bundled-offer", TradeFunds.NOT_LOCKED));
-        assertTrue(policy.arePeersPaymentAccountDataBanned(account("12345"), TradeFunds.NOT_LOCKED));
-        assertFalse(policy.isNodeAddressBanned(new NodeAddress("bundled.onion:9999"), TradeFunds.LOCKED));
-        assertFalse(policy.isNodeAddressBanned(new NodeAddress("notice.onion:9999"), TradeFunds.LOCKED));
-        assertFalse(policy.isOfferIdBanned("bundled-offer", TradeFunds.LOCKED));
-        assertFalse(policy.arePeersPaymentAccountDataBanned(account("12345"), TradeFunds.LOCKED));
-        assertTrue(policy.isNodeAddressBanned(new NodeAddress("filter.onion:9999"), TradeFunds.LOCKED));
-        assertTrue(policy.isOfferIdBanned("filter-offer", TradeFunds.LOCKED));
-        assertTrue(policy.arePeersPaymentAccountDataBanned(filterAccount, TradeFunds.LOCKED));
-    }
-
     // A trade which a ban has halted waits for the result of the mediation
     @Test
-    void theResultOfAMediationIsStoppedOnlyByTheFilterWhateverTheHaltChoiceIs() {
+    void theResultOfAMediation() {
         Properties properties = new Properties();
         properties.setProperty("nodeAddressesBannedFromTrading", "bundled.onion:9999");
         properties.setProperty("bannedOfferIds", "bundled-offer");
@@ -185,17 +150,17 @@ public class FilterPolicyServiceNoticeTests {
         PerfectMoneyAccountPayload filterAccount = account("99999");
         when(filterManager.arePeersPaymentAccountDataBanned(filterAccount)).thenReturn(true);
 
-        for (boolean haltApplied : new boolean[]{false, true}) {
-            noticePolicy.haltApplied = haltApplied;
-            TradeFunds released = TradeFunds.RELEASED_BY_MEDIATOR;
-            assertFalse(policy.isNodeAddressBanned(new NodeAddress("bundled.onion:9999"), released));
-            assertFalse(policy.isNodeAddressBanned(new NodeAddress("notice.onion:9999"), released));
-            assertFalse(policy.isOfferIdBanned("bundled-offer", released));
-            assertFalse(policy.arePeersPaymentAccountDataBanned(account("12345"), released));
-            assertTrue(policy.isNodeAddressBanned(new NodeAddress("filter.onion:9999"), released));
-            assertTrue(policy.isOfferIdBanned("filter-offer", released));
-            assertTrue(policy.arePeersPaymentAccountDataBanned(filterAccount, released));
-        }
+        assertTrue(policy.isNodeAddressBanned(new NodeAddress("bundled.onion:9999")));
+        assertTrue(policy.isNodeAddressBanned(new NodeAddress("notice.onion:9999")));
+        assertTrue(policy.isOfferIdBanned("bundled-offer"));
+        assertTrue(policy.arePeersPaymentAccountDataBanned(account("12345")));
+        assertFalse(policy.isNodeAddressBannedForMediatedPayout(new NodeAddress("bundled.onion:9999")));
+        assertFalse(policy.isNodeAddressBannedForMediatedPayout(new NodeAddress("notice.onion:9999")));
+        assertFalse(policy.isOfferIdBannedForMediatedPayout("bundled-offer"));
+        assertFalse(policy.arePeersPaymentAccountDataBannedForMediatedPayout(account("12345")));
+        assertTrue(policy.isNodeAddressBannedForMediatedPayout(new NodeAddress("filter.onion:9999")));
+        assertTrue(policy.isOfferIdBannedForMediatedPayout("filter-offer"));
+        assertTrue(policy.arePeersPaymentAccountDataBannedForMediatedPayout(filterAccount));
     }
 
     @Test

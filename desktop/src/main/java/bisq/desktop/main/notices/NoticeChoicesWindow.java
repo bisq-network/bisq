@@ -36,7 +36,6 @@ import javax.annotation.Nullable;
 class NoticeChoicesWindow extends QuestionWindow {
     interface SaveHandler {
         void save(@Nullable Boolean banListAccepted,
-                  @Nullable Boolean haltAccepted,
                   @Nullable AwayChoice awayChoice,
                   boolean askAgain);
     }
@@ -44,7 +43,7 @@ class NoticeChoicesWindow extends QuestionWindow {
     private final Set<NoticePresentation.Choice> choices;
     private final NoticeDecisionService noticeDecisionService;
     @Nullable
-    private ToggleGroup banList, halt, away;
+    private ToggleGroup banList, away;
     @Nullable
     private CheckBox askAgain;
 
@@ -59,7 +58,6 @@ class NoticeChoicesWindow extends QuestionWindow {
         actionButtonText(Res.get("shared.save"));
         closeButtonText(Res.get(isEveryChoiceMade() ? "shared.cancel" : "notice.decideLater"));
         onAction(() -> saveHandler.save(isAccepted(banList),
-                isAccepted(halt),
                 away == null ? null : isFirstSelected(away) ? AwayChoice.PAUSE : AwayChoice.CARRY_ON,
                 askAgain != null && askAgain.isSelected()));
     }
@@ -72,12 +70,6 @@ class NoticeChoicesWindow extends QuestionWindow {
             banList = addQuestion(Res.get("notice.choices.banList.accept"),
                     Res.get("notice.choices.banList.reject"),
                     noticeDecisionService.getBanListAccepted().orElse(null));
-        }
-        if (choices.contains(NoticePresentation.Choice.HALT)) {
-            addText(Res.get("notice.choices.halt"));
-            halt = addQuestion(Res.get("notice.choices.halt.accept"),
-                    Res.get("notice.choices.halt.reject"),
-                    noticeDecisionService.getHaltAccepted().orElse(null));
         }
         if (choices.contains(NoticePresentation.Choice.AWAY)) {
             addText(Res.get("notice.choices.away"));
@@ -95,7 +87,6 @@ class NoticeChoicesWindow extends QuestionWindow {
 
     private boolean isEveryChoiceMade() {
         return noticeDecisionService.getBanListAccepted().isPresent() &&
-                noticeDecisionService.getHaltAccepted().isPresent() &&
                 (!choices.contains(NoticePresentation.Choice.AWAY) || noticeDecisionService.getAwayChoice().isPresent());
     }
 

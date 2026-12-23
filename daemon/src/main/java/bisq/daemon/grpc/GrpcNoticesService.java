@@ -105,7 +105,6 @@ class GrpcNoticesService extends NoticesImplBase {
     public void setNoticeChoices(SetNoticeChoicesRequest req, StreamObserver<SetNoticeChoicesReply> responseObserver) {
         try {
             coreApi.setNoticeChoices(req.hasBanListAccepted() ? req.getBanListAccepted() : null,
-                    req.hasHaltAccepted() ? req.getHaltAccepted() : null,
                     req.getAwayChoice());
             responseObserver.onNext(SetNoticeChoicesReply.newBuilder().build());
             responseObserver.onCompleted();
@@ -120,7 +119,6 @@ class GrpcNoticesService extends NoticesImplBase {
                 .setAwayChoiceSetByOption(status.awayChoiceSetByOption())
                 .setNewTradesPaused(status.newTradesPaused());
         status.banListAccepted().ifPresent(builder::setBanListAccepted);
-        status.haltAccepted().ifPresent(builder::setHaltAccepted);
         status.pendingNotices().forEach(notice -> builder.addPendingNotices(PendingNotice.newBuilder()
                 .setType(notice.type().name())
                 .setId(notice.id())

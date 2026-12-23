@@ -56,7 +56,6 @@ import javax.annotation.Nullable;
 public class NoticePresentation {
     enum Choice {
         BAN_LIST,
-        HALT,
         AWAY,
         // Whether the user wants to answer the current notices again
         ANSWERS
@@ -104,7 +103,7 @@ public class NoticePresentation {
     public void showAllChoices() {
         postponedEntries.clear();
         choicesPostponed = false;
-        Set<Choice> choices = EnumSet.of(Choice.BAN_LIST, Choice.HALT);
+        Set<Choice> choices = EnumSet.of(Choice.BAN_LIST);
         if (!noticeDecisionService.isAwayChoiceSetByOption()) {
             choices.add(Choice.AWAY);
         }
@@ -167,9 +166,6 @@ public class NoticePresentation {
         if (noticeDecisionService.getBanListAccepted().isEmpty()) {
             choices.add(Choice.BAN_LIST);
         }
-        if (noticeDecisionService.getHaltAccepted().isEmpty()) {
-            choices.add(Choice.HALT);
-        }
         if (noticeDecisionService.getAwayChoice().isEmpty() &&
                 (!openOfferManager.getObservableList().isEmpty() || isNewOfferView(navigation.getCurrentPath()))) {
             choices.add(Choice.AWAY);
@@ -204,14 +200,10 @@ public class NoticePresentation {
 
     @VisibleForTesting
     void saveChoices(@Nullable Boolean banListAccepted,
-                     @Nullable Boolean haltAccepted,
                      @Nullable AwayChoice awayChoice,
                      boolean askAgain) {
         if (banListAccepted != null) {
             noticeDecisionService.setBanListAccepted(banListAccepted);
-        }
-        if (haltAccepted != null) {
-            noticeDecisionService.setHaltAccepted(haltAccepted);
         }
         if (awayChoice != null) {
             noticeDecisionService.setAwayChoice(awayChoice);

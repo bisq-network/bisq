@@ -18,7 +18,6 @@
 package bisq.core.trade.protocol.bsq_swap.tasks;
 
 import bisq.core.filter.FilterPolicyService;
-import bisq.core.filter.TradeFunds;
 import bisq.core.offer.Offer;
 import bisq.core.trade.TradeManager;
 import bisq.core.trade.model.TradeModel;
@@ -47,7 +46,7 @@ class ApplyFilterTest {
     // A swap locks no funds before it completes, so every source of a ban counts
     @Test
     void aSwapAsksForAllBans() {
-        when(filterPolicyService.isOfferIdBanned("trade-id", TradeFunds.NOT_LOCKED)).thenReturn(true);
+        when(filterPolicyService.isOfferIdBanned("trade-id")).thenReturn(true);
 
         assertEquals(List.of("failed"), apply());
     }

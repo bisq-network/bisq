@@ -19,7 +19,6 @@ package bisq.core.trade.protocol.bisq_v1;
 
 import bisq.core.btc.wallet.BtcWalletService;
 import bisq.core.filter.FilterPolicyService;
-import bisq.core.filter.TradeFunds;
 import bisq.core.testutil.ManualTimer;
 import bisq.core.trade.model.bisq_v1.Trade;
 import bisq.core.trade.protocol.Provider;
@@ -263,7 +262,7 @@ class MediatedPayoutAutomaticFinalizationTest {
         realProtocol.onStartupMailboxMessagesHandled();
 
         // ApplyFilterToMediatedPayout ran, so the attempt was made
-        verify(filterPolicyService).isNodeAddressBanned(PEER, TradeFunds.RELEASED_BY_MEDIATOR);
+        verify(filterPolicyService).isNodeAddressBannedForMediatedPayout(PEER);
         assertNull(trade.getErrorMessage());
         assertNull(trade.getPayoutTx());
     }

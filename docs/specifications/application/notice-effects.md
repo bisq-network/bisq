@@ -55,18 +55,13 @@ are accepted is defined in [notice-decisions.md](notice-decisions.md).
    steps of the trade protocol which move it forward, for example when the buyer reports the
    payment, when the seller confirms it and when a trader accepts the result of a mediation. A ban
    stops the trade at that step.
-   - Until the node has seen the deposit transaction in the Bitcoin network or has started to
-     broadcast it, every source counts. For an offer other than a fiat offer, the buyer counts the
-     deposit from the message of the seller which carries it, as that seller broadcasts it at once.
-   - After that, the deposit locks the funds of both traders until the trade completes or a dispute
-     ends. Then the bans of the network filter count, and those of the ban list and of the notices
-     only if the halt choice of the user is not a rejection.
+   - Every source counts, before and after the deposit. After the deposit, the funds of both traders
+     then stay locked until a mediator or arbitrator has decided about the trade.
    - When a trader accepts the result of a mediation, and when the node publishes the payout which
-     both traders have accepted, only the bans of the network filter count, whatever the halt choice
-     is.
+     both traders have accepted, only the bans of the network filter count.
    - The ban of a currency or a payment method on the ban list of the release stops the trade at each
-     of these steps except at the two steps of the mediated payout, whatever the halt choice is.
-   - A BSQ swap locks no funds before it completes, so every source counts.
+     of these steps except at the two steps of the mediated payout.
+   - Every source counts for a BSQ swap as well.
 
 ### Persisted node bans
 
@@ -100,19 +95,10 @@ are accepted is defined in [notice-decisions.md](notice-decisions.md).
   other users at risk.
 - Rule 4: a ban names one account or its holder, and an empty field names none.
 - Rule 5: the node selects seed and Bitcoin nodes at the start, before notices arrive.
-- Rule 7: a trade which stops after the deposit leaves the funds to a dispute. The user decides
-  once whether a ban which arrives during a trade does that. Before the deposit, a stop costs at most
-  the fees, and the payment accounts of the traders are checked only then. The network filter is the
-  base protection which the user cannot reject, until it is removed.
-- Rule 7, deposit: the trade phase does not tell when the deposit locks the funds. The buyer receives
-  the deposit before the seller of a fiat offer publishes it, as that seller waits for the payment
-  account of the buyer, and the buyer checks the account of the seller before it sends its own.
-  Sellers wait for it since v1.10.5. Earlier versions apply the minimum version for trading of the
-  network filter, which excludes them, also when this version has turned the filter off. A filter
-  without that minimum would let them trade again. The seller of another offer publishes the deposit
-  when it sends it, so a stop at that point would leave the funds to a dispute. The seller enters the
-  phase only when its broadcast has ended. A node which has not observed the deposit lets every
-  source count, as all bans did before the halt choice existed.
+- Rule 7: a trade which stops after the deposit leaves the funds to a dispute, and one which stops
+  before it costs at most the fees. A user who accepts a ban accepts both, so that a banned trader
+  cannot complete a trade because the ban arrived after the deposit. The windows say it before the
+  user decides.
 - Rule 7, mediation: a trade which a ban has halted waits for a dispute, and the result of the
   mediation releases its funds. A mediator has decided it and both traders sign it. If the ban stopped
   the user here as well, their bitcoin would stay locked until an arbitration. The payout does not

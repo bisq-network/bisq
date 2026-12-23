@@ -41,16 +41,12 @@ public class NoticeChoices {
     // Whether the node refuses trades with the traders, offers and payment accounts of the ban list of the release
     @Nullable
     private Boolean banListAccepted;
-    // Whether the node halts the open trades with a banned trader
-    @Nullable
-    private Boolean haltAccepted;
     @Setter(lombok.AccessLevel.NONE)
     private final Map<String, Boolean> answerByEntry = new TreeMap<>();
 
     void setAll(NoticeChoices choices) {
         awayChoice = choices.awayChoice;
         banListAccepted = choices.banListAccepted;
-        haltAccepted = choices.haltAccepted;
         answerByEntry.clear();
         answerByEntry.putAll(choices.answerByEntry);
     }
@@ -63,8 +59,7 @@ public class NoticeChoices {
     protobuf.NoticeChoices toProtoMessage() {
         protobuf.NoticeChoices.Builder builder = protobuf.NoticeChoices.newBuilder()
                 .setAwayChoice(awayChoice != null ? awayChoice.name() : "")
-                .setBanListChoice(toProto(banListAccepted))
-                .setHaltChoice(toProto(haltAccepted));
+                .setBanListChoice(toProto(banListAccepted));
         answerByEntry.forEach((entry, accepted) -> {
             if (accepted) {
                 builder.addAcceptedEntries(entry);
@@ -83,7 +78,6 @@ public class NoticeChoices {
                 .findAny()
                 .orElse(null);
         choices.banListAccepted = fromProto(proto.getBanListChoice()).orElse(null);
-        choices.haltAccepted = fromProto(proto.getHaltChoice()).orElse(null);
         proto.getRejectedEntriesList().forEach(entry -> choices.answerByEntry.put(entry, false));
         // An acceptance only keeps a protection, so it wins over a rejection of the same entry
         proto.getAcceptedEntriesList().forEach(entry -> choices.answerByEntry.put(entry, true));

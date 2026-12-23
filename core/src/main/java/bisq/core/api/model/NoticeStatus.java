@@ -33,7 +33,6 @@ import java.util.Optional;
 public record NoticeStatus(List<PendingNotice> pendingNotices,
                            List<NoticeEntry> stopsWhichGoOn,
                            Optional<Boolean> banListAccepted,
-                           Optional<Boolean> haltAccepted,
                            Optional<AwayChoice> awayChoice,
                            boolean awayChoiceSetByOption,
                            boolean newTradesPaused) {

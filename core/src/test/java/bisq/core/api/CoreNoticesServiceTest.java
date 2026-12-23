@@ -72,7 +72,6 @@ class CoreNoticesServiceTest {
     void theStatusListsTheNoticesWithPendingEntriesWithoutTheTraders() {
         when(noticeDecisionService.getAwayChoice()).thenReturn(Optional.of(AwayChoice.CARRY_ON));
         when(noticeDecisionService.getBanListAccepted()).thenReturn(Optional.of(false));
-        when(noticeDecisionService.getHaltAccepted()).thenReturn(Optional.empty());
 
         NoticeStatus status = service.getNoticeStatus();
 
@@ -82,7 +81,6 @@ class CoreNoticesServiceTest {
                 status.pendingNotices());
         assertEquals(Optional.of(AwayChoice.CARRY_ON), status.awayChoice());
         assertEquals(Optional.of(false), status.banListAccepted());
-        assertEquals(Optional.empty(), status.haltAccepted());
     }
 
     // A rejection ends such a stop, so the operator has to know about it before they answer
@@ -129,21 +127,19 @@ class CoreNoticesServiceTest {
 
     @Test
     void onlyTheGivenChoicesChange() {
-        service.setNoticeChoices(null, false, "");
-        verify(noticeDecisionService).setHaltAccepted(false);
-        verify(noticeDecisionService, never()).setBanListAccepted(anyBoolean());
+        service.setNoticeChoices(false, "");
+        verify(noticeDecisionService).setBanListAccepted(false);
         verify(noticeDecisionService, never()).setAwayChoice(any());
 
-        service.setNoticeChoices(true, null, "carry_on");
-        verify(noticeDecisionService).setBanListAccepted(true);
+        service.setNoticeChoices(null, "carry_on");
+        verify(noticeDecisionService, never()).setBanListAccepted(true);
         verify(noticeDecisionService).setAwayChoice(AwayChoice.CARRY_ON);
     }
 
     // A request with an error changes nothing
     @Test
     void anUnknownAwayChoiceChangesNoChoice() {
-        assertThrows(IllegalArgumentException.class, () -> service.setNoticeChoices(true, true, "later"));
+        assertThrows(IllegalArgumentException.class, () -> service.setNoticeChoices(true, "later"));
         verify(noticeDecisionService, never()).setBanListAccepted(anyBoolean());
-        verify(noticeDecisionService, never()).setHaltAccepted(anyBoolean());
     }
 }

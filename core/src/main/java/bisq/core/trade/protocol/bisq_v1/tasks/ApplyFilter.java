@@ -18,7 +18,6 @@
 package bisq.core.trade.protocol.bisq_v1.tasks;
 
 import bisq.core.filter.FilterPolicyService;
-import bisq.core.filter.TradeFunds;
 import bisq.core.payment.payload.PaymentAccountPayload;
 import bisq.core.trade.bisq_v1.TradeUtil;
 import bisq.core.trade.model.bisq_v1.Trade;
@@ -53,7 +52,7 @@ public class ApplyFilter extends TradeTask {
             FilterPolicyService filterPolicyService = processModel.getFilterPolicyService();
 
             TradeUtil.applyFilter(trade,
-                    getTradeFunds(),
+                    isMediatedPayout(),
                     filterPolicyService,
                     nodeAddress,
                     paymentAccountPayload,
@@ -64,7 +63,7 @@ public class ApplyFilter extends TradeTask {
         }
     }
 
-    protected TradeFunds getTradeFunds() {
-        return TradeUtil.getTradeFunds(trade);
+    protected boolean isMediatedPayout() {
+        return false;
     }
 }

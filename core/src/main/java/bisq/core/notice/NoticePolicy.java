@@ -33,11 +33,6 @@ public interface NoticePolicy {
         }
 
         @Override
-        public boolean isHaltApplied() {
-            return true;
-        }
-
-        @Override
         public boolean isNewTradePaused() {
             return false;
         }
@@ -58,8 +53,6 @@ public interface NoticePolicy {
     };
 
     boolean isBanListApplied();
-
-    boolean isHaltApplied();
 
     boolean isNewTradePaused();
 

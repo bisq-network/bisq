@@ -2172,9 +2172,8 @@ message NoticeStore {
 message NoticeChoices {
     string away_choice = 1; // PAUSE or CARRY_ON
     string ban_list_choice = 2; // ACCEPT or REJECT
-    string halt_choice = 3; // ACCEPT or REJECT
-    repeated string accepted_entries = 4;
-    repeated string rejected_entries = 5;
+    repeated string accepted_entries = 3;
+    repeated string rejected_entries = 4;
 }
 
 message GetAccountingBlocksRequest {

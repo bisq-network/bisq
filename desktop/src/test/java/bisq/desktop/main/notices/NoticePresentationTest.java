@@ -58,10 +58,8 @@ import org.junit.jupiter.api.Test;
 
 import static bisq.desktop.main.notices.NoticePresentation.Choice.AWAY;
 import static bisq.desktop.main.notices.NoticePresentation.Choice.BAN_LIST;
-import static bisq.desktop.main.notices.NoticePresentation.Choice.HALT;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -119,7 +117,6 @@ class NoticePresentationTest {
     @BeforeEach
     void setUp() {
         when(service.getBanListAccepted()).thenReturn(Optional.of(true));
-        when(service.getHaltAccepted()).thenReturn(Optional.of(true));
         when(service.getAwayChoice()).thenReturn(Optional.empty());
         setPending();
     }
@@ -127,16 +124,14 @@ class NoticePresentationTest {
     @Test
     void asksForTheMissingChoicesBeforeTheNotices() {
         when(service.getBanListAccepted()).thenReturn(Optional.empty());
-        when(service.getHaltAccepted()).thenReturn(Optional.empty());
         setPending(SOFTWARE_NOTICE);
 
         presentation.onMainWindowShown();
-        assertEquals(List.of(EnumSet.of(BAN_LIST, HALT)), shownWindows);
+        assertEquals(List.of(EnumSet.of(BAN_LIST)), shownWindows);
 
         when(service.getBanListAccepted()).thenReturn(Optional.of(false));
-        when(service.getHaltAccepted()).thenReturn(Optional.of(true));
         closeWindow();
-        assertEquals(List.of(EnumSet.of(BAN_LIST, HALT), SOFTWARE_NOTICE), shownWindows);
+        assertEquals(List.of(EnumSet.of(BAN_LIST), SOFTWARE_NOTICE), shownWindows);
     }
 
     // The away choice matters only for open offers
@@ -197,13 +192,13 @@ class NoticePresentationTest {
 
     @Test
     void postponedChoicesAreAskedAgainOnlyAfterARestartOrFromThePreferences() {
-        when(service.getHaltAccepted()).thenReturn(Optional.empty());
+        when(service.getBanListAccepted()).thenReturn(Optional.empty());
         setPending(TRADE_NOTICE);
         presentation.askNext();
 
         presentation.onChoicesPostponed();
         closeWindow();
-        assertEquals(List.of(EnumSet.of(HALT), TRADE_NOTICE), shownWindows);
+        assertEquals(List.of(EnumSet.of(BAN_LIST), TRADE_NOTICE), shownWindows);
     }
 
     @Test
@@ -212,7 +207,7 @@ class NoticePresentationTest {
         when(service.isAwayChoiceSetByOption()).thenReturn(true);
         presentation.showAllChoices();
 
-        assertEquals(List.of(EnumSet.of(BAN_LIST, HALT, AWAY), EnumSet.of(BAN_LIST, HALT)), shownWindows);
+        assertEquals(List.of(EnumSet.of(BAN_LIST, AWAY), EnumSet.of(BAN_LIST)), shownWindows);
     }
 
     @Test
@@ -228,7 +223,7 @@ class NoticePresentationTest {
         presentation.askNext();
         assertEquals(1, discardedWindows);
         closeWindow();
-        assertEquals(List.of(SOFTWARE_NOTICE, EnumSet.of(BAN_LIST, HALT, AWAY), TRADE_NOTICE), shownWindows);
+        assertEquals(List.of(SOFTWARE_NOTICE, EnumSet.of(BAN_LIST, AWAY), TRADE_NOTICE), shownWindows);
     }
 
     @Test
@@ -237,22 +232,21 @@ class NoticePresentationTest {
         presentation.showAllChoices();
         assertEquals(List.of(EnumSet.allOf(NoticePresentation.Choice.class)), shownWindows);
 
-        presentation.saveChoices(true, true, AwayChoice.PAUSE, false);
+        presentation.saveChoices(true, AwayChoice.PAUSE, false);
         verify(service, never()).withdrawAnswers();
 
-        presentation.saveChoices(true, true, AwayChoice.PAUSE, true);
+        presentation.saveChoices(true, AwayChoice.PAUSE, true);
         verify(service).withdrawAnswers();
     }
 
     @Test
     void savesOnlyTheChoicesWhichWereAsked() {
-        presentation.saveChoices(null, false, null, false);
-        verify(service).setHaltAccepted(false);
-        verify(service, never()).setBanListAccepted(anyBoolean());
+        presentation.saveChoices(false, null, false);
+        verify(service).setBanListAccepted(false);
         verify(service, never()).setAwayChoice(any());
 
-        presentation.saveChoices(true, null, AwayChoice.CARRY_ON, false);
-        verify(service).setBanListAccepted(true);
+        presentation.saveChoices(null, AwayChoice.CARRY_ON, false);
+        verify(service, never()).setBanListAccepted(true);
         verify(service).setAwayChoice(AwayChoice.CARRY_ON);
     }
 
@@ -304,12 +298,12 @@ class NoticePresentationTest {
 
     @Test
     void noNoticeReplacesTheWindowWithTheChoices() {
-        when(service.getHaltAccepted()).thenReturn(Optional.empty());
+        when(service.getBanListAccepted()).thenReturn(Optional.empty());
         presentation.askNext();
 
         setPending(SOFTWARE_NOTICE);
         presentation.askNext();
-        assertEquals(List.of(EnumSet.of(HALT)), shownWindows);
+        assertEquals(List.of(EnumSet.of(BAN_LIST)), shownWindows);
         assertEquals(0, discardedWindows);
     }
 

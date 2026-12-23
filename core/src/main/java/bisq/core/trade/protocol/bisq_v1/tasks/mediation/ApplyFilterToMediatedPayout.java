@@ -17,7 +17,6 @@
 
 package bisq.core.trade.protocol.bisq_v1.tasks.mediation;
 
-import bisq.core.filter.TradeFunds;
 import bisq.core.trade.model.bisq_v1.Trade;
 import bisq.core.trade.protocol.bisq_v1.tasks.ApplyFilter;
 
@@ -33,7 +32,7 @@ public class ApplyFilterToMediatedPayout extends ApplyFilter {
     }
 
     @Override
-    protected TradeFunds getTradeFunds() {
-        return TradeFunds.RELEASED_BY_MEDIATOR;
+    protected boolean isMediatedPayout() {
+        return true;
     }
 }

@@ -341,7 +341,6 @@ public class NoticeServiceTest {
     void restoresTheChoicesOfTheUser() {
         NoticeChoices choices = new NoticeChoices();
         choices.setAwayChoice(AwayChoice.CARRY_ON);
-        choices.setHaltAccepted(false);
         choices.getAnswerByEntry().put("TRADER/a.onion:9999", true);
         NoticeStore persisted = new NoticeStore();
         persisted.getChoices().setAll(choices);

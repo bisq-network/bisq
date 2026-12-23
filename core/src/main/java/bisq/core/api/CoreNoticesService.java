@@ -62,7 +62,6 @@ class CoreNoticesService {
                         .flatMap(notice -> noticeDecisionService.getStopsWhichGoOn(notice.entries()).stream())
                         .toList(),
                 noticeDecisionService.getBanListAccepted(),
-                noticeDecisionService.getHaltAccepted(),
                 noticeDecisionService.getAwayChoice(),
                 noticeDecisionService.isAwayChoiceSetByOption(),
                 noticeDecisionService.isNewTradePaused());
@@ -90,13 +89,10 @@ class CoreNoticesService {
         noticeDecisionService.withdrawAnswers();
     }
 
-    void setNoticeChoices(@Nullable Boolean banListAccepted, @Nullable Boolean haltAccepted, String awayChoice) {
+    void setNoticeChoices(@Nullable Boolean banListAccepted, String awayChoice) {
         Optional<AwayChoice> parsedAwayChoice = toAwayChoice(awayChoice);
         if (banListAccepted != null) {
             noticeDecisionService.setBanListAccepted(banListAccepted);
-        }
-        if (haltAccepted != null) {
-            noticeDecisionService.setHaltAccepted(haltAccepted);
         }
         parsedAwayChoice.ifPresent(noticeDecisionService::setAwayChoice);
     }

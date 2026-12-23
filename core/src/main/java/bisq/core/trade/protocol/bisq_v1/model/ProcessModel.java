@@ -338,10 +338,6 @@ public class ProcessModel implements ProtocolModel<TradingPeer> {
         depositTxBroadcastPending = false;
     }
 
-    public synchronized boolean isDepositTxBroadcastPending() {
-        return depositTxBroadcastPending;
-    }
-
     @Nullable
     public PaymentAccountPayload getPaymentAccountPayload(Trade trade) {
         if (paymentAccount == null) {
