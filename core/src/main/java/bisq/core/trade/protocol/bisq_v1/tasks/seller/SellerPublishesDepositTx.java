@@ -204,11 +204,17 @@ public class SellerPublishesDepositTx extends TradeTask {
                                                Transaction depositTx,
                                                TransactionConfidence confidence) {
         Transaction walletTx = processModel.getTradeWalletService().getWalletTx(confidence.getTransactionHash());
-        Transaction txToApply = walletTx != null ? walletTx : depositTx;
-        trade.applyDepositTx(txToApply);
+        applyPublishedDepositTx(trade, processModel, walletTx != null ? walletTx : depositTx);
+    }
+
+    private static void applyPublishedDepositTx(Trade trade, ProcessModel processModel, Transaction depositTx) {
+        trade.applyDepositTx(depositTx);
         if (!trade.isDepositConfirmed()) {
             trade.setState(Trade.State.SELLER_PUBLISHED_DEPOSIT_TX);
         }
+        // Clear only hold, timeout, or prior deposit publication/send task errors so unrelated
+        // task failures (such as buyer payment account validation errors) are preserved across
+        // both concurrent callbacks and restarts
         if (isRecoverableDepositError(trade)) {
             trade.setErrorMessage(null);
         }
@@ -230,23 +236,7 @@ public class SellerPublishesDepositTx extends TradeTask {
                             }
 
                             // Now as we have published the deposit tx we set it in trade
-                            trade.applyDepositTx(depositTx);
-
-                            if (!trade.isDepositConfirmed()) {
-                                trade.setState(Trade.State.SELLER_PUBLISHED_DEPOSIT_TX);
-                            }
-                            // Clear only hold, timeout, or prior deposit publication/send task errors so unrelated
-                            // task failures (such as buyer payment account validation errors) are preserved across
-                            // both concurrent callbacks and restarts
-                            if (isRecoverableDepositError(trade)) {
-                                trade.setErrorMessage(null);
-                            }
-
-                            processModel.getBtcWalletService().swapTradeEntryToAvailableEntry(processModel.getOffer().getId(),
-                                    AddressEntry.Context.RESERVED_FOR_TRADE);
-
-                            processModel.getTradeManager().requestPersistence();
-
+                            applyPublishedDepositTx(trade, processModel, depositTx);
                             complete();
                         }
 
