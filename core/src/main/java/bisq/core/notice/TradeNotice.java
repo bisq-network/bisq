@@ -20,6 +20,8 @@ package bisq.core.notice;
 import bisq.core.filter.PaymentAccountFilter;
 import bisq.core.filter.PaymentAccountFilterMatcher;
 
+import bisq.common.encoding.canonical.CanonicalSchema;
+
 import java.util.List;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -44,6 +46,12 @@ public record TradeNotice(List<String> nodeAddressesBannedFromTrading,
             "getIban", "getId", "getMobileNr", "getMobileNumber", "getNationalAccountId", "getOwnerId", "getPayid",
             "getPixKey", "getPostalAddress", "getPromptPayId", "getUserName", "getVenmoUserName",
             "getVirtualPaymentAddress");
+
+    // Its fields in schema version 1 of the notice
+    static final CanonicalSchema<TradeNotice> SCHEMA_V1 = CanonicalSchema.<TradeNotice>newBuilder()
+            .repeatedString(1, TradeNotice::nodeAddressesBannedFromTrading)
+            .repeatedCompose(2, TradeNotice::bannedPaymentAccounts, PaymentAccountFilter.SCHEMA)
+            .build();
 
     public TradeNotice {
         nodeAddressesBannedFromTrading = List.copyOf(nodeAddressesBannedFromTrading);

@@ -46,7 +46,7 @@ public class NoticeFixtures {
             List.of("seed.onion:8000"),
             List.of("btcnode.onion:8333"),
             List.of("pricenode"));
-    // What a later version can add
+    // A field which schema version 1 lacks
     static final UnknownFieldSet UNKNOWN_FIELD = UnknownFieldSet.newBuilder()
             .addField(1000, UnknownFieldSet.Field.newBuilder().addVarint(1).build())
             .build();
@@ -86,8 +86,13 @@ public class NoticeFixtures {
         return NoticeSigners.withPgpSignature(notice, key.signArmored(NoticeSigners.getTextToSign(notice)));
     }
 
-    // Signs the bytes as they are, like a version which knows more fields would
+    // Signs the bytes as they are, like a version which knows more fields or schema versions would
     static SignedNotice signBytes(byte[] noticeBytes, PgpTestKey key) {
-        return new SignedNotice(noticeBytes, key.sign("bisq-notice-v1:" + Hex.encode(Hash.getSha256Hash(noticeBytes))));
+        return signBytes(noticeBytes, 1, key);
+    }
+
+    static SignedNotice signBytes(byte[] noticeBytes, int schemaVersion, PgpTestKey key) {
+        return new SignedNotice(noticeBytes,
+                key.sign("bisq-notice-v" + schemaVersion + ":" + Hex.encode(Hash.getSha256Hash(noticeBytes))));
     }
 }

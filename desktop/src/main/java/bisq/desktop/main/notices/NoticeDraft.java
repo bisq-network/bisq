@@ -93,8 +93,7 @@ class NoticeDraft {
         }
         return Stream.of(describe(NoticeFields.getChanges(currentContent, content)),
                         unmatchedAccounts.kept().isEmpty() ? "" : Res.get("noticeSigner.unmatchedAccounts.kept",
-                                String.join(", ", unmatchedAccounts.kept())),
-                        hasUnknownFieldsToEnd() ? Res.get("noticeSigner.unknownFields") : "")
+                                String.join(", ", unmatchedAccounts.kept())))
                 .filter(text -> !text.isEmpty())
                 .collect(Collectors.joining("\n"));
     }
@@ -103,11 +102,8 @@ class NoticeDraft {
      * @return what the signer has to confirm before the notice is published
      */
     Optional<String> getWarning() {
-        if (baseNoticeId.isEmpty()) {
-            // The node can have missed the current notice
-            return Optional.of(Res.get("noticeSigner.noCurrentNotice"));
-        }
-        return hasUnknownFieldsToEnd() ? Optional.of(Res.get("noticeSigner.unknownFields")) : Optional.empty();
+        // The node can have missed the current notice
+        return baseNoticeId.isEmpty() ? Optional.of(Res.get("noticeSigner.noCurrentNotice")) : Optional.empty();
     }
 
     /**
@@ -132,10 +128,6 @@ class NoticeDraft {
     private String refuse(String reason) {
         notice = null;
         return reason;
-    }
-
-    private boolean hasUnknownFieldsToEnd() {
-        return noticeService.hasFieldsUnknownToThisVersion(type);
     }
 
     private String describe(NoticeFields.Changes changes) {

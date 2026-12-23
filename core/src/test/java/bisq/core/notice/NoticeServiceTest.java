@@ -69,7 +69,6 @@ import static bisq.core.notice.NoticeFixtures.signedNotice;
 import static bisq.core.notice.NoticeFixtures.signerKey;
 import static bisq.core.notice.NoticeFixtures.toSigner;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -197,8 +196,9 @@ public class NoticeServiceTest {
         String otherNetwork = Config.baseCurrencyNetwork().isMainnet() ? "BTC_REGTEST" : "BTC_MAINNET";
         receive(sign(new Notice(otherNetwork, NOW, TRADE_NOTICE), signerKey(NoticeType.TRADE)));
         receive(signedNotice(new TradeNotice(List.of("Trader.onion:9999"), List.of()), NOW));
-        receive(signBytes(protobuf.Notice.newBuilder().setNetwork("BTC_MAINNET").setDate(NOW).build().toByteArray(),
-                signerKey(NoticeType.TRADE)));
+        receive(signBytes(protobuf.Notice.newBuilder().setSchemaVersion(1).setNetwork("BTC_MAINNET").setDate(NOW)
+                .build()
+                .toByteArray(), signerKey(NoticeType.TRADE)));
         receive(signBytes(new byte[]{1, 2, 3}, signerKey(NoticeType.TRADE)));
         receive(SignedNotice.fromProto(protobuf.SignedNotice.getDefaultInstance()));
 
@@ -271,8 +271,18 @@ public class NoticeServiceTest {
         SignedNotice withInvalidValue = signedNotice(new NodeNotice(List.of("Mediator.onion:9999"), List.of(),
                 List.of(), List.of(), List.of()), NOW);
         SignedNotice unreadable = signBytes(new byte[]{1, 2, 3}, signerKey(NoticeType.SOFTWARE));
+        byte[] bytesWithFieldOutsideTheSchema = notice(SOFTWARE_NOTICE, NOW).toProtoMessage().toBuilder()
+                .setUnknownFields(UNKNOWN_FIELD)
+                .build()
+                .toByteArray();
+        SignedNotice withFieldOutsideTheSchema = signBytes(bytesWithFieldOutsideTheSchema,
+                signerKey(NoticeType.SOFTWARE));
+        // The signature of the notice without that field
+        SignedNotice changedWithFieldOutsideTheSchema = new SignedNotice(bytesWithFieldOutsideTheSchema,
+                signedNotice(SOFTWARE_NOTICE, NOW).getSignature());
 
-        NoticeStore noticeStore = restart(SIGNERS, List.of(forOtherNetwork, withInvalidValue, unreadable));
+        NoticeStore noticeStore = restart(SIGNERS, List.of(forOtherNetwork, withInvalidValue, unreadable,
+                withFieldOutsideTheSchema, changedWithFieldOutsideTheSchema));
 
         assertTrue(noticeStore.getSignedNotices().isEmpty());
         for (NoticeType type : NoticeType.values()) {
@@ -532,44 +542,41 @@ public class NoticeServiceTest {
         }
     }
 
-    // Otherwise one stolen key could sign a notice which the other signers cannot lift with their version
+    // Also a copy with the signature of the original, so the original still arrives
     @Test
-    void publishesOverANoticeWithAFieldOfALaterVersion() {
+    void ignoresANoticeWhichIsNotTheCanonicalEncodingOfItsValues() {
         start();
+        SignedNotice signedNotice = signedNotice(TRADE_NOTICE, NOW - 2);
         protobuf.Notice proto = notice(TRADE_NOTICE, NOW - 2).toProtoMessage();
-        receive(signBytes(proto.toBuilder()
+        byte[] withFieldOutsideTheSchema = proto.toBuilder()
                 .setTradeNotice(proto.getTradeNotice().toBuilder().setUnknownFields(UNKNOWN_FIELD))
                 .build()
-                .toByteArray(), signerKey(NoticeType.TRADE)));
+                .toByteArray();
 
+        receive(signBytes(withFieldOutsideTheSchema, signerKey(NoticeType.TRADE)));
+        receive(new SignedNotice(withFieldOutsideTheSchema, signedNotice.getSignature()));
+
+        assertTrue(changes.isEmpty());
+        assertTrue(noticeService.getNotice(NoticeType.TRADE).isEmpty());
+
+        receive(signedNotice);
         assertEquals(List.of(notice(TRADE_NOTICE, NOW - 2)), changes);
-        assertTrue(noticeService.hasFieldsUnknownToThisVersion(NoticeType.TRADE));
-        assertFalse(noticeService.hasFieldsUnknownToThisVersion(NoticeType.NODE));
-
-        noticeService.publish(signedNotice(TRADE_NOTICE, NOW), noticeService.getNoticeId(NoticeType.TRADE));
-
-        verify(p2PService).addProtectedStorageEntry(any());
-        receive(signedNotice(TRADE_NOTICE, NOW));
-        assertFalse(noticeService.hasFieldsUnknownToThisVersion(NoticeType.TRADE));
     }
 
+    // The nodes of a later version can know the schema version. This one keeps its notice.
     @Test
-    void findsAFieldOfALaterVersionAlsoOutsideTheContentAndInAnEntry() {
+    void keepsItsNoticeWhenANoticeOfAnUnknownSchemaVersionArrives() {
         start();
-        receive(signBytes(notice(SOFTWARE_NOTICE, NOW - 2).toProtoMessage().toBuilder()
-                .setUnknownFields(UNKNOWN_FIELD)
+        receive(signedNotice(SOFTWARE_NOTICE, NOW - 2));
+        byte[] laterVersion = notice(software("9.9.9"), NOW - 1).toProtoMessage().toBuilder()
+                .setSchemaVersion(2)
                 .build()
-                .toByteArray(), signerKey(NoticeType.SOFTWARE)));
-        protobuf.Notice proto = notice(TRADE_NOTICE, NOW - 2).toProtoMessage();
-        protobuf.TradeNotice.Builder tradeNotice = proto.getTradeNotice().toBuilder();
-        tradeNotice.setBannedPaymentAccounts(0, tradeNotice.getBannedPaymentAccounts(0).toBuilder()
-                .setUnknownFields(UNKNOWN_FIELD));
-        receive(signBytes(proto.toBuilder().setTradeNotice(tradeNotice).build().toByteArray(),
-                signerKey(NoticeType.TRADE)));
+                .toByteArray();
 
-        assertEquals(List.of(notice(SOFTWARE_NOTICE, NOW - 2), notice(TRADE_NOTICE, NOW - 2)), changes);
-        assertTrue(noticeService.hasFieldsUnknownToThisVersion(NoticeType.SOFTWARE));
-        assertTrue(noticeService.hasFieldsUnknownToThisVersion(NoticeType.TRADE));
+        receive(signBytes(laterVersion, 2, signerKey(NoticeType.SOFTWARE)));
+
+        assertEquals(List.of(notice(SOFTWARE_NOTICE, NOW - 2)), changes);
+        assertEquals(Optional.of(notice(SOFTWARE_NOTICE, NOW - 2)), noticeService.getNotice(NoticeType.SOFTWARE));
     }
 
     // A newer notice replaces the current one with all its entries

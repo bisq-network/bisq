@@ -17,6 +17,8 @@
 
 package bisq.core.notice;
 
+import bisq.common.encoding.canonical.CanonicalSchema;
+
 import java.util.List;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -33,6 +35,15 @@ public record NodeNotice(List<String> mediators,
     private static final Pattern NODE_ADDRESS = Pattern.compile("[a-z0-9.-]{1,100}:[1-9][0-9]{0,4}");
     // A price relay node is compared without the protocol, the slashes and .onion
     private static final Pattern PRICE_RELAY_NODE = Pattern.compile("[a-z0-9.:-]{1,100}");
+
+    // Its fields in schema version 1 of the notice
+    static final CanonicalSchema<NodeNotice> SCHEMA_V1 = CanonicalSchema.<NodeNotice>newBuilder()
+            .repeatedString(1, NodeNotice::mediators)
+            .repeatedString(2, NodeNotice::refundAgents)
+            .repeatedString(3, NodeNotice::seedNodes)
+            .repeatedString(4, NodeNotice::btcNodes)
+            .repeatedString(5, NodeNotice::priceRelayNodes)
+            .build();
 
     public NodeNotice {
         mediators = List.copyOf(mediators);

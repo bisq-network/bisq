@@ -18,6 +18,7 @@
 package bisq.core.notice;
 
 import bisq.common.app.Version;
+import bisq.common.encoding.canonical.CanonicalSchema;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -33,6 +34,16 @@ public record SoftwareNotice(String disableTradeBelowVersion,
                              boolean disableApi,
                              boolean disableAutoConf) implements NoticeContent {
     private static final Pattern VERSION = Pattern.compile("[0-9]{1,3}\\.[0-9]{1,3}\\.[0-9]{1,3}");
+
+    // Its fields in schema version 1 of the notice
+    static final CanonicalSchema<SoftwareNotice> SCHEMA_V1 = CanonicalSchema.<SoftwareNotice>newBuilder()
+            .string(1, SoftwareNotice::disableTradeBelowVersion)
+            .string(2, SoftwareNotice::disableDaoBelowVersion)
+            .bool(3, SoftwareNotice::disableDao)
+            .bool(4, SoftwareNotice::disableBsqSwap)
+            .bool(5, SoftwareNotice::disableApi)
+            .bool(6, SoftwareNotice::disableAutoConf)
+            .build();
 
     static SoftwareNotice fromProto(protobuf.SoftwareNotice proto) {
         return new SoftwareNotice(proto.getDisableTradeBelowVersion(),

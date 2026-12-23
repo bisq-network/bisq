@@ -49,8 +49,8 @@ import static com.google.common.base.Preconditions.checkNotNull;
  */
 @Singleton
 public class NoticeSigners {
-    // Separates the signature from others which the same key creates
-    private static final String DOMAIN = "bisq-notice-v1:";
+    // Separates the signature from others which the same key creates. The schema version follows.
+    private static final String DOMAIN = "bisq-notice-v";
     // Its secret key is in core/src/test/resources/notices/developer-secret-key.asc
     private static final String DEVELOPER_KEY = "5559F1C2EB08B1B9F22CF7A4B682233DAB2E96D7";
 
@@ -120,15 +120,16 @@ public class NoticeSigners {
      * @return the key which has signed the notice, empty if none of the keys for its type has
      */
     public Optional<NoticeSigner> findSigner(SignedNotice signedNotice) {
-        NoticeType type;
+        Notice notice;
         try {
-            type = signedNotice.getNotice().getType();
+            notice = signedNotice.getNotice();
         } catch (InvalidProtocolBufferException | IllegalArgumentException e) {
             return Optional.empty();
         }
-        String text = getTextToSign(signedNotice.getNoticeBytes());
+        // Of the values which the node uses. The notice bytes are their encoding.
+        String text = getTextToSign(notice);
         byte[] signature = signedNotice.getSignature();
-        return getSigners(type).stream()
+        return getSigners(notice.getType()).stream()
                 .filter(signer -> signer.hasSigned(text, signature))
                 .findFirst();
     }
@@ -142,21 +143,13 @@ public class NoticeSigners {
      * @return what the owner of a PGP key signs
      */
     public static String getTextToSign(Notice notice) {
-        return getTextToSign(toBytes(notice));
+        return DOMAIN + notice.getSchemaVersion() + ":" + Hex.encode(Hash.getSha256Hash(notice.encodeCanonical()));
     }
 
     /**
      * @throws IllegalArgumentException if the signature cannot be read
      */
     public static SignedNotice withPgpSignature(Notice notice, String armoredSignature) {
-        return new SignedNotice(toBytes(notice), PgpPublicKey.readSignature(armoredSignature));
-    }
-
-    private static String getTextToSign(byte[] noticeBytes) {
-        return DOMAIN + Hex.encode(Hash.getSha256Hash(noticeBytes));
-    }
-
-    private static byte[] toBytes(Notice notice) {
-        return notice.toProtoMessage().toByteArray();
+        return new SignedNotice(notice.encodeCanonical(), PgpPublicKey.readSignature(armoredSignature));
     }
 }

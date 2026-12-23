@@ -160,17 +160,6 @@ public class NoticeService implements PersistedDataHost {
                 .map(heldNotice -> Hex.encode(Hash.getSha256Hash(heldNotice.signedNotice().getNoticeBytes())));
     }
 
-    // A notice of this version would end their entries, so its signer has to confirm it
-    public boolean hasFieldsUnknownToThisVersion(NoticeType type) {
-        HeldNotice heldNotice = heldNoticeByType.get(type);
-        try {
-            return heldNotice != null && heldNotice.signedNotice().hasFieldsUnknownToThisVersion();
-        } catch (InvalidProtocolBufferException e) {
-            // The node holds only notices which it could read
-            return false;
-        }
-    }
-
     public void addListener(Listener listener) {
         listeners.add(listener);
     }

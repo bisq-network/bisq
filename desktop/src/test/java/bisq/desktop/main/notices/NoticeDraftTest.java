@@ -211,19 +211,6 @@ class NoticeDraftTest {
         assertEquals(Optional.empty(), new NoticeDraft(noticeService, NoticeType.SOFTWARE).getWarning());
     }
 
-    // The signers must be able to lift such a notice, but not by mistake
-    @Test
-    void warnsIfTheCurrentNoticeHasFieldsWhichThisVersionDoesNotKnow() {
-        setCurrentNotice("id", new SoftwareNotice("", "", false, false, false, false));
-        when(noticeService.hasFieldsUnknownToThisVersion(NoticeType.SOFTWARE)).thenReturn(true);
-        NoticeDraft draft = new NoticeDraft(noticeService, NoticeType.SOFTWARE);
-
-        assertEquals(Res.get("noticeSigner.changes.none") + "\n" + Res.get("noticeSigner.unknownFields"),
-                draft.update(Map.of()));
-        assertTrue(draft.getNotice().isPresent());
-        assertEquals(Optional.of(Res.get("noticeSigner.unknownFields")), draft.getWarning());
-    }
-
     private void setCurrentNotice(String id, NoticeContent content) {
         Notice notice = notice(content);
         when(noticeService.getNotice(content.getType())).thenReturn(Optional.of(notice));

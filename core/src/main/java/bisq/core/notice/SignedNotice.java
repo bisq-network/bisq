@@ -22,12 +22,7 @@ import bisq.common.encoding.canonical.CanonicalEncoder;
 import bisq.common.encoding.canonical.CanonicalSchema;
 
 import com.google.protobuf.ByteString;
-import com.google.protobuf.Descriptors;
 import com.google.protobuf.InvalidProtocolBufferException;
-import com.google.protobuf.Message;
-
-import java.util.List;
-import java.util.stream.Stream;
 
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
@@ -61,23 +56,12 @@ public final class SignedNotice implements Canonical {
         return signature.clone();
     }
 
+    /**
+     * @throws IllegalArgumentException if the bytes are not exactly the canonical encoding of a notice of a schema
+     *                                  version which this version knows
+     */
     public Notice getNotice() throws InvalidProtocolBufferException {
-        return Notice.fromProto(protobuf.Notice.parseFrom(noticeBytes));
-    }
-
-    // A later version can add fields, which a notice created by this version would not have
-    public boolean hasFieldsUnknownToThisVersion() throws InvalidProtocolBufferException {
-        return hasUnknownFields(protobuf.Notice.parseFrom(noticeBytes));
-    }
-
-    private static boolean hasUnknownFields(Message message) {
-        return !message.getUnknownFields().asMap().isEmpty() ||
-                message.getAllFields().entrySet().stream()
-                        .filter(field -> field.getKey().getJavaType() == Descriptors.FieldDescriptor.JavaType.MESSAGE)
-                        .flatMap(field -> field.getKey().isRepeated() ?
-                                ((List<?>) field.getValue()).stream() :
-                                Stream.of(field.getValue()))
-                        .anyMatch(value -> hasUnknownFields((Message) value));
+        return Notice.fromBytes(noticeBytes);
     }
 
 

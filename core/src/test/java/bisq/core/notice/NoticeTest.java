@@ -23,8 +23,6 @@ import bisq.core.payment.PaymentAccount;
 import bisq.core.payment.PaymentAccountFactory;
 import bisq.core.payment.payload.PaymentMethod;
 
-import bisq.common.crypto.Sig;
-
 import java.lang.reflect.Method;
 
 import java.util.ArrayList;
@@ -47,8 +45,6 @@ import static bisq.core.notice.NoticeFixtures.notice;
 import static bisq.core.notice.NoticeFixtures.signBytes;
 import static bisq.core.notice.NoticeFixtures.signedNotice;
 import static bisq.core.notice.NoticeFixtures.signerKey;
-import static bisq.core.notice.NoticeFixtures.toSigner;
-import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -65,33 +61,11 @@ public class NoticeTest {
         }
     }
 
-    // A later version adds fields to the notice. This version verifies the notice, uses the fields which it knows
-    // and relays the unchanged bytes.
-    @Test
-    void verifiesAndRelaysANoticeWithFieldsOfALaterVersion() throws Exception {
-        protobuf.Notice proto = notice(TRADE_NOTICE, 1).toProtoMessage();
-        byte[] noticeBytes = proto.toBuilder()
-                .setUnknownFields(UNKNOWN_FIELD)
-                .setTradeNotice(proto.getTradeNotice().toBuilder().setUnknownFields(UNKNOWN_FIELD))
-                .build()
-                .toByteArray();
-        SignedNotice signedNotice = signBytes(noticeBytes, signerKey(NoticeType.TRADE));
-        Optional<NoticeSigner> signer = Optional.of(toSigner(signerKey(NoticeType.TRADE)));
-
-        assertEquals(signer, SIGNERS.findSigner(signedNotice));
-        assertEquals(notice(TRADE_NOTICE, 1), signedNotice.getNotice());
-
-        NoticePayload payload = new NoticePayload(signedNotice, Sig.generateKeyPair().getPublic());
-        byte[] payloadBytes = payload.toProtoMessage().toByteArray();
-        NoticePayload relayed = NoticePayload.fromProto(protobuf.StoragePayload.parseFrom(payloadBytes).getNoticePayload());
-        assertArrayEquals(payloadBytes, relayed.toProtoMessage().toByteArray());
-        assertArrayEquals(payloadBytes, relayed.encodeCanonical());
-        assertEquals(signer, SIGNERS.findSigner(relayed.getSignedNotice()));
-    }
-
+    // A type which a later version adds is a field which schema version 1 lacks
     @Test
     void aNoticeOfAnUnknownTypeCannotBeRead() {
         byte[] noticeBytes = protobuf.Notice.newBuilder()
+                .setSchemaVersion(1)
                 .setNetwork("BTC_MAINNET")
                 .setDate(1)
                 .setUnknownFields(UNKNOWN_FIELD)

@@ -20,7 +20,6 @@ package bisq.core.notice;
 import bisq.common.config.BaseCurrencyNetwork;
 import bisq.common.config.Config;
 import bisq.common.crypto.Hash;
-import bisq.common.crypto.PgpPublicKey;
 import bisq.common.util.Hex;
 
 import java.nio.charset.StandardCharsets;
@@ -33,7 +32,6 @@ import java.io.UncheckedIOException;
 
 import java.util.Arrays;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -175,23 +173,22 @@ public class NoticeSignersTest {
         assertEquals(Optional.of(toSigner(key)), SIGNERS.findSigner(signBytes(noticeBytes, key)));
     }
 
-    // The signatures are from GnuPG 2.4.7 with a key created only for them:
-    // printf '%s' 'bisq-notice-v1:...' | gpg --armor --detach-sign --local-user <fingerprint>!
-    // The other one is the same without the domain, over the notice.
+    // The signatures are from GnuPG 2.4.7 with the developer key, with the command of the signer window:
+    // gpg --import developer-secret-key.asc
+    // printf '%s' 'bisq-notice-v1:...' | gpg --digest-algo SHA256 --armor --detach-sign --local-user '<fingerprint>!'
+    // The other one is the same without the domain, over the hash.
     @Test
     void aPgpKeySignsTheTextOfTheNotice() {
-        NoticeSigner pgpKey = new NoticeSigner(new PgpPublicKey(readString("signer.asc")
-                .getBytes(StandardCharsets.UTF_8), "D4463D5BEC46494831A7F4608C3ACB52C74C1E7B"));
-        NoticeSigners signers = new NoticeSigners(Map.of(NoticeType.SOFTWARE,
-                List.of(toSigner(signerKey(NoticeType.SOFTWARE)), pgpKey)));
-        Notice notice = new Notice("BTC_MAINNET", 1, new SoftwareNotice("99.0.0", "", true, false, true, false));
-        Notice otherNotice = new Notice("BTC_MAINNET", 2, notice.getContent());
+        NoticeSigners signers = new NoticeSigners(NoticeSigners.getSignersByType(BaseCurrencyNetwork.BTC_REGTEST,
+                true));
+        Notice notice = new Notice("BTC_REGTEST", 1, new SoftwareNotice("99.0.0", "", true, false, true, false));
+        Notice otherNotice = new Notice("BTC_REGTEST", 2, notice.getContent());
         String signature = readString("software-notice-signature.asc");
 
-        assertEquals("bisq-notice-v1:2bcb7db4defb100ecaf9de447041c565fd04c598d7841e462597d85181050358",
+        assertEquals("bisq-notice-v1:d8dc80bd604e7ff89e93191b22a8771f6cd1d699be919a5da1c9202d9e90d48d",
                 NoticeSigners.getTextToSign(notice));
-        assertEquals("D4463D5BEC46494831A7F4608C3ACB52C74C1E7B", pgpKey.getId());
-        assertEquals(Optional.of(pgpKey), signers.findSigner(NoticeSigners.withPgpSignature(notice, signature)));
+        assertEquals(Optional.of(DEVELOPER_KEY_ID), signers.findSigner(NoticeSigners.withPgpSignature(notice,
+                signature)).map(NoticeSigner::getId));
         assertEquals(Optional.empty(), signers.findSigner(NoticeSigners.withPgpSignature(otherNotice, signature)));
         assertEquals(Optional.empty(), signers.findSigner(NoticeSigners.withPgpSignature(notice,
                 readString("signature-without-domain.asc"))));

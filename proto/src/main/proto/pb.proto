@@ -702,6 +702,7 @@ message PrivateNotificationPayload {
     bytes sig_public_key_bytes = 3;
 }
 
+// Signed in filters and in trade notices of schema version 1, so its fields never change
 message PaymentAccountFilter {
     string payment_method_id = 1;
     string get_method_name = 2;
@@ -807,22 +808,25 @@ message NoticePayload {
 }
 
 message SignedNotice {
-    // The serialized Notice. The signature covers these bytes together with a domain, so that a later version can
-    // add fields which this version still verifies and relays. Never remove or reserve a field of Notice or of the
-    // messages in it: signers would take it for a field of a later version and could not replace the notice.
+    // The canonical encoding of a Notice in its schema version. A node reads the values, encodes them again and accepts
+    // the notice only if the result is these bytes, so that nothing but the values which it checks can be in them.
+    // Nodes which cannot read a notice still store and relay these bytes.
     bytes notice_bytes = 1;
     // One binary PGP signature packet of a key which can sign notices of this type. Nodes find the key with the
     // signature.
     bytes signature = 2;
 }
 
+// Never change the number or the type of a field of Notice or of the messages in it. A field which a version adds
+// belongs to a new schema version, and later versions keep reading the earlier schema versions.
 message Notice {
-    string network = 1; // name of BaseCurrencyNetwork enum
-    int64 date = 2;
+    int32 schema_version = 1; // 1 is the only schema version
+    string network = 2; // name of BaseCurrencyNetwork enum
+    int64 date = 3;
     oneof content {
-        SoftwareNotice software_notice = 3;
-        TradeNotice trade_notice = 4;
-        NodeNotice node_notice = 5;
+        SoftwareNotice software_notice = 4;
+        TradeNotice trade_notice = 5;
+        NodeNotice node_notice = 6;
     }
 }
 

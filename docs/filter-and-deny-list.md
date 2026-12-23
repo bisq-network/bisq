@@ -132,6 +132,11 @@ own list of keys in `NoticeSigners`, and one signature of one of them is enough.
   the command, run it where the private key is, and paste its output into the window. Bisq never needs the private key.
   The command changes with the entries, so complete them first. Use the window of your own
   Bisq application for this, as the signed text contains only a hash of the entries.
+* Sign with the latest release. A later release can add a schema version of notices. Its window creates a notice in
+  that schema version only if the notice needs it, and earlier versions refuse such a notice. Use its fields in trade
+  and node notices only once that release is required for trading, and in no software notice, which has to reach the
+  versions that it stops. The window of an earlier version starts from an older notice if the current one has a later
+  schema version, and the new notice then ends the entries of the newer one.
 * To add a PGP key for a type, save the public key as `<last 8 digits of the fingerprint>.asc` in the directory of the
   type below `core/src/main/resources/keys/notices/` (`software`, `trade` or `node`) and add the full fingerprint to the
   list of the type in `NoticeSigners`. Update the expected signers in `NoticeSignersTest`, which names every key of each
