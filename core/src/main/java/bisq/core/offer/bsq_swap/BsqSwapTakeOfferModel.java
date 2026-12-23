@@ -26,6 +26,7 @@ import bisq.core.locale.Res;
 import bisq.core.monetary.Price;
 import bisq.core.offer.Offer;
 import bisq.core.offer.OfferUtil;
+import bisq.core.offer.TradeKind;
 import bisq.core.provider.fee.FeeService;
 import bisq.core.trade.TradeManager;
 import bisq.core.trade.bisq_v1.TradeResultHandler;
@@ -175,6 +176,8 @@ public class BsqSwapTakeOfferModel extends BsqSwapOfferModel {
             warningHandler.handleErrorMessage(Res.get("offerbook.warning.bsqSwapsStopped"));
         } else if (filterPolicyService.requireUpdateToNewVersionForTrading()) {
             warningHandler.handleErrorMessage(Res.get("offerbook.warning.requireUpdateToNewVersion"));
+        } else if (filterPolicyService.isNewTradePaused(TradeKind.BSQ_SWAP)) {
+            warningHandler.handleErrorMessage(Res.get("offerbook.warning.newTradesPaused"));
         } else if (tradeManager.wasOfferAlreadyUsedInTrade(offer.getId())) {
             warningHandler.handleErrorMessage(Res.get("offerbook.warning.offerWasAlreadyUsedInTrade"));
         } else {

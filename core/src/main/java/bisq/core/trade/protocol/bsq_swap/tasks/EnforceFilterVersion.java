@@ -16,7 +16,7 @@ public class EnforceFilterVersion extends BsqSwapTask {
         try {
             runInterceptHook();
             FilterPolicyService filterPolicyService = protocolModel.getFilterPolicyService();
-            TradeUtil.enforceFilterVersion(filterPolicyService, this::complete, this::failed);
+            TradeUtil.enforceFilterVersion(filterPolicyService, trade.getOffer(), this::complete, this::failed);
         } catch (Throwable t) {
             failed(t);
         }

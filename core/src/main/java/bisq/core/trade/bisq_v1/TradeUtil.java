@@ -21,6 +21,7 @@ import bisq.core.btc.wallet.BtcWalletService;
 import bisq.core.filter.FilterPolicyService;
 import bisq.core.locale.Res;
 import bisq.core.offer.Offer;
+import bisq.core.offer.TradeKind;
 import bisq.core.payment.payload.PaymentAccountPayload;
 import bisq.core.trade.model.TradeModel;
 import bisq.core.trade.model.bisq_v1.Trade;
@@ -255,7 +256,7 @@ public class TradeUtil {
         } else if (offer == null) {
             failed.handleErrorMessage("Offer is missing.\n" + "Offer ID=" + tradeModel.getId());
         } else if (tradeModel instanceof BsqSwapTrade && filterPolicyService.isBsqSwapDisabled()) {
-            // Also the maker, see new-trade-stops.md
+            // Also the maker, as each user decides about the stop, see new-trade-stops.md
             failed.handleErrorMessage("BSQ swaps are stopped.");
         } else if (filterPolicyService.isCurrencyBanned(offer.getCurrencyCode())) {
             failed.handleErrorMessage("Currency is banned.\n" +
@@ -272,11 +273,14 @@ public class TradeUtil {
     }
 
     public static void enforceFilterVersion(FilterPolicyService filterPolicyService,
+                                            Offer offer,
                                             ResultHandler complete,
                                             ErrorMessageHandler failed) {
         if (filterPolicyService.requireUpdateToNewVersionForTrading()) {
             failed.handleErrorMessage("Your version of Bisq is not compatible for trading anymore. " +
                     "Please update to the latest Bisq version at https://bisq.network/downloads.");
+        } else if (filterPolicyService.isNewTradePaused(TradeKind.of(offer))) {
+            failed.handleErrorMessage("New trades are paused until you have answered the open notices.");
         } else {
             complete.handleResult();
         }

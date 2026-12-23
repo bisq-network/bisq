@@ -20,7 +20,7 @@ package bisq.core.offer;
 import bisq.core.offer.bsq_swap.BsqSwapOfferPayload;
 
 /**
- * Tells the trades apart which a stop can affect on its own. Every trade is of exactly one kind.
+ * Tells the trades apart which a notice can stop or pause on its own. Every trade is of exactly one kind.
  */
 public enum TradeKind {
     BSQ_SWAP,

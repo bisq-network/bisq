@@ -34,8 +34,8 @@ import static org.mockito.Mockito.when;
 
 public class OfferBookServiceTest {
     private P2PService p2PService;
-    private FilterPolicyService filterPolicyService;
     private OfferBookService service;
+    private FilterPolicyService filterPolicyService;
 
     @BeforeEach
     public void setUp() throws Exception {
@@ -144,6 +144,25 @@ public class OfferBookServiceTest {
 
         assertEquals(Res.get("popup.warning.mandatoryUpdate.trading"), addError.get());
         assertEquals(Res.get("popup.warning.mandatoryUpdate.trading"), refreshError.get());
+        assertTrue(service.isPublicationStopped(make(btcUsdOffer)));
+        verify(p2PService, never()).addProtectedStorageEntry(any());
+        verify(p2PService, never()).refreshTTL(any());
+    }
+
+    // Like a required update, a pause lets the own offers expire
+    @Test
+    public void testAddOfferAndRefreshTTLAreRefusedWhileNewTradesArePaused() {
+        Res.setup();
+        when(filterPolicyService.isNewTradePaused(any())).thenReturn(true);
+        AtomicReference<String> addError = new AtomicReference<>();
+        AtomicReference<String> refreshError = new AtomicReference<>();
+
+        service.addOffer(make(btcUsdOffer), () -> fail("offer was added"), addError::set);
+        service.refreshTTL(make(btcUsdOffer).getOfferPayloadBase(), () -> fail("offer was refreshed"),
+                refreshError::set);
+
+        assertEquals(Res.get("popup.warning.newTradesPaused"), addError.get());
+        assertEquals(Res.get("popup.warning.newTradesPaused"), refreshError.get());
         assertTrue(service.isPublicationStopped(make(btcUsdOffer)));
         verify(p2PService, never()).addProtectedStorageEntry(any());
         verify(p2PService, never()).refreshTTL(any());

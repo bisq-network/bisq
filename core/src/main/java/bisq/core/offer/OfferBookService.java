@@ -144,12 +144,17 @@ public class OfferBookService {
      */
     public boolean isPublicationStopped(Offer offer) {
         return filterPolicyService.requireUpdateToNewVersionForTrading() ||
+                filterPolicyService.isNewTradePaused(TradeKind.of(offer)) ||
                 (offer.isBsqSwapOffer() && filterPolicyService.isBsqSwapDisabled());
     }
 
     public void addOffer(Offer offer, ResultHandler resultHandler, ErrorMessageHandler errorMessageHandler) {
         if (filterPolicyService.requireUpdateToNewVersionForTrading()) {
             errorMessageHandler.handleErrorMessage(Res.get("popup.warning.mandatoryUpdate.trading"));
+            return;
+        }
+        if (filterPolicyService.isNewTradePaused(TradeKind.of(offer))) {
+            errorMessageHandler.handleErrorMessage(Res.get("popup.warning.newTradesPaused"));
             return;
         }
         if (offer.isBsqSwapOffer() && filterPolicyService.isBsqSwapDisabled()) {
@@ -186,6 +191,10 @@ public class OfferBookService {
                            ErrorMessageHandler errorMessageHandler) {
         if (filterPolicyService.requireUpdateToNewVersionForTrading()) {
             errorMessageHandler.handleErrorMessage(Res.get("popup.warning.mandatoryUpdate.trading"));
+            return;
+        }
+        if (filterPolicyService.isNewTradePaused(TradeKind.of(offerPayloadBase))) {
+            errorMessageHandler.handleErrorMessage(Res.get("popup.warning.newTradesPaused"));
             return;
         }
         if (offerPayloadBase instanceof BsqSwapOfferPayload && filterPolicyService.isBsqSwapDisabled()) {

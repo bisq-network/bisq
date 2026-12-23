@@ -718,7 +718,12 @@ abstract class OfferBookViewModel extends ActivatableViewModel implements DaoSta
         // This code duplicates code in the view at the button column. We need there the different results for
         // display in popups so we cannot replace that with the predicate. Any change need to be applied in both
         // places.
-        return offerBookListItem -> offerFilterService.canTakeOffer(offerBookListItem.getOffer(), false).isValid();
+        return offerBookListItem -> {
+            OfferFilterService.Result result = offerFilterService.canTakeOffer(offerBookListItem.getOffer(), false);
+            // A pause of new trades says nothing about the offer and ends with the answer of the user. With all offers
+            // hidden, the offer book would look empty and no row would tell the reason.
+            return result.isValid() || result == OfferFilterService.Result.NEW_TRADES_PAUSED;
+        };
     }
 
     boolean isOfferBanned(Offer offer) {
