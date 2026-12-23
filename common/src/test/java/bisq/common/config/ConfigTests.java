@@ -30,7 +30,9 @@ import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.emptyString;
 import static org.hamcrest.Matchers.is;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
@@ -439,6 +441,23 @@ public class ConfigTests {
     public void whenIgnorePopupsInDevModeOptionIsSet_thenIgnorePopupsInDevModePropertyReflectsItsValue() {
         assertTrue(new Config().ignorePopupsInDevMode);
         assertFalse(configWithOpts(opt(IGNORE_POPUPS_IN_DEV_MODE, false)).ignorePopupsInDevMode);
+    }
+
+    @Test
+    public void whenOnNoticeOptionIsSet_thenPropertyReflectsItsValue() {
+        assertNull(new Config().onNotice);
+        for (String value : List.of("pause", "accept", "reject", "REJECT")) {
+            assertEquals(value, configWithOpts(opt(ON_NOTICE, value)).onNotice);
+        }
+    }
+
+    @Test
+    public void whenOnNoticeOptionHasAnotherValue_thenConfigExceptionIsThrown() {
+        for (String value : List.of("true", "false", "accepted", "")) {
+            Exception exception = assertThrows(ConfigException.class,
+                    () -> configWithOpts(opt(ON_NOTICE, value)), value);
+            assertTrue(exception.getMessage().contains(ON_NOTICE), exception.getMessage());
+        }
     }
 
     @Test
