@@ -29,8 +29,6 @@ import bisq.common.crypto.KeyRing;
 import bisq.common.crypto.Sig;
 import bisq.common.persistence.PersistenceManager;
 
-import org.bitcoinj.core.ECKey;
-
 import com.google.protobuf.InvalidProtocolBufferException;
 
 import java.security.KeyPair;
@@ -65,6 +63,7 @@ import static bisq.core.notice.NoticeFixtures.TRADE_NOTICE;
 import static bisq.core.notice.NoticeFixtures.UNKNOWN_FIELD;
 import static bisq.core.notice.NoticeFixtures.notice;
 import static bisq.core.notice.NoticeFixtures.otherSignerKey;
+import static bisq.core.notice.NoticeFixtures.sign;
 import static bisq.core.notice.NoticeFixtures.signBytes;
 import static bisq.core.notice.NoticeFixtures.signedNotice;
 import static bisq.core.notice.NoticeFixtures.signerKey;
@@ -193,11 +192,10 @@ public class NoticeServiceTest {
     void ignoresNoticesWhichAreNotValid() {
         start();
 
-        receive(signedNotice(TRADE_NOTICE, NOW, new ECKey()));
+        receive(signedNotice(TRADE_NOTICE, NOW, PgpTestKey.generate()));
         receive(signedNotice(TRADE_NOTICE, NOW, signerKey(NoticeType.NODE)));
         String otherNetwork = Config.baseCurrencyNetwork().isMainnet() ? "BTC_REGTEST" : "BTC_MAINNET";
-        receive(NoticeSigners.sign(new Notice(otherNetwork, NOW, TRADE_NOTICE),
-                signerKey(NoticeType.TRADE).getPrivateKeyAsHex()));
+        receive(sign(new Notice(otherNetwork, NOW, TRADE_NOTICE), signerKey(NoticeType.TRADE)));
         receive(signedNotice(new TradeNotice(List.of("Trader.onion:9999"), List.of()), NOW));
         receive(signBytes(protobuf.Notice.newBuilder().setNetwork("BTC_MAINNET").setDate(NOW).build().toByteArray(),
                 signerKey(NoticeType.TRADE)));
@@ -269,8 +267,7 @@ public class NoticeServiceTest {
     @Test
     void dropsAStoredNoticeWhichIsNotValid() {
         String otherNetwork = Config.baseCurrencyNetwork().isMainnet() ? "BTC_REGTEST" : "BTC_MAINNET";
-        SignedNotice forOtherNetwork = NoticeSigners.sign(new Notice(otherNetwork, NOW, TRADE_NOTICE),
-                signerKey(NoticeType.TRADE).getPrivateKeyAsHex());
+        SignedNotice forOtherNetwork = sign(new Notice(otherNetwork, NOW, TRADE_NOTICE), signerKey(NoticeType.TRADE));
         SignedNotice withInvalidValue = signedNotice(new NodeNotice(List.of("Mediator.onion:9999"), List.of(),
                 List.of(), List.of(), List.of()), NOW);
         SignedNotice unreadable = signBytes(new byte[]{1, 2, 3}, signerKey(NoticeType.SOFTWARE));
@@ -287,8 +284,8 @@ public class NoticeServiceTest {
     void dropsAStoredNoticeWhoseSignerIsNotInTheReleaseAnymore() {
         SignedNotice signedNotice = signedNotice(TRADE_NOTICE, NOW);
         SignedNotice ofOtherType = signedNotice(NODE_NOTICE, NOW);
-        NoticeSigners newSigners = new NoticeSigners(Map.of(NoticeType.TRADE, List.of(toSigner(new ECKey())),
-                NoticeType.NODE, List.of(toSigner(new ECKey()), toSigner(signerKey(NoticeType.TRADE)))));
+        NoticeSigners newSigners = new NoticeSigners(Map.of(NoticeType.TRADE, List.of(toSigner(PgpTestKey.generate())),
+                NoticeType.NODE, List.of(toSigner(PgpTestKey.generate()), toSigner(signerKey(NoticeType.TRADE)))));
 
         NoticeStore noticeStore = restart(newSigners, List.of(signedNotice, ofOtherType));
 
@@ -398,7 +395,7 @@ public class NoticeServiceTest {
     @Test
     void publishesOnlyWhatOtherNodesAccept() {
         assertThrows(IllegalArgumentException.class, () -> publish(
-                signedNotice(TRADE_NOTICE, NOW, new ECKey())));
+                signedNotice(TRADE_NOTICE, NOW, PgpTestKey.generate())));
         assertThrows(IllegalArgumentException.class, () -> publish(
                 signedNotice(TRADE_NOTICE, NOW + 3 * HOUR)));
         assertThrows(IllegalArgumentException.class, () -> publish(
@@ -440,7 +437,7 @@ public class NoticeServiceTest {
 
         getNetworkListener().onAdded(List.of(toEntry(signedNotice(NODE_NOTICE, NOW - 2)),
                 toEntry(signedNotice(NODE_NOTICE, NOW - 1)),
-                toEntry(signedNotice(NODE_NOTICE, NOW, new ECKey()))));
+                toEntry(signedNotice(NODE_NOTICE, NOW, PgpTestKey.generate()))));
 
         assertEquals(List.of(notice(TRADE_NOTICE, newerDate), notice(NODE_NOTICE, NOW - 1)), changes);
     }

@@ -78,18 +78,11 @@ class NoticeTexts {
 
     // The field with the key follows
     static String getSigned(PendingNotice notice) {
-        String date = DisplayUtils.formatDateTime(new Date(notice.date()));
-        return switch (notice.signer()) {
-            case NoticeSigner.PgpKey pgpKey -> Res.get("notice.signedWithPgpKey", date);
-            case NoticeSigner.BitcoinKey bitcoinKey -> Res.get("notice.signedWithBitcoinKey", date);
-        };
+        return Res.get("notice.signedWithPgpKey", DisplayUtils.formatDateTime(new Date(notice.date())));
     }
 
     static String getName(NoticeSigner signer) {
-        return switch (signer) {
-            case NoticeSigner.PgpKey pgpKey -> Res.get("notice.pgpKey", pgpKey.getId());
-            case NoticeSigner.BitcoinKey bitcoinKey -> Res.get("notice.bitcoinKey", bitcoinKey.getId());
-        };
+        return Res.get("notice.pgpKey", signer.getId());
     }
 
     private static Map<NoticeEntry.Kind, List<String>> groupByKind(List<NoticeEntry> entries) {

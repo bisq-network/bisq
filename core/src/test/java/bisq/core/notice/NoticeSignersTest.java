@@ -17,17 +17,11 @@
 
 package bisq.core.notice;
 
-import bisq.core.crypto.LowRSigningKey;
-
-import bisq.common.app.DevEnv;
 import bisq.common.config.BaseCurrencyNetwork;
 import bisq.common.config.Config;
 import bisq.common.crypto.Hash;
 import bisq.common.crypto.PgpPublicKey;
-import bisq.common.util.Base64;
 import bisq.common.util.Hex;
-
-import org.bitcoinj.core.ECKey;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -61,12 +55,11 @@ import static bisq.core.notice.NoticeFixtures.signedNotice;
 import static bisq.core.notice.NoticeFixtures.signerKey;
 import static bisq.core.notice.NoticeFixtures.toSigner;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 
 public class NoticeSignersTest {
-    // The private key of the developer key is in the source code
-    private static final String DEV_PRIV_KEY = "6ac43ea1df2a290c1c8391736aa42e4339c5cb4f110ff0257a13b63211977b7a";
-    private static final NoticeSigner DEV_SIGNER = new NoticeSigner.BitcoinKey(DevEnv.getDevPrivilegePubKeys().get(0));
+    // Its secret key is in the source code, so that developers can sign on the other networks
+    private static final PgpTestKey DEVELOPER_KEY = PgpTestKey.read("/notices/developer-secret-key.asc");
+    private static final String DEVELOPER_KEY_ID = "5559F1C2EB08B1B9F22CF7A4B682233DAB2E96D7";
     private static final List<NoticeContent> CONTENTS = List.of(SOFTWARE_NOTICE, TRADE_NOTICE, NODE_NOTICE);
 
 
@@ -103,7 +96,7 @@ public class NoticeSignersTest {
         NoticeSigners signers = new NoticeSigners(new Config("--useDevPrivilegeKeys=true"));
 
         for (NoticeContent content : CONTENTS) {
-            assertEquals(Optional.empty(), signers.findSigner(NoticeSigners.sign(notice(content, 1), DEV_PRIV_KEY)));
+            assertEquals(Optional.empty(), signers.findSigner(signedNotice(content, 1, DEVELOPER_KEY)));
         }
     }
 
@@ -117,11 +110,15 @@ public class NoticeSignersTest {
 
         for (NoticeContent content : CONTENTS) {
             NoticeType type = content.getType();
-            SignedNotice signedNotice = NoticeSigners.sign(notice(content, 1), DEV_PRIV_KEY);
+            SignedNotice signedNotice = signedNotice(content, 1, DEVELOPER_KEY);
+            List<String> idsWithOption = getIds(signersWithOption, type);
             assertEquals(getIds(mainnetSigners, type), getIds(signers, type));
             assertEquals(Optional.empty(), signers.findSigner(signedNotice));
-            assertEquals(getIds(signers, type).size() + 1, getIds(signersWithOption, type).size());
-            assertEquals(Optional.of(DEV_SIGNER), signersWithOption.findSigner(signedNotice));
+            // The signer window preselects the last key with the option
+            assertEquals(getIds(signers, type), idsWithOption.subList(0, idsWithOption.size() - 1));
+            assertEquals(DEVELOPER_KEY_ID, idsWithOption.get(idsWithOption.size() - 1));
+            assertEquals(Optional.of(DEVELOPER_KEY_ID), signersWithOption.findSigner(signedNotice)
+                    .map(NoticeSigner::getId));
         }
     }
 
@@ -133,8 +130,8 @@ public class NoticeSignersTest {
     @Test
     void findsWhichKeyOfTheTypeHasSigned() {
         for (NoticeContent content : CONTENTS) {
-            ECKey key = signerKey(content.getType());
-            ECKey otherKey = otherSignerKey(content.getType());
+            PgpTestKey key = signerKey(content.getType());
+            PgpTestKey otherKey = otherSignerKey(content.getType());
 
             assertEquals(Optional.of(toSigner(key)), SIGNERS.findSigner(signedNotice(content, 1, key)));
             assertEquals(Optional.of(toSigner(otherKey)), SIGNERS.findSigner(signedNotice(content, 1, otherKey)));
@@ -158,7 +155,7 @@ public class NoticeSignersTest {
         byte[] noticeBytes = signedNotice.getNoticeBytes();
         byte[] signature = signedNotice.getSignature();
 
-        assertEquals(Optional.empty(), SIGNERS.findSigner(signedNotice(TRADE_NOTICE, 1, new ECKey())));
+        assertEquals(Optional.empty(), SIGNERS.findSigner(signedNotice(TRADE_NOTICE, 1, PgpTestKey.generate())));
         assertEquals(Optional.empty(), SIGNERS.findSigner(new SignedNotice(
                 signedNotice(TRADE_NOTICE, 2).getNoticeBytes(), signature)));
         for (int length : List.of(0, 1, signature.length - 1, signature.length + 1)) {
@@ -171,17 +168,11 @@ public class NoticeSignersTest {
     @Test
     void theSignatureCoversTheDomain() {
         byte[] noticeBytes = signedNotice(TRADE_NOTICE, 1).getNoticeBytes();
-        ECKey key = signerKey(NoticeType.TRADE);
-        String withoutDomain = LowRSigningKey.from(key).signMessage(Hex.encode(Hash.getSha256Hash(noticeBytes)));
+        PgpTestKey key = signerKey(NoticeType.TRADE);
+        byte[] withoutDomain = key.sign(Hex.encode(Hash.getSha256Hash(noticeBytes)));
 
-        assertEquals(Optional.empty(), SIGNERS.findSigner(new SignedNotice(noticeBytes, Base64.decode(withoutDomain))));
+        assertEquals(Optional.empty(), SIGNERS.findSigner(new SignedNotice(noticeBytes, withoutDomain)));
         assertEquals(Optional.of(toSigner(key)), SIGNERS.findSigner(signBytes(noticeBytes, key)));
-    }
-
-    @Test
-    void signsOnlyWithAReadableKey() {
-        assertThrows(IllegalArgumentException.class, () -> NoticeSigners.sign(notice(TRADE_NOTICE, 1), "not a key"));
-        assertThrows(IllegalArgumentException.class, () -> NoticeSigners.sign(notice(TRADE_NOTICE, 1), ""));
     }
 
     // The signatures are from GnuPG 2.4.7 with a key created only for them:
@@ -189,7 +180,7 @@ public class NoticeSignersTest {
     // The other one is the same without the domain, over the notice.
     @Test
     void aPgpKeySignsTheTextOfTheNotice() {
-        NoticeSigner pgpKey = new NoticeSigner.PgpKey(new PgpPublicKey(readString("signer.asc")
+        NoticeSigner pgpKey = new NoticeSigner(new PgpPublicKey(readString("signer.asc")
                 .getBytes(StandardCharsets.UTF_8), "D4463D5BEC46494831A7F4608C3ACB52C74C1E7B"));
         NoticeSigners signers = new NoticeSigners(Map.of(NoticeType.SOFTWARE,
                 List.of(toSigner(signerKey(NoticeType.SOFTWARE)), pgpKey)));

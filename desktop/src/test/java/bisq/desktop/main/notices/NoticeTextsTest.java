@@ -127,16 +127,13 @@ class NoticeTextsTest {
     }
 
     @Test
-    void namesTheDateAndTheKindOfTheKeyWhichHasSigned() {
-        NoticeSigner bitcoinKey = new NoticeSigner.BitcoinKey("02ab");
+    void namesTheDateAndTheKeyWhichHasSigned() {
         NoticeSigner pgpKey = new NoticeSigners(new Config()).getSigners(NoticeType.SOFTWARE).get(0);
         String date = DisplayUtils.formatDateTime(new Date(7));
 
-        assertEquals(Res.get("notice.signedWithBitcoinKey", date), NoticeTexts.getSigned(signedWith(bitcoinKey)));
         assertEquals(Res.get("notice.signedWithPgpKey", date), NoticeTexts.getSigned(signedWith(pgpKey)));
         assertTrue(NoticeTexts.getSigned(signedWith(pgpKey)).contains(date));
-        assertEquals(Res.get("notice.bitcoinKey", "02ab"), NoticeTexts.getName(bitcoinKey));
-        assertTrue(NoticeTexts.getName(pgpKey).contains("B8A5D214ADFAA387A14C8BCF02AA2BAE387C8307"));
+        assertEquals(Res.get("notice.pgpKey", "B8A5D214ADFAA387A14C8BCF02AA2BAE387C8307"), NoticeTexts.getName(pgpKey));
     }
 
     private static PendingNotice signedWith(NoticeSigner signer) {

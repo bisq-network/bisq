@@ -849,7 +849,7 @@ message PendingNotice {
     string id = 2;                              // Identifies the notice and its waiting entries in the answer.
     int64 date = 3;                             // The date of the notice, in milliseconds since the epoch.
     repeated PendingNoticeEntry entries = 4;
-    string signer_key = 5;                      // The fingerprint of the PGP key, or the Bitcoin public key in hex.
+    string signer_key = 5;                      // The fingerprint of the PGP key.
 }
 
 message PendingNoticeEntry {

@@ -28,14 +28,15 @@ accepts and holds, and how a notice is published.
 
 ### Signers
 
-4. The release contains a separate list of public keys for each type of notice. A list can contain
-   several keys, and a key can be in several lists. For now, each of the three lists contains the PGP
-   keys with which the releases are signed. The maintainers can add or replace the keys of one type
-   without a change for the others.
+4. The release contains a separate list of PGP public keys for each type of notice. Only PGP keys
+   sign notices. A list can contain several keys, and a key can be in several lists. For now, each
+   of the three lists contains the PGP keys with which the releases are signed. The maintainers can
+   add or replace the keys of one type without a change for the others.
 
    These lists count on every network, so that the signers can practise on a test network.
-5. On the other networks, the developer key can sign every type of notice if the node runs with
-   `--useDevPrivilegeKeys`. Mainnet never accepts the developer key, also not with this option.
+5. On the other networks, a PGP key for developers can sign every type of notice if the node runs
+   with `--useDevPrivilegeKeys`. Its secret key is published with the source code. Mainnet never
+   accepts this key, also not with this option.
 6. A notice is valid if one key of the list for its type has signed it. The type is read from the
    signed bytes. The list of the release alone decides: a node does not consider the expiry date or
    a revocation of a PGP key, and a subkey counts only if the list names it.
@@ -91,11 +92,10 @@ accepts and holds, and how a notice is published.
     has too many entries, and it shows which entries the new notice adds and removes. It does not
     publish a notice which other nodes would refuse, nor such a payment account if the signer adds
     it. It publishes a payment account only as the hash of its data. The signer chooses one of the
-    keys for the type. With a Bitcoin key the window signs the notice. For a PGP key it shows the
-    command which signs the notice, and the signer enters the resulting signature. The window names
-    the key which has created the signature, and it publishes the notice only if the list for the
-    type contains that key and if the signature is for exactly this notice. It never asks for the
-    private key of a PGP key.
+    keys for the type. The window shows the command which signs the notice with that key, and the
+    signer enters the resulting signature. The window names the key which has created the signature,
+    and it publishes the notice only if the list for the type contains that key and if the signature
+    is for exactly this notice. It never asks for a private key.
 16. The node of the signer refuses to publish a notice if the current notice of its type has
     changed since the signer started from it. The window then shows the changes against the new
     current notice. The window asks the signer to confirm if the node holds no notice of the type, or
@@ -106,13 +106,11 @@ accepts and holds, and how a notice is published.
 ## Signed format, version 1
 
 The signer signs the text `bisq-notice-v1:` followed by the lowercase hexadecimal SHA-256 hash of the
-notice bytes:
+notice bytes.
 
-- A PGP key signs the text as a binary document in a detached signature, as `gpg --detach-sign` does.
-  The notice carries this one signature packet without armor. The signature must use SHA-256, SHA-384
-  or SHA-512.
-- A Bitcoin key signs the text as a Bitcoin signed message. The notice carries the 65 bytes of the
-  signature.
+The PGP key signs the text as a binary document in a detached signature, as `gpg --detach-sign` does.
+The notice carries this one signature packet without armor. The signature must use SHA-256, SHA-384
+or SHA-512.
 
 The signed notice does not name its key. A node finds it by verifying the signature with the keys of
 the list for the type. The notice is transferred, persisted and verified as the signed bytes, and no
@@ -133,8 +131,9 @@ node encodes it again. A notice has at most 150 KB and its signature at most 10,
 - Rule 4, key in several lists: the type is in the signed bytes (rule 6), so a signature counts only
   for the type for which it was made.
 - Rule 4, PGP keys: users trust these keys already when they install a release, and their owners keep
-  the private keys outside of Bisq.
-- Rule 5: the private developer key is in the source code.
+  the private keys outside of Bisq. With PGP keys only, Bisq never gets a private key, and nodes
+  verify one kind of signature.
+- Rule 5: anyone can sign with the developer key, as its secret key is in the source code.
 - Rule 6, expiry: a node knows only the expiry date from the time of its release, and it has no way
   to learn about a revocation. A key which must no longer sign leaves the list with a release.
 - Rule 7, addresses: they are compared as text. An entry with another spelling would have no effect,

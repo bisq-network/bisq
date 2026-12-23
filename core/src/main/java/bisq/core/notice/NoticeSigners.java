@@ -17,17 +17,11 @@
 
 package bisq.core.notice;
 
-import bisq.core.crypto.LowRSigningKey;
-
-import bisq.common.app.DevEnv;
 import bisq.common.config.BaseCurrencyNetwork;
 import bisq.common.config.Config;
 import bisq.common.crypto.Hash;
 import bisq.common.crypto.PgpPublicKey;
-import bisq.common.util.Base64;
 import bisq.common.util.Hex;
-
-import org.bitcoinj.core.ECKey;
 
 import com.google.protobuf.InvalidProtocolBufferException;
 
@@ -40,8 +34,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 
-import java.math.BigInteger;
-
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -51,14 +43,16 @@ import java.util.stream.Stream;
 import static com.google.common.base.Preconditions.checkNotNull;
 
 /**
- * The keys which can sign notices. Each type of notice has its own list of keys, and one signature of one of them is
- * enough.
+ * The PGP keys which can sign notices. Each type of notice has its own list of keys, and one signature of one of them
+ * is enough.
  * See docs/specifications/application/signed-notices.md.
  */
 @Singleton
 public class NoticeSigners {
     // Separates the signature from others which the same key creates
     private static final String DOMAIN = "bisq-notice-v1:";
+    // Its secret key is in core/src/test/resources/notices/developer-secret-key.asc
+    private static final String DEVELOPER_KEY = "5559F1C2EB08B1B9F22CF7A4B682233DAB2E96D7";
 
     private final Map<NoticeType, List<NoticeSigner>> signersByType;
 
@@ -75,10 +69,10 @@ public class NoticeSigners {
     @VisibleForTesting
     static Map<NoticeType, List<NoticeSigner>> getSignersByType(BaseCurrencyNetwork network,
                                                                 boolean useDevPrivilegeKeys) {
-        // The private dev key is public, so mainnet never accepts it
+        // The secret key of the developer key is public, so mainnet never accepts it
         List<NoticeSigner> devSigners = network.isMainnet() || !useDevPrivilegeKeys ?
                 List.of() :
-                DevEnv.getDevPrivilegePubKeys().stream().<NoticeSigner>map(NoticeSigner.BitcoinKey::new).toList();
+                pgpKeys("developer", DEVELOPER_KEY);
         Map<NoticeType, List<NoticeSigner>> signersByType = new EnumMap<>(NoticeType.class);
         for (NoticeType type : NoticeType.values()) {
             signersByType.put(type, Stream.concat(getSignersOfRelease(type).stream(), devSigners.stream()).toList());
@@ -112,7 +106,7 @@ public class NoticeSigners {
         String file = "/keys/notices/" + directory + "/" + fingerprint.substring(fingerprint.length() - 8) + ".asc";
         try (InputStream inputStream = NoticeSigners.class.getResourceAsStream(file)) {
             byte[] armoredPublicKey = checkNotNull(inputStream, "%s is missing", file).readAllBytes();
-            return new NoticeSigner.PgpKey(new PgpPublicKey(armoredPublicKey, fingerprint));
+            return new NoticeSigner(new PgpPublicKey(armoredPublicKey, fingerprint));
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }
@@ -156,22 +150,6 @@ public class NoticeSigners {
      */
     public static SignedNotice withPgpSignature(Notice notice, String armoredSignature) {
         return new SignedNotice(toBytes(notice), PgpPublicKey.readSignature(armoredSignature));
-    }
-
-    /**
-     * @param privKeyAsHex a Bitcoin private key
-     * @throws IllegalArgumentException if the key cannot be read
-     */
-    public static SignedNotice sign(Notice notice, String privKeyAsHex) {
-        ECKey key;
-        try {
-            key = ECKey.fromPrivate(new BigInteger(1, Hex.decode(privKeyAsHex)));
-        } catch (RuntimeException e) {
-            throw new IllegalArgumentException("The private key cannot be read", e);
-        }
-        byte[] noticeBytes = toBytes(notice);
-        String signature = LowRSigningKey.from(key).signMessage(getTextToSign(noticeBytes));
-        return new SignedNotice(noticeBytes, Base64.decode(signature));
     }
 
     private static String getTextToSign(byte[] noticeBytes) {

@@ -18,64 +18,24 @@
 package bisq.core.notice;
 
 import bisq.common.crypto.PgpPublicKey;
-import bisq.common.util.Base64;
-import bisq.common.util.Hex;
-
-import org.bitcoinj.core.ECKey;
 
 import java.nio.charset.StandardCharsets;
 
-import java.security.SignatureException;
-
 /**
- * A public key which can sign notices.
+ * A PGP key which can sign notices. Its owner signs with a PGP program, so Bisq never gets the private key.
  */
-public sealed interface NoticeSigner {
+public record NoticeSigner(PgpPublicKey publicKey) {
     /**
-     * @return what users and signers compare: the fingerprint of a PGP key, or a Bitcoin public key in hex
+     * @return the fingerprint, which users and signers compare
      */
-    String getId();
+    public String getId() {
+        return publicKey.getFingerprint();
+    }
 
     /**
      * @param signature can come from anyone and contain anything
      */
-    boolean hasSigned(String text, byte[] signature);
-
-    /**
-     * Its owner signs with a PGP program, so Bisq never gets the private key.
-     */
-    record PgpKey(PgpPublicKey publicKey) implements NoticeSigner {
-        @Override
-        public String getId() {
-            return publicKey.getFingerprint();
-        }
-
-        @Override
-        public boolean hasSigned(String text, byte[] signature) {
-            return publicKey.hasSigned(text.getBytes(StandardCharsets.UTF_8), signature);
-        }
-    }
-
-    record BitcoinKey(String publicKeyAsHex) implements NoticeSigner {
-        private static final int SIGNATURE_LENGTH = 65;
-
-        @Override
-        public String getId() {
-            return publicKeyAsHex;
-        }
-
-        @Override
-        public boolean hasSigned(String text, byte[] signature) {
-            // The verification would ignore further bytes
-            if (signature.length != SIGNATURE_LENGTH) {
-                return false;
-            }
-            try {
-                ECKey.fromPublicOnly(Hex.decode(publicKeyAsHex)).verifyMessage(text, Base64.encode(signature));
-                return true;
-            } catch (SignatureException | RuntimeException e) {
-                return false;
-            }
-        }
+    public boolean hasSigned(String text, byte[] signature) {
+        return publicKey.hasSigned(text.getBytes(StandardCharsets.UTF_8), signature);
     }
 }

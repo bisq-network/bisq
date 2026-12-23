@@ -26,8 +26,11 @@ import bisq.core.notice.NoticeDecisionService;
 import bisq.core.notice.NoticeEntry;
 import bisq.core.notice.NoticeService;
 import bisq.core.notice.NoticeSigner;
+import bisq.core.notice.NoticeSigners;
 import bisq.core.notice.NoticeType;
 import bisq.core.notice.PendingNotice;
+
+import bisq.common.config.Config;
 
 import java.util.List;
 import java.util.Optional;
@@ -49,7 +52,7 @@ class CoreNoticesServiceTest {
     private static final long DATE = 1_800_000_000_000L;
     private static final NoticeEntry TRADE_STOP = new NoticeEntry(NoticeEntry.Kind.TRADE_BELOW_VERSION, "9.9.9");
     private static final NoticeEntry TRADER = new NoticeEntry(NoticeEntry.Kind.TRADER, "trader.onion:9999");
-    private static final NoticeSigner SIGNER = new NoticeSigner.BitcoinKey("02ab");
+    private static final NoticeSigner SIGNER = new NoticeSigners(new Config()).getSigners(NoticeType.SOFTWARE).get(0);
 
     private final NoticeService noticeService = mock(NoticeService.class);
     private final NoticeDecisionService noticeDecisionService = mock(NoticeDecisionService.class);

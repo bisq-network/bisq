@@ -39,7 +39,6 @@ import bisq.core.notice.NoticeSigners;
 import bisq.core.notice.NoticeType;
 import bisq.core.notice.SignedNotice;
 
-import bisq.common.app.DevEnv;
 import bisq.common.config.Config;
 import bisq.common.util.Tuple3;
 
@@ -56,7 +55,6 @@ import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextArea;
-import javafx.scene.control.TextField;
 import javafx.scene.control.TextInputControl;
 import javafx.scene.input.KeyCode;
 import javafx.scene.layout.GridPane;
@@ -95,7 +93,6 @@ public class NoticeSignerWindow extends Overlay<NoticeSignerWindow> {
     private NoticeDraft draft;
     private ComboBox<NoticeSigner> signerComboBox;
     private Region signerBox, pgpBox;
-    private TextField privateKeyTextField;
     private TextFieldWithCopyIcon pgpCommandTextField;
     private TextArea pgpSignatureTextArea;
     private Label signatureLabel;
@@ -193,15 +190,6 @@ public class NoticeSignerWindow extends Overlay<NoticeSignerWindow> {
         signerComboBox.getSelectionModel().selectedItemProperty()
                 .addListener((observable, oldValue, newValue) -> updateSigning());
 
-        InputTextField textField = new InputTextField();
-        textField.setLabelFloat(true);
-        textField.setPromptText(Res.get("noticeSigner.privateKey"));
-        VBox.setMargin(textField, new Insets(Layout.FLOATING_LABEL_DISTANCE, 0, 0, 0));
-        if (useDevPrivilegeKeys) {
-            textField.setText(DevEnv.getDEV_PRIVILEGE_PRIV_KEY());
-        }
-        privateKeyTextField = textField;
-
         pgpCommandTextField = new TextFieldWithCopyIcon();
         pgpSignatureTextArea = new BisqTextArea();
         pgpSignatureTextArea.setPrefHeight(80);
@@ -210,7 +198,7 @@ public class NoticeSignerWindow extends Overlay<NoticeSignerWindow> {
                 FormBuilder.getTopLabelWithVBox(Res.get("noticeSigner.pgp.command"), pgpCommandTextField).second,
                 FormBuilder.getTopLabelWithVBox(Res.get("noticeSigner.pgp.signature"), pgpSignatureTextArea).second);
 
-        content.getChildren().addAll(signerBox, privateKeyTextField, pgpBox);
+        content.getChildren().addAll(signerBox, pgpBox);
         signatureLabel = addLabel();
     }
 
@@ -310,13 +298,11 @@ public class NoticeSignerWindow extends Overlay<NoticeSignerWindow> {
     private void updateSigning() {
         Optional<Notice> notice = draft.getNotice();
         NoticeSigner signer = signerComboBox.getSelectionModel().getSelectedItem();
-        boolean isPgpKey = signer instanceof NoticeSigner.PgpKey;
         setShown(signerBox, signer != null);
-        setShown(privateKeyTextField, signer != null && !isPgpKey);
-        setShown(pgpBox, isPgpKey);
-        if (!isPgpKey) {
-            signatureLabel.setText(signer == null ? Res.get("noticeSigner.noSigner") : "");
-            publishButton.setDisable(signer == null || notice.isEmpty());
+        setShown(pgpBox, signer != null);
+        if (signer == null) {
+            signatureLabel.setText(Res.get("noticeSigner.noSigner"));
+            publishButton.setDisable(true);
             return;
         }
 
@@ -344,7 +330,7 @@ public class NoticeSignerWindow extends Overlay<NoticeSignerWindow> {
     private void signAndPublish() {
         Optional<SignedNotice> signedNotice = sign();
         if (signedNotice.isEmpty()) {
-            warn(Res.get("shared.invalidKey"));
+            warn(Res.get("noticeSigner.pgp.invalid"));
             return;
         }
         draft.getWarning().ifPresentOrElse(warning -> new Popup()
@@ -361,10 +347,7 @@ public class NoticeSignerWindow extends Overlay<NoticeSignerWindow> {
     private Optional<SignedNotice> sign() {
         Notice notice = draft.getNotice().orElseThrow();
         try {
-            boolean isPgpKey = signerComboBox.getSelectionModel().getSelectedItem() instanceof NoticeSigner.PgpKey;
-            SignedNotice signedNotice = isPgpKey ?
-                    NoticeSigners.withPgpSignature(notice, pgpSignatureTextArea.getText()) :
-                    NoticeSigners.sign(notice, privateKeyTextField.getText().trim());
+            SignedNotice signedNotice = NoticeSigners.withPgpSignature(notice, pgpSignatureTextArea.getText());
             return noticeSigners.findSigner(signedNotice).map(signer -> signedNotice);
         } catch (IllegalArgumentException e) {
             return Optional.empty();

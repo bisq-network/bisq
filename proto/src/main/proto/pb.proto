@@ -811,8 +811,8 @@ message SignedNotice {
     // add fields which this version still verifies and relays. Never remove or reserve a field of Notice or of the
     // messages in it: signers would take it for a field of a later version and could not replace the notice.
     bytes notice_bytes = 1;
-    // Of a key which can sign notices of this type: one binary PGP signature packet, or the 65 bytes of a Bitcoin signed
-    // message. Nodes find the key with the signature.
+    // One binary PGP signature packet of a key which can sign notices of this type. Nodes find the key with the
+    // signature.
     bytes signature = 2;
 }
 

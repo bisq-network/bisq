@@ -30,12 +30,14 @@ import bisq.core.notice.AwayChoice;
 import bisq.core.notice.NoticeDecisionService;
 import bisq.core.notice.NoticeEntry;
 import bisq.core.notice.NoticeSigner;
+import bisq.core.notice.NoticeSigners;
 import bisq.core.notice.NoticeType;
 import bisq.core.notice.PendingNotice;
 import bisq.core.offer.OpenOffer;
 import bisq.core.offer.OpenOfferManager;
 
 import bisq.common.UserThread;
+import bisq.common.config.Config;
 
 import javafx.beans.property.SimpleBooleanProperty;
 
@@ -71,7 +73,7 @@ class NoticePresentationTest {
     private static final NoticeEntry TRADE_STOP = new NoticeEntry(NoticeEntry.Kind.TRADE_BELOW_VERSION, "9.9.9");
     private static final NoticeEntry DAO_STOP = new NoticeEntry(NoticeEntry.Kind.DAO, "");
     private static final NoticeEntry TRADER = new NoticeEntry(NoticeEntry.Kind.TRADER, "trader.onion:9999");
-    private static final NoticeSigner SIGNER = new NoticeSigner.BitcoinKey("02ab");
+    private static final NoticeSigner SIGNER = new NoticeSigners(new Config()).getSigners(NoticeType.SOFTWARE).get(0);
     private static final PendingNotice SOFTWARE_NOTICE = new PendingNotice(NoticeType.SOFTWARE, "software", 1, SIGNER,
             List.of(TRADE_STOP));
     private static final PendingNotice TRADE_NOTICE = new PendingNotice(NoticeType.TRADE, "trade", 2, SIGNER,

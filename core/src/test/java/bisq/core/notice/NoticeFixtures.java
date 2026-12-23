@@ -17,16 +17,12 @@
 
 package bisq.core.notice;
 
-import bisq.core.crypto.LowRSigningKey;
 import bisq.core.filter.PaymentAccountFilter;
 import bisq.core.filter.PaymentAccountFilterMatcher;
 
 import bisq.common.config.Config;
 import bisq.common.crypto.Hash;
-import bisq.common.util.Base64;
 import bisq.common.util.Hex;
-
-import org.bitcoinj.core.ECKey;
 
 import com.google.protobuf.UnknownFieldSet;
 
@@ -36,8 +32,8 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 public class NoticeFixtures {
-    private static final Map<NoticeType, List<ECKey>> KEYS_BY_TYPE = Stream.of(NoticeType.values())
-            .collect(Collectors.toMap(type -> type, type -> List.of(new ECKey(), new ECKey())));
+    private static final Map<NoticeType, List<PgpTestKey>> KEYS_BY_TYPE = Stream.of(NoticeType.values())
+            .collect(Collectors.toMap(type -> type, type -> List.of(PgpTestKey.generate(), PgpTestKey.generate())));
     public static final NoticeSigners SIGNERS = new NoticeSigners(KEYS_BY_TYPE.entrySet().stream()
             .collect(Collectors.toMap(Map.Entry::getKey,
                     entry -> entry.getValue().stream().map(NoticeFixtures::toSigner).toList())));
@@ -56,16 +52,16 @@ public class NoticeFixtures {
             .build();
 
     // The first of the two keys which can sign notices of the type
-    public static ECKey signerKey(NoticeType type) {
+    public static PgpTestKey signerKey(NoticeType type) {
         return KEYS_BY_TYPE.get(type).get(0);
     }
 
-    public static ECKey otherSignerKey(NoticeType type) {
+    public static PgpTestKey otherSignerKey(NoticeType type) {
         return KEYS_BY_TYPE.get(type).get(1);
     }
 
-    public static NoticeSigner toSigner(ECKey key) {
-        return new NoticeSigner.BitcoinKey(key.getPublicKeyAsHex());
+    public static NoticeSigner toSigner(PgpTestKey key) {
+        return key.toSigner();
     }
 
     public static PaymentAccountFilter accountFilter(String iban) {
@@ -81,13 +77,17 @@ public class NoticeFixtures {
         return signedNotice(content, date, signerKey(content.getType()));
     }
 
-    public static SignedNotice signedNotice(NoticeContent content, long date, ECKey key) {
-        return NoticeSigners.sign(notice(content, date), key.getPrivateKeyAsHex());
+    public static SignedNotice signedNotice(NoticeContent content, long date, PgpTestKey key) {
+        return sign(notice(content, date), key);
+    }
+
+    // As the signer does with the command and the window
+    public static SignedNotice sign(Notice notice, PgpTestKey key) {
+        return NoticeSigners.withPgpSignature(notice, key.signArmored(NoticeSigners.getTextToSign(notice)));
     }
 
     // Signs the bytes as they are, like a version which knows more fields would
-    static SignedNotice signBytes(byte[] noticeBytes, ECKey key) {
-        String message = "bisq-notice-v1:" + Hex.encode(Hash.getSha256Hash(noticeBytes));
-        return new SignedNotice(noticeBytes, Base64.decode(LowRSigningKey.from(key).signMessage(message)));
+    static SignedNotice signBytes(byte[] noticeBytes, PgpTestKey key) {
+        return new SignedNotice(noticeBytes, key.sign("bisq-notice-v1:" + Hex.encode(Hash.getSha256Hash(noticeBytes))));
     }
 }

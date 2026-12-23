@@ -21,9 +21,11 @@ import bisq.core.api.CoreApi;
 import bisq.core.api.model.NoticeStatus;
 import bisq.core.notice.AwayChoice;
 import bisq.core.notice.NoticeEntry;
-import bisq.core.notice.NoticeSigner;
+import bisq.core.notice.NoticeSigners;
 import bisq.core.notice.NoticeType;
 import bisq.core.notice.PendingNotice;
+
+import bisq.common.config.Config;
 
 import bisq.proto.grpc.AnswerNoticeReply;
 import bisq.proto.grpc.AnswerNoticeRequest;
@@ -57,7 +59,8 @@ class GrpcNoticesServiceTest {
     void theReplyLeavesOutTheChoicesWhichAreNotMade() {
         NoticeEntry daoStop = new NoticeEntry(NoticeEntry.Kind.DAO_BELOW_VERSION, "9.9.9");
         GetNoticesReply reply = GrpcNoticesService.toReply(new NoticeStatus(
-                List.of(new PendingNotice(NoticeType.SOFTWARE, "notice-id", 7, new NoticeSigner.BitcoinKey("02ab"),
+                List.of(new PendingNotice(NoticeType.SOFTWARE, "notice-id", 7,
+                        new NoticeSigners(new Config()).getSigners(NoticeType.SOFTWARE).get(0),
                         List.of(new NoticeEntry(NoticeEntry.Kind.TRADE_BELOW_VERSION, "9.9.9"), daoStop))),
                 List.of(daoStop),
                 Optional.empty(),
@@ -74,7 +77,7 @@ class GrpcNoticesServiceTest {
         assertEquals("SOFTWARE", reply.getPendingNotices(0).getType());
         assertEquals("notice-id", reply.getPendingNotices(0).getId());
         assertEquals(7, reply.getPendingNotices(0).getDate());
-        assertEquals("02ab", reply.getPendingNotices(0).getSignerKey());
+        assertEquals("B8A5D214ADFAA387A14C8BCF02AA2BAE387C8307", reply.getPendingNotices(0).getSignerKey());
         assertEquals("TRADE_BELOW_VERSION", reply.getPendingNotices(0).getEntries(0).getKind());
         assertEquals("9.9.9", reply.getPendingNotices(0).getEntries(0).getValue());
         assertFalse(reply.getPendingNotices(0).getEntries(0).getStopGoesOn());
