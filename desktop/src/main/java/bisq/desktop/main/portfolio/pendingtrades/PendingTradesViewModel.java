@@ -420,13 +420,13 @@ public class PendingTradesViewModel extends ActivatableWithDataModel<PendingTrad
     }
 
     private static boolean lacksDepositBroadcastEvidence(Trade trade) {
-        // The seller publishes the deposit tx himself, so his step 1 implies a broadcast. The
-        // buyer applies it from a message which the seller sends before publishing (fiat
-        // publication even waits for its delivery), so positive evidence is needed: either the
-        // wallet saw the network relay the tx before the message arrived (the confidence
-        // listener stops updating the state afterwards), or broadcast peers were seen on the
-        // committed tx. That evidence is persisted with the wallet but wiped by an SPV
-        // resync; without evidence no verdict is derived.
+        // The seller reaches step 1 once he has published the deposit tx or his wallet has seen it
+        // in the network, so his step 1 implies a broadcast. The buyer applies it from a message
+        // which the seller sends before publishing (fiat publication even waits for its delivery),
+        // so positive evidence is needed: either the wallet saw the network relay the tx before the
+        // message arrived (the confidence listener stops updating the state afterwards), or
+        // broadcast peers were seen on the committed tx. That evidence is persisted with the wallet
+        // but wiped by an SPV resync; without evidence no verdict is derived.
         // See docs/specifications/trade/deposit-transaction-liveness.md.
         if (!(trade instanceof BuyerTrade)) {
             return false;

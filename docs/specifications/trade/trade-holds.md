@@ -69,11 +69,13 @@ continues. What stops new trades is defined in
      currency or payment method does not hold it either.
    - A payout which the peer publishes is processed, by rule 5.
 7. The trade shows the reason of the hold, and asks a buyer who has not reported the payment not to
-   send it. During the hold, neither the application nor a paired phone notifies the buyer that the
-   payment is due. If the deposit has confirmed meanwhile, or the hold has closed an open
-   notification or popup of the application, the buyer is notified once the hold has ended, unless a
-   dispute has been opened: the payout can then go another way. The API refuses to confirm a payment
-   with this reason and names the hold in the data of the trade.
+   send it. Before the deposit is published, the desktop application has no step of the trade to
+   show. The user then sees the hold in the details of the trade, and a seller whose deposit waits
+   sees the reason as the error of the trade. During the hold, neither the application nor a paired
+   phone notifies the buyer that the payment is due. If the deposit has confirmed meanwhile, or the
+   hold has closed an open notification or popup of the application, the buyer is notified once the
+   hold has ended, unless a dispute has been opened: the payout can then go another way. The API
+   refuses to confirm a payment with this reason and names the hold in the data of the trade.
 
 ### How a trade continues
 
@@ -117,14 +119,13 @@ continues. What stops new trades is defined in
 - Rule 1: a security problem can also concern the later steps of a trade, and the payout is the step
   which cannot be undone.
 - Rule 3, take offer process: the peer waits for the answer only until its own timeout.
-- Rule 3, deposit: the buyer has got the complete deposit transaction before the seller publishes it
-  and can publish it on its own. The seller of a fiat trade waits for the payment account of the
-  buyer anyway, so holding the deposit back usually keeps the bitcoin of both traders free. The
-  seller of an altcoin trade publishes it right after sending it, without a step in between which
-  could wait.
-- Rule 5, deposit: the buyer can publish it at any time, and its wallet does so at the next start. The
-  bitcoin of the seller is locked then, and the messages of the peer and a dispute need the trade
-  among the open trades.
+- Rule 3, deposit: the seller of a fiat trade waits for the payment account of the buyer anyway, so
+  it can also wait for the end of a hold. This keeps the bitcoin of both traders free only until the
+  buyer publishes the deposit, see rule 5. The seller of an altcoin trade publishes it right after
+  sending it, without a step in between which could wait.
+- Rule 5, deposit: the buyer has got the complete transaction before the seller publishes it. It can
+  publish it at any time, and its wallet does so at the next start. The bitcoin of the seller is
+  locked then, and the messages of the peer and a dispute need the trade among the open trades.
 - Rule 5, signatures: the ID of a transaction does not cover them, and an unconfirmed transaction is
   only what a peer relayed, see [`payout-seen-in-network.md`](payout-seen-in-network.md). If the seller
   took one which can never be mined for the deposit, it would not publish its own.
