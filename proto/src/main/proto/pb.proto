@@ -1752,6 +1752,13 @@ message Tradable {
     }
 }
 
+// A time during which the node took no own step of the trade. Only stored locally.
+message TradeHoldPeriod {
+    string reason = 1;
+    int64 started_at = 2;
+    int64 ended_at = 3; // 0 while it lasts
+}
+
 message Trade {
     enum State {
         PB_ERROR_STATE = 0;
@@ -1863,6 +1870,7 @@ message Trade {
     string asset_tx_proof_result = 38; // name of AssetTxProofResult enum
     string uid = 39;
     int64 sellerConfirmedPaymentReceiptDate = 40;
+    repeated TradeHoldPeriod hold_periods = 41;
 }
 
 message BuyerAsMakerTrade {

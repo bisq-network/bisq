@@ -48,6 +48,7 @@ import org.mockito.ArgumentCaptor;
 import org.junit.jupiter.api.Test;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -62,18 +63,9 @@ class TradeManagerHoldTest {
     @SuppressWarnings("unchecked")
     void eachOpenTradeLearnsAboutAChangeOfThePolicy() {
         FilterPolicyService filterPolicyService = mock(FilterPolicyService.class);
-        Provider provider = mock(Provider.class);
-        when(provider.getFilterPolicyService()).thenReturn(filterPolicyService);
         P2PService p2PService = mock(P2PService.class);
         when(p2PService.isBootstrapped()).thenReturn(true);
-        TradeManager tradeManager = spy(new TradeManager(mock(User.class), mock(KeyRing.class),
-                mock(BtcWalletService.class), mock(BsqWalletService.class), mock(OpenOfferManager.class),
-                mock(OfferFilterService.class), mock(ClosedTradableManager.class), mock(BsqSwapTradeManager.class),
-                mock(FailedTradesManager.class), p2PService, mock(PriceFeedService.class),
-                mock(DelayedPayoutTxReceiverService.class), mock(TradeStatisticsManager.class), mock(TradeUtil.class),
-                mock(MediatorManager.class), provider, mock(ClockWatcher.class), mock(PersistenceManager.class),
-                mock(ReferralIdService.class), mock(CorePersistenceProtoResolver.class),
-                mock(DumpDelayedPayoutTx.class), false));
+        TradeManager tradeManager = newTradeManager(filterPolicyService, p2PService);
         DisputeProtocol failingProtocol = addTrade(tradeManager, "failing");
         DisputeProtocol protocol = addTrade(tradeManager, "other");
         doThrow(new IllegalStateException("test")).when(failingProtocol).onPolicyChanged();
@@ -90,6 +82,38 @@ class TradeManagerHoldTest {
 
         verify(failingProtocol).onPolicyChanged();
         verify(protocol).onPolicyChanged();
+    }
+
+    // The record of a hold must not go on while the node does not follow the trade
+    @Test
+    void theRecordOfAHoldEndsWhenTheTradeLeavesTheOpenTrades() {
+        TradeManager tradeManager = newTradeManager(mock(FilterPolicyService.class), mock(P2PService.class));
+        Trade failed = mock(Trade.class);
+        Trade completed = mock(Trade.class);
+
+        tradeManager.onMoveInvalidTradeToFailedTrades(failed);
+        verify(failed).endHoldPeriod(anyLong());
+
+        tradeManager.onTradeCompleted(completed);
+        verify(completed).endHoldPeriod(anyLong());
+
+        when(failed.isInitialized()).thenReturn(true);
+        verify(failed, never()).recordHold(anyLong());
+        tradeManager.addTradeToPendingTrades(failed);
+        verify(failed).recordHold(anyLong());
+    }
+
+    private static TradeManager newTradeManager(FilterPolicyService filterPolicyService, P2PService p2PService) {
+        Provider provider = mock(Provider.class);
+        when(provider.getFilterPolicyService()).thenReturn(filterPolicyService);
+        return spy(new TradeManager(mock(User.class), mock(KeyRing.class),
+                mock(BtcWalletService.class), mock(BsqWalletService.class), mock(OpenOfferManager.class),
+                mock(OfferFilterService.class), mock(ClosedTradableManager.class), mock(BsqSwapTradeManager.class),
+                mock(FailedTradesManager.class), p2PService, mock(PriceFeedService.class),
+                mock(DelayedPayoutTxReceiverService.class), mock(TradeStatisticsManager.class), mock(TradeUtil.class),
+                mock(MediatorManager.class), provider, mock(ClockWatcher.class), mock(PersistenceManager.class),
+                mock(ReferralIdService.class), mock(CorePersistenceProtoResolver.class),
+                mock(DumpDelayedPayoutTx.class), false));
     }
 
     private static DisputeProtocol addTrade(TradeManager tradeManager, String id) {

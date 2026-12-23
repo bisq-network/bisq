@@ -112,7 +112,7 @@ public class DisputeProtocol extends TradeProtocol {
     @Override
     protected void onInitialized() {
         super.onInitialized();
-        TradeHold.updateError(trade);
+        updateHold();
         processModel.applyPaymentAccount(trade);
 
         // A trader who has accepted the mediation result also detects the peer's payout in the wallet, as the
@@ -132,7 +132,7 @@ public class DisputeProtocol extends TradeProtocol {
 
     // Called when a ban, a notice or a decision about notices has changed
     public void onPolicyChanged() {
-        TradeHold.updateError(trade);
+        updateHold();
         if (isMediatedPayoutHeld && trade.getHoldOfMediatedPayout().isEmpty()) {
             isMediatedPayoutHeld = false;
             maybeFinalizeMediatedPayout();
@@ -150,6 +150,14 @@ public class DisputeProtocol extends TradeProtocol {
             handler.run();
         } else {
             runResumableSteps();
+        }
+    }
+
+    // Also called when the node learns something about the peer which a ban can concern
+    protected void updateHold() {
+        TradeHold.updateError(trade);
+        if (trade.recordHold(System.currentTimeMillis())) {
+            processModel.getTradeManager().requestPersistence();
         }
     }
 

@@ -880,6 +880,7 @@ public class TradeManager implements PersistedDataHost, DecryptedDirectMessageLi
     // If trade was completed (closed without fault but might be closed by a dispute) we move it to the closed trades
     public void onTradeCompleted(Trade trade) {
         removeTrade(trade);
+        trade.endHoldPeriod(System.currentTimeMillis());
         closedTradableManager.add(trade);
 
         // TODO The address entry should have been removed already. Check and if its the case remove that.
@@ -963,6 +964,7 @@ public class TradeManager implements PersistedDataHost, DecryptedDirectMessageLi
     // we move the trade to failedTradesManager
     public void onMoveInvalidTradeToFailedTrades(Trade trade) {
         removeTrade(trade);
+        trade.endHoldPeriod(System.currentTimeMillis());
         failedTradesManager.add(trade);
     }
 
@@ -970,6 +972,7 @@ public class TradeManager implements PersistedDataHost, DecryptedDirectMessageLi
         if (!trade.isInitialized()) {
             initPersistedTrade(trade);
         }
+        trade.recordHold(System.currentTimeMillis());
         addTrade(trade);
     }
 

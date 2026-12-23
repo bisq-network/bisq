@@ -100,6 +100,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -233,6 +234,28 @@ class TradeHoldProtocolTest {
         when(trade.getErrorMessage()).thenReturn("Timeout reached.");
         protocol.onPolicyChanged();
         verify(trade, times(2)).setErrorMessage(any());
+    }
+
+    @Test
+    void theHoldIsRecordedAtTheStartAndAtEachChange() {
+        createProtocol(Role.SELLER_AS_MAKER, Trade.State.TAKER_PUBLISHED_TAKER_FEE_TX);
+        protocol.onInitialized();
+        verify(trade).recordHold(anyLong());
+        verify(processModel.getTradeManager(), never()).requestPersistence();
+
+        when(trade.recordHold(anyLong())).thenReturn(true);
+        protocol.onPolicyChanged();
+        verify(processModel.getTradeManager()).requestPersistence();
+    }
+
+    // The payment account of the buyer can be banned already when the seller gets it
+    @Test
+    void theHoldIsRecordedOnceTheSellerKnowsTheAccountOfTheBuyer() {
+        createProtocol(Role.SELLER_AS_MAKER, Trade.State.TAKER_PUBLISHED_TAKER_FEE_TX);
+
+        receive(mockMessage(ShareBuyerPaymentAccountMessage.class));
+
+        verify(trade).recordHold(anyLong());
     }
 
     @Test
