@@ -24,6 +24,7 @@ import bisq.core.notice.NoticeEntry;
 import bisq.core.notice.NoticeSigners;
 import bisq.core.notice.NoticeType;
 import bisq.core.notice.PendingNotice;
+import bisq.core.offer.TradeKind;
 
 import bisq.common.config.Config;
 
@@ -39,8 +40,10 @@ import io.grpc.Status;
 import io.grpc.StatusRuntimeException;
 import io.grpc.stub.StreamObserver;
 
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 
@@ -65,11 +68,11 @@ class GrpcNoticesServiceTest {
                 List.of(daoStop),
                 Optional.empty(),
                 Optional.empty(),
-                true));
+                EnumSet.of(TradeKind.XMR, TradeKind.BSQ_SWAP)));
 
         assertFalse(reply.hasBanListAccepted());
         assertEquals("", reply.getArrivalChoice());
-        assertTrue(reply.getNewTradesPaused());
+        assertEquals(List.of("BSQ_SWAP", "XMR"), reply.getPausedTradesList());
         assertEquals("SOFTWARE", reply.getPendingNotices(0).getType());
         assertEquals("notice-id", reply.getPendingNotices(0).getId());
         assertEquals(7, reply.getPendingNotices(0).getDate());
@@ -81,7 +84,7 @@ class GrpcNoticesServiceTest {
         assertTrue(reply.getPendingNotices(0).getEntries(1).getStopGoesOn());
 
         assertEquals("PAUSE", GrpcNoticesService.toReply(new NoticeStatus(List.of(), List.of(), Optional.of(true),
-                Optional.of(ArrivalChoice.PAUSE), false)).getArrivalChoice());
+                Optional.of(ArrivalChoice.PAUSE), Set.of())).getArrivalChoice());
     }
 
     // An absent value must not count as a rejection

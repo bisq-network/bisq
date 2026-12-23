@@ -18,8 +18,10 @@
 package bisq.core.notice;
 
 import bisq.core.filter.PaymentAccountFilter;
+import bisq.core.offer.TradeKind;
 
 import java.util.List;
+import java.util.Set;
 
 /**
  * Which entries of the notices the node follows, as the user has decided.
@@ -33,8 +35,8 @@ public interface NoticePolicy {
         }
 
         @Override
-        public boolean isNewTradePaused() {
-            return false;
+        public Set<TradeKind> getPausedTrades() {
+            return Set.of();
         }
 
         @Override
@@ -54,7 +56,8 @@ public interface NoticePolicy {
 
     boolean isBanListApplied();
 
-    boolean isNewTradePaused();
+    // Of the entries which wait for an answer
+    Set<TradeKind> getPausedTrades();
 
     List<String> getAppliedValues(NoticeEntry.Kind kind);
 

@@ -30,6 +30,7 @@ import bisq.desktop.util.GUIUtil;
 import bisq.core.offer.OfferDirection;
 import bisq.core.offer.OfferPayloadBase;
 import bisq.core.offer.OpenOfferManager;
+import bisq.core.offer.TradeKind;
 import bisq.core.offer.bsq_swap.BsqSwapOfferPayload;
 
 public class PortfolioUtil {
@@ -39,7 +40,7 @@ public class PortfolioUtil {
                                       OfferPayloadBase offerPayload) {
         boolean isBsqSwap = offerPayload instanceof BsqSwapOfferPayload;
         if (!GUIUtil.isDaoStateReadyAndInSyncOrShowPopup() ||
-                !GUIUtil.canStartNewTradeOrShowPopup(openOfferManager, isBsqSwap)) {
+                !GUIUtil.canStartNewTradeOrShowPopup(openOfferManager, TradeKind.of(offerPayload))) {
             return;
         }
 

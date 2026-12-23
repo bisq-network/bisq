@@ -26,6 +26,7 @@ import bisq.core.locale.Res;
 import bisq.core.offer.OfferDirection;
 import bisq.core.offer.OfferFilterService;
 import bisq.core.offer.OpenOfferManager;
+import bisq.core.offer.TradeKind;
 import bisq.core.payment.PaymentAccount;
 import bisq.core.payment.payload.PaymentMethod;
 import bisq.core.provider.price.PriceFeedService;
@@ -214,7 +215,7 @@ public class BsqOfferBookViewModelTest {
     // The create button starts a BSQ swap offer unless the user has selected another payment method
     @Test
     public void aStopOfBsqSwapsConcernsOnlyTheCreationOfABsqSwapOffer() {
-        when(openOfferManager.getNewTradeStopReason(true)).thenReturn(Optional.of("stopped"));
+        when(openOfferManager.getNewTradeStopReason(TradeKind.BSQ_SWAP)).thenReturn(Optional.of("stopped"));
         Optional<String> reasonWithOtherWay =
                 Optional.of("stopped\n\n" + Res.get("offerbook.bsq.useOtherPaymentMethod"));
         BsqOfferBookViewModel model = activatedModel(bsqStatisticAt(AVERAGE_PRICE));
@@ -227,7 +228,7 @@ public class BsqOfferBookViewModelTest {
         assertEquals(reasonWithOtherWay, model.getNewTradeStopReason());
 
         // A stop of all new trades leaves no other way
-        when(openOfferManager.getNewTradeStopReason(false)).thenReturn(Optional.of("stopped"));
+        when(openOfferManager.getNewTradeStopReason(TradeKind.OTHER)).thenReturn(Optional.of("stopped"));
         assertEquals(Optional.of("stopped"), model.getNewTradeStopReason());
     }
 

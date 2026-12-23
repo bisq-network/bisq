@@ -25,11 +25,13 @@ import bisq.core.locale.Res;
 import bisq.core.notice.NoticeEntry;
 import bisq.core.notice.NoticeType;
 import bisq.core.notice.PendingNotice;
+import bisq.core.offer.TradeKind;
 
 import javafx.scene.control.TextArea;
 import javafx.scene.control.ToggleGroup;
 
 import java.util.List;
+import java.util.Set;
 import java.util.function.Consumer;
 
 import javax.annotation.Nullable;
@@ -43,18 +45,18 @@ class NoticeWindow extends QuestionWindow {
 
     private final PendingNotice notice;
     private final List<NoticeEntry> stopsWhichGoOn;
-    private final boolean isNewTradePaused;
+    private final Set<TradeKind> pausedTrades;
     @Nullable
     private final Boolean automaticAnswer;
     private ToggleGroup answer;
 
     NoticeWindow(PendingNotice notice,
                  List<NoticeEntry> stopsWhichGoOn,
-                 boolean isNewTradePaused,
+                 Set<TradeKind> pausedTrades,
                  Consumer<Boolean> answerHandler) {
         this.notice = notice;
         this.stopsWhichGoOn = stopsWhichGoOn;
-        this.isNewTradePaused = isNewTradePaused;
+        this.pausedTrades = pausedTrades;
         this.automaticAnswer = null;
 
         type = Type.Warning;
@@ -70,7 +72,7 @@ class NoticeWindow extends QuestionWindow {
     NoticeWindow(PendingNotice notice, List<NoticeEntry> stopsWhichGoOn, boolean automaticAnswer) {
         this.notice = notice;
         this.stopsWhichGoOn = automaticAnswer ? List.of() : stopsWhichGoOn;
-        this.isNewTradePaused = false;
+        this.pausedTrades = Set.of();
         this.automaticAnswer = automaticAnswer;
 
         type = Type.Information;
@@ -89,7 +91,7 @@ class NoticeWindow extends QuestionWindow {
         if (automaticAnswer != null) {
             addText(Res.get(automaticAnswer ? "notice.acceptedAutomatically" : "notice.rejectedAutomatically"));
         } else {
-            addText(NoticeTexts.getEffectUntilAnswered(isNewTradePaused));
+            addText(NoticeTexts.getEffectUntilAnswered(pausedTrades));
             answer = addQuestion(null,
                     new Answer(true, Res.get("notice.accept")),
                     Answer.withReducedSupport(false, Res.get("notice.reject")));

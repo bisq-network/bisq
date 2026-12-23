@@ -19,18 +19,20 @@ package bisq.core.filter;
 
 import bisq.core.notice.NoticeEntry;
 import bisq.core.notice.NoticePolicy;
+import bisq.core.offer.TradeKind;
 
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Decisions about notices which a test sets directly.
  */
 public class TestNoticePolicy implements NoticePolicy {
     public boolean banListApplied = true;
-    public boolean newTradePaused;
+    public Set<TradeKind> pausedTrades = Set.of();
     public final Map<NoticeEntry.Kind, List<String>> appliedValues = new EnumMap<>(NoticeEntry.Kind.class);
     public final List<PaymentAccountFilter> bannedPaymentAccounts = new ArrayList<>();
     private final List<Runnable> listeners = new ArrayList<>();
@@ -50,8 +52,8 @@ public class TestNoticePolicy implements NoticePolicy {
     }
 
     @Override
-    public boolean isNewTradePaused() {
-        return newTradePaused;
+    public Set<TradeKind> getPausedTrades() {
+        return pausedTrades;
     }
 
     @Override

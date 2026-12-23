@@ -153,7 +153,7 @@ public class OfferBookServiceTest {
     @Test
     public void testAddOfferAndRefreshTTLAreRefusedWhileNewTradesArePaused() {
         Res.setup();
-        when(filterPolicyService.isNewTradePaused()).thenReturn(true);
+        when(filterPolicyService.isNewTradePaused(any())).thenReturn(true);
         AtomicReference<String> addError = new AtomicReference<>();
         AtomicReference<String> refreshError = new AtomicReference<>();
 

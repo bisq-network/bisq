@@ -194,7 +194,7 @@ public class OfferFilterService {
         if (requireUpdateToNewVersion()) {
             return Result.REQUIRE_UPDATE_TO_NEW_VERSION;
         }
-        if (filterPolicyService.isNewTradePaused()) {
+        if (filterPolicyService.isNewTradePaused(TradeKind.of(offer))) {
             return Result.NEW_TRADES_PAUSED;
         }
         // A ban, a required update or a pause does not depend on what the maker decides, so it comes before the

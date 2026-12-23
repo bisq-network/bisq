@@ -47,6 +47,7 @@ import bisq.core.offer.OfferDirection;
 import bisq.core.offer.OfferFilterService;
 import bisq.core.offer.OpenOffer;
 import bisq.core.offer.OpenOfferManager;
+import bisq.core.offer.TradeKind;
 import bisq.core.payment.PaymentAccount;
 import bisq.core.payment.PaymentAccountUtil;
 import bisq.core.payment.payload.PaymentMethod;
@@ -644,7 +645,8 @@ abstract class OfferBookViewModel extends ActivatableViewModel implements DaoSta
     }
 
     Optional<String> getNewTradeStopReason() {
-        return openOfferManager.getNewTradeStopReason(isBsqSwapOfferToCreate());
+        return openOfferManager.getNewTradeStopReason(TradeKind.of(isBsqSwapOfferToCreate(),
+                selectedTradeCurrency == null ? "" : selectedTradeCurrency.getCode()));
     }
 
     // The kind of offer which the create button starts

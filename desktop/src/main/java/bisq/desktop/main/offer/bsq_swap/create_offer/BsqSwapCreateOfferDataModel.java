@@ -29,6 +29,7 @@ import bisq.core.offer.Offer;
 import bisq.core.offer.OfferDirection;
 import bisq.core.offer.OfferUtil;
 import bisq.core.offer.OpenOfferManager;
+import bisq.core.offer.TradeKind;
 import bisq.core.offer.bsq_swap.BsqSwapOfferModel;
 import bisq.core.offer.bsq_swap.BsqSwapOfferPayload;
 import bisq.core.offer.bsq_swap.OpenBsqSwapOfferService;
@@ -110,7 +111,7 @@ class BsqSwapCreateOfferDataModel extends BsqSwapOfferDataModel {
 
     @Override
     public boolean canPlaceOrTakeOffer() {
-        return super.canPlaceOrTakeOffer() && GUIUtil.canStartNewTradeOrShowPopup(openOfferManager, true);
+        return super.canPlaceOrTakeOffer() && GUIUtil.canStartNewTradeOrShowPopup(openOfferManager, TradeKind.BSQ_SWAP);
     }
 
     protected void requestNewOffer(Consumer<Offer> resultHandler, Consumer<String> errorHandler) {

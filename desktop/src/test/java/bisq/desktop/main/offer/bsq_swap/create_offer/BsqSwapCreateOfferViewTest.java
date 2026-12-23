@@ -21,6 +21,7 @@ import bisq.desktop.main.presentation.DaoPresentationTestUtil;
 import bisq.desktop.util.GUIUtil;
 
 import bisq.core.offer.OpenOfferManager;
+import bisq.core.offer.TradeKind;
 import bisq.core.offer.bsq_swap.BsqSwapOfferModel;
 import bisq.core.offer.bsq_swap.OpenBsqSwapOfferService;
 import bisq.core.user.User;
@@ -57,7 +58,7 @@ class BsqSwapCreateOfferViewTest {
         when(p2PService.isBootstrapped()).thenReturn(true);
         when(p2PService.getNumConnectedPeers()).thenReturn(new SimpleIntegerProperty(1));
         OpenOfferManager openOfferManager = mock(OpenOfferManager.class);
-        when(openOfferManager.getNewTradeStopReason(true)).thenReturn(Optional.of("stopped"));
+        when(openOfferManager.getNewTradeStopReason(TradeKind.BSQ_SWAP)).thenReturn(Optional.of("stopped"));
         BsqSwapCreateOfferDataModel dataModel = new BsqSwapCreateOfferDataModel(mock(BsqSwapOfferModel.class),
                 openBsqSwapOfferService, openOfferManager, mock(User.class), p2PService, null);
         view = new BsqSwapCreateOfferView(new BsqSwapCreateOfferViewModel(dataModel, null, null, null, null, null, null),

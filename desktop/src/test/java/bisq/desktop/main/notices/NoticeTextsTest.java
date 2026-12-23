@@ -25,12 +25,15 @@ import bisq.core.notice.NoticeSigner;
 import bisq.core.notice.NoticeSigners;
 import bisq.core.notice.NoticeType;
 import bisq.core.notice.PendingNotice;
+import bisq.core.offer.TradeKind;
 
 import bisq.common.config.Config;
 
 import java.util.Arrays;
 import java.util.Date;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -86,9 +89,12 @@ class NoticeTextsTest {
     // Another source can stop new trades as well, so the text for no pause must not say that new trades go on
     @Test
     void saysWhetherTheQuestionPausesNewTrades() {
-        assertEquals(Res.get("notice.paused"), NoticeTexts.getEffectUntilAnswered(true));
-        assertEquals(Res.get("notice.notPaused"), NoticeTexts.getEffectUntilAnswered(false));
-        assertFalse(NoticeTexts.getEffectUntilAnswered(false).contains("go on"));
+        assertEquals(Res.get("notice.paused.OTHER"),
+                NoticeTexts.getEffectUntilAnswered(EnumSet.allOf(TradeKind.class)));
+        assertEquals(Res.get("notice.paused.BSQ_SWAP") + "\n" + Res.get("notice.paused.XMR"),
+                NoticeTexts.getEffectUntilAnswered(EnumSet.of(TradeKind.XMR, TradeKind.BSQ_SWAP)));
+        assertEquals(Res.get("notice.notPaused"), NoticeTexts.getEffectUntilAnswered(Set.of()));
+        assertFalse(NoticeTexts.getEffectUntilAnswered(Set.of()).contains("go on"));
     }
 
     // A rejection or acceptance must not depend on who the traders are

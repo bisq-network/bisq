@@ -59,7 +59,7 @@ class CoreNoticesService {
                         .toList(),
                 noticeDecisionService.getBanListAccepted(),
                 noticeDecisionService.getArrivalChoice(),
-                noticeDecisionService.isNewTradePaused());
+                noticeDecisionService.getPausedTrades());
     }
 
     // The answer concerns all entries which wait, as in the desktop application

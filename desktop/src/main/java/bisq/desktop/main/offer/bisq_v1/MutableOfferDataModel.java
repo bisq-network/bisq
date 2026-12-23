@@ -37,6 +37,7 @@ import bisq.core.offer.Offer;
 import bisq.core.offer.OfferDirection;
 import bisq.core.offer.OfferUtil;
 import bisq.core.offer.OpenOfferManager;
+import bisq.core.offer.TradeKind;
 import bisq.core.offer.bisq_v1.CreateOfferService;
 import bisq.core.payment.PaymentAccount;
 import bisq.core.provider.fee.FeeService;
@@ -801,11 +802,15 @@ public abstract class MutableOfferDataModel extends OfferDataModel implements Bs
     boolean canPlaceOffer() {
         return GUIUtil.isBootstrappedOrShowPopup(p2PService) &&
                 GUIUtil.canCreateOrTakeOfferOrShowPopup(user, navigation, tradeCurrency) &&
-                GUIUtil.canStartNewTradeOrShowPopup(openOfferManager, false);
+                GUIUtil.canStartNewTradeOrShowPopup(openOfferManager, getTradeKind());
     }
 
     boolean isNewTradeStopped() {
-        return openOfferManager.getNewTradeStopReason(false).isPresent();
+        return openOfferManager.getNewTradeStopReason(getTradeKind()).isPresent();
+    }
+
+    private TradeKind getTradeKind() {
+        return TradeKind.of(false, tradeCurrencyCode.get());
     }
 
     public boolean isMinBuyerSecurityDeposit() {

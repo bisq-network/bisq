@@ -30,6 +30,7 @@ import bisq.core.offer.OfferDirection;
 import bisq.core.offer.OfferUtil;
 import bisq.core.offer.OpenOffer;
 import bisq.core.offer.OpenOfferManager;
+import bisq.core.offer.TradeKind;
 import bisq.core.provider.fee.FeeService;
 
 import bisq.network.p2p.NodeAddress;
@@ -185,7 +186,7 @@ class OpenBsqSwapOfferServiceTest {
     @Test
     void placeOfferIsRefusedWithTheReasonOfAStop() {
         OpenOfferManager openOfferManager = mock(OpenOfferManager.class);
-        when(openOfferManager.getNewTradeStopReason(true)).thenReturn(Optional.of("stopped"));
+        when(openOfferManager.getNewTradeStopReason(TradeKind.BSQ_SWAP)).thenReturn(Optional.of("stopped"));
         DaoFacade daoFacade = mock(DaoFacade.class);
         when(daoFacade.isDaoStateReadyAndInSync()).thenReturn(true);
         OfferBookService offerBookService = mock(OfferBookService.class);

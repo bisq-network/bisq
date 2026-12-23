@@ -40,6 +40,7 @@ import bisq.core.monetary.Volume;
 import bisq.core.offer.Offer;
 import bisq.core.offer.OfferDirection;
 import bisq.core.offer.OfferUtil;
+import bisq.core.offer.TradeKind;
 import bisq.core.offer.bisq_v1.OfferPayload;
 import bisq.core.payment.PaymentAccount;
 import bisq.core.payment.PaymentAccountUtil;
@@ -333,7 +334,7 @@ class TakeOfferDataModel extends OfferDataModel implements BsqBalanceListener {
             errorMessageHandler.handleErrorMessage(Res.get("offerbook.warning.traderBanned"));
         } else if (filterPolicyService.requireUpdateToNewVersionForTrading()) {
             errorMessageHandler.handleErrorMessage(Res.get("offerbook.warning.requireUpdateToNewVersion"));
-        } else if (filterPolicyService.isNewTradePaused()) {
+        } else if (filterPolicyService.isNewTradePaused(TradeKind.of(offer))) {
             errorMessageHandler.handleErrorMessage(Res.get("offerbook.warning.newTradesPaused"));
         } else if (tradeManager.wasOfferAlreadyUsedInTrade(offer.getId())) {
             errorMessageHandler.handleErrorMessage(Res.get("offerbook.warning.offerWasAlreadyUsedInTrade"));

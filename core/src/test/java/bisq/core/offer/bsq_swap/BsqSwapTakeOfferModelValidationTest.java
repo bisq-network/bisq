@@ -240,7 +240,7 @@ class BsqSwapTakeOfferModelValidationTest {
         Offer offer = swapOffer(OfferDirection.SELL, 1_000_000L, 2_000L);
         model.initWithData(offer);
         model.applyAmount(Coin.valueOf(1_000_000L));
-        when(filterPolicyService.isNewTradePaused()).thenReturn(true);
+        when(filterPolicyService.isNewTradePaused(any())).thenReturn(true);
         List<String> warnings = new ArrayList<>();
 
         model.onTakeOffer(trade -> {

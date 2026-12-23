@@ -174,7 +174,7 @@ public class NoticePresentation {
     void showNotice(PendingNotice notice) {
         NoticeWindow window = new NoticeWindow(notice,
                 noticeDecisionService.getStopsWhichGoOn(notice.entries()),
-                noticeDecisionService.isNewTradePaused(),
+                noticeDecisionService.getPausedTrades(notice.entries()),
                 accepted -> answer(notice, accepted));
         window.onClose(() -> onNoticePostponed(notice));
         show(window);

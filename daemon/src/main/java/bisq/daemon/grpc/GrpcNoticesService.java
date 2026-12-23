@@ -116,7 +116,7 @@ class GrpcNoticesService extends NoticesImplBase {
     static GetNoticesReply toReply(NoticeStatus status) {
         GetNoticesReply.Builder builder = GetNoticesReply.newBuilder()
                 .setArrivalChoice(status.arrivalChoice().map(Enum::name).orElse(""))
-                .setNewTradesPaused(status.newTradesPaused());
+                .addAllPausedTrades(status.pausedTrades().stream().sorted().map(Enum::name).toList());
         status.banListAccepted().ifPresent(builder::setBanListAccepted);
         status.pendingNotices().forEach(notice -> builder.addPendingNotices(PendingNotice.newBuilder()
                 .setType(notice.type().name())

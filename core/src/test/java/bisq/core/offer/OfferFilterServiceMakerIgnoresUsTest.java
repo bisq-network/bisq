@@ -170,7 +170,7 @@ public class OfferFilterServiceMakerIgnoresUsTest {
             case IS_CURRENCY_BANNED -> when(filterPolicyService.isCurrencyBanned(any())).thenReturn(true);
             case IS_PAYMENT_METHOD_BANNED -> when(filterPolicyService.isPaymentMethodBanned(any())).thenReturn(true);
             case IS_NODE_ADDRESS_BANNED -> when(filterPolicyService.isNodeAddressBanned(any())).thenReturn(true);
-            case NEW_TRADES_PAUSED -> when(filterPolicyService.isNewTradePaused()).thenReturn(true);
+            case NEW_TRADES_PAUSED -> when(filterPolicyService.isNewTradePaused(any())).thenReturn(true);
             default -> when(filterPolicyService.requireUpdateToNewVersionForTrading()).thenReturn(true);
         }
 

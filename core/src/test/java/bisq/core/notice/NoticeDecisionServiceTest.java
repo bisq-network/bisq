@@ -20,6 +20,9 @@ package bisq.core.notice;
 import bisq.core.dao.governance.LogCapture;
 import bisq.core.filter.PaymentAccountFilter;
 import bisq.core.filter.PaymentAccountFilterMatcher;
+import bisq.core.offer.TradeKind;
+import bisq.core.user.AutoConfirmSettings;
+import bisq.core.user.Preferences;
 
 import bisq.network.p2p.P2PService;
 import bisq.network.p2p.storage.HashMapChangedListener;
@@ -36,6 +39,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -77,6 +81,10 @@ public class NoticeDecisionServiceTest {
     private static final NoticeEntry.Kind TRADE_STOP = NoticeEntry.Kind.TRADE_BELOW_VERSION;
     private static final NoticeEntry.Kind DAO_STOP = NoticeEntry.Kind.DAO_BELOW_VERSION;
 
+    private static final Set<TradeKind> ALL_TRADES = EnumSet.allOf(TradeKind.class);
+
+    private final AutoConfirmSettings autoConfirmSettings = new AutoConfirmSettings(false, 5, 1, List.of(), "XMR");
+    private final Preferences preferences = mock(Preferences.class);
     private final P2PService p2PService = mock(P2PService.class);
     private final KeyRing keyRing = mock(KeyRing.class);
     private final PersistenceManager<NoticeStore> persistenceManager = mock(PersistenceManager.class);
@@ -92,6 +100,7 @@ public class NoticeDecisionServiceTest {
         previousExecutor = UserThread.getExecutor();
         UserThread.setExecutor(Runnable::run);
         when(p2PService.getDataMap()).thenReturn(dataMap);
+        when(preferences.findAutoConfirmSettings("XMR")).thenReturn(Optional.of(autoConfirmSettings));
         when(keyRing.getSignatureKeyPair()).thenReturn(Sig.generateKeyPair());
         createServices();
         noticeService.onAllServicesInitialized();
@@ -111,16 +120,76 @@ public class NoticeDecisionServiceTest {
 
     @Test
     void newTradesPauseWhileAnEntryWaits() {
-        assertFalse(decisionService.isNewTradePaused());
+        assertEquals(Set.of(), decisionService.getPausedTrades());
 
         receive(traders("a.onion:9999"));
-        assertTrue(decisionService.isNewTradePaused());
+        assertEquals(ALL_TRADES, decisionService.getPausedTrades());
 
         decisionService.setArrivalChoice(ArrivalChoice.PAUSE);
-        assertTrue(decisionService.isNewTradePaused());
+        assertEquals(ALL_TRADES, decisionService.getPausedTrades());
 
         decisionService.answer(List.of(TRADER_A), false);
-        assertFalse(decisionService.isNewTradePaused());
+        assertEquals(Set.of(), decisionService.getPausedTrades());
+    }
+
+    // A new kind needs a decision about the trades which it concerns
+    @Test
+    void anEntryPausesTheTradesWhichItConcerns() {
+        autoConfirmSettings.setEnabled(true);
+        for (NoticeEntry.Kind kind : NoticeEntry.Kind.values()) {
+            Set<TradeKind> expected = switch (kind) {
+                case TRADE_BELOW_VERSION, TRADER, PAYMENT_ACCOUNT, API, DAO, DAO_BELOW_VERSION, MEDIATOR,
+                     REFUND_AGENT -> ALL_TRADES;
+                case BSQ_SWAP -> Set.of(TradeKind.BSQ_SWAP);
+                case AUTO_CONF -> Set.of(TradeKind.XMR);
+                case SEED_NODE, BTC_NODE, PRICE_RELAY_NODE -> Set.of();
+            };
+            assertEquals(expected, decisionService.getPausedTrades(List.of(new NoticeEntry(kind, "value"))),
+                    kind.name());
+        }
+    }
+
+    @Test
+    void theWaitingEntriesPauseTogether() {
+        autoConfirmSettings.setEnabled(true);
+        NoticeEntry bsqSwap = new NoticeEntry(NoticeEntry.Kind.BSQ_SWAP, "");
+        receive(new SoftwareNotice("", "", false, true, false, true));
+        assertEquals(Set.of(TradeKind.BSQ_SWAP, TradeKind.XMR), decisionService.getPausedTrades());
+
+        decisionService.answer(List.of(bsqSwap), true);
+        assertEquals(Set.of(TradeKind.XMR), decisionService.getPausedTrades());
+
+        receive(new NodeNotice(List.of(), List.of(), List.of("s.onion:1"), List.of("b.onion:1"), List.of("p")));
+        assertEquals(Set.of(TradeKind.XMR), decisionService.getPausedTrades());
+    }
+
+    // Without the auto-confirmation, its problem does not concern the user
+    @Test
+    void aWaitingStopOfTheAutoConfirmationPausesXmrTradesOnlyWhileItIsEnabled() {
+        receive(new SoftwareNotice("", "", false, false, false, true));
+        assertEquals(Set.of(), decisionService.getPausedTrades());
+        AtomicInteger changes = new AtomicInteger();
+        decisionService.addListener(changes::incrementAndGet);
+
+        autoConfirmSettings.setEnabled(true);
+        assertEquals(Set.of(TradeKind.XMR), decisionService.getPausedTrades());
+        assertEquals(1, changes.get());
+
+        autoConfirmSettings.setEnabled(false);
+        assertEquals(Set.of(), decisionService.getPausedTrades());
+        assertEquals(2, changes.get());
+    }
+
+    @Test
+    void theLogNamesTheTradesWhichPause() {
+        List<String> messages = LogCapture.captureMessages(NoticeDecisionService.class,
+                () -> receive(new SoftwareNotice("", "", false, true, false, false)));
+        assertTrue(messages.get(0).endsWith("New trades of these kinds are paused until then: [BSQ_SWAP]."),
+                messages.get(0));
+
+        messages = LogCapture.captureMessages(NoticeDecisionService.class, () -> receive(
+                new NodeNotice(List.of(), List.of(), List.of("s.onion:1"), List.of(), List.of())));
+        assertTrue(messages.get(0).endsWith("This does not pause trades."), messages.get(0));
     }
 
     // The automatic answer is not stored, so it changes with the choice
@@ -132,7 +201,7 @@ public class NoticeDecisionServiceTest {
         decisionService.setArrivalChoice(ArrivalChoice.ACCEPT);
         assertEquals(List.of("b.onion:9999"), decisionService.getAppliedValues(NoticeEntry.Kind.TRADER));
         assertEquals(List.of(), decisionService.getPendingNotices());
-        assertFalse(decisionService.isNewTradePaused());
+        assertEquals(Set.of(), decisionService.getPausedTrades());
         receive(traders("b.onion:9999", "c.onion:9999"));
         assertEquals(List.of("b.onion:9999", "c.onion:9999"),
                 decisionService.getAppliedValues(NoticeEntry.Kind.TRADER));
@@ -140,13 +209,13 @@ public class NoticeDecisionServiceTest {
         decisionService.setArrivalChoice(ArrivalChoice.REJECT);
         assertEquals(List.of(), decisionService.getAppliedValues(NoticeEntry.Kind.TRADER));
         assertEquals(List.of(), decisionService.getPendingNotices());
-        assertFalse(decisionService.isNewTradePaused());
+        assertEquals(Set.of(), decisionService.getPausedTrades());
         assertFalse(decisionService.hasAnswers());
 
         decisionService.setArrivalChoice(ArrivalChoice.PAUSE);
         assertEquals(List.of(), decisionService.getAppliedValues(NoticeEntry.Kind.TRADER));
         assertEquals(2, decisionService.getPendingEntries(NoticeType.TRADE).size());
-        assertTrue(decisionService.isNewTradePaused());
+        assertEquals(ALL_TRADES, decisionService.getPausedTrades());
     }
 
     @Test
@@ -203,12 +272,12 @@ public class NoticeDecisionServiceTest {
         NoticeDecisionService accept = createDecisionService("--onNotice=accept");
         assertEquals(Optional.of(ArrivalChoice.ACCEPT), accept.getArrivalChoice());
         assertTrue(accept.isArrivalChoiceSetByOption());
-        assertFalse(accept.isNewTradePaused());
+        assertEquals(Set.of(), accept.getPausedTrades());
         assertTrue(accept.isApplied(NoticeEntry.Kind.TRADER));
         assertFalse(createDecisionService("--onNotice=Reject").isApplied(NoticeEntry.Kind.TRADER));
 
         decisionService.setArrivalChoice(ArrivalChoice.ACCEPT);
-        assertTrue(createDecisionService("--onNotice=pause").isNewTradePaused());
+        assertEquals(ALL_TRADES, createDecisionService("--onNotice=pause").getPausedTrades());
         assertFalse(decisionService.isArrivalChoiceSetByOption());
     }
 
@@ -398,7 +467,7 @@ public class NoticeDecisionServiceTest {
         assertFalse(decisionService.hasAnswers());
         assertEquals(List.of(TRADER_A, TRADER_B), decisionService.getPendingEntries(NoticeType.TRADE));
         assertEquals(List.of(), decisionService.getAppliedValues(NoticeEntry.Kind.TRADER));
-        assertTrue(decisionService.isNewTradePaused());
+        assertEquals(ALL_TRADES, decisionService.getPausedTrades());
         assertEquals(1, changes.get());
     }
 
@@ -420,7 +489,7 @@ public class NoticeDecisionServiceTest {
     void aStopBelowAVersionConcernsOnlyOlderVersions() {
         receive(new SoftwareNotice("0.0.1", "0.0.1", false, false, false, false));
         assertEquals(List.of(), decisionService.getPendingEntries(NoticeType.SOFTWARE));
-        assertFalse(decisionService.isNewTradePaused());
+        assertEquals(Set.of(), decisionService.getPausedTrades());
 
         receive(new SoftwareNotice("99.0.0", "", false, true, false, false));
         assertEquals(List.of(new NoticeEntry(NoticeEntry.Kind.TRADE_BELOW_VERSION, "99.0.0"),
@@ -686,7 +755,7 @@ public class NoticeDecisionServiceTest {
     }
 
     private NoticeDecisionService createDecisionService(String... options) {
-        return new NoticeDecisionService(noticeService, new Config(options));
+        return new NoticeDecisionService(noticeService, preferences, new Config(options));
     }
 
     // Users share their logs with support

@@ -24,11 +24,13 @@ import bisq.core.notice.NoticeEntry;
 import bisq.core.notice.NoticeSigner;
 import bisq.core.notice.NoticeType;
 import bisq.core.notice.PendingNotice;
+import bisq.core.offer.TradeKind;
 
 import java.util.Date;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -69,8 +71,17 @@ class NoticeTexts {
     }
 
     // Says only what the answer changes. Another source can stop new trades as well.
-    static String getEffectUntilAnswered(boolean isNewTradePaused) {
-        return Res.get(isNewTradePaused ? "notice.paused" : "notice.notPaused");
+    static String getEffectUntilAnswered(Set<TradeKind> pausedTrades) {
+        if (pausedTrades.isEmpty()) {
+            return Res.get("notice.notPaused");
+        }
+        // The other kinds never pause without the rest
+        return pausedTrades.contains(TradeKind.OTHER) ?
+                Res.get("notice.paused.OTHER") :
+                pausedTrades.stream()
+                        .sorted()
+                        .map(tradeKind -> Res.get("notice.paused." + tradeKind.name()))
+                        .collect(Collectors.joining("\n"));
     }
 
     static String getAddresses(List<NoticeEntry> nodes) {

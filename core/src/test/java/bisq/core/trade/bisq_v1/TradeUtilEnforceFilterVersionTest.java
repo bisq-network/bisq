@@ -18,6 +18,8 @@
 package bisq.core.trade.bisq_v1;
 
 import bisq.core.filter.FilterPolicyService;
+import bisq.core.offer.Offer;
+import bisq.core.offer.TradeKind;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -33,6 +35,7 @@ import static org.mockito.Mockito.when;
 
 public class TradeUtilEnforceFilterVersionTest {
     private final FilterPolicyService filterPolicyService = mock(FilterPolicyService.class);
+    private final Offer offer = mock(Offer.class);
 
     @Test
     void aNewTradeFailsWhileAnUpdateIsRequired() {
@@ -40,7 +43,7 @@ public class TradeUtilEnforceFilterVersionTest {
         AtomicBoolean completed = new AtomicBoolean();
         List<String> errors = new ArrayList<>();
 
-        TradeUtil.enforceFilterVersion(filterPolicyService, () -> completed.set(true), errors::add);
+        TradeUtil.enforceFilterVersion(filterPolicyService, offer, () -> completed.set(true), errors::add);
 
         assertFalse(completed.get());
         assertEquals(1, errors.size());
@@ -49,22 +52,25 @@ public class TradeUtilEnforceFilterVersionTest {
 
     @Test
     void aNewTradeFailsWhileNewTradesArePaused() {
-        when(filterPolicyService.isNewTradePaused()).thenReturn(true);
+        when(offer.getCurrencyCode()).thenReturn("XMR");
+        when(filterPolicyService.isNewTradePaused(TradeKind.XMR)).thenReturn(true);
         AtomicBoolean completed = new AtomicBoolean();
         List<String> errors = new ArrayList<>();
 
-        TradeUtil.enforceFilterVersion(filterPolicyService, () -> completed.set(true), errors::add);
+        TradeUtil.enforceFilterVersion(filterPolicyService, offer, () -> completed.set(true), errors::add);
 
         assertFalse(completed.get());
         assertEquals(List.of("New trades are paused until you have answered the open notices."), errors);
     }
 
     @Test
-    void aNewTradeContinuesWithoutAStop() {
+    void aNewTradeContinuesWithoutAStopWhichConcernsIt() {
+        when(offer.getCurrencyCode()).thenReturn("EUR");
+        when(filterPolicyService.isNewTradePaused(TradeKind.XMR)).thenReturn(true);
         AtomicBoolean completed = new AtomicBoolean();
         List<String> errors = new ArrayList<>();
 
-        TradeUtil.enforceFilterVersion(filterPolicyService, () -> completed.set(true), errors::add);
+        TradeUtil.enforceFilterVersion(filterPolicyService, offer, () -> completed.set(true), errors::add);
 
         assertTrue(completed.get());
         assertEquals(List.of(), errors);

@@ -24,6 +24,7 @@ import bisq.core.btc.model.AddressEntry;
 import bisq.core.btc.wallet.BsqWalletService;
 import bisq.core.btc.wallet.BtcWalletService;
 import bisq.core.offer.OpenOfferManager;
+import bisq.core.offer.TradeKind;
 import bisq.core.payment.PaymentAccount;
 import bisq.core.user.Preferences;
 import bisq.core.user.User;
@@ -72,7 +73,7 @@ class MutableOfferDataModelTest {
             assertTrue(model.canPlaceOffer());
             assertEquals(0, popups.constructed().size());
 
-            when(openOfferManager.getNewTradeStopReason(false)).thenReturn(Optional.of("stopped"));
+            when(openOfferManager.getNewTradeStopReason(TradeKind.OTHER)).thenReturn(Optional.of("stopped"));
             assertFalse(model.canPlaceOffer());
 
             assertEquals(1, popups.constructed().size());

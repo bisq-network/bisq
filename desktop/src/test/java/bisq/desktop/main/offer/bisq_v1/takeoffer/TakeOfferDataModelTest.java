@@ -142,7 +142,7 @@ class TakeOfferDataModelTest {
             case "offerbook.warning.requireUpdateToNewVersion" ->
                     when(filterPolicyService.requireUpdateToNewVersionForTrading()).thenReturn(true);
             case "offerbook.warning.newTradesPaused" ->
-                    when(filterPolicyService.isNewTradePaused()).thenReturn(true);
+                    when(filterPolicyService.isNewTradePaused(any())).thenReturn(true);
             default -> when(tradeManager.wasOfferAlreadyUsedInTrade(offer.getId())).thenReturn(true);
         }
 

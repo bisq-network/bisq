@@ -26,6 +26,7 @@ import bisq.core.locale.Res;
 import bisq.core.locale.TradeCurrency;
 import bisq.core.monetary.Price;
 import bisq.core.offer.OpenOfferManager;
+import bisq.core.offer.TradeKind;
 import bisq.core.payment.PaymentAccount;
 import bisq.core.provider.price.MarketPrice;
 import bisq.core.provider.price.PriceFeedService;
@@ -134,14 +135,14 @@ public class GUIUtilTest {
     @Test
     public void aStopOfNewTradesIsToldToTheUser() {
         OpenOfferManager openOfferManager = mock(OpenOfferManager.class);
-        when(openOfferManager.getNewTradeStopReason(true)).thenReturn(Optional.of("stopped"));
+        when(openOfferManager.getNewTradeStopReason(TradeKind.BSQ_SWAP)).thenReturn(Optional.of("stopped"));
 
         try (MockedConstruction<Popup> popups = mockConstruction(Popup.class,
                 withSettings().defaultAnswer(RETURNS_SELF))) {
-            assertTrue(GUIUtil.canStartNewTradeOrShowPopup(openOfferManager, false));
+            assertTrue(GUIUtil.canStartNewTradeOrShowPopup(openOfferManager, TradeKind.OTHER));
             assertEquals(0, popups.constructed().size());
 
-            assertFalse(GUIUtil.canStartNewTradeOrShowPopup(openOfferManager, true));
+            assertFalse(GUIUtil.canStartNewTradeOrShowPopup(openOfferManager, TradeKind.BSQ_SWAP));
             assertEquals(1, popups.constructed().size());
             verify(popups.constructed().get(0)).warning("stopped");
             verify(popups.constructed().get(0)).show();

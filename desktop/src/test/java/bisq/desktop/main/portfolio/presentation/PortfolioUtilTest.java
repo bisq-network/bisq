@@ -31,6 +31,7 @@ import bisq.desktop.util.GUIUtil;
 
 import bisq.core.offer.OfferDirection;
 import bisq.core.offer.OpenOfferManager;
+import bisq.core.offer.TradeKind;
 import bisq.core.offer.bisq_v1.OfferPayload;
 import bisq.core.offer.bsq_swap.BsqSwapOfferPayload;
 
@@ -85,7 +86,7 @@ public class PortfolioUtilTest {
     @Test
     public void duplicateOfferIsRefusedDuringAStopOfItsKindOfTrades() {
         GUIUtil.setDaoPresentation(DaoPresentationTestUtil.daoPresentation(true, false));
-        when(openOfferManager.getNewTradeStopReason(true)).thenReturn(Optional.of("stopped"));
+        when(openOfferManager.getNewTradeStopReason(TradeKind.BSQ_SWAP)).thenReturn(Optional.of("stopped"));
 
         try (MockedConstruction<Popup> popups = mockConstruction(Popup.class,
                 withSettings().defaultAnswer(RETURNS_SELF))) {

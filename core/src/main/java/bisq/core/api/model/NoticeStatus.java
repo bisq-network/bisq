@@ -20,9 +20,11 @@ package bisq.core.api.model;
 import bisq.core.notice.ArrivalChoice;
 import bisq.core.notice.NoticeEntry;
 import bisq.core.notice.PendingNotice;
+import bisq.core.offer.TradeKind;
 
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * The notices which wait for an answer, the newest one first, and the choices made in advance, for a node without a user interface.
@@ -34,5 +36,5 @@ public record NoticeStatus(List<PendingNotice> pendingNotices,
                            List<NoticeEntry> stopsWhichGoOn,
                            Optional<Boolean> banListAccepted,
                            Optional<ArrivalChoice> arrivalChoice,
-                           boolean newTradesPaused) {
+                           Set<TradeKind> pausedTrades) {
 }

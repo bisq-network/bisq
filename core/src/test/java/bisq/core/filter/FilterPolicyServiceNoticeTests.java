@@ -18,6 +18,7 @@
 package bisq.core.filter;
 
 import bisq.core.notice.NoticeEntry;
+import bisq.core.offer.TradeKind;
 import bisq.core.payment.payload.PerfectMoneyAccountPayload;
 
 import bisq.network.p2p.NodeAddress;
@@ -26,6 +27,7 @@ import javafx.beans.property.SimpleObjectProperty;
 
 import java.util.List;
 import java.util.Properties;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.Test;
@@ -128,11 +130,12 @@ public class FilterPolicyServiceNoticeTests {
     @Test
     void passesOnThePause() {
         FilterPolicyService policy = new FilterPolicyService(DenyList.empty(), filterManager, noticePolicy);
-        assertFalse(policy.isNewTradePaused());
+        assertFalse(policy.isNewTradePaused(TradeKind.XMR));
 
-        noticePolicy.newTradePaused = true;
+        noticePolicy.pausedTrades = Set.of(TradeKind.XMR);
 
-        assertTrue(policy.isNewTradePaused());
+        assertTrue(policy.isNewTradePaused(TradeKind.XMR));
+        assertFalse(policy.isNewTradePaused(TradeKind.OTHER));
     }
 
     // A trade which a ban has halted waits for the result of the mediation

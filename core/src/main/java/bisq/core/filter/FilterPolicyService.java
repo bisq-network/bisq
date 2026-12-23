@@ -21,6 +21,7 @@ import bisq.core.notice.NoticeDecisionService;
 import bisq.core.notice.NoticeEntry;
 import bisq.core.notice.NoticePolicy;
 import bisq.core.offer.Offer;
+import bisq.core.offer.TradeKind;
 import bisq.core.payment.payload.PaymentAccountPayload;
 import bisq.core.payment.payload.PaymentMethod;
 
@@ -179,9 +180,9 @@ public class FilterPolicyService {
                 noticePolicy.isApplied(NoticeEntry.Kind.TRADE_BELOW_VERSION);
     }
 
-    // While a notice waits for an answer, if the user has chosen to pause until then
-    public boolean isNewTradePaused() {
-        return noticePolicy.isNewTradePaused();
+    // While a notice which concerns the trade waits for an answer
+    public boolean isNewTradePaused(TradeKind tradeKind) {
+        return noticePolicy.getPausedTrades().contains(tradeKind);
     }
 
     public boolean isPriceInBounds(Offer offer) {

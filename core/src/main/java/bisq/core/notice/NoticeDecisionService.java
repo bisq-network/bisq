@@ -18,6 +18,9 @@
 package bisq.core.notice;
 
 import bisq.core.filter.PaymentAccountFilter;
+import bisq.core.offer.TradeKind;
+import bisq.core.user.AutoConfirmSettings;
+import bisq.core.user.Preferences;
 
 import bisq.common.config.Config;
 import bisq.common.crypto.Hash;
@@ -32,6 +35,7 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -54,6 +58,7 @@ import javax.annotation.Nullable;
 @Singleton
 public class NoticeDecisionService implements NoticePolicy {
     private final NoticeService noticeService;
+    private final Preferences preferences;
     private final NoticeChoices choices;
     // The option of the operator overrides the stored choice
     @Nullable
@@ -62,8 +67,9 @@ public class NoticeDecisionService implements NoticePolicy {
     private boolean initialized;
 
     @Inject
-    public NoticeDecisionService(NoticeService noticeService, Config config) {
+    public NoticeDecisionService(NoticeService noticeService, Preferences preferences, Config config) {
         this.noticeService = noticeService;
+        this.preferences = preferences;
         choices = noticeService.getChoices();
         arrivalChoiceOfOption = config.onNotice == null ? null :
                 ArrivalChoice.valueOf(config.onNotice.toUpperCase(Locale.ROOT));
@@ -81,6 +87,8 @@ public class NoticeDecisionService implements NoticePolicy {
 
     public void onAllServicesInitialized() {
         initialized = true;
+        // The setting decides whether a waiting stop of the auto-confirmation pauses the XMR trades
+        preferences.findAutoConfirmSettings("XMR").ifPresent(settings -> settings.addListener(this::notifyListeners));
         dropAnswersOfWithdrawnEntries();
         logNotices(NoticeType.values());
     }
@@ -167,10 +175,6 @@ public class NoticeDecisionService implements NoticePolicy {
         noticeService.requestPersistence();
     }
 
-    public boolean hasPendingEntries() {
-        return Arrays.stream(NoticeType.values()).anyMatch(type -> !getPendingEntries(type).isEmpty());
-    }
-
     /**
      * @return those of the entries which wait for an answer while their stop goes on, as the user has accepted it for
      * another version
@@ -227,8 +231,26 @@ public class NoticeDecisionService implements NoticePolicy {
     }
 
     @Override
-    public boolean isNewTradePaused() {
-        return hasPendingEntries();
+    public Set<TradeKind> getPausedTrades() {
+        return getPausedTrades(Arrays.stream(NoticeType.values())
+                .flatMap(type -> getPendingEntries(type).stream())
+                .toList());
+    }
+
+    /**
+     * @return the trades which pause while the entries wait for an answer
+     */
+    public Set<TradeKind> getPausedTrades(Collection<NoticeEntry> entries) {
+        Set<TradeKind> pausedTrades = EnumSet.noneOf(TradeKind.class);
+        entries.stream()
+                .map(NoticeEntry::kind)
+                .filter(kind -> kind != NoticeEntry.Kind.AUTO_CONF || isAutoConfEnabled())
+                .forEach(kind -> pausedTrades.addAll(kind.getPausedTrades()));
+        return pausedTrades;
+    }
+
+    private boolean isAutoConfEnabled() {
+        return preferences.findAutoConfirmSettings("XMR").map(AutoConfirmSettings::isEnabled).orElse(false);
     }
 
 
@@ -351,7 +373,10 @@ public class NoticeDecisionService implements NoticePolicy {
 
     // Other sources can stop new trades as well, so it does not say that trading goes on
     private String getEffectUntilAnswered(PendingNotice notice) {
-        String effect = isNewTradePaused() ? "New trades are paused until then." : "This does not pause new trades.";
+        Set<TradeKind> pausedTrades = getPausedTrades(notice.entries());
+        String effect = pausedTrades.isEmpty() ? "This does not pause trades." :
+                pausedTrades.contains(TradeKind.OTHER) ? "New trades are paused until then." :
+                        "New trades of these kinds are paused until then: " + pausedTrades + ".";
         return effect + describeStopsWhichGoOn(notice, " until then");
     }
 

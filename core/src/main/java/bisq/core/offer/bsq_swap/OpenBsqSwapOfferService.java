@@ -31,6 +31,7 @@ import bisq.core.offer.OfferPayloadBase;
 import bisq.core.offer.OfferUtil;
 import bisq.core.offer.OpenOffer;
 import bisq.core.offer.OpenOfferManager;
+import bisq.core.offer.TradeKind;
 import bisq.core.offer.placeoffer.bsq_swap.PlaceBsqSwapOfferModel;
 import bisq.core.offer.placeoffer.bsq_swap.PlaceBsqSwapOfferProtocol;
 import bisq.core.payment.payload.PaymentMethod;
@@ -234,7 +235,7 @@ public class OpenBsqSwapOfferService {
             return;
         }
 
-        Optional<String> stopReason = openOfferManager.getNewTradeStopReason(true);
+        Optional<String> stopReason = openOfferManager.getNewTradeStopReason(TradeKind.BSQ_SWAP);
         if (stopReason.isPresent()) {
             offer.setErrorMessage(stopReason.get());
             errorMessageHandler.handleErrorMessage(stopReason.get());

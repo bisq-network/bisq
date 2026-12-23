@@ -10,7 +10,8 @@ which trades continue.
 1. A node stops new trades while:
    - the network filter or an accepted software notice requires a newer version for trading than its
      own, see [`../application/notice-effects.md`](../application/notice-effects.md), or
-   - entries of a notice wait for an answer, see
+   - entries of a notice wait for an answer. Then it stops only the trades which these entries
+     pause, for example only BSQ swaps, see rule 18 of
      [`../application/notice-decisions.md`](../application/notice-decisions.md).
 2. While new trades are stopped, the node:
    - neither publishes its offers nor extends their lifetime, so they leave the offer book of other
@@ -31,8 +32,9 @@ which trades continue.
    - answers the availability requests of takers that it starts no new trades,
    - fails a new trade at the first step of the trade protocol, as maker and as taker.
 3. A trade which has passed the first step of the trade protocol continues.
-4. When the stop ends, the node publishes its open offers again at once. At the start, it takes the
-   notices and the network filter which it holds into account before it publishes its offers.
+4. When a stop or pause ends for a kind of trades, the node publishes its open offers of this kind
+   again at once. At the start, it takes the notices and the network filter which it holds into
+   account before it publishes its offers.
 5. While the network filter or an accepted software notice stops BSQ swaps, rules 2 to 4 apply to
    the BSQ swap offers and BSQ swaps of the node, as maker and as taker.
 

@@ -18,33 +18,52 @@
 package bisq.core.notice;
 
 import bisq.core.filter.PaymentAccountFilter;
+import bisq.core.offer.TradeKind;
 
 import bisq.common.app.Version;
+
+import java.util.Collections;
+import java.util.EnumSet;
+import java.util.Set;
 
 /**
  * One thing which a notice asks for. The user answers about each entry once, also if a newer notice contains it again,
  * see docs/specifications/application/notice-decisions.md for the exceptions.
  */
 public record NoticeEntry(Kind kind, String value) {
+    /**
+     * What an entry is about, and which trades pause while it waits for an answer. Seed, Bitcoin and price nodes pause
+     * none, see docs/specifications/application/notice-decisions.md.
+     */
     public enum Kind {
         TRADE_BELOW_VERSION(NoticeType.SOFTWARE),
         DAO_BELOW_VERSION(NoticeType.SOFTWARE),
         DAO(NoticeType.SOFTWARE),
-        BSQ_SWAP(NoticeType.SOFTWARE),
+        BSQ_SWAP(NoticeType.SOFTWARE, EnumSet.of(TradeKind.BSQ_SWAP)),
         API(NoticeType.SOFTWARE),
-        AUTO_CONF(NoticeType.SOFTWARE),
+        AUTO_CONF(NoticeType.SOFTWARE, EnumSet.of(TradeKind.XMR)),
         TRADER(NoticeType.TRADE),
         PAYMENT_ACCOUNT(NoticeType.TRADE),
         MEDIATOR(NoticeType.NODE),
         REFUND_AGENT(NoticeType.NODE),
-        SEED_NODE(NoticeType.NODE),
-        BTC_NODE(NoticeType.NODE),
-        PRICE_RELAY_NODE(NoticeType.NODE);
+        SEED_NODE(NoticeType.NODE, EnumSet.noneOf(TradeKind.class)),
+        BTC_NODE(NoticeType.NODE, EnumSet.noneOf(TradeKind.class)),
+        PRICE_RELAY_NODE(NoticeType.NODE, EnumSet.noneOf(TradeKind.class));
 
         private final NoticeType type;
+        private final Set<TradeKind> pausedTrades;
 
         Kind(NoticeType type) {
+            this(type, EnumSet.allOf(TradeKind.class));
+        }
+
+        Kind(NoticeType type, Set<TradeKind> pausedTrades) {
             this.type = type;
+            this.pausedTrades = Collections.unmodifiableSet(pausedTrades);
+        }
+
+        Set<TradeKind> getPausedTrades() {
+            return pausedTrades;
         }
 
         public NoticeType getType() {

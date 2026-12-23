@@ -93,6 +93,7 @@ import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -149,8 +150,7 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
     private final Map<String, OpenOffer> offersToBeEdited = new HashMap<>();
     private final TradableList<OpenOffer> openOffers = new TradableList<>();
     private boolean stopped;
-    private boolean newTradesStopped;
-    private boolean bsqSwapsStopped;
+    private Set<TradeKind> stoppedTrades = Set.of();
     private Timer periodicRepublishOffersTimer, periodicRefreshOffersTimer, retryRepublishOffersTimer,
             handleOffersWithInvalidPriceTimer;
     @Setter
@@ -257,8 +257,7 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
     public void onAllServicesInitialized() {
         p2PService.addDecryptedDirectMessageListener(this);
         daoStateService.addDaoStateListener(this);
-        newTradesStopped = isNewTradeStopped();
-        bsqSwapsStopped = filterPolicyService.isBsqSwapDisabled();
+        stoppedTrades = getStoppedTrades();
         filterPolicyService.addListener(this::onPolicyChanged);
 
         if (p2PService.isBootstrapped()) {
@@ -285,32 +284,32 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
     // A stopped node neither publishes nor refreshes its offers, so they have expired at the other nodes
     @VisibleForTesting
     void onPolicyChanged() {
-        boolean wasStopped = newTradesStopped;
-        boolean bsqSwapsWereStopped = bsqSwapsStopped;
-        newTradesStopped = isNewTradeStopped();
-        bsqSwapsStopped = filterPolicyService.isBsqSwapDisabled();
-        if (wasStopped && !newTradesStopped || bsqSwapsWereStopped && !bsqSwapsStopped) {
+        Set<TradeKind> previouslyStoppedTrades = stoppedTrades;
+        stoppedTrades = getStoppedTrades();
+        if (!stoppedTrades.containsAll(previouslyStoppedTrades)) {
             republishOffers();
         }
     }
 
-    private boolean isNewTradeStopped() {
-        return getNewTradeStopKey(false).isPresent();
+    private Set<TradeKind> getStoppedTrades() {
+        return Arrays.stream(TradeKind.values())
+                .filter(tradeKind -> getNewTradeStopKey(tradeKind).isPresent())
+                .collect(Collectors.toSet());
     }
 
     private boolean isNewTradeStopped(Offer offer) {
-        return getNewTradeStopKey(offer.isBsqSwapOffer()).isPresent();
+        return getNewTradeStopKey(TradeKind.of(offer)).isPresent();
     }
 
     // See docs/specifications/offer/new-trade-stops.md
-    private Optional<String> getNewTradeStopKey(boolean isBsqSwap) {
+    private Optional<String> getNewTradeStopKey(TradeKind tradeKind) {
         if (filterPolicyService.requireUpdateToNewVersionForTrading()) {
             return Optional.of("popup.warning.mandatoryUpdate.trading");
         }
-        if (filterPolicyService.isNewTradePaused()) {
+        if (filterPolicyService.isNewTradePaused(tradeKind)) {
             return Optional.of("popup.warning.newTradesPaused");
         }
-        if (isBsqSwap && filterPolicyService.isBsqSwapDisabled()) {
+        if (tradeKind == TradeKind.BSQ_SWAP && filterPolicyService.isBsqSwapDisabled()) {
             return Optional.of("offerbook.warning.bsqSwapsStopped");
         }
         return Optional.empty();
@@ -532,10 +531,10 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
     ///////////////////////////////////////////////////////////////////////////////////////////
 
     /**
-     * @return the text for the user why this node starts no new trades, or no BSQ swaps
+     * @return the text for the user why this node starts no new trades of the kind
      */
-    public Optional<String> getNewTradeStopReason(boolean isBsqSwap) {
-        return getNewTradeStopKey(isBsqSwap).map(Res::get);
+    public Optional<String> getNewTradeStopReason(TradeKind tradeKind) {
+        return getNewTradeStopKey(tradeKind).map(Res::get);
     }
 
     public void placeOffer(Offer offer,
@@ -558,7 +557,7 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
         }
 
         // The offer book would refuse the offer after the maker fee is paid
-        Optional<String> stopReason = getNewTradeStopReason(false);
+        Optional<String> stopReason = getNewTradeStopReason(TradeKind.of(offer));
         if (stopReason.isPresent()) {
             offer.setErrorMessage(stopReason.get());
             errorMessageHandler.handleErrorMessage(stopReason.get());

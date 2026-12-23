@@ -39,8 +39,9 @@ which entries of the notices their node follows.
 ### Choices made in advance
 
 6. The arrival choice says what the node does with an entry which the user has not answered:
-   - pause: the entry waits for an answer, and new trades pause until the user has answered. What a
-     pause stops is defined in [`../offer/new-trade-stops.md`](../offer/new-trade-stops.md),
+   - pause: the entry waits for an answer, and the trades which it concerns by rule 18 pause until
+     the user has answered. What a pause stops is defined in
+     [`../offer/new-trade-stops.md`](../offer/new-trade-stops.md),
    - accept automatically: the entry applies,
    - reject automatically: the entry does not apply.
 
@@ -72,11 +73,11 @@ which entries of the notices their node follows.
 13. The desktop application shows the newest notice, by its date, which has pending entries, in one
     window at a time. The window has a fixed text for the type of the notice, names the date of the
     notice and the public key which has signed it, and lists the addresses of a node notice. It says
-    whether the question pauses new trades. Of a stop which goes on by rule 4 it says that the stop
-    stays in force until the answer and that a rejection ends it. The user accepts or rejects all
-    pending entries of the notice together. The next older notice follows when the user has answered
-    or postponed the newest one. If a newer notice arrives or replaces the notice while its window
-    is open, the window closes without an answer, and the newest notice is shown. A postponed notice
+    which trades the question pauses. Of a stop which goes on by rule 4 it says that the stop stays
+    in force until the answer and that a rejection ends it. The user accepts or rejects all pending
+    entries of the notice together. The next older notice follows when the user has answered or
+    postponed the newest one. If a newer notice arrives or replaces the notice while its window is
+    open, the window closes without an answer, and the newest notice is shown. A postponed notice
     comes back after a restart, when the notice has a new entry, when one of its entries waits again
     after it was answered or withdrawn, or when the user opens the choices in the preferences.
 
@@ -93,16 +94,30 @@ which entries of the notices their node follows.
     notices as if it had just arrived. Node bans which the config file contained at the start can
     stay longer, see rule 9 of [notice-effects.md](notice-effects.md).
 17. A node without the desktop application logs the entries which wait for an answer, those of a
-    trade notice only as their number per kind. With them it logs whether they pause new trades and
-    which stops go on by rule 4. It also logs the entries with an automatic answer and this answer.
-    Its operator gets the notices with waiting entries, the newest one first, and the choices with
-    the API, answers all waiting entries of a notice together, sets the ban list choice of rule 8
-    and withdraws the answers as in rule 16. The API also says whether the waiting entries pause new
-    trades and which of them is a stop that goes on by rule 4. The log and the API name the date of
-    each notice and the public key which has signed it. An answer names the notice by an ID which
-    the node derives from its content and its waiting entries, and the node refuses it if the notice
-    has been replaced or other entries wait since, or if it does not say whether the entries are
+    trade notice only as their number per kind. With them it logs which trades they pause and which
+    stops go on by rule 4. It also logs the entries with an automatic answer and this answer. Its
+    operator gets the notices with waiting entries, the newest one first, and the choices with the
+    API, answers all waiting entries of a notice together, sets the ban list choice of rule 8 and
+    withdraws the answers as in rule 16. The API also says which trades the waiting entries pause
+    and which of them is a stop that goes on by rule 4. The log and the API name the date of each
+    notice and the public key which has signed it. An answer names the notice by an ID which the
+    node derives from its content and its waiting entries, and the node refuses it if the notice has
+    been replaced or other entries wait since, or if it does not say whether the entries are
     accepted. As in rule 14, the API names no traders or accounts of a trade notice.
+
+### Which trades pause
+
+18. An entry which waits for an answer pauses these trades of the node, as maker and as taker:
+
+    | Entry | Paused trades |
+    | --- | --- |
+    | Trading below a version, trader, payment account, API, DAO, DAO below a version, mediator, refund agent | all |
+    | BSQ swaps | BSQ swaps |
+    | Auto-confirmation | trades with XMR, for the buyer and the seller, while the user has turned the auto-confirmation of XMR on in the settings |
+    | Seed node, Bitcoin node, price relay node | none |
+
+    The pause of an entry about the auto-confirmation begins and ends also when the user turns the
+    auto-confirmation on or off.
 
 ## Reasons
 
@@ -125,6 +140,16 @@ which entries of the notices their node follows.
   notice tells everyone that there is a risk. The user decides in advance whether their node pauses
   until they are back or follows or ignores the notice. The default lets no decision be made without
   the user.
+- Rule 18: a pause costs the user trades, so an entry pauses only the trades which its problem can
+  harm. The mediator and the refund agent of a trade are selected at its start and decide about its
+  funds.
+- Rule 18, nodes: an accepted seed node or Bitcoin node is avoided only from the next start, so a
+  pause until the answer would not avoid it.
+- Rule 18, price relay nodes: a wrong price concerns every offer with a market-based price, so a
+  pause would cost many trades. The accepted risk is that such an offer is taken at a wrong price
+  while the entry waits. The maker accepts a price of the taker which differs by up to 1 percent
+  from its own, so this harms a user whose own node got the wrong price. A trigger price of the
+  offer limits it only if the price of the node itself passes the trigger.
 - Rule 6, storage: a stored automatic answer would look like one which the user has given, and would
   stay when the user changes the choice.
 - Rule 7: nobody sees a question of a node without the desktop application, so its operator decides

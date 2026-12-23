@@ -31,6 +31,7 @@ import bisq.core.offer.Offer;
 import bisq.core.offer.OfferDirection;
 import bisq.core.offer.OfferFilterService;
 import bisq.core.offer.OpenOfferManager;
+import bisq.core.offer.TradeKind;
 import bisq.core.payment.payload.PaymentMethod;
 import bisq.core.provider.price.PriceFeedService;
 import bisq.core.trade.ClosedTradableManager;
@@ -125,7 +126,7 @@ public class BsqOfferBookViewModel extends OfferBookViewModel {
     // The view for a BSQ swap offer, in which the user could change to an account of another payment method, stays closed
     @Override
     Optional<String> getNewTradeStopReason() {
-        boolean isOtherOfferPossible = openOfferManager.getNewTradeStopReason(false).isEmpty();
+        boolean isOtherOfferPossible = openOfferManager.getNewTradeStopReason(TradeKind.OTHER).isEmpty();
         return super.getNewTradeStopReason()
                 .map(reason -> isOtherOfferPossible ?
                         reason + "\n\n" + Res.get("offerbook.bsq.useOtherPaymentMethod") :
