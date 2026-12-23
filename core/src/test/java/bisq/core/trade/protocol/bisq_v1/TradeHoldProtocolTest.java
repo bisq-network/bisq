@@ -21,8 +21,11 @@ import bisq.core.filter.FilterPolicyService;
 import bisq.core.locale.Res;
 import bisq.core.offer.Offer;
 import bisq.core.offer.TradeKind;
+import bisq.core.payment.payload.PaymentAccountPayload;
+import bisq.core.payment.payload.PaymentMethod;
 import bisq.core.testutil.ManualTimer;
 import bisq.core.trade.TradeManager;
+import bisq.core.trade.bisq_v1.TradeHold;
 import bisq.core.trade.model.TradeModel;
 import bisq.core.trade.model.bisq_v1.BuyerAsMakerTrade;
 import bisq.core.trade.model.bisq_v1.BuyerAsTakerTrade;
@@ -47,12 +50,14 @@ import bisq.core.trade.protocol.bisq_v1.messages.PeerPublishedDelayedPayoutTxMes
 import bisq.core.trade.protocol.bisq_v1.messages.ShareBuyerPaymentAccountMessage;
 import bisq.core.trade.protocol.bisq_v1.model.ProcessModel;
 import bisq.core.trade.protocol.bisq_v1.model.TradingPeer;
+import bisq.core.trade.protocol.bisq_v1.tasks.ApplyFilter;
 import bisq.core.trade.protocol.bisq_v1.tasks.EnforceFilterVersion;
 import bisq.core.trade.protocol.bisq_v1.tasks.arbitration.PublishedDelayedPayoutTx;
 import bisq.core.trade.protocol.bisq_v1.tasks.buyer.BuyerProcessDelayedPayoutTxSignatureRequest;
 import bisq.core.trade.protocol.bisq_v1.tasks.buyer.BuyerProcessDepositTxAndDelayedPayoutTxMessage;
 import bisq.core.trade.protocol.bisq_v1.tasks.buyer.BuyerProcessPayoutTxPublishedMessage;
 import bisq.core.trade.protocol.bisq_v1.tasks.buyer.BuyerSendCounterCurrencyTransferStartedMessage;
+import bisq.core.trade.protocol.bisq_v1.tasks.buyer.BuyerSendsShareBuyerPaymentAccountMessage;
 import bisq.core.trade.protocol.bisq_v1.tasks.buyer.BuyerSetupPayoutTxListener;
 import bisq.core.trade.protocol.bisq_v1.tasks.mediation.SignMediatedPayoutTx;
 import bisq.core.trade.protocol.bisq_v1.tasks.seller.SellerProcessCounterCurrencyTransferStartedMessage;
@@ -106,6 +111,17 @@ import static org.mockito.Mockito.when;
 class TradeHoldProtocolTest {
     private static final String TRADE_ID = "trade-id";
     private static final NodeAddress PEER = new NodeAddress("peer.onion:9999");
+
+    private static final NodeAddress OTHER_ADDRESS_OF_PEER = new NodeAddress("other.onion:9999");
+
+    private enum Ban {
+        ADDRESS_OF_TRADE,
+        ADDRESS_OF_LAST_MESSAGE,
+        OFFER,
+        ACCOUNT,
+        CURRENCY,
+        PAYMENT_METHOD
+    }
 
     private enum Role {
         BUYER_AS_MAKER,
@@ -383,6 +399,79 @@ class TradeHoldProtocolTest {
         }, errors::add);
         assertTrue(executedTasks.contains(PublishedDelayedPayoutTx.class));
         assertEquals(List.of(), errors);
+    }
+
+    // Each ban also counts after the deposit, and its end lets the trade continue
+    @ParameterizedTest
+    @EnumSource(Ban.class)
+    void aBanHoldsTheTradeUntilItEnds(Ban ban) {
+        createProtocol(Role.SELLER_AS_MAKER, Trade.State.SELLER_RECEIVED_FIAT_PAYMENT_INITIATED_MSG);
+        when(trade.isDepositPublished()).thenReturn(true);
+        when(trade.getTradingPeerNodeAddress()).thenReturn(PEER);
+        when(processModel.getTempTradingPeerNodeAddress()).thenReturn(OTHER_ADDRESS_OF_PEER);
+        when(offer.getPaymentMethod()).thenReturn(PaymentMethod.SEPA);
+        PaymentAccountPayload account = mock(PaymentAccountPayload.class);
+        when(processModel.getTradePeer().getPaymentAccountPayload()).thenReturn(account);
+        assertTrue(trade.getHold().isEmpty());
+
+        setBanned(ban, account, true);
+        onPaymentReceived();
+        assertEquals(List.of(), executedTasks);
+        assertEquals(List.of(Res.get("trade.hold.BANNED")), errors);
+
+        setBanned(ban, account, false);
+        onPaymentReceived();
+        assertTrue(executedTasks.contains(SellerSignAndFinalizePayoutTx.class));
+    }
+
+    @Test
+    void aBanBeforeTheDepositDoesNotSpeakOfLockedBitcoin() {
+        createProtocol(Role.SELLER_AS_MAKER, Trade.State.TAKER_PUBLISHED_TAKER_FEE_TX);
+        assertEquals(Res.get("trade.hold.BANNED.noDeposit"), TradeHold.BANNED.getDescription(trade));
+
+        when(trade.isDepositPublished()).thenReturn(true);
+        assertEquals(Res.get("trade.hold.BANNED"), TradeHold.BANNED.getDescription(trade));
+    }
+
+    // A ban does not fail the step, so the trade can continue after its end
+    @Test
+    void theReportOfThePaymentOfABannedBuyerIsRecorded() {
+        createProtocol(Role.SELLER_AS_TAKER, Trade.State.DEPOSIT_CONFIRMED_IN_BLOCK_CHAIN);
+        when(trade.getTradingPeerNodeAddress()).thenReturn(PEER);
+        when(trade.getDepositTx()).thenReturn(mock(Transaction.class));
+        when(filterPolicyService.isNodeAddressBanned(PEER)).thenReturn(true);
+
+        receive(mockMessage(CounterCurrencyTransferStartedMessage.class));
+
+        assertTrue(executedTasks.contains(SellerProcessCounterCurrencyTransferStartedMessage.class));
+        assertFalse(executedTasks.contains(ApplyFilter.class));
+    }
+
+    // The buyer must not send its payment account to a banned seller
+    @Test
+    void theBuyerFailsTheTradeWithABannedSellerBeforeItSendsItsPaymentAccount() {
+        createProtocol(Role.BUYER_AS_TAKER, Trade.State.TAKER_PUBLISHED_TAKER_FEE_TX);
+
+        receive(mockMessage(DepositTxAndDelayedPayoutTxMessage.class));
+
+        assertTrue(executedTasks.indexOf(ApplyFilter.class) >
+                executedTasks.indexOf(BuyerProcessDepositTxAndDelayedPayoutTxMessage.class));
+        assertTrue(executedTasks.indexOf(ApplyFilter.class) <
+                executedTasks.indexOf(BuyerSendsShareBuyerPaymentAccountMessage.class));
+    }
+
+    private void setBanned(Ban ban, PaymentAccountPayload account, boolean isBanned) {
+        switch (ban) {
+            case ADDRESS_OF_TRADE -> when(filterPolicyService.isNodeAddressBanned(PEER)).thenReturn(isBanned);
+            case ADDRESS_OF_LAST_MESSAGE ->
+                    when(filterPolicyService.isNodeAddressBanned(OTHER_ADDRESS_OF_PEER)).thenReturn(isBanned);
+            case OFFER -> when(filterPolicyService.isOfferIdBanned(TRADE_ID)).thenReturn(isBanned);
+            case ACCOUNT -> when(filterPolicyService.arePeersPaymentAccountDataBanned(account)).thenReturn(isBanned);
+            case CURRENCY -> when(filterPolicyService.isCurrencyBanned("EUR")).thenReturn(isBanned);
+            case PAYMENT_METHOD ->
+                    when(filterPolicyService.isPaymentMethodBanned(PaymentMethod.SEPA)).thenReturn(isBanned);
+        }
+        protocol.onPolicyChanged();
     }
 
     @Test

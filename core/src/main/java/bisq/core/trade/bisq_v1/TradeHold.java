@@ -22,6 +22,7 @@ import bisq.core.locale.Res;
 import bisq.core.offer.TradeKind;
 import bisq.core.trade.model.bisq_v1.BuyerTrade;
 import bisq.core.trade.model.bisq_v1.Trade;
+import bisq.core.trade.protocol.bisq_v1.model.ProcessModel;
 
 import java.util.Arrays;
 import java.util.Optional;
@@ -34,16 +35,31 @@ import static com.google.common.base.Preconditions.checkNotNull;
  * Why the node takes no own step of a running trade, see docs/specifications/trade/trade-holds.md.
  */
 public enum TradeHold {
+    BANNED,
     NOTICE_WAITS;
 
     public static Optional<TradeHold> find(Trade trade, FilterPolicyService filterPolicyService) {
         if (trade.isPayoutPublished()) {
             return Optional.empty();
         }
+        if (isBanned(trade, filterPolicyService)) {
+            return Optional.of(BANNED);
+        }
         if (filterPolicyService.isNewTradePaused(TradeKind.of(checkNotNull(trade.getOffer())))) {
             return Optional.of(NOTICE_WAITS);
         }
         return Optional.empty();
+    }
+
+    private static boolean isBanned(Trade trade, FilterPolicyService filterPolicyService) {
+        ProcessModel processModel = trade.getProcessModel();
+        // The address of the last message can differ from the one of the trade
+        return filterPolicyService.isNodeAddressBanned(trade.getTradingPeerNodeAddress()) ||
+                TradeUtil.findBan(trade.getId(),
+                        checkNotNull(trade.getOffer()),
+                        filterPolicyService,
+                        processModel.getTempTradingPeerNodeAddress(),
+                        processModel.getTradePeer().getPaymentAccountPayload()).isPresent();
     }
 
     /**
@@ -79,7 +95,10 @@ public enum TradeHold {
      * @return the reason, and for a buyer who has not paid yet the request not to pay
      */
     public String getDescription(Trade trade) {
-        String description = Res.get("trade.hold." + name());
+        // Without a deposit, no bitcoin is locked
+        String description = this == BANNED && !trade.isDepositPublished() ?
+                Res.get("trade.hold.BANNED.noDeposit") :
+                Res.get("trade.hold." + name());
         return trade instanceof BuyerTrade && !trade.isFiatSent() ?
                 description + " " + Res.get("trade.hold.doNotPay") :
                 description;

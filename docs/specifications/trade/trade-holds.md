@@ -10,8 +10,12 @@ continues. What stops new trades is defined in
 
 ### When a trade is on hold
 
-1. A trade is on hold while an entry of a notice waits for an answer and pauses the trades of its
-   kind, see rule 18 of [`../application/notice-decisions.md`](../application/notice-decisions.md).
+1. A trade is on hold while at least one of these reasons applies:
+   - a ban concerns it: of the peer by the address which the trade or the last message has, of the
+     payment account of the peer, of the offer, the currency or the payment method. Which bans count
+     is defined in [`../application/notice-effects.md`](../application/notice-effects.md),
+   - an entry of a notice waits for an answer and pauses the trades of its kind, see rule 18 of
+     [`../application/notice-decisions.md`](../application/notice-decisions.md).
 2. A hold can begin at any step of the trade. A trade whose payout is published is not on hold.
 
 ### What waits
@@ -56,12 +60,21 @@ continues. What stops new trades is defined in
    user has turned it off or accepted its stop, or if the trade has moved on.
 10. A hold is not stored. After a restart, the trade is on hold if the reason still applies.
 
+### Bans before the deposit
+
+11. A ban fails the trade instead of putting it on hold at the steps before the taker fee is
+    published, and when the buyer gets the payment account of the seller. In the second case the
+    buyer does not send its own payment account.
+
 ### BSQ swaps
 
-11. A BSQ swap checks the stops only at its first step and is not put on hold later.
+12. A BSQ swap checks the stops and bans only at its first step and is not put on hold later.
 
 ## Reasons
 
+- Rule 1, bans: a banned trader must not complete a trade because the ban arrived after the deposit.
+  A ban which ends, for example because the user withdraws the answer to a notice, must not leave a
+  failed trade behind.
 - Rule 1: a security problem can also concern the later steps of a trade, and the payout is the step
   which cannot be undone.
 - Rule 3, take offer process: the peer waits for the answer only until its own timeout.
@@ -75,6 +88,8 @@ continues. What stops new trades is defined in
   signatures of the buyer at that step.
 - Rule 6: a dispute is the way out for a trade which stays on hold, and an agent decides it.
 - Rule 9: the end of a pause can be the acceptance of the stop of the auto-confirmation.
-- Rule 11: a BSQ swap is completed within seconds after its first step, and a signature which the
+- Rule 11: the buyer must not give its account data to a banned trader. The seller of a fiat trade
+  does not publish the deposit without them.
+- Rule 12: a BSQ swap is completed within seconds after its first step, and a signature which the
   peer has got cannot be taken back.
 - The trade period goes on during a hold. A mediator can consider the delay.

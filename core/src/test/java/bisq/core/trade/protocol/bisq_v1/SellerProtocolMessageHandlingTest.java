@@ -26,7 +26,6 @@ import bisq.core.trade.protocol.TradeMessage;
 import bisq.core.trade.protocol.bisq_v1.messages.CounterCurrencyTransferStartedMessage;
 import bisq.core.trade.protocol.bisq_v1.messages.ShareBuyerPaymentAccountMessage;
 import bisq.core.trade.protocol.bisq_v1.model.ProcessModel;
-import bisq.core.trade.protocol.bisq_v1.tasks.ApplyFilter;
 import bisq.core.trade.protocol.bisq_v1.tasks.TradeTask;
 import bisq.core.trade.protocol.bisq_v1.tasks.VerifyPeersAccountAgeWitness;
 import bisq.core.trade.protocol.bisq_v1.tasks.seller.SellerProcessCounterCurrencyTransferStartedMessage;
@@ -79,7 +78,6 @@ class SellerProtocolMessageHandlingTest {
         setup.protocol.handleBuyerPaymentAccountReveal(mock(ShareBuyerPaymentAccountMessage.class), mock(NodeAddress.class));
 
         assertArrayEquals(new Class[]{SellerProcessShareBuyerPaymentAccountMessage.class,
-                        ApplyFilter.class,
                         VerifyPeersAccountAgeWitness.class},
                 setup.protocol.selectedTasks);
     }
@@ -96,7 +94,6 @@ class SellerProtocolMessageHandlingTest {
         setup.protocol.handleBuyerPaymentAccountReveal(mock(ShareBuyerPaymentAccountMessage.class), mock(NodeAddress.class));
 
         assertArrayEquals(new Class[]{SellerProcessShareBuyerPaymentAccountMessage.class,
-                        ApplyFilter.class,
                         VerifyPeersAccountAgeWitness.class,
                         SellerPublishesDepositTx.class,
                         SellerPublishesTradeStatistics.class},
@@ -140,7 +137,6 @@ class SellerProtocolMessageHandlingTest {
 
         assertArrayEquals(new Class[]{SellerVerifyBuyerPaymentAccount.class,
                         SellerProcessCounterCurrencyTransferStartedMessage.class,
-                        ApplyFilter.class,
                         SellerVerifyBuyerPaymentAccount.class /* the peer's fee check of TestSellerProtocol */},
                 setup.protocol.executedTasks);
     }

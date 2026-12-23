@@ -43,6 +43,8 @@ import java.util.Objects;
 
 import lombok.extern.slf4j.Slf4j;
 
+import java.util.Optional;
+
 import javax.annotation.Nullable;
 
 import static bisq.core.locale.CurrencyUtil.getCurrencyPair;
@@ -250,37 +252,69 @@ public class TradeUtil {
                                    ResultHandler complete,
                                    ErrorMessageHandler failed) {
         Offer offer = tradeModel.getOffer();
-        boolean isPeerBanned = isMediatedPayout ?
-                filterPolicyService.isNodeAddressBannedForMediatedPayout(nodeAddress) :
-                filterPolicyService.isNodeAddressBanned(nodeAddress);
-        boolean isOfferBanned = isMediatedPayout ?
-                filterPolicyService.isOfferIdBannedForMediatedPayout(tradeModel.getId()) :
-                filterPolicyService.isOfferIdBanned(tradeModel.getId());
-        boolean isAccountBanned = isMediatedPayout ?
-                filterPolicyService.arePeersPaymentAccountDataBannedForMediatedPayout(paymentAccountPayload) :
-                filterPolicyService.arePeersPaymentAccountDataBanned(paymentAccountPayload);
-        if (isPeerBanned) {
-            failed.handleErrorMessage("Other trader is banned by their node address.\n" +
-                    "tradingPeerNodeAddress=" + nodeAddress);
-        } else if (isOfferBanned) {
-            failed.handleErrorMessage("Offer ID is banned.\n" + "Offer ID=" + tradeModel.getId());
-        } else if (offer == null) {
+        if (offer == null) {
             failed.handleErrorMessage("Offer is missing.\n" + "Offer ID=" + tradeModel.getId());
         } else if (tradeModel instanceof BsqSwapTrade && filterPolicyService.isBsqSwapDisabled()) {
             // Also the maker, as each user decides about the stop, see new-trade-stops.md
             failed.handleErrorMessage("BSQ swaps are stopped.");
-        } else if (!isMediatedPayout && filterPolicyService.isCurrencyBanned(offer.getCurrencyCode())) {
-            failed.handleErrorMessage("Currency is banned.\n" +
-                    "Currency code=" + offer.getCurrencyCode());
-        } else if (!isMediatedPayout && filterPolicyService.isPaymentMethodBanned(offer.getPaymentMethod())) {
-            failed.handleErrorMessage("Payment method is banned.\n" +
-                    "Payment method=" + offer.getPaymentMethod().getId());
-        } else if (isAccountBanned) {
-            failed.handleErrorMessage("Other trader is banned by their trading account data.\n" +
-                    "paymentAccountPayload=" + paymentAccountPayload.getPaymentDetails());
         } else {
-            complete.handleResult();
+            Optional<String> ban = isMediatedPayout ?
+                    findBanOfMediatedPayout(tradeModel.getId(), filterPolicyService, nodeAddress, paymentAccountPayload) :
+                    findBan(tradeModel.getId(), offer, filterPolicyService, nodeAddress, paymentAccountPayload);
+            ban.ifPresentOrElse(failed::handleErrorMessage, complete::handleResult);
         }
+    }
+
+    /**
+     * @return the message about the ban which concerns the trade, or empty if there is none
+     */
+    static Optional<String> findBan(String offerId,
+                                    Offer offer,
+                                    FilterPolicyService filterPolicyService,
+                                    @Nullable NodeAddress peer,
+                                    @Nullable PaymentAccountPayload peersPaymentAccountPayload) {
+        if (filterPolicyService.isNodeAddressBanned(peer)) {
+            return Optional.of(getPeerBanMessage(peer));
+        } else if (filterPolicyService.isOfferIdBanned(offerId)) {
+            return Optional.of(getOfferBanMessage(offerId));
+        } else if (filterPolicyService.isCurrencyBanned(offer.getCurrencyCode())) {
+            return Optional.of("Currency is banned.\n" +
+                    "Currency code=" + offer.getCurrencyCode());
+        } else if (filterPolicyService.isPaymentMethodBanned(offer.getPaymentMethod())) {
+            return Optional.of("Payment method is banned.\n" +
+                    "Payment method=" + offer.getPaymentMethod().getId());
+        } else if (filterPolicyService.arePeersPaymentAccountDataBanned(peersPaymentAccountPayload)) {
+            return Optional.of(getAccountBanMessage(peersPaymentAccountPayload));
+        }
+        return Optional.empty();
+    }
+
+    private static Optional<String> findBanOfMediatedPayout(String offerId,
+                                                            FilterPolicyService filterPolicyService,
+                                                            NodeAddress peer,
+                                                            @Nullable PaymentAccountPayload peersPaymentAccountPayload) {
+        if (filterPolicyService.isNodeAddressBannedForMediatedPayout(peer)) {
+            return Optional.of(getPeerBanMessage(peer));
+        } else if (filterPolicyService.isOfferIdBannedForMediatedPayout(offerId)) {
+            return Optional.of(getOfferBanMessage(offerId));
+        } else if (filterPolicyService.arePeersPaymentAccountDataBannedForMediatedPayout(peersPaymentAccountPayload)) {
+            return Optional.of(getAccountBanMessage(peersPaymentAccountPayload));
+        }
+        return Optional.empty();
+    }
+
+    private static String getPeerBanMessage(NodeAddress peer) {
+        return "Other trader is banned by their node address.\n" +
+                "tradingPeerNodeAddress=" + peer;
+    }
+
+    private static String getOfferBanMessage(String offerId) {
+        return "Offer ID is banned.\n" + "Offer ID=" + offerId;
+    }
+
+    private static String getAccountBanMessage(PaymentAccountPayload peersPaymentAccountPayload) {
+        return "Other trader is banned by their trading account data.\n" +
+                "paymentAccountPayload=" + peersPaymentAccountPayload.getPaymentDetails();
     }
 
     public static void enforceFilterVersion(FilterPolicyService filterPolicyService,
