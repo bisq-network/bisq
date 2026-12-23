@@ -1154,6 +1154,8 @@ public class TradeManager implements PersistedDataHost, DecryptedDirectMessageLi
         if (!tradableList.contains(trade)) {
             tradableList.add(trade);
         }
+        // The hold can have begun or ended while the trade was outside open trades
+        ((DisputeProtocol) getTradeProtocol(trade)).onPolicyChanged();
         return true;
     }
 

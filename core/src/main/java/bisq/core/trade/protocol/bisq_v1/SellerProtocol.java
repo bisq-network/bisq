@@ -160,6 +160,7 @@ public abstract class SellerProtocol extends DisputeProtocol {
                         SellerProcessCounterCurrencyTransferStartedMessage.class,
                         getVerifyPeersFeePaymentClass()))
                 .executeTasks();
+        updateHold();
     }
 
     ///////////////////////////////////////////////////////////////////////////////////////////
