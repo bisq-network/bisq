@@ -405,11 +405,11 @@ public class OfferUtil {
     public void validateBasicOfferData(PaymentMethod paymentMethod, String currencyCode) {
         checkNotNull(p2PService.getAddress(), "Address must not be null");
         checkArgument(!filterPolicyService.isCurrencyBanned(currencyCode),
-                Res.get("offerbook.warning.currencyBanned"));
+                Res.get("offerbook.warning.bannedCurrency"));
         checkArgument(!filterPolicyService.isPaymentMethodBanned(paymentMethod),
-                Res.get("offerbook.warning.paymentMethodBanned"));
+                Res.get("offerbook.warning.bannedPaymentMethod"));
         checkArgument(!PaymentMethod.BSQ_SWAP.equals(paymentMethod) || !filterPolicyService.isBsqSwapDisabled(),
-                Res.get("offerbook.warning.bsqSwapDisabled"));
+                Res.get("offerbook.warning.bsqSwapsStopped"));
     }
 
     // Returns an edited payload: a merge of the original offerPayload and

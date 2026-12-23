@@ -57,7 +57,7 @@ public class DaoKillSwitch implements DaoSetupService {
 
     public void assertDaoIsNotDisabled() {
         if (isDaoDisabled()) {
-            throw new DaoDisabledException("The DAO features have been disabled by the Bisq developers. " +
+            throw new DaoDisabledException("The DAO is currently stopped. " +
                     "Please check out the Bisq Forum for further information.");
         }
     }
