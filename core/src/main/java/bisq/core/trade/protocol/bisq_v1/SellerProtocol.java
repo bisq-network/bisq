@@ -126,6 +126,7 @@ public abstract class SellerProtocol extends DisputeProtocol {
                     stopTimeout();
                 })
                 .executeTasks();
+        updateHold();
     }
 
 

@@ -67,7 +67,10 @@ import javafx.beans.property.SimpleObjectProperty;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
+import java.util.List;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
@@ -371,6 +374,7 @@ public abstract class Trade extends TradeModel {
     private String counterCurrencyTxId;
     @Getter
     private final ObservableList<ChatMessage> chatMessages = FXCollections.observableArrayList();
+    private final List<TradeHoldPeriod> holdPeriods = new ArrayList<>();
 
     // Transient
     // Immutable
@@ -537,6 +541,9 @@ public abstract class Trade extends TradeModel {
                 .setState(Trade.State.toProtoMessage(state))
                 .setDisputeState(Trade.DisputeState.toProtoMessage(disputeState))
                 .setTradePeriodState(Trade.TradePeriodState.toProtoMessage(tradePeriodState))
+                .addAllHoldPeriods(holdPeriods.stream()
+                        .map(TradeHoldPeriod::toProtoMessage)
+                        .collect(Collectors.toList()))
                 .addAllChatMessage(chatMessages.stream()
                         .map(msg -> msg.toProtoNetworkEnvelope().getChatMessage())
                         .collect(Collectors.toList()))
@@ -607,6 +614,8 @@ public abstract class Trade extends TradeModel {
         trade.chatMessages.addAll(proto.getChatMessageList().stream()
                 .map(ChatMessage::fromPayloadProto)
                 .collect(Collectors.toList()));
+
+        proto.getHoldPeriodsList().forEach(period -> trade.holdPeriods.add(TradeHoldPeriod.fromProto(period)));
 
         trade.setSellerConfirmedPaymentReceiptDate(proto.getSellerConfirmedPaymentReceiptDate());
 
@@ -853,6 +862,39 @@ public abstract class Trade extends TradeModel {
                 TradeHold.findForMediatedPayout(this, getProcessModel().getFilterPolicyService());
     }
 
+    public List<TradeHoldPeriod> getHoldPeriods() {
+        return Collections.unmodifiableList(holdPeriods);
+    }
+
+    /**
+     * Records that a hold has begun, has ended or has got another reason.
+     *
+     * @return whether there was such a change
+     */
+    public boolean recordHold(long timestamp) {
+        Optional<String> reason = getHold().map(Enum::name);
+        Optional<String> recordedReason = findOngoingHoldPeriod().map(TradeHoldPeriod::reason);
+        if (reason.equals(recordedReason)) {
+            return false;
+        }
+        endHoldPeriod(timestamp);
+        reason.ifPresent(name -> holdPeriods.add(new TradeHoldPeriod(name, timestamp, 0)));
+        return true;
+    }
+
+    /**
+     * To be called when the node no longer follows the trade.
+     */
+    public void endHoldPeriod(long timestamp) {
+        findOngoingHoldPeriod().ifPresent(period -> holdPeriods.set(holdPeriods.size() - 1, period.end(timestamp)));
+    }
+
+    private Optional<TradeHoldPeriod> findOngoingHoldPeriod() {
+        return holdPeriods.isEmpty() ?
+                Optional.empty() :
+                Optional.of(holdPeriods.get(holdPeriods.size() - 1)).filter(TradeHoldPeriod::isOngoing);
+    }
+
     /**
      * To be called before a step which {@link #consumeEndOfHold()} lets run again.
      *
@@ -908,6 +950,10 @@ public abstract class Trade extends TradeModel {
         this.state = state;
         stateProperty.set(state);
         statePhaseProperty.set(state.getTradePhase());
+
+        if (isPayoutPublished()) {
+            endHoldPeriod(System.currentTimeMillis());
+        }
     }
 
     public void setDisputeState(DisputeState disputeState) {

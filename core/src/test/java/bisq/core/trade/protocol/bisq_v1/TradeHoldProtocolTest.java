@@ -237,6 +237,28 @@ class TradeHoldProtocolTest {
     }
 
     @Test
+    void theHoldIsRecordedAtTheStartAndAtEachChange() {
+        createProtocol(Role.SELLER_AS_MAKER, Trade.State.TAKER_PUBLISHED_TAKER_FEE_TX);
+        protocol.onInitialized();
+        verify(trade).recordHold(anyLong());
+        verify(processModel.getTradeManager(), never()).requestPersistence();
+
+        when(trade.recordHold(anyLong())).thenReturn(true);
+        protocol.onPolicyChanged();
+        verify(processModel.getTradeManager()).requestPersistence();
+    }
+
+    // The payment account of the buyer can be banned already when the seller gets it
+    @Test
+    void theHoldIsRecordedOnceTheSellerKnowsTheAccountOfTheBuyer() {
+        createProtocol(Role.SELLER_AS_MAKER, Trade.State.TAKER_PUBLISHED_TAKER_FEE_TX);
+
+        receive(mockMessage(ShareBuyerPaymentAccountMessage.class));
+
+        verify(trade).recordHold(anyLong());
+    }
+
+    @Test
     void aStartKeepsTheErrorOfTheTrade() {
         createProtocol(Role.SELLER_AS_MAKER, Trade.State.TAKER_PUBLISHED_TAKER_FEE_TX);
         when(processModel.getFinalizedDepositTx()).thenReturn(new byte[]{1});

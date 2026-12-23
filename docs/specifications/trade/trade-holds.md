@@ -69,7 +69,12 @@ continues. What stops new trades is defined in
    buyer reports the payment and a seller confirms it again.
 9. The auto-confirmation starts again after the hold with all its checks. It does not start if the
    user has turned it off or accepted its stop, or if the trade has moved on.
-10. A hold is not stored. After a restart, the trade is on hold if the reason still applies.
+10. A stored hold decides nothing: after a restart, the trade is on hold if the reason still applies.
+    The node stores when each hold began and ended, and which kind of reason it had, but not who is
+    banned. The details of the trade show it, so that the user can explain a delay to a mediator. A
+    hold which ended while the node was not running ends in this record at the next start. The record
+    also ends when the payout is published and when the trade leaves the open trades. The node does
+    not send it to anybody.
 
 ### Bans before the deposit
 
@@ -121,4 +126,5 @@ continues. What stops new trades is defined in
 - Rule 13: a signature which the peer has got cannot be taken back. If a notice arrives after the seller
   has sent its signature and stops the swap at the buyer, the rules of
   [`bsq-swap-seller-signing.md`](bsq-swap-seller-signing.md) apply to that signature.
-- The trade period goes on during a hold. A mediator can consider the delay.
+- The trade period goes on during a hold. A mediator can consider the delay, for which rule 10 keeps the
+  times.
