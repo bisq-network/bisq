@@ -209,4 +209,36 @@ public class FilterManagerInitializationTests {
 
         verify(p2PService).addHashSetChangedListener(any());
     }
+
+    // Usually the node has received the data before the services start, so it does not call the listener any more
+    @Test
+    void clearsPersistedBansWhenInitialDataWasAlreadyReceived(@TempDir Path tmpDir) throws IOException {
+        P2PService p2PService = mock(P2PService.class);
+        Config config = mock(Config.class);
+        Path configFilePath = tmpDir.resolve("configFile");
+        Files.writeString(configFilePath, "bannedSeedNodes=filter-seed.onion:8000\notherOption=keep\n");
+        doReturn(configFilePath.toFile()).when(config).getConfigFile();
+        var filterManager = new FilterManager(
+                p2PService,
+                mock(KeyRing.class),
+                mock(User.class),
+                DenyList.empty(),
+                config,
+                mock(PriceFeedNodeAddressProvider.class),
+                mock(BanFilter.class),
+                mock(PriceFeedService.class),
+                false,
+                true
+        );
+        P2PDataStorage p2pDataStorage = mock(P2PDataStorage.class);
+        doReturn(new HashMap<>()).when(p2pDataStorage).getMap();
+        doReturn(p2pDataStorage).when(p2PService).getP2PDataStorage();
+        doReturn(true).when(p2PService).isInitialDataReceived();
+
+        filterManager.onAllServicesInitialized();
+
+        String configContent = Files.readString(configFilePath);
+        assertFalse(configContent.contains("bannedSeedNodes"));
+        assertTrue(configContent.contains("otherOption=keep"));
+    }
 }
