@@ -6,6 +6,11 @@ import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.UncheckedIOException;
 
+import java.nio.file.AtomicMoveNotSupportedException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -94,27 +99,61 @@ public class ConfigFileEditor {
         write(lines, newLines);
     }
 
-    // The file is emptied before it is written again, so it is left alone if nothing changes
+    // Write to a sibling temporary file and replace atomically so a failed write cannot truncate existing options
     private void write(List<String> lines, List<String> newLines) {
         if (newLines.equals(lines))
             return;
 
-        PrintWriter writer;
+        Path path = file.toPath();
+        Path targetPath;
         try {
-            writer = newWriter();
-        } catch (FileNotFoundException ex) {
+            targetPath = Files.exists(path) ? path.toRealPath() : path.toAbsolutePath();
+        } catch (IOException ex) {
             throw new UncheckedIOException(ex);
         }
-        try (writer) {
-            newLines.forEach(writer::println);
+        Path parentDir = targetPath.getParent();
+        Path tempPath;
+        try {
+            tempPath = Files.createTempFile(parentDir, targetPath.getFileName().toString() + ".", ".tmp");
+        } catch (IOException ex) {
+            throw new UncheckedIOException(ex);
         }
-        // After the close, as a file system can report a failed write only then
-        checkWritten(writer);
+
+        boolean moved = false;
+        try {
+            PrintWriter writer;
+            try {
+                writer = newWriter(tempPath.toFile());
+            } catch (FileNotFoundException ex) {
+                throw new UncheckedIOException(ex);
+            }
+            try (writer) {
+                newLines.forEach(writer::println);
+            }
+            // After the close, as a file system can report a failed write only then
+            checkWritten(writer);
+            try {
+                Files.move(tempPath, targetPath, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException ex) {
+                Files.move(tempPath, targetPath, StandardCopyOption.REPLACE_EXISTING);
+            }
+            moved = true;
+        } catch (IOException ex) {
+            throw new UncheckedIOException(ex);
+        } finally {
+            if (!moved) {
+                try {
+                    Files.deleteIfExists(tempPath);
+                } catch (IOException ex) {
+                    log.warn("Could not remove temporary config file '{}'", tempPath, ex);
+                }
+            }
+        }
     }
 
     @VisibleForTesting
-    PrintWriter newWriter() throws FileNotFoundException {
-        return new PrintWriter(file);
+    PrintWriter newWriter(File target) throws FileNotFoundException {
+        return new PrintWriter(target);
     }
 
     // A PrintWriter does not throw if a write fails, for example on a full disk

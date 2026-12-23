@@ -5,18 +5,27 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.io.PrintWriter;
 import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import static org.hamcrest.MatcherAssert.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.empty;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class ConfigFileEditorTests {
+
+    @TempDir
+    Path tempDir;
 
     private File file;
     private PrintWriter writer;
@@ -25,7 +34,8 @@ public class ConfigFileEditorTests {
 
     @BeforeEach
     public void setUp() throws IOException {
-        file = File.createTempFile("bisq", "properties");
+        file = tempDir.resolve("bisq.properties").toFile();
+        assertTrue(file.createNewFile());
         reader = new ConfigFileReader(file);
         editor = new ConfigFileEditor(file);
         writer = new PrintWriter(file);
@@ -46,7 +56,7 @@ public class ConfigFileEditorTests {
         writer.println("opt1=val1");
         writer.println("opt2=val2");
         writer.println("opt3=val3");
-        writer.flush();
+        writer.close();
 
         editor.setOption("opt2", "newval2");
 
@@ -60,7 +70,7 @@ public class ConfigFileEditorTests {
     public void whenOptionBeingSetHasNoArg_thenSetOptionWritesItWithNoEqualsSign() {
         writer.println("opt1=val1");
         writer.println("opt2=val2");
-        writer.flush();
+        writer.close();
 
         editor.setOption("opt3");
 
@@ -74,7 +84,7 @@ public class ConfigFileEditorTests {
     public void whenFileContainsOptionWithoutArg_thenSetOptionOverwritesIt() {
         writer.println("opt1");
         writer.println("opt2=val2");
-        writer.flush();
+        writer.close();
 
         editor.setOption("opt1", "val1");
 
@@ -86,7 +96,7 @@ public class ConfigFileEditorTests {
     @Test
     public void whenFileContainsOptionWithoutArg_thenSettingItAgainChangesNothing() {
         writer.println("opt1");
-        writer.flush();
+        writer.close();
 
         editor.setOption("opt1");
 
@@ -100,7 +110,7 @@ public class ConfigFileEditorTests {
         writer.println();
         writer.println("# Comment 2");
         writer.println("opt2=val2");
-        writer.flush();
+        writer.close();
 
         editor.setOption("opt3=val3");
 
@@ -117,7 +127,7 @@ public class ConfigFileEditorTests {
     public void whenFileContainsOptionBeingCleared_thenClearOptionRemovesIt() {
         writer.println("opt1=val1");
         writer.println("opt2=val2");
-        writer.flush();
+        writer.close();
 
         editor.clearOption("opt2");
 
@@ -128,7 +138,7 @@ public class ConfigFileEditorTests {
     public void whenFileDoesNotContainOptionBeingCleared_thenClearOptionIsNoOp() {
         writer.println("opt1=val1");
         writer.println("opt2=val2");
-        writer.flush();
+        writer.close();
 
         editor.clearOption("opt3");
 
@@ -154,7 +164,7 @@ public class ConfigFileEditorTests {
         writer.println("opt22=other");
         writer.println("opt2=val4");
         writer.println("opt2");
-        writer.flush();
+        writer.close();
 
         assertThat(editor.getOptionArgs("opt2"), contains("val2,val3", "val4"));
         assertThat(editor.getOptionArgs("opt3"), empty());
@@ -171,13 +181,13 @@ public class ConfigFileEditorTests {
 
     // For example on a full disk, where the file can be opened
     @Test
-    public void whenAWriteFails_thenSetOptionAndClearOptionThrow() {
+    public void whenAWriteFails_thenSetOptionAndClearOptionThrowAndPreserveOriginal() throws IOException {
         writer.println("opt1=val1");
         writer.println("opt2=val2");
-        writer.flush();
+        writer.close();
         ConfigFileEditor failingEditor = new ConfigFileEditor(file) {
             @Override
-            PrintWriter newWriter() {
+            PrintWriter newWriter(File target) {
                 return new PrintWriter(new OutputStream() {
                     @Override
                     public void write(int b) throws IOException {
@@ -189,14 +199,18 @@ public class ConfigFileEditorTests {
 
         assertThrows(UncheckedIOException.class, () -> failingEditor.setOption("opt3", "val3"));
         assertThrows(UncheckedIOException.class, () -> failingEditor.clearOption("opt1"));
+        assertThat(reader.getLines(), contains("opt1=val1", "opt2=val2"));
+        assertEquals(List.of(file.toPath()), listFiles(tempDir));
     }
 
     // A file system can report a failed write only when the file is closed
     @Test
-    public void whenTheCloseFails_thenSetOptionThrows() {
+    public void whenTheCloseFails_thenSetOptionThrowsAndPreservesOriginal() throws IOException {
+        writer.println("opt1=val1");
+        writer.close();
         ConfigFileEditor failingEditor = new ConfigFileEditor(file) {
             @Override
-            PrintWriter newWriter() {
+            PrintWriter newWriter(File target) {
                 return new PrintWriter(new OutputStream() {
                     @Override
                     public void write(int b) {
@@ -210,17 +224,19 @@ public class ConfigFileEditorTests {
             }
         };
 
-        assertThrows(UncheckedIOException.class, () -> failingEditor.setOption("opt1", "val1"));
+        assertThrows(UncheckedIOException.class, () -> failingEditor.setOption("opt2", "val2"));
+        assertThat(reader.getLines(), contains("opt1=val1"));
+        assertEquals(List.of(file.toPath()), listFiles(tempDir));
     }
 
-    // The file is emptied before it is written again, so a failure in between would lose its content
+    // Leaving the file alone when nothing changes avoids unnecessary writes
     @Test
     public void whenNothingChanges_thenTheFileIsNotWritten() {
         writer.println("opt1=val1");
-        writer.flush();
+        writer.close();
         ConfigFileEditor editorWithoutWriter = new ConfigFileEditor(file) {
             @Override
-            PrintWriter newWriter() {
+            PrintWriter newWriter(File target) {
                 throw new AssertionError("The file must not be written");
             }
         };
@@ -229,5 +245,44 @@ public class ConfigFileEditorTests {
         editorWithoutWriter.clearOption("opt2");
 
         assertThat(reader.getLines(), contains("opt1=val1"));
+    }
+
+    @Test
+    public void whenFileIsASymbolicLink_thenTargetIsUpdatedAndLinkIsPreserved() throws IOException {
+        Path targetDir = Files.createDirectory(tempDir.resolve("target"));
+        Path realFile = targetDir.resolve("real-bisq.properties");
+        Files.write(realFile, List.of("opt1=val1", "opt2=val2"));
+        Path linkFile = tempDir.resolve("link-bisq.properties");
+        Files.createSymbolicLink(linkFile, realFile);
+
+        ConfigFileEditor linkEditor = new ConfigFileEditor(linkFile.toFile());
+        linkEditor.setOption("opt3", "val3");
+        linkEditor.clearOption("opt1");
+
+        assertTrue(Files.isSymbolicLink(linkFile));
+        assertEquals(realFile.toRealPath(), linkFile.toRealPath());
+        assertThat(new ConfigFileReader(realFile.toFile()).getLines(), contains("opt2=val2", "opt3=val3"));
+
+        ConfigFileEditor failingLinkEditor = new ConfigFileEditor(linkFile.toFile()) {
+            @Override
+            PrintWriter newWriter(File target) {
+                return new PrintWriter(new OutputStream() {
+                    @Override
+                    public void write(int b) throws IOException {
+                        throw new IOException("No space left on device");
+                    }
+                });
+            }
+        };
+        assertThrows(UncheckedIOException.class, () -> failingLinkEditor.setOption("opt4", "val4"));
+        assertTrue(Files.isSymbolicLink(linkFile));
+        assertThat(new ConfigFileReader(realFile.toFile()).getLines(), contains("opt2=val2", "opt3=val3"));
+        assertEquals(List.of(realFile), listFiles(targetDir));
+    }
+
+    private static List<Path> listFiles(Path dir) throws IOException {
+        try (Stream<Path> stream = Files.list(dir)) {
+            return stream.toList();
+        }
     }
 }
