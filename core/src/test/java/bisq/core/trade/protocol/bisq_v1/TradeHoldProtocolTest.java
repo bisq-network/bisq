@@ -401,7 +401,7 @@ class TradeHoldProtocolTest {
 
     @ParameterizedTest
     @EnumSource(Role.class)
-    void aDisputeGoesOnDuringAHold(Role role) {
+    void aDisputeGoesOnWhileANoticeWaits(Role role) {
         createProtocol(role, Trade.State.DEPOSIT_CONFIRMED_IN_BLOCK_CHAIN);
         when(trade.getDelayedPayoutTx()).thenReturn(mock(Transaction.class));
         setPaused(true);
@@ -421,17 +421,61 @@ class TradeHoldProtocolTest {
         assertEquals(List.of(), errors);
     }
 
+    // Accepting the result gives the peer our signature, with which it can publish the payout
+    @ParameterizedTest
+    @EnumSource(value = Ban.class, names = {"ADDRESS_OF_TRADE", "ADDRESS_OF_LAST_MESSAGE", "OFFER", "ACCOUNT"})
+    void aBanOfThePeerHoldsTheMediatedPayout(Ban ban) {
+        createProtocol(Role.SELLER_AS_MAKER, Trade.State.DEPOSIT_CONFIRMED_IN_BLOCK_CHAIN);
+        PaymentAccountPayload account = setUpBannableTrade();
+
+        setBanned(ban, account, true);
+        acceptMediationResult();
+        assertEquals(List.of(), executedTasks);
+        assertEquals(List.of(Res.get("trade.hold.BANNED"), Res.get("trade.hold.BANNED")), errors);
+
+        // The arbitration is the way out
+        when(trade.getDelayedPayoutTx()).thenReturn(mock(Transaction.class));
+        protocol.onPublishDelayedPayoutTx(() -> {
+        }, errors::add);
+        assertTrue(executedTasks.contains(PublishedDelayedPayoutTx.class));
+
+        executedTasks.clear();
+        setBanned(ban, account, false);
+        acceptMediationResult();
+        assertEquals(2, Collections.frequency(executedTasks, SignMediatedPayoutTx.class));
+    }
+
+    // The mediated payout uses neither of them
+    @ParameterizedTest
+    @EnumSource(value = Ban.class, names = {"CURRENCY", "PAYMENT_METHOD"})
+    void aBanOfTheMarketDoesNotHoldTheMediatedPayout(Ban ban) {
+        createProtocol(Role.SELLER_AS_MAKER, Trade.State.DEPOSIT_CONFIRMED_IN_BLOCK_CHAIN);
+        setBanned(ban, setUpBannableTrade(), true);
+        assertTrue(trade.getHold().isPresent());
+
+        acceptMediationResult();
+
+        assertEquals(List.of(), errors);
+        assertTrue(executedTasks.contains(SignMediatedPayoutTx.class));
+    }
+
+    @Test
+    void aRequiredUpdateHoldsTheMediatedPayout() {
+        createProtocol(Role.SELLER_AS_MAKER, Trade.State.DEPOSIT_CONFIRMED_IN_BLOCK_CHAIN);
+        when(filterPolicyService.requireUpdateToNewVersionForTrading()).thenReturn(true);
+
+        acceptMediationResult();
+
+        assertEquals(List.of(), executedTasks);
+        assertEquals(List.of(Res.get("trade.hold.UPDATE_REQUIRED"), Res.get("trade.hold.UPDATE_REQUIRED")), errors);
+    }
+
     // Each ban also counts after the deposit, and its end lets the trade continue
     @ParameterizedTest
     @EnumSource(Ban.class)
     void aBanHoldsTheTradeUntilItEnds(Ban ban) {
         createProtocol(Role.SELLER_AS_MAKER, Trade.State.SELLER_RECEIVED_FIAT_PAYMENT_INITIATED_MSG);
-        when(trade.isDepositPublished()).thenReturn(true);
-        when(trade.getTradingPeerNodeAddress()).thenReturn(PEER);
-        when(processModel.getTempTradingPeerNodeAddress()).thenReturn(OTHER_ADDRESS_OF_PEER);
-        when(offer.getPaymentMethod()).thenReturn(PaymentMethod.SEPA);
-        PaymentAccountPayload account = mock(PaymentAccountPayload.class);
-        when(processModel.getTradePeer().getPaymentAccountPayload()).thenReturn(account);
+        PaymentAccountPayload account = setUpBannableTrade();
         assertTrue(trade.getHold().isEmpty());
 
         setBanned(ban, account, true);
@@ -478,6 +522,24 @@ class TradeHoldProtocolTest {
                 executedTasks.indexOf(BuyerProcessDepositTxAndDelayedPayoutTxMessage.class));
         assertTrue(executedTasks.indexOf(ApplyFilter.class) <
                 executedTasks.indexOf(BuyerSendsShareBuyerPaymentAccountMessage.class));
+    }
+
+    private PaymentAccountPayload setUpBannableTrade() {
+        when(trade.isDepositPublished()).thenReturn(true);
+        when(trade.getTradingPeerNodeAddress()).thenReturn(PEER);
+        when(processModel.getTempTradingPeerNodeAddress()).thenReturn(OTHER_ADDRESS_OF_PEER);
+        when(offer.getPaymentMethod()).thenReturn(PaymentMethod.SEPA);
+        PaymentAccountPayload account = mock(PaymentAccountPayload.class);
+        when(processModel.getTradePeer().getPaymentAccountPayload()).thenReturn(account);
+        return account;
+    }
+
+    // Before and after the signature of the peer has arrived
+    private void acceptMediationResult() {
+        protocol.onAcceptMediationResult(() -> {
+        }, errors::add);
+        protocol.onFinalizeMediationResultPayout(() -> {
+        }, errors::add);
     }
 
     private void setBanned(Ban ban, PaymentAccountPayload account, boolean isBanned) {
@@ -681,6 +743,7 @@ class TradeHoldProtocolTest {
         when(mockedTrade.getDisputeState()).thenReturn(Trade.DisputeState.NO_DISPUTE);
         when(mockedTrade.confirmPermitted()).thenReturn(true);
         when(mockedTrade.getHold()).thenCallRealMethod();
+        when(mockedTrade.getHoldOfMediatedPayout()).thenCallRealMethod();
         when(mockedTrade.holdStep()).thenCallRealMethod();
         when(mockedTrade.consumeEndOfHold()).thenCallRealMethod();
         trade = mockedTrade;

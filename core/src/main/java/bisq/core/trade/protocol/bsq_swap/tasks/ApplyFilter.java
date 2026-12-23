@@ -38,7 +38,6 @@ public class ApplyFilter extends BsqSwapTask {
             runInterceptHook();
 
             TradeUtil.applyFilter(trade,
-                    false,
                     protocolModel.getFilterPolicyService(),
                     Objects.requireNonNull(trade.getTradingPeerNodeAddress()),
                     null,

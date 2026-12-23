@@ -91,7 +91,7 @@ which entries of the notices their node follows.
     usually a chargeback or a scam attempt. It names neither the traders nor their accounts.
 15. A rejection, and the arrival choice to reject automatically, show that the support of the
     maintainers may be reduced. The application promises no refund. The arrival choice to accept
-    automatically says that a ban can halt an open trade until a mediator or arbitrator has decided.
+    automatically says that a ban can halt an open trade until an arbitrator has decided.
 16. The user can change the choices of rules 6 and 8 at any time in the preferences. There they can
     also withdraw their answers. The arrival choice then decides about every entry of the current
     notices as if it had just arrived. Node bans which the config file contained at the start can

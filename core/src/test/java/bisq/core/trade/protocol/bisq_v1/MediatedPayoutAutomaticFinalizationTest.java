@@ -19,6 +19,7 @@ package bisq.core.trade.protocol.bisq_v1;
 
 import bisq.core.btc.wallet.BtcWalletService;
 import bisq.core.filter.FilterPolicyService;
+import bisq.core.locale.Res;
 import bisq.core.testutil.ManualTimer;
 import bisq.core.trade.model.bisq_v1.Trade;
 import bisq.core.trade.protocol.Provider;
@@ -26,7 +27,6 @@ import bisq.core.trade.protocol.bisq_v1.messages.MediatedPayoutTxSignatureMessag
 import bisq.core.trade.protocol.bisq_v1.messages.PeerPublishedDelayedPayoutTxMessage;
 import bisq.core.trade.protocol.bisq_v1.model.ProcessModel;
 import bisq.core.trade.protocol.bisq_v1.tasks.ProcessPeerPublishedDelayedPayoutTxMessage;
-import bisq.core.trade.protocol.bisq_v1.tasks.mediation.ApplyFilterToMediatedPayout;
 import bisq.core.trade.protocol.bisq_v1.tasks.mediation.BroadcastMediatedPayoutTx;
 import bisq.core.trade.protocol.bisq_v1.tasks.mediation.FinalizeMediatedPayoutTx;
 import bisq.core.trade.protocol.bisq_v1.tasks.mediation.ProcessMediatedPayoutSignatureMessage;
@@ -71,6 +71,7 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -81,8 +82,7 @@ import static org.mockito.Mockito.when;
  */
 class MediatedPayoutAutomaticFinalizationTest {
     private static final NodeAddress PEER = new NodeAddress("peer.onion:9999");
-    private static final List<Class<?>> FINALIZE_TASKS = List.of(ApplyFilterToMediatedPayout.class,
-            SignMediatedPayoutTx.class,
+    private static final List<Class<?>> FINALIZE_TASKS = List.of(SignMediatedPayoutTx.class,
             FinalizeMediatedPayoutTx.class,
             BroadcastMediatedPayoutTx.class,
             SendMediatedPayoutTxPublishedMessage.class);
@@ -96,8 +96,10 @@ class MediatedPayoutAutomaticFinalizationTest {
 
     @BeforeEach
     void setUp() {
+        Res.setup();
         P2PService p2PService = mock(P2PService.class);
         when(provider.getP2PService()).thenReturn(p2PService);
+        when(provider.getFilterPolicyService()).thenReturn(filterPolicyService);
         when(p2PService.getMailboxMessageService()).thenReturn(mailboxMessageService);
         when(provider.getUser()).thenReturn(mock(User.class));
         when(provider.getBtcWalletService()).thenReturn(btcWalletService);
@@ -253,16 +255,51 @@ class MediatedPayoutAutomaticFinalizationTest {
         verify(btcWalletService).addNewBestBlockListener(any());
     }
 
-    // With the real tasks, SignMediatedPayoutTx fails without the deposit tx. The trader did not start the attempt, so
+    // Both traders have accepted, and then a ban of the peer arrives and is accepted, by the user or automatically
+    @Test
+    void theAutomaticPublicationWaitsForTheEndOfABan() {
+        trade.setTradingPeerNodeAddress(PEER);
+        when(filterPolicyService.isNodeAddressBanned(PEER)).thenReturn(true);
+
+        protocol.onStartupMailboxMessagesHandled();
+        protocol.onPolicyChanged();
+        assertEquals(List.of(), protocol.executedTasks);
+        assertNull(trade.getErrorMessage());
+
+        when(filterPolicyService.isNodeAddressBanned(PEER)).thenReturn(false);
+        protocol.onPolicyChanged();
+        assertEquals(FINALIZE_TASKS, protocol.executedTasks);
+
+        protocol.onPolicyChanged();
+        assertEquals(FINALIZE_TASKS, protocol.executedTasks);
+    }
+
+    // The trader went to arbitration during the ban
+    @Test
+    void theEndOfABanDoesNotPublishThePayoutOnceTheTradeIsInArbitration() {
+        trade.setTradingPeerNodeAddress(PEER);
+        when(filterPolicyService.isNodeAddressBanned(PEER)).thenReturn(true);
+        protocol.onStartupMailboxMessagesHandled();
+        trade.setDisputeState(Trade.DisputeState.REFUND_REQUESTED);
+
+        when(filterPolicyService.isNodeAddressBanned(PEER)).thenReturn(false);
+        protocol.onPolicyChanged();
+
+        assertEquals(List.of(), protocol.executedTasks);
+    }
+
+    // With the real tasks, SignMediatedPayoutTx fails without the contract. The trader did not start the attempt, so
     // the UI must not show it as an error of the trade.
     @Test
     void failedAttemptWithoutAClickIsNoTradeError() {
+        depositTxInWallet();
+        trade = spy(trade);
         DisputeProtocol realProtocol = protocolWithRealTasks();
 
         realProtocol.onStartupMailboxMessagesHandled();
 
-        // ApplyFilterToMediatedPayout ran, so the attempt was made
-        verify(filterPolicyService).isNodeAddressBannedForMediatedPayout(PEER);
+        // Only SignMediatedPayoutTx reads the amount, so the attempt was made
+        verify(trade).getAmount();
         assertNull(trade.getErrorMessage());
         assertNull(trade.getPayoutTx());
     }
@@ -279,24 +316,21 @@ class MediatedPayoutAutomaticFinalizationTest {
         assertTrue(trade.getErrorMessage().contains(SignMediatedPayoutTx.class.getSimpleName()));
     }
 
-    // The trader accepts before the signature of the peer has arrived. A halted trade lets them do so as well.
+    // The trader accepts before the signature of the peer has arrived
     @Test
-    void theFirstTraderWhoAcceptsTheResultChecksTheBansForAMediatedPayout() {
+    void theFirstTraderWhoAcceptsTheResultSendsItsSignature() {
         trade.getProcessModel().getTradePeer().setMediatedPayoutTxSignature(null);
 
         protocol.onAcceptMediationResult(() -> {
         }, errorMessage -> {
         });
 
-        assertEquals(List.of(ApplyFilterToMediatedPayout.class,
-                SignMediatedPayoutTx.class,
+        assertEquals(List.of(SignMediatedPayoutTx.class,
                 SendMediatedPayoutSignatureMessage.class,
                 SetupMediatedPayoutTxListener.class), protocol.executedTasks);
     }
 
-    // ApplyFilterToMediatedPayout passes, so the chain reaches SignMediatedPayoutTx
     private DisputeProtocol protocolWithRealTasks() {
-        when(provider.getFilterPolicyService()).thenReturn(filterPolicyService);
         trade.setTradingPeerNodeAddress(PEER);
         return new DisputeProtocol(trade);
     }

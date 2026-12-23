@@ -35,8 +35,9 @@ import bisq.core.support.dispute.messages.PeerOpenedDisputeMessage;
 import bisq.core.support.messages.ChatMessage;
 import bisq.core.trade.ClosedTradableManager;
 import bisq.core.trade.TradeManager;
-import bisq.core.trade.model.Tradable;
 import bisq.core.trade.bisq_v1.FailedTradesManager;
+import bisq.core.trade.bisq_v1.TradeHold;
+import bisq.core.trade.model.Tradable;
 import bisq.core.trade.model.bisq_v1.Contract;
 import bisq.core.trade.model.bisq_v1.SellerAsMakerTrade;
 import bisq.core.trade.model.bisq_v1.Trade;
@@ -64,6 +65,7 @@ import org.bitcoinj.core.Transaction;
 
 import java.io.File;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -150,6 +152,29 @@ class MediationTraderPayoutFinalityTest {
         AckMessage ackMessage = sentAckMessage();
         assertFalse(ackMessage.isSuccess());
         assertEquals(otherResult.getChatMessage().getUid(), ackMessage.getSourceUid());
+    }
+
+    // The window would show the result as accepted, and the user could not reject it any more
+    @Test
+    void anAcceptanceDuringABanIsNotStored() {
+        ownDispute.setDisputeResult(result(ownDispute, 80_000, 30_000));
+        List<String> errors = new ArrayList<>();
+        when(trade.getHoldOfMediatedPayout()).thenReturn(Optional.of(TradeHold.BANNED));
+
+        manager.onAcceptMediationResult(trade, () -> {
+        }, errors::add);
+
+        assertEquals(List.of(TradeHold.BANNED.getDescription(trade)), errors);
+        verify(trade, never()).setMediationResultState(any());
+        assertEquals(0, processModel.getBuyerPayoutAmountFromMediation());
+        verify(disputeProtocol, never()).onAcceptMediationResult(any(), any());
+
+        when(trade.getHoldOfMediatedPayout()).thenReturn(Optional.empty());
+        manager.onAcceptMediationResult(trade, () -> {
+        }, errors::add);
+
+        verify(trade).setMediationResultState(MediationResultState.MEDIATION_RESULT_ACCEPTED);
+        verify(disputeProtocol).onAcceptMediationResult(any(), any());
     }
 
     @Test

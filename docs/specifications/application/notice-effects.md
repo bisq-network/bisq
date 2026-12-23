@@ -56,12 +56,11 @@ are accepted is defined in [notice-decisions.md](notice-decisions.md).
    see [`../trade/trade-holds.md`](../trade/trade-holds.md), or fails it at the steps which that
    specification names.
    - Every source counts, before and after the deposit. After the deposit, the funds of both traders
-     then stay locked until a mediator or arbitrator has decided about the trade, or until the ban
-     ends.
-   - When a trader accepts the result of a mediation, and when the node publishes the payout which
-     both traders have accepted, only the bans of the network filter count, and they fail the step.
+     then stay locked until an arbitrator has decided about the trade, or until the ban ends. The
+     ban also holds the payout of a mediation, see rule 6 of
+     [`../trade/trade-holds.md`](../trade/trade-holds.md).
    - The ban of a currency or a payment method on the ban list of the release has the same effect,
-     except at the two steps of the mediated payout.
+     except on the payout of a mediation.
    - Every source counts for a BSQ swap as well. A ban fails it at the next step before the
      node signs, see rule 12 of [`../trade/trade-holds.md`](../trade/trade-holds.md).
 
@@ -101,10 +100,9 @@ are accepted is defined in [notice-decisions.md](notice-decisions.md).
   stops before it costs at most the fees. A user who accepts a ban accepts both, so that a banned
   trader cannot complete a trade because the ban arrived after the deposit. The windows say it
   before the user decides.
-- Rule 7, mediation: a trade which a ban has halted waits for a dispute, and the result of the
-  mediation releases its funds. A mediator has decided it and both traders sign it. If the ban stopped
-  the user here as well, their bitcoin would stay locked until an arbitration. The payout does not
-  use the currency or the payment method, so the end of their support must not stop it.
+- Rule 7, mediation: the payout of a mediation needs the signature of the user and can pay the banned
+  trader, so it is a trade with them like any other step. The price is that the bitcoin of the user
+  stay locked until an arbitration, which can start only after the lock time of the trade.
 - Rule 8: an earlier version wrote only the bans of the filter and removed them when the filter was
   gone. With two sources, the removal of one must not remove the bans of the other.
 - Rule 8, command line: an operator sets such an option for one run. Written into the file, its

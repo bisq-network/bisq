@@ -26,7 +26,7 @@ traders, as nobody sees a question of a daemon:
 
 - `pause`: it pauses trading until you have answered the notice.
 - `accept`: it follows the notice. If the notice bans a trader you trade with, your bitcoin in the trade stay locked
-  until a mediator or arbitrator has decided about the trade.
+  until an arbitrator has decided about the trade.
 - `reject`: it does not follow the notice. The support of the maintainers may then be reduced for you.
 
 The daemon logs each notice. With the Bisq cli, `getnotices` shows the notices which wait for an answer and which trades

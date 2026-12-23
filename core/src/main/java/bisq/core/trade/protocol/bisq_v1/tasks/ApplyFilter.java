@@ -52,7 +52,6 @@ public class ApplyFilter extends TradeTask {
             FilterPolicyService filterPolicyService = processModel.getFilterPolicyService();
 
             TradeUtil.applyFilter(trade,
-                    isMediatedPayout(),
                     filterPolicyService,
                     nodeAddress,
                     paymentAccountPayload,
@@ -61,9 +60,5 @@ public class ApplyFilter extends TradeTask {
         } catch (Throwable t) {
             failed(t);
         }
-    }
-
-    protected boolean isMediatedPayout() {
-        return false;
     }
 }

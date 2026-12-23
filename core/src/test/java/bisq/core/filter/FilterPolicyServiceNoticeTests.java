@@ -138,34 +138,6 @@ public class FilterPolicyServiceNoticeTests {
         assertFalse(policy.isNewTradePaused(TradeKind.OTHER));
     }
 
-    // A trade which a ban has halted waits for the result of the mediation
-    @Test
-    void theResultOfAMediation() {
-        Properties properties = new Properties();
-        properties.setProperty("nodeAddressesBannedFromTrading", "bundled.onion:9999");
-        properties.setProperty("bannedOfferIds", "bundled-offer");
-        FilterPolicyService policy = new FilterPolicyService(DenyList.fromProperties(properties), filterManager,
-                noticePolicy);
-        noticePolicy.apply(NoticeEntry.Kind.TRADER, "notice.onion:9999");
-        noticePolicy.bannedPaymentAccounts.add(new PaymentAccountFilter("PERFECT_MONEY", "getAccountNr", ACCOUNT_HASH));
-        when(filterManager.isNodeAddressBanned(new NodeAddress("filter.onion:9999"))).thenReturn(true);
-        when(filterManager.isOfferIdBanned("filter-offer")).thenReturn(true);
-        PerfectMoneyAccountPayload filterAccount = account("99999");
-        when(filterManager.arePeersPaymentAccountDataBanned(filterAccount)).thenReturn(true);
-
-        assertTrue(policy.isNodeAddressBanned(new NodeAddress("bundled.onion:9999")));
-        assertTrue(policy.isNodeAddressBanned(new NodeAddress("notice.onion:9999")));
-        assertTrue(policy.isOfferIdBanned("bundled-offer"));
-        assertTrue(policy.arePeersPaymentAccountDataBanned(account("12345")));
-        assertFalse(policy.isNodeAddressBannedForMediatedPayout(new NodeAddress("bundled.onion:9999")));
-        assertFalse(policy.isNodeAddressBannedForMediatedPayout(new NodeAddress("notice.onion:9999")));
-        assertFalse(policy.isOfferIdBannedForMediatedPayout("bundled-offer"));
-        assertFalse(policy.arePeersPaymentAccountDataBannedForMediatedPayout(account("12345")));
-        assertTrue(policy.isNodeAddressBannedForMediatedPayout(new NodeAddress("filter.onion:9999")));
-        assertTrue(policy.isOfferIdBannedForMediatedPayout("filter-offer"));
-        assertTrue(policy.arePeersPaymentAccountDataBannedForMediatedPayout(filterAccount));
-    }
-
     @Test
     void aFailingListenerDoesNotKeepTheOthersFromAChange() {
         when(filterManager.filterProperty()).thenReturn(new SimpleObjectProperty<>());

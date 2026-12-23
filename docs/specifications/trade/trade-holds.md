@@ -48,8 +48,17 @@ continues. What stops new trades is defined in
    of the payment and the payout. It answers these messages as usual, and the buyer sends the seller
    its payment account. The node goes on to watch the deposit transaction and the payout
    transaction.
-6. A dispute goes on during a hold: opening it, accepting the result of a mediation, publishing the
-   mediated payout, and the arbitration.
+6. A dispute goes on during a hold: opening it, rejecting the result of a mediation, and the
+   arbitration. The mediated payout waits if a ban of the peer, its payment account or the offer
+   concerns the trade, or if a newer version is required:
+   - The user cannot accept the result, and gets the reason. The node neither signs the payout nor
+     stores the acceptance. The user can accept the result once the hold has ended.
+   - If both traders have accepted the result before, the node does not publish the payout while the
+     hold lasts, and publishes it at its end, by the rules of
+     [`mediated-payout-finalization.md`](mediated-payout-finalization.md).
+   - An entry of a notice which waits for an answer does not hold the mediated payout. The ban of a
+     currency or payment method does not hold it either.
+   - A payout which the peer publishes is processed, by rule 5.
 7. The trade shows the reason of the hold, and asks a buyer who has not reported the payment not to
    send it. The API refuses to confirm a payment with this reason and names the hold in the data of
    the trade.
@@ -96,7 +105,13 @@ continues. What stops new trades is defined in
 - Rule 5: a message which has arrived is not sent again. If the node ignored it, the trade could not
   continue after the hold. The account of the buyer is sent as well, because the seller has all
   signatures of the buyer at that step.
-- Rule 6: a dispute is the way out for a trade which stays on hold, and an agent decides it.
+- Rule 6: a user who follows a ban does not pay out to the banned trader, also not by a mediation.
+  The arbitration stays the way out for a trade whose ban does not end: it needs no signature for the
+  peer, and the arbitrator decides about the reimbursement.
+- Rule 6, signature: the peer can publish the payout with the signature of the user. The hold cannot
+  stop that once the user has accepted the result.
+- Rule 6, waiting notice: the user has not decided to follow the notice. The mediated payout uses
+  neither the currency nor the payment method, so the end of their support must not lock the bitcoin.
 - Rule 9: the end of a pause can be the acceptance of the stop of the auto-confirmation.
 - Rule 11: the buyer must not give its account data to a banned trader. The seller of a fiat trade
   does not publish the deposit without them.

@@ -45,55 +45,32 @@ public class TradeUtilApplyFilterTest {
     @Test
     void aBanOfThePeerTheOfferOrTheAccountStopsTheTrade() {
         PaymentAccountPayload account = mock(PaymentAccountPayload.class);
-        assertEquals(List.of(), apply(account, false));
+        assertEquals(List.of(), apply(account));
 
         when(filterPolicyService.isNodeAddressBanned(PEER)).thenReturn(true);
-        assertEquals(List.of("banned"), apply(account, false));
-        assertEquals(List.of(), apply(account, true));
+        assertEquals(List.of("banned"), apply(account));
 
         when(filterPolicyService.isNodeAddressBanned(PEER)).thenReturn(false);
         when(filterPolicyService.isOfferIdBanned("trade-id")).thenReturn(true);
-        assertEquals(List.of("banned"), apply(account, false));
-        assertEquals(List.of(), apply(account, true));
+        assertEquals(List.of("banned"), apply(account));
 
         when(filterPolicyService.isOfferIdBanned("trade-id")).thenReturn(false);
         when(filterPolicyService.arePeersPaymentAccountDataBanned(account)).thenReturn(true);
-        assertEquals(List.of("banned"), apply(account, false));
-        assertEquals(List.of(), apply(account, true));
+        assertEquals(List.of("banned"), apply(account));
     }
 
     @Test
-    void theMediatedPayoutAsksForItsOwnBans() {
-        PaymentAccountPayload account = mock(PaymentAccountPayload.class);
-
-        when(filterPolicyService.isNodeAddressBannedForMediatedPayout(PEER)).thenReturn(true);
-        assertEquals(List.of("banned"), apply(account, true));
-        assertEquals(List.of(), apply(account, false));
-
-        when(filterPolicyService.isNodeAddressBannedForMediatedPayout(PEER)).thenReturn(false);
-        when(filterPolicyService.isOfferIdBannedForMediatedPayout("trade-id")).thenReturn(true);
-        assertEquals(List.of("banned"), apply(account, true));
-
-        when(filterPolicyService.isOfferIdBannedForMediatedPayout("trade-id")).thenReturn(false);
-        when(filterPolicyService.arePeersPaymentAccountDataBannedForMediatedPayout(account)).thenReturn(true);
-        assertEquals(List.of("banned"), apply(account, true));
-    }
-
-    // A release can end the support of a currency or payment method while a trade waits for the mediated payout
-    @Test
-    void theBanOfACurrencyOrPaymentMethodStopsEachStepExceptTheMediatedPayout() {
+    void theBanOfACurrencyOrPaymentMethodStopsTheTrade() {
         when(filterPolicyService.isCurrencyBanned("EUR")).thenReturn(true);
         when(offer.getCurrencyCode()).thenReturn("EUR");
 
-        assertEquals(List.of("banned"), apply(null, false));
-        assertEquals(List.of(), apply(null, true));
+        assertEquals(List.of("banned"), apply(null));
 
         when(offer.getCurrencyCode()).thenReturn("USD");
         when(offer.getPaymentMethod()).thenReturn(PaymentMethod.SEPA);
         when(filterPolicyService.isPaymentMethodBanned(PaymentMethod.SEPA)).thenReturn(true);
 
-        assertEquals(List.of("banned"), apply(null, false));
-        assertEquals(List.of(), apply(null, true));
+        assertEquals(List.of("banned"), apply(null));
     }
 
     // The stop of BSQ swaps concerns no other trade
@@ -101,15 +78,15 @@ public class TradeUtilApplyFilterTest {
     void aBisqV1TradeContinuesWhileBsqSwapsAreStopped() {
         when(filterPolicyService.isBsqSwapDisabled()).thenReturn(true);
 
-        assertEquals(List.of(), apply(null, false));
+        assertEquals(List.of(), apply(null));
     }
 
-    private List<String> apply(PaymentAccountPayload account, boolean isMediatedPayout) {
+    private List<String> apply(PaymentAccountPayload account) {
         Trade trade = mock(Trade.class);
         when(trade.getId()).thenReturn("trade-id");
         when(trade.getOffer()).thenReturn(offer);
         List<String> results = new ArrayList<>();
-        TradeUtil.applyFilter(trade, isMediatedPayout, filterPolicyService, PEER, account, () -> {
+        TradeUtil.applyFilter(trade, filterPolicyService, PEER, account, () -> {
         }, errorMessage -> results.add("banned"));
         assertTrue(results.size() <= 1);
         return results;

@@ -134,20 +134,6 @@ public class FilterPolicyService {
                         filterManager.arePeersPaymentAccountDataBanned(paymentAccountPayload));
     }
 
-    // A trade which a ban has halted waits for the result of a mediation, so only the bans of the network filter stop
-    // its payout, see docs/specifications/application/notice-effects.md
-    public boolean isNodeAddressBannedForMediatedPayout(NodeAddress nodeAddress) {
-        return nodeAddress != null && filterManager.isNodeAddressBanned(nodeAddress);
-    }
-
-    public boolean isOfferIdBannedForMediatedPayout(String offerId) {
-        return filterManager.isOfferIdBanned(offerId);
-    }
-
-    public boolean arePeersPaymentAccountDataBannedForMediatedPayout(@Nullable PaymentAccountPayload paymentAccountPayload) {
-        return paymentAccountPayload != null && filterManager.arePeersPaymentAccountDataBanned(paymentAccountPayload);
-    }
-
     private static boolean matchesAny(PaymentAccountPayload paymentAccountPayload,
                                       List<PaymentAccountFilter> bannedAccounts) {
         return bannedAccounts.stream()

@@ -55,12 +55,32 @@ public enum TradeHold {
         return Optional.empty();
     }
 
+    /**
+     * The result of a mediation is a decision of both traders and the mediator, so a notice which still waits for an
+     * answer does not hold it. The payout uses neither the currency nor the payment method, so their bans do not either.
+     */
+    public static Optional<TradeHold> findForMediatedPayout(Trade trade, FilterPolicyService filterPolicyService) {
+        if (trade.isPayoutPublished()) {
+            return Optional.empty();
+        }
+        if (isPeerOrOfferBanned(trade, filterPolicyService)) {
+            return Optional.of(BANNED);
+        }
+        return filterPolicyService.requireUpdateToNewVersionForTrading() ?
+                Optional.of(UPDATE_REQUIRED) :
+                Optional.empty();
+    }
+
     private static boolean isBanned(Trade trade, FilterPolicyService filterPolicyService) {
+        return isPeerOrOfferBanned(trade, filterPolicyService) ||
+                TradeUtil.findBanOfMarket(checkNotNull(trade.getOffer()), filterPolicyService).isPresent();
+    }
+
+    private static boolean isPeerOrOfferBanned(Trade trade, FilterPolicyService filterPolicyService) {
         ProcessModel processModel = trade.getProcessModel();
         // The address of the last message can differ from the one of the trade
         return filterPolicyService.isNodeAddressBanned(trade.getTradingPeerNodeAddress()) ||
-                TradeUtil.findBan(trade.getId(),
-                        checkNotNull(trade.getOffer()),
+                TradeUtil.findBanOfPeerOrOffer(trade.getId(),
                         filterPolicyService,
                         processModel.getTempTradingPeerNodeAddress(),
                         processModel.getTradePeer().getPaymentAccountPayload()).isPresent();

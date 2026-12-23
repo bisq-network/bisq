@@ -13,7 +13,7 @@ DESCRIPTION
 -----------
 Sets whether the daemon refuses trades with the traders on the ban list which Bisq contains. The
 ban list applies until you have chosen. If a trader is banned while you trade with them, your
-bitcoin in the trade stay locked until a mediator or arbitrator has decided about the trade.
+bitcoin in the trade stay locked until an arbitrator has decided about the trade.
 
 OPTIONS
 -------

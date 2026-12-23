@@ -839,6 +839,15 @@ public abstract class Trade extends TradeModel {
     }
 
     /**
+     * @return why the node neither accepts the result of a mediation nor publishes its payout, or empty if it does
+     */
+    public Optional<TradeHold> getHoldOfMediatedPayout() {
+        return getProcessModel().getProvider() == null ?
+                Optional.empty() :
+                TradeHold.findForMediatedPayout(this, getProcessModel().getFilterPolicyService());
+    }
+
+    /**
      * To be called before a step which {@link #consumeEndOfHold()} lets run again.
      *
      * @return whether the step has to wait
