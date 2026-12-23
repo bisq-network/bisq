@@ -50,13 +50,16 @@ accepts and holds, and how a notice is published.
    - it is valid by rule 6,
    - it is signed for the Bitcoin network of the node,
    - its date is not more than 2 hours ahead of the clock of the node and not older than 180 days,
-   - its values are well-formed: versions have the format `major.minor.patch`; traders, mediators,
-     refund agents, seed nodes and Bitcoin nodes are addresses in the form `host:port` in
-     lowercase; price relay nodes are written without protocol, slashes and `.onion`, as the node
-     compares them; a payment account is named by the ID of its payment method, which consists of 1
-     to 100 of the characters A to Z, 0 to 9 and underscore, by the method which returns one of its
-     fields and by the hash of the data of that field, in lowercase, as the node keeps the answers
-     by the text of an entry, and never by the data; and no list has more than 2000 entries,
+   - its values are well-formed (schema version 1 limits): versions have the format
+     `major.minor.patch` with 1 to 3 ASCII digits per component; traders, mediators, refund agents,
+     seed nodes and Bitcoin nodes are addresses in the form `host:port` in lowercase where `host`
+     consists of 1 to 100 of `[a-z0-9.-]` and `port` is an integer from 1 to 65535 without leading
+     zeros; price relay nodes consist of 1 to 100 of `[a-z0-9.:-]` written without protocol,
+     slashes and `.onion`, as the node compares them; a payment account is named by the ID of its
+     payment method, which consists of 1 to 100 of the characters A to Z, 0 to 9 and underscore, by
+     the getter method matching `get[A-Z][A-Za-z0-9]{0,60}` which returns one of its fields, and by
+     the hash of the data of that field, in lowercase, as the node keeps the answers by the text of
+     an entry, and never by the data; and no list has more than 2000 entries,
    - it is newer than the notice of the same type which the node holds. Of two notices with the same
      date, the one whose bytes are last in unsigned order is the newer one.
 8. The node holds the newest notice of each type until a newer one replaces it, also after a restart.

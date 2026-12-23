@@ -136,7 +136,8 @@ Set `--denyListResource=<classpath-resource>` only for tests or controlled recov
 
 ## Signed notices
 
-A signer publishes a notice with the notice window of the desktop application (`Cmd + P`). Each type of notice has its
+A signer publishes a notice with the notice window of the desktop application (`Cmd + P` on macOS,
+`Ctrl + P` or `Alt + P` on Linux and Windows). Each type of notice has its
 own list of keys in `NoticeSigners`, and one signature of one of them is enough. The rules are in
 [signed-notices.md](specifications/application/signed-notices.md); for the signers this means:
 
