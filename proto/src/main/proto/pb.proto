@@ -634,6 +634,7 @@ message StoragePayload {
         TempProposalPayload temp_proposal_payload = 8;
         RefundAgent refund_agent = 9;
         BsqSwapOfferPayload bsq_swap_offer_payload = 10;
+        NoticePayload notice_payload = 11;
     }
 }
 
@@ -799,9 +800,17 @@ message Filter {
     bool disable_bsq_swap = 40;
 }
 
+// A notice with which the maintainers inform users about a risk. The user decides whether the node follows it.
+message NoticePayload {
+    SignedNotice signed_notice = 1;
+    // The key with which the publishing node signs the storage entry. It has no say over the notice.
+    bytes owner_pub_key_bytes = 2;
+}
+
 message SignedNotice {
     // The canonical encoding of a Notice in its schema version. A node reads the values, encodes them again and accepts
     // the notice only if the result is these bytes, so that nothing but the values which it checks can be in them.
+    // Nodes which cannot read a notice still store and relay these bytes.
     bytes notice_bytes = 1;
     // One binary PGP signature packet of a key which can sign notices of this type. Nodes find the key with the
     // signature.
@@ -1608,6 +1617,7 @@ message PersistableEnvelope {
         RemovedPayloadsMap removed_payloads_map = 34;
         BsqBlockStore bsq_block_store = 35;
         BurningManAccountingStore burning_man_accounting_store = 36;
+        NoticeStore notice_store = 37;
     }
 }
 
@@ -2151,6 +2161,10 @@ message AccountingBlock {
 
 message BurningManAccountingStore {
     repeated AccountingBlock blocks = 1;
+}
+
+message NoticeStore {
+    repeated SignedNotice signed_notices = 1; // The newest valid notice of each type
 }
 
 message GetAccountingBlocksRequest {

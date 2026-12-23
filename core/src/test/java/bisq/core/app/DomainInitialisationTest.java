@@ -18,6 +18,7 @@
 package bisq.core.app;
 
 import bisq.core.filter.FilterManager;
+import bisq.core.notice.NoticeService;
 import bisq.core.offer.OpenOfferManager;
 import bisq.core.offer.bsq_swap.OpenBsqSwapOfferService;
 import bisq.core.support.dispute.mediation.MediationManager;
@@ -45,9 +46,9 @@ import static org.mockito.Mockito.mockStatic;
 
 class DomainInitialisationTest {
     // TradeManager, XmrTxProofService and OpenOfferManager act at once if the node has its initial P2P data,
-    // which can contain a filter that stops trading or auto-confirmation
+    // which can contain notices or a filter
     @Test
-    void theFilterAppliesBeforeTradesResumeAndOffersArePublished() throws Exception {
+    void theNoticesAndTheFilterApplyBeforeTradesResumeAndOffersArePublished() throws Exception {
         Constructor<?> constructor = DomainInitialisation.class.getDeclaredConstructors()[0];
         Map<Class<?>, Object> services = Arrays.stream(constructor.getParameterTypes())
                 .collect(Collectors.toMap(Function.identity(), type -> mock(type, Answers.RETURNS_DEEP_STUBS)));
@@ -60,6 +61,7 @@ class DomainInitialisationTest {
             persistenceManager.verify(PersistenceManager::onAllServicesInitialized);
         }
 
+        NoticeService noticeService = (NoticeService) services.get(NoticeService.class);
         FilterManager filterManager = (FilterManager) services.get(FilterManager.class);
         TradeManager tradeManager = (TradeManager) services.get(TradeManager.class);
         MediationManager mediationManager = (MediationManager) services.get(MediationManager.class);
@@ -67,8 +69,9 @@ class DomainInitialisationTest {
         OpenOfferManager openOfferManager = (OpenOfferManager) services.get(OpenOfferManager.class);
         OpenBsqSwapOfferService openBsqSwapOfferService =
                 (OpenBsqSwapOfferService) services.get(OpenBsqSwapOfferService.class);
-        InOrder order = inOrder(filterManager, tradeManager, mediationManager, xmrTxProofService, openOfferManager,
-                openBsqSwapOfferService);
+        InOrder order = inOrder(noticeService, filterManager, tradeManager, mediationManager, xmrTxProofService,
+                openOfferManager, openBsqSwapOfferService);
+        order.verify(noticeService).onAllServicesInitialized();
         order.verify(filterManager).onAllServicesInitialized();
         order.verify(tradeManager).onAllServicesInitialized();
         order.verify(mediationManager).onAllServicesInitialized();
