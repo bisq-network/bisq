@@ -32,7 +32,9 @@ import bisq.core.offer.OpenOfferManager;
 import bisq.core.proto.persistable.CorePersistenceProtoResolver;
 import bisq.core.provider.fee.FeeService;
 import bisq.core.provider.price.PriceFeedService;
+import bisq.core.support.dispute.mediation.mediator.Mediator;
 import bisq.core.support.dispute.mediation.mediator.MediatorManager;
+import bisq.core.support.dispute.refund.refundagent.RefundAgent;
 import bisq.core.support.dispute.refund.refundagent.RefundAgentManager;
 import bisq.core.trade.bisq_v1.DumpDelayedPayoutTx;
 import bisq.core.trade.bisq_v1.FailedTradesManager;
@@ -101,6 +103,7 @@ class TradeManagerTakeOfferTest {
     private BsqSwapTradeManager bsqSwapTradeManager;
     private FailedTradesManager failedTradesManager;
     private TradeManager tradeManager;
+    private User user;
     private BtcWalletService btcWalletService;
     private BsqWalletService bsqWalletService;
     private TxFeeEstimationService txFeeEstimationService;
@@ -129,7 +132,8 @@ class TradeManagerTakeOfferTest {
         bsqWalletService = mock(BsqWalletService.class);
         txFeeEstimationService = new TxFeeEstimationService(feeService, btcWalletService, bsqWalletService);
 
-        tradeManager = spy(new TradeManager(mock(User.class), mock(KeyRing.class), btcWalletService,
+        user = mock(User.class);
+        tradeManager = spy(new TradeManager(user, mock(KeyRing.class), btcWalletService,
                 bsqWalletService, mock(OpenOfferManager.class), mock(OfferFilterService.class),
                 closedTradableManager,
                 bsqSwapTradeManager, failedTradesManager, mock(P2PService.class),
@@ -305,6 +309,43 @@ class TradeManagerTakeOfferTest {
         verify(protocolOfFirstTake, never()).reset();
         verify(protocolOfSecondTake, never()).onTakeOffer();
         verify(errorMessageHandler).handleErrorMessage(Res.get("offerbook.warning.offerWasAlreadyUsedInTrade"));
+    }
+
+    // The nodes of the two traders can apply different bans of dispute agents. A trade with an agent which the taker
+    // does not accept would fail in its first step, and the offer could not be taken again.
+    @ParameterizedTest
+    @CsvSource({
+            "true, true, true",
+            "false, true, false",
+            "true, false, false"
+    })
+    void aTakeCreatesATradeOnlyWithDisputeAgentsWhichTheNodeAccepts(boolean isMediatorAccepted,
+                                                                    boolean isRefundAgentAccepted,
+                                                                    boolean isTradeExpected) {
+        useTheRealCheckOfAUsedOffer();
+        stubWhatTheCreationOfABisqV1TradeReads();
+        acceptDisputeAgents(isMediatorAccepted, isRefundAgentAccepted);
+        BuyerAsTakerProtocol protocol = mock(BuyerAsTakerProtocol.class);
+
+        try (MockedStatic<TradeProtocolFactory> factory = mockStatic(TradeProtocolFactory.class)) {
+            factory.when(() -> TradeProtocolFactory.getNewTradeProtocol(any())).thenReturn(protocol);
+            takeOffer(Coin.valueOf(2_330));
+            availabilityAnswers(1).get(0).handleResult();
+
+            assertEquals(isTradeExpected ? 1 : 0, tradeManager.getObservableList().size());
+            verify(tradeResultHandler, times(isTradeExpected ? 1 : 0)).handleResult(any());
+            verify(protocol, times(isTradeExpected ? 1 : 0)).onTakeOffer();
+            verify(errorMessageHandler, times(isTradeExpected ? 0 : 1))
+                    .handleErrorMessage(Res.get("takeOffer.failed.disputeAgentNotAccepted"));
+
+            if (!isTradeExpected) {
+                // The maker selects other agents for the next take
+                acceptDisputeAgents(true, true);
+                takeOffer(Coin.valueOf(2_330));
+                availabilityAnswers(2).get(1).handleResult();
+                assertEquals(1, tradeManager.getObservableList().size());
+            }
+        }
     }
 
     // The trade of the first take has failed and is in no list any more when the maker answers the second take,
@@ -483,11 +524,19 @@ class TradeManagerTakeOfferTest {
         when(mediatorManager.getDisputeAgentByNodeAddress(any())).thenReturn(Optional.empty());
         when(provider.getMediatorManager()).thenReturn(mediatorManager);
         RefundAgentManager refundAgentManager = mock(RefundAgentManager.class);
-        when(refundAgentManager.getDisputeAgentByNodeAddress(any())).thenReturn(Optional.empty());
         when(provider.getRefundAgentManager()).thenReturn(refundAgentManager);
+        acceptDisputeAgents(true, true);
+    }
+
+    private void acceptDisputeAgents(boolean isMediatorAccepted, boolean isRefundAgentAccepted) {
+        when(user.getAcceptedMediatorByAddress(any())).thenReturn(isMediatorAccepted ? mock(Mediator.class) : null);
+        RefundAgentManager refundAgentManager = provider.getRefundAgentManager();
+        when(refundAgentManager.getDisputeAgentByNodeAddress(any()))
+                .thenReturn(isRefundAgentAccepted ? Optional.of(mock(RefundAgent.class)) : Optional.empty());
     }
 
     private void takeBsqSwapOffer() {
+        when(offer.isBsqSwapOffer()).thenReturn(true);
         tradeManager.onTakeBsqSwapOffer(offer,
                 Coin.valueOf(1_000_000),
                 TX_FEE_PER_VBYTE,

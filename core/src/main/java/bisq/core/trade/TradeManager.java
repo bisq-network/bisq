@@ -759,6 +759,15 @@ public class TradeManager implements PersistedDataHost, DecryptedDirectMessageLi
                         return;
                     }
 
+                    // The first step of the trade would fail, and the offer could not be taken again
+                    if (!offer.isBsqSwapOffer() && !areSelectedDisputeAgentsAccepted(model)) {
+                        log.warn("No trade is created for offer {}. The maker has selected the mediator {} and the " +
+                                        "refund agent {}, and this node does not accept both.",
+                                offer.getId(), model.getSelectedMediator(), model.getSelectedRefundAgent());
+                        errorMessageHandler.handleErrorMessage(Res.get("takeOffer.failed.disputeAgentNotAccepted"));
+                        return;
+                    }
+
                     T trade = newTrade.get();
                     TradeProtocol tradeProtocol = createTradeProtocol(trade);
                     initTradeAndProtocol(trade, tradeProtocol);
@@ -767,6 +776,14 @@ public class TradeManager implements PersistedDataHost, DecryptedDirectMessageLi
                     requestPersistence();
                 },
                 errorMessageHandler);
+    }
+
+    // The two nodes can apply different bans of dispute agents, as each user decides about the notices
+    private boolean areSelectedDisputeAgentsAccepted(OfferAvailabilityModel model) {
+        return user.getAcceptedMediatorByAddress(model.getSelectedMediator()) != null &&
+                provider.getRefundAgentManager()
+                        .getDisputeAgentByNodeAddress(model.getSelectedRefundAgent())
+                        .isPresent();
     }
 
     // Every new trade replaces the trade protocol of its offer. So the trade of another take shows by a protocol
