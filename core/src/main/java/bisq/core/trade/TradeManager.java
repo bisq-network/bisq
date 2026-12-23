@@ -972,8 +972,9 @@ public class TradeManager implements PersistedDataHost, DecryptedDirectMessageLi
         if (!trade.isInitialized()) {
             initPersistedTrade(trade);
         }
-        trade.recordHold(System.currentTimeMillis());
         addTrade(trade);
+        // The hold can have begun or ended meanwhile
+        ((DisputeProtocol) getTradeProtocol(trade)).onPolicyChanged();
     }
 
     public Stream<Trade> getTradesStreamWithFundsLockedIn() {

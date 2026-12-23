@@ -268,7 +268,7 @@ class TradeManagerTakeOfferHandshakeTest {
         when(trade.getTakeOfferDate()).thenReturn(takeOfferDate);
         when(trade.hasFailed()).thenReturn(failed);
         when(trade.isInitialized()).thenReturn(true);
-        tradeManager.addTradeToPendingTrades(trade);
+        tradeManager.getObservableList().add(trade);
     }
 
     private static long secondsAgo(long seconds) {
