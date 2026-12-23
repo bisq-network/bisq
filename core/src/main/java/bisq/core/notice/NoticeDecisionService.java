@@ -410,8 +410,10 @@ public class NoticeDecisionService implements NoticePolicy {
     // The user has agreed to stop until they have updated to a version. When the signers change that version, the
     // node asks about the new one, and the stop must not end while this question waits. The answer ends it.
     private boolean isOtherVersionAccepted(NoticeEntry pendingEntry) {
-        return choices.getAnswerByEntry().entrySet().stream()
-                .anyMatch(answer -> isHeldOver(answer, List.of(pendingEntry)));
+        // The offer book asks for every ban and offer, so a ban must not search all answers
+        return pendingEntry.isStopBelowVersion() &&
+                choices.getAnswerByEntry().entrySet().stream()
+                        .anyMatch(answer -> isHeldOver(answer, List.of(pendingEntry)));
     }
 
     private static boolean isHeldOver(Map.Entry<String, Boolean> answer, List<NoticeEntry> pendingEntries) {
