@@ -244,6 +244,7 @@ public class BisqProcess extends AbstractLinuxProcess implements LinuxProcess {
                         add("--apiPassword=" + config.apiPassword);
                         add("--apiPort=" + bisqAppConfig.apiPort);
                         add("--acceptTerms=true");
+                        add("--onNotice=pause");
                     }
                     break;
                 default:

@@ -214,6 +214,9 @@ Before the first release which ignores the filter fields `bannedAutoConfExplorer
 The release also has no options `--filterProvidedSeedNodes` and `--filterProvidedBtcNodes` any more. A start
 with one of them on the command line ends with an error, so the release notes name their removal.
 
+The daemon requires `--onNotice` (`pause`, `accept`, or `reject`) and refuses to start without it, so the
+release notes announce this option for daemon operators.
+
 `core/src/main/java/bisq/core/dao/node/full/RpcService.java` holds
 `SUPPORTED_NODE_VERSION_RANGE`. Change it if a newer Bitcoin Core version should be supported.
 

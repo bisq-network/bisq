@@ -480,7 +480,8 @@ public class Config {
         ArgumentAcceptingOptionSpec<String> onNoticeOpt =
                 parser.accepts(ON_NOTICE,
                                 "What to do when a notice of the maintainers arrives: pause trading until the notice " +
-                                        "is answered, accept it or reject it. In the desktop application " +
+                                        "is answered, accept it or reject it. The daemon does not start without the " +
+                                        "option. In the desktop application " +
                                         "it overrides the choice of the user")
                         .withRequiredArg()
                         .describedAs("pause|accept|reject")

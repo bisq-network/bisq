@@ -15,9 +15,12 @@ To skip tests:
 
 To run the Bisq daemon:
 
-    $ ./bisq-daemon --apiPassword=<api-password> --apiPort=<api-port(default=9998)> --appDataDir=$APPDIR`
+    $ ./bisq-daemon --apiPassword=<api-password> --apiPort=<api-port(default=9998)> --onNotice=pause --appDataDir=$APPDIR
 
 _Note: `$APPDIR` is empty or otherwise contains a Bisq wallet created by the daemon or the UI._
+
+_Note: `--onNotice` is `pause`, `accept` or `reject` and says what the daemon does with a notice of the maintainers, see
+the [specification](../../docs/specifications/application/notice-decisions.md)._
 
 _Note: Without an earlier acceptance the daemon prints the terms and conditions of Bisq and does not start. Start it
 once with `--acceptTerms=true` to accept them._

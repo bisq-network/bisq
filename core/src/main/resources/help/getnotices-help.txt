@@ -1,0 +1,21 @@
+getnotices
+
+NAME
+----
+getnotices - get the notices which wait for an answer
+
+SYNOPSIS
+--------
+getnotices
+
+DESCRIPTION
+-----------
+Shows the signed notices of the maintainers with entries which wait for an answer, the newest
+first. It also shows the arrival choice of the daemon option onNotice, the choice about the ban
+list, and the kinds of trades which are paused until you have answered: BSQ_SWAP, XMR, or OTHER.
+New trades of these kinds stop, and open Bisq v1 trades are on hold. The traders and accounts of
+a trade notice are not named.
+
+EXAMPLES
+--------
+$ ./bisq-cli --password=xyz --port=9998 getnotices
