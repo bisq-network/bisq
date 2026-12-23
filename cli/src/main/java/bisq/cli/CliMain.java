@@ -550,12 +550,15 @@ public class CliMain {
                     var tradeId = opts.getTradeId();
                     var showContract = opts.getShowContract();
                     var trade = client.getTrade(tradeId);
-                    if (showContract)
+                    if (showContract) {
                         out.println(trade.getContractAsJson());
-                    else
+                        if (!trade.getHold().isEmpty())
+                            err.println(trade.getHold());
+                    } else {
                         new TableBuilder(TRADE_DETAIL_TBL, trade).build().print(out);
-                    if (!trade.getHold().isEmpty())
-                        out.println(trade.getHold());
+                        if (!trade.getHold().isEmpty())
+                            out.println(trade.getHold());
+                    }
 
                     return;
                 }

@@ -552,6 +552,7 @@ message TradeInfo {
     // tx key used for XMR auto conf.
     string auto_conf_tx_key = 33;
     // Why the node takes no own step of the open trade at the moment, or empty. A buyer must not send the payment then.
+    // Mediated payout acceptance and finalization still proceed when the hold is due to a pending notice or a market ban.
     string hold = 34;
 }
 

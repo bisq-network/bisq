@@ -78,5 +78,13 @@ class TradeInfoHoldTest {
         assertEquals(TradeHold.NOTICE_WAITS.getDescription(trade), openInfo.toProtoMessage().getHold());
         assertEquals("", failedInfo.toProtoMessage().getHold());
         assertEquals("", closedInfo.toProtoMessage().getHold());
+
+        // Round-trip via fromProto must preserve both non-empty and empty hold fields
+        TradeInfo restoredOpen = TradeInfo.fromProto(openInfo.toProtoMessage());
+        TradeInfo restoredClosed = TradeInfo.fromProto(closedInfo.toProtoMessage());
+        assertEquals(TradeHold.NOTICE_WAITS.getDescription(trade), restoredOpen.getHold());
+        assertEquals(TradeHold.NOTICE_WAITS.getDescription(trade), restoredOpen.toProtoMessage().getHold());
+        assertEquals("", restoredClosed.getHold());
+        assertEquals("", restoredClosed.toProtoMessage().getHold());
     }
 }
