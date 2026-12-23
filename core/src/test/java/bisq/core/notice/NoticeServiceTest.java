@@ -154,6 +154,28 @@ public class NoticeServiceTest {
     }
 
     @Test
+    void publishDrainsPendingArrivalsBeforeCheckingBaseNoticeId() {
+        Queue<Runnable> queued = new ArrayDeque<>();
+        UserThread.setExecutor(queued::add);
+        start();
+
+        SignedNotice first = signedNotice(new TradeNotice(List.of("a.onion:9999"), List.of()), NOW - 20);
+        receive(first);
+        queued.remove().run();
+        Optional<String> baseId = noticeService.getNoticeId(NoticeType.TRADE);
+
+        // A newer notice arrives, with its admission still queued behind publish
+        SignedNotice concurrent = signedNotice(new TradeNotice(List.of("b.onion:9999"), List.of()), NOW - 10);
+        receive(concurrent);
+
+        SignedNotice draft = signedNotice(new TradeNotice(List.of("c.onion:9999"), List.of()), NOW - 5);
+        assertThrows(IllegalArgumentException.class, () -> noticeService.publish(draft, baseId));
+        verify(p2PService, never()).addProtectedStorageEntry(any());
+        assertEquals(Optional.of(notice(new TradeNotice(List.of("b.onion:9999"), List.of()), NOW - 10)),
+                noticeService.getNotice(NoticeType.TRADE));
+    }
+
+    @Test
     void choosesTheSameOfTwoNoticesWithTheSameDateInAnyOrder() throws Exception {
         SignedNotice first = signedNotice(software("1.0.0"), NOW);
         SignedNotice second = signedNotice(software("2.0.0"), NOW);

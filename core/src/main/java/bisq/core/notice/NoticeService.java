@@ -185,6 +185,7 @@ public class NoticeService implements PersistedDataHost {
 
     // Nodes ignore a notice which is not newer than the one they hold, also if the clock of its signer was ahead
     public Notice newNotice(NoticeContent content) {
+        applyArrivedEntries();
         long heldNoticeDate = getNotice(content.getType()).map(Notice::getDate).orElse(0L);
         return new Notice(Config.baseCurrencyNetwork().name(), Math.max(clock.millis(), heldNoticeDate + 1), content);
     }
@@ -195,6 +196,7 @@ public class NoticeService implements PersistedDataHost {
      *                                  the notice of the type has changed since, or if the node cannot publish yet
      */
     public void publish(SignedNotice signedNotice, Optional<String> baseNoticeId) {
+        applyArrivedEntries();
         Notice notice = readNotice(signedNotice);
         // The notice replaces the current one with all its entries, so its signer must have seen the current one
         checkArgument(getNoticeId(notice.getType()).equals(baseNoticeId),
@@ -236,7 +238,7 @@ public class NoticeService implements PersistedDataHost {
         }
     }
 
-    private void applyArrivedEntries() {
+    void applyArrivedEntries() {
         if (arrivedEntries.isEmpty()) {
             return;
         }

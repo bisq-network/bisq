@@ -235,7 +235,7 @@ class StartupTradeHoldTest {
         assertEquals(List.of(), executedTasks);
         verify(trade).setErrorMessage(Res.get("trade.hold.NOTICE_WAITS"));
 
-        noticeDecisionService.answer(noticeDecisionService.getEntries(NoticeType.SOFTWARE), false);
+        assertTrue(noticeDecisionService.answer(noticeDecisionService.getPendingNotices().get(0), false));
         assertTrue(executedTasks.contains(SellerPublishesDepositTx.class));
     }
 
@@ -262,7 +262,7 @@ class StartupTradeHoldTest {
         }
         assertEquals(List.of(), executedTasks);
 
-        noticeDecisionService.answer(noticeDecisionService.getEntries(NoticeType.SOFTWARE), false);
+        assertTrue(noticeDecisionService.answer(noticeDecisionService.getPendingNotices().get(0), false));
         assertTrue(executedTasks.contains(SellerPublishesDepositTx.class));
     }
 
@@ -279,7 +279,7 @@ class StartupTradeHoldTest {
         // Hold ends while the trade is outside open trades (e.g. moved to failed trades), then unFailTrade
         // re-initializes the protocol
         tradeManager.getObservableList().remove(trade);
-        noticeDecisionService.answer(noticeDecisionService.getEntries(NoticeType.SOFTWARE), false);
+        assertTrue(noticeDecisionService.answer(noticeDecisionService.getPendingNotices().get(0), false));
         assertEquals(List.of(), executedTasks);
 
         protocol.onInitialized();

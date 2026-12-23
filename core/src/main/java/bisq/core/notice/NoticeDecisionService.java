@@ -116,6 +116,7 @@ public class NoticeDecisionService implements NoticePolicy {
     }
 
     public void setArrivalChoice(ArrivalChoice arrivalChoice) {
+        noticeService.applyArrivedEntries();
         choices.setArrivalChoice(arrivalChoice);
         onDecided();
     }
@@ -125,6 +126,7 @@ public class NoticeDecisionService implements NoticePolicy {
     }
 
     public void setBanListAccepted(boolean accepted) {
+        noticeService.applyArrivedEntries();
         choices.setBanListAccepted(accepted);
         onDecided();
     }
@@ -136,6 +138,7 @@ public class NoticeDecisionService implements NoticePolicy {
     public void updateChoices(@Nullable Boolean banListAccepted,
                               @Nullable ArrivalChoice arrivalChoice,
                               boolean withdrawAnswers) {
+        noticeService.applyArrivedEntries();
         boolean changed = false;
         if (banListAccepted != null) {
             choices.setBanListAccepted(banListAccepted);
@@ -184,6 +187,7 @@ public class NoticeDecisionService implements NoticePolicy {
      * @return the notices with entries which wait for an answer, the newest one first
      */
     public List<PendingNotice> getPendingNotices() {
+        noticeService.applyArrivedEntries();
         return getNotices(this::getPendingEntries);
     }
 
@@ -192,12 +196,14 @@ public class NoticeDecisionService implements NoticePolicy {
      * informed yet, the newest one first
      */
     public List<PendingNotice> getNoticesToInformAbout() {
+        noticeService.applyArrivedEntries();
         return getNotices(type -> getAutomaticallyAnsweredEntries(type).stream()
                 .filter(entry -> !choices.getInformedEntries().contains(entry.getKey()))
                 .toList());
     }
 
     public void onInformed(PendingNotice notice) {
+        noticeService.applyArrivedEntries();
         boolean isCurrentNotice = noticeService.getNoticeId(notice.type())
                 .map(noticeId -> getId(noticeId, notice.entries()).equals(notice.id()))
                 .orElse(false);
@@ -240,10 +246,28 @@ public class NoticeDecisionService implements NoticePolicy {
     }
 
     /**
+     * Records the answer only if the notice and its waiting entries still match the current pending question for its
+     * type, so a stale question cannot answer a newer notice or a reissued unversioned stop.
+     *
+     * @return whether the notice was still current and the answer was recorded
+     */
+    public boolean answer(PendingNotice notice, boolean accepted) {
+        noticeService.applyArrivedEntries();
+        Optional<PendingNotice> current = getPendingNotices().stream()
+                .filter(pending -> pending.type() == notice.type() && pending.id().equals(notice.id()))
+                .findFirst();
+        if (current.isEmpty()) {
+            return false;
+        }
+        answer(current.get().entries(), accepted);
+        return true;
+    }
+
+    /**
      * @param entries what the user has seen. A newer notice can have arrived meanwhile. An answer about an entry which
      *                it has withdrawn would otherwise apply when a later notice adds it again.
      */
-    public void answer(Collection<NoticeEntry> entries, boolean accepted) {
+    void answer(Collection<NoticeEntry> entries, boolean accepted) {
         Set<NoticeEntry> currentEntries = getCurrentEntries().collect(Collectors.toSet());
         entries.stream()
                 .filter(currentEntries::contains)
@@ -264,6 +288,7 @@ public class NoticeDecisionService implements NoticePolicy {
      * The node asks again about every entry of the current notices, or the choice of the user answers them.
      */
     public void withdrawAnswers() {
+        noticeService.applyArrivedEntries();
         choices.getAnswerByEntry().clear();
         onDecided();
         logNotices(NoticeType.values());

@@ -77,7 +77,10 @@ class CoreNoticesService {
             throw new FailedPreconditionException("the %s notice or its entries which wait have changed, " +
                     "get the notices again", noticeType);
         }
-        noticeDecisionService.answer(pendingNotice.entries(), accept);
+        if (!noticeDecisionService.answer(pendingNotice, accept)) {
+            throw new FailedPreconditionException("the %s notice or its entries which wait have changed, " +
+                    "get the notices again", noticeType);
+        }
     }
 
     void withdrawNoticeAnswers() {

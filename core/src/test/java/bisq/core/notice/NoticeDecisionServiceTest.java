@@ -42,7 +42,9 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 
+import java.util.ArrayDeque;
 import java.util.Arrays;
+import java.util.Deque;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
@@ -937,6 +939,126 @@ public class NoticeDecisionServiceTest {
 
         assertEquals(1, notifications.get());
         verify(persistenceManager, times(1)).requestPersistence();
+    }
+
+    @Test
+    void stalePendingNoticeAnswerDoesNotAnswerAReissuedUnversionedStop() {
+        receive(new SoftwareNotice("", "", false, true, false, false));
+        PendingNotice firstQuestion = decisionService.getPendingNotices().get(0);
+
+        // A newer software notice reissues the same unversioned BSQ swap stop
+        receive(new SoftwareNotice("", "", false, true, false, false));
+        PendingNotice secondQuestion = decisionService.getPendingNotices().get(0);
+        assertNotEquals(firstQuestion.id(), secondQuestion.id());
+
+        assertFalse(decisionService.answer(firstQuestion, false));
+        assertEquals(List.of(secondQuestion), decisionService.getPendingNotices());
+        assertEquals(Set.of(TradeKind.BSQ_SWAP), decisionService.getPausedTrades());
+
+        assertTrue(decisionService.answer(secondQuestion, false));
+        assertEquals(List.of(), decisionService.getPendingNotices());
+        assertEquals(Set.of(), decisionService.getPausedTrades());
+    }
+
+    @Test
+    void stalePendingNoticeAnswerDoesNotAnswerAWithdrawnAndReintroducedEntry() {
+        receive(traders("a.onion:9999"));
+        PendingNotice firstQuestion = decisionService.getPendingNotices().get(0);
+
+        receive(traders());
+        receive(traders("a.onion:9999"));
+        PendingNotice reintroducedQuestion = decisionService.getPendingNotices().get(0);
+        assertNotEquals(firstQuestion.id(), reintroducedQuestion.id());
+
+        assertFalse(decisionService.answer(firstQuestion, false));
+        assertEquals(List.of(reintroducedQuestion), decisionService.getPendingNotices());
+    }
+
+    @Test
+    void answeringDrainsQueuedArrivedNoticesBeforeAcceptingOrRejecting() {
+        Deque<Runnable> queuedTasks = new ArrayDeque<>();
+        UserThread.setExecutor(queuedTasks::add);
+
+        receive(new SoftwareNotice("", "", false, true, false, false));
+        while (!queuedTasks.isEmpty()) {
+            queuedTasks.poll().run();
+        }
+        PendingNotice firstQuestion = decisionService.getPendingNotices().get(0);
+
+        // A newer notice arrives, but its deferred UserThread batch task has not run yet
+        receive(new SoftwareNotice("", "", false, true, false, false));
+        assertFalse(queuedTasks.isEmpty());
+
+        AtomicInteger unpausedSnapshots = new AtomicInteger();
+        decisionService.addListener(() -> {
+            if (!decisionService.getPausedTrades().contains(TradeKind.BSQ_SWAP)) {
+                unpausedSnapshots.incrementAndGet();
+            }
+        });
+
+        assertFalse(decisionService.answer(firstQuestion, false));
+        assertEquals(0, unpausedSnapshots.get());
+        assertEquals(Set.of(TradeKind.BSQ_SWAP), decisionService.getPausedTrades());
+        PendingNotice replacementQuestion = decisionService.getPendingNotices().get(0);
+        assertNotEquals(firstQuestion.id(), replacementQuestion.id());
+
+        while (!queuedTasks.isEmpty()) {
+            queuedTasks.poll().run();
+        }
+        assertEquals(List.of(replacementQuestion), decisionService.getPendingNotices());
+    }
+
+    @Test
+    void choiceChangesAndWithdrawDrainQueuedArrivedNoticesBeforeNotifyingListeners() {
+        Deque<Runnable> queuedTasks = new ArrayDeque<>();
+        UserThread.setExecutor(queuedTasks::add);
+
+        decisionService.setArrivalChoice(ArrivalChoice.PAUSE);
+        decisionService.setBanListAccepted(true);
+
+        // A trading stop arrives in arrivedEntries, but its deferred UserThread task has not run yet
+        receive(stopsBelow("99.0.0"));
+        assertFalse(queuedTasks.isEmpty());
+
+        AtomicInteger unheldSnapshots = new AtomicInteger();
+        decisionService.addListener(() -> {
+            if (!decisionService.isBanListApplied() && decisionService.getPausedTrades().isEmpty()) {
+                unheldSnapshots.incrementAndGet();
+            }
+        });
+
+        // Disabling the ban list must drain the queued stop first so listeners never observe an unheld gap
+        decisionService.setBanListAccepted(false);
+        assertEquals(0, unheldSnapshots.get());
+        assertEquals(ALL_TRADES, decisionService.getPausedTrades());
+        while (!queuedTasks.isEmpty()) {
+            queuedTasks.poll().run();
+        }
+        assertEquals(0, unheldSnapshots.get());
+
+        // Same invariant for atomic combined desktop choices (updateChoices)
+        PendingNotice currentStop = decisionService.getPendingNotices().get(0);
+        decisionService.setBanListAccepted(true);
+        assertTrue(decisionService.answer(currentStop, false));
+        assertEquals(Set.of(), decisionService.getPausedTrades());
+
+        receive(stopsBelow("99.0.1"));
+        assertFalse(queuedTasks.isEmpty());
+        decisionService.updateChoices(false, ArrivalChoice.PAUSE, false);
+        assertEquals(0, unheldSnapshots.get());
+        assertEquals(ALL_TRADES, decisionService.getPausedTrades());
+        while (!queuedTasks.isEmpty()) {
+            queuedTasks.poll().run();
+        }
+        assertEquals(0, unheldSnapshots.get());
+
+        // withdrawAnswers also drains queued arrivals before clearing answers
+        PendingNotice secondStop = decisionService.getPendingNotices().get(0);
+        assertTrue(decisionService.answer(secondStop, true));
+        receive(traders("a.onion:9999"));
+        assertFalse(queuedTasks.isEmpty());
+        decisionService.withdrawAnswers();
+        assertEquals(List.of(NoticeType.TRADE, NoticeType.SOFTWARE), getPendingTypes());
     }
 
     private static SoftwareNotice stopsBelow(String version) {
