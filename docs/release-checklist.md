@@ -223,10 +223,6 @@ release notes announce this option for daemon operators.
 Before the first notice is published, the seed nodes must run a release with notices. A node which starts
 gets the stored notices from the seed nodes, and a seed node of an earlier version has none.
 
-Do not cut a production release from this intermediate branch: notice pauses are active, but the desktop
-and API interfaces for answering notices are not merged yet. Cut a release only after those answering
-interfaces are merged.
-
 ### 2.7 Audit the bundled resources
 
 Documents:

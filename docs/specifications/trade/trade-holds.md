@@ -16,7 +16,7 @@ continues. What stops new trades is defined in
      is defined in [`../application/notice-effects.md`](../application/notice-effects.md),
    - the network filter or an accepted software notice requires a newer version for trading than the
      one of the node, until the update,
-   - an entry of a notice waits for an answer and pauses the trades of its kind, see rule 10 of
+   - an entry of a notice waits for an answer and pauses the trades of its kind, see rule 18 of
      [`../application/notice-decisions.md`](../application/notice-decisions.md).
 2. A hold can begin at any step of the trade. A trade whose payout is published is not on hold.
 

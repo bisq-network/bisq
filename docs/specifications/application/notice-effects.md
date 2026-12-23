@@ -31,7 +31,7 @@ are accepted is defined in [notice-decisions.md](notice-decisions.md).
 
    | Entry | Effect |
    | --- | --- |
-   | Trading below a version | New trades stop, see [`../offer/new-trade-stops.md`](../offer/new-trade-stops.md), and running trades are on hold until the update, see [`../trade/trade-holds.md`](../trade/trade-holds.md) |
+   | Trading below a version | New trades stop, see [`../offer/new-trade-stops.md`](../offer/new-trade-stops.md), and running trades are on hold until the update, see [`../trade/trade-holds.md`](../trade/trade-holds.md). The windows say that an update is needed to continue them |
    | DAO below a version, or the DAO | The DAO stops |
    | BSQ swaps | BSQ swaps stop, as maker and as taker, see [`../offer/new-trade-stops.md`](../offer/new-trade-stops.md) |
    | API | Offers cannot be taken with the API |
@@ -100,7 +100,8 @@ are accepted is defined in [notice-decisions.md](notice-decisions.md).
   not decided whether accepted node notices or the ban list should filter custom node selections.
 - Rule 7: a trade which stays on hold after the deposit leaves the funds to a dispute, and one which
   stops before it costs at most the fees. A user who accepts a ban accepts both, so that a banned
-  trader cannot complete a trade because the ban arrived after the deposit.
+  trader cannot complete a trade because the ban arrived after the deposit. The windows say it
+  before the user decides.
 - Rule 7, mediation: the payout of a mediation needs the signature of the user and can pay the banned
   trader, so it is a trade with them like any other step. The price is that the bitcoin of the user
   stay locked until an arbitration, which can start only after the lock time of the trade.
