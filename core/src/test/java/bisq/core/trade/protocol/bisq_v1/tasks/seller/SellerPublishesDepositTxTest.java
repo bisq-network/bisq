@@ -39,9 +39,12 @@ import bisq.common.taskrunner.TaskRunner;
 import org.bitcoinj.core.Coin;
 import org.bitcoinj.core.ECKey;
 import org.bitcoinj.core.PeerAddress;
+import org.bitcoinj.core.Sha256Hash;
 import org.bitcoinj.core.Transaction;
 import org.bitcoinj.core.TransactionConfidence;
+import org.bitcoinj.core.TransactionWitness;
 import org.bitcoinj.params.MainNetParams;
+import org.bitcoinj.script.Script;
 import org.bitcoinj.script.ScriptBuilder;
 
 import java.net.InetAddress;
@@ -53,6 +56,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -432,7 +436,7 @@ class SellerPublishesDepositTxTest {
         TransactionConfidence otherTx = new TransactionConfidence(depositTxWithOutput().getTxId());
         otherTx.setConfidenceType(TransactionConfidence.ConfidenceType.BUILDING);
 
-        verify(observe(depositTx, otherTx), never()).applyDepositTx(any());
+        verify(observe(depositTx, otherTx, depositTx), never()).applyDepositTx(any());
     }
 
     // After a restart, the wallet does not know anymore from where it got the transaction
@@ -444,16 +448,36 @@ class SellerPublishesDepositTxTest {
         confidence.setSource(TransactionConfidence.Source.UNKNOWN);
         confidence.markBroadcastBy(new PeerAddress(MainNetParams.get(), InetAddress.getLoopbackAddress()));
 
-        verify(observe(depositTx, confidence)).applyDepositTx(same(depositTx));
+        verify(observe(depositTx, confidence, depositTx)).applyDepositTx(same(depositTx));
     }
 
-    private static Trade observe(Transaction depositTx, TransactionConfidence confidence) {
+    // The tx ID does not cover the witnesses. A node checks them before it mines the tx, but a peer can relay any.
+    @Test
+    void aCopyOfTheDepositWithOtherSignaturesCountsOnlyInABlock() {
+        Transaction depositTx = depositTxWithWitness(1);
+        Transaction copy = depositTxWithWitness(2);
+        copy.clearOutputs();
+        copy.addOutput(depositTx.getOutput(0));
+        assertEquals(depositTx.getTxId(), copy.getTxId());
+        TransactionConfidence confidence = new TransactionConfidence(depositTx.getTxId());
+        confidence.setConfidenceType(TransactionConfidence.ConfidenceType.PENDING);
+        confidence.setSource(TransactionConfidence.Source.NETWORK);
+        verify(observe(depositTx, confidence, copy), never()).applyDepositTx(any());
+        verify(observe(depositTx, confidence, null), never()).applyDepositTx(any());
+
+        confidence.setConfidenceType(TransactionConfidence.ConfidenceType.BUILDING);
+        verify(observe(depositTx, confidence, copy)).applyDepositTx(same(copy));
+    }
+
+    private static Trade observe(Transaction depositTx, TransactionConfidence confidence, Transaction walletTx) {
         ProcessModel processModel = processModel(false, true);
         BtcWalletService btcWalletService = mock(BtcWalletService.class);
         when(btcWalletService.getParams()).thenReturn(MainNetParams.get());
         when(processModel.getDepositTx()).thenReturn(depositTx);
         when(processModel.getBtcWalletService()).thenReturn(btcWalletService);
-        when(processModel.getTradeWalletService()).thenReturn(mock(TradeWalletService.class));
+        TradeWalletService tradeWalletService = mock(TradeWalletService.class);
+        when(tradeWalletService.getWalletTx(depositTx.getTxId())).thenReturn(walletTx);
+        when(processModel.getTradeWalletService()).thenReturn(tradeWalletService);
         Trade trade = trade(processModel, true);
         SellerPublishesDepositTx.watchFinalizedDepositTx(trade);
         ArgumentCaptor<AddressConfidenceListener> listener = ArgumentCaptor.forClass(AddressConfidenceListener.class);
@@ -567,6 +591,15 @@ class SellerPublishesDepositTxTest {
         Transaction depositTx = new Transaction(MainNetParams.get());
         depositTx.addOutput(Coin.valueOf(10_000),
                 ScriptBuilder.createP2WPKHOutputScript(new ECKey().getPubKeyHash()));
+        return depositTx;
+    }
+
+    private static Transaction depositTxWithWitness(int witness) {
+        Transaction depositTx = depositTxWithOutput();
+        depositTx.addInput(Sha256Hash.ZERO_HASH, 0, new Script(new byte[0]));
+        TransactionWitness transactionWitness = new TransactionWitness(1);
+        transactionWitness.setPush(0, new byte[]{(byte) witness});
+        depositTx.getInput(0).setWitness(transactionWitness);
         return depositTx;
     }
 

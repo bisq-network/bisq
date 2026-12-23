@@ -39,6 +39,7 @@ import org.bitcoinj.core.TransactionConfidence;
 import org.fxmisc.easybind.EasyBind;
 import org.fxmisc.easybind.Subscription;
 
+import java.util.Arrays;
 import java.util.concurrent.atomic.AtomicReference;
 
 import javax.annotation.Nullable;
@@ -151,7 +152,7 @@ public class SellerPublishesDepositTx extends TradeTask {
         AddressConfidenceListener listener = new AddressConfidenceListener(depositTxAddress) {
             @Override
             public void onTransactionConfidenceChanged(TransactionConfidence confidence) {
-                if (isMatchingVisibleDepositTx(confidence, depositTx, processModel.isDepositTxBroadcastPending())) {
+                if (isMatchingVisibleDepositTx(confidence, depositTx, processModel)) {
                     cleanup.run();
                     if (!trade.isDepositPublished() && trade.getDepositTx() == null) {
                         applyObservedDepositTx(trade, processModel, depositTx, confidence);
@@ -164,7 +165,7 @@ public class SellerPublishesDepositTx extends TradeTask {
         walletService.addAddressConfidenceListener(listener);
 
         TransactionConfidence currentConfidence = walletService.getConfidenceForAddress(depositTxAddress);
-        if (isMatchingVisibleDepositTx(currentConfidence, depositTx, processModel.isDepositTxBroadcastPending())) {
+        if (isMatchingVisibleDepositTx(currentConfidence, depositTx, processModel)) {
             cleanup.run();
             if (!trade.isDepositPublished() && trade.getDepositTx() == null) {
                 applyObservedDepositTx(trade, processModel, depositTx, currentConfidence);
@@ -183,7 +184,7 @@ public class SellerPublishesDepositTx extends TradeTask {
 
     private static boolean isMatchingVisibleDepositTx(@Nullable TransactionConfidence confidence,
                                                       Transaction depositTx,
-                                                      boolean localBroadcastPending) {
+                                                      ProcessModel processModel) {
         if (confidence == null || !depositTx.getTxId().equals(confidence.getTransactionHash())) {
             return false;
         }
@@ -193,10 +194,18 @@ public class SellerPublishesDepositTx extends TradeTask {
         // TxBroadcaster commits a local broadcast to the wallet as PENDING (Source.SELF, 0 broadcast peers)
         // before peerGroup.broadcastTransaction completes; require network evidence and no active local
         // broadcast before treating PENDING as independently observed so failed local broadcasts stay retryable.
-        return !localBroadcastPending &&
+        return !processModel.isDepositTxBroadcastPending() &&
                 confidence.getConfidenceType() == TransactionConfidence.ConfidenceType.PENDING &&
                 (confidence.getSource() == TransactionConfidence.Source.NETWORK ||
-                        confidence.numBroadcastPeers() > 0);
+                        confidence.numBroadcastPeers() > 0) &&
+                hasWalletSameSignatures(depositTx, processModel);
+    }
+
+    // An unconfirmed tx is only what a peer relayed, and its tx ID does not cover the witnesses. If we took a copy
+    // without valid signatures for the published deposit tx, we would not publish our own one.
+    private static boolean hasWalletSameSignatures(Transaction depositTx, ProcessModel processModel) {
+        Transaction walletTx = processModel.getTradeWalletService().getWalletTx(depositTx.getTxId());
+        return walletTx != null && Arrays.equals(walletTx.bitcoinSerialize(), depositTx.bitcoinSerialize());
     }
 
     private static void applyObservedDepositTx(Trade trade,
