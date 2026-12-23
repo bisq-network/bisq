@@ -124,6 +124,7 @@ public class FilterManagerAddFilterToNetworkTests {
                 mock(BanFilter.class),
                 mock(PriceFeedService.class),
                 false,
+                true,
                 true
         );
     }
@@ -284,13 +285,43 @@ public class FilterManagerAddFilterToNetworkTests {
     }
 
     @Test
-    void ignoringTheNetworkFilterKeepsTheAcceptedNodeBans() throws IOException {
+    void theReleaseTurnsTheNetworkFilterOff() throws IOException {
+        // Written by the filter at an earlier start
+        Files.writeString(configFile, "bannedSeedNodes=seed1.onion:8001\notherOption=keep\n");
+        Config config = mock(Config.class);
+        doReturn(configFile.toFile()).when(config).getConfigFile();
+        FilterManager filterManagerOfRelease = new FilterManager(p2PService,
+                mock(KeyRing.class),
+                user,
+                DenyList.empty(),
+                config,
+                new NodeBanService(config, mock(PriceFeedNodeAddressProvider.class), NoticePolicy.NONE),
+                mock(BanFilter.class),
+                mock(PriceFeedService.class),
+                false,
+                true);
+        Filter filterWithSig = MockFilterFactory.createSignedFilter(ownerPublicKey, privilegedDevEcKey);
+        p2pStorageMap.put(
+                new P2PDataStorage.ByteArray(new byte[100]),
+                MockFilterFactory.createProtectedStorageEntryForFilter(filterWithSig)
+        );
+
+        filterManagerOfRelease.onAllServicesInitialized();
+
+        assertNull(filterManagerOfRelease.getFilter());
+        String configContent = Files.readString(configFile);
+        assertFalse(configContent.contains("bannedSeedNodes"));
+        assertTrue(configContent.contains("otherOption=keep"));
+    }
+
+    @Test
+    void aReleaseWhichTurnsTheNetworkFilterOffKeepsTheAcceptedNodeBans() throws IOException {
         Files.writeString(configFile, "bannedSeedNodes=seed1.onion:8001\notherOption=keep\n");
         Config config = mock(Config.class);
         doReturn(configFile.toFile()).when(config).getConfigFile();
         TestNoticePolicy noticePolicy = new TestNoticePolicy();
         noticePolicy.apply(NoticeEntry.Kind.SEED_NODE, "notice-seed.onion:8000");
-        FilterManager filterManagerIgnoringFilter = new FilterManager(p2PService,
+        FilterManager filterManagerOfRelease = new FilterManager(p2PService,
                 mock(KeyRing.class),
                 user,
                 DenyList.empty(),
@@ -298,10 +329,11 @@ public class FilterManagerAddFilterToNetworkTests {
                 new NodeBanService(config, mock(PriceFeedNodeAddressProvider.class), noticePolicy),
                 mock(BanFilter.class),
                 mock(PriceFeedService.class),
+                false,
                 true,
-                true);
+                false);
 
-        filterManagerIgnoringFilter.onAllServicesInitialized();
+        filterManagerOfRelease.onAllServicesInitialized();
 
         assertEquals(List.of("bannedSeedNodes=notice-seed.onion:8000", "otherOption=keep"),
                 Files.readString(configFile).lines().toList());

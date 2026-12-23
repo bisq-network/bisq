@@ -67,10 +67,10 @@ A seed hash, block response, inventory response or maker disconnect requires an 
 to the address. A network inventory request and public bootstrap requests can still be served on the
 socket that carried them.
 
-The release must give traders time to upgrade before the cutoff. Coordinate the signed filter's
-minimum trading version with rollout. A legacy trader may finish writing an envelope before the
-recipient rejects the unsigned claim, leaving the sender without a write failure to trigger mailbox
-fallback.
+The release must give traders time to upgrade before the cutoff. Coordinate the minimum trading
+version of the signed filter, and of a software notice for versions which do not apply the filter,
+with rollout. A legacy trader may finish writing an envelope before the recipient rejects the
+unsigned claim, leaving the sender without a write failure to trigger mailbox fallback.
 
 ## Connection limits
 

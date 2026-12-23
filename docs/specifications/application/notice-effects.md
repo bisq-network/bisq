@@ -12,7 +12,8 @@ are accepted is defined in [notice-decisions.md](notice-decisions.md).
 
 1. The node bans and stops what at least one of these sources bans or stops:
    - the ban list of the release,
-   - the network filter, if the release applies it,
+   - the network filter, if the release applies it. The release has turned it off, so only older
+     versions apply it. The rules below which name it describe a release which applies it,
    - the accepted entries of the notices.
 
    No source can lift what another one bans or stops. The choices of the user decide only which
@@ -69,14 +70,15 @@ are accepted is defined in [notice-decisions.md](notice-decisions.md).
 
 8. The node writes the seed, Bitcoin and price relay nodes to avoid into its config file, as it needs
    them before it connects at the next start. One writer combines the bans of the network filter with
-   the accepted entries of the node notice, so that the removal of the filter removes only the bans of
-   the filter. If the file cannot be written, the bans of price relay nodes still apply for the run.
-   At each start, the node adds accepted entries which the file lacks. A value which the command line
-   gives one of these options replaces the value of the file for that run and is not written into the
-   file, from which the node takes the bans of the last start. In such a run the bans of the file,
-   also the accepted entries, do not count for the seed nodes or Bitcoin nodes of that option. The
-   node avoids the price relay nodes of the command line only until it knows whether there is a
-   network filter (rule 9). It avoids the accepted price relay nodes also in such a run.
+   the accepted entries of the node notice, so that the removal of the filter or the filter switch of
+   the release removes only the bans of the filter. If the file cannot be written, the bans of price
+   relay nodes still apply for the run. At each start, the node adds accepted entries which the file
+   lacks. A value which the command line gives one of these options replaces the value of the file
+   for that run and is not written into the file, from which the node takes the bans of the last
+   start. In such a run the bans of the file, also the accepted entries, do not count for the seed
+   nodes or Bitcoin nodes of that option. The node avoids the price relay nodes of the command line
+   only until it knows whether there is a network filter (rule 9). It avoids the accepted price
+   relay nodes also in such a run.
 9. Until the node knows whether there is a network filter, it only adds accepted entries to these
    options, so that the bans of the filter of the last start stay in place until then.
    - If the user withdraws an answer or a newer notice lifts a ban meanwhile, the node removes only an

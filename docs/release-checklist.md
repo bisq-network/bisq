@@ -181,7 +181,7 @@ its account bans as hashes, which are added unchanged. The filter window does no
 
 | File | Content |
 |------|---------|
-| `core/src/main/resources/denylist/btc_mainnet.denylist` | Bans that apply from the start, before a network filter arrives, and the only bans of currencies and payment methods. Add the entries of the fields `bannedCurrencies` and `bannedPaymentMethods` of the live filter which it misses, and the entries of the current trade and node notices. See [filter-and-deny-list.md](filter-and-deny-list.md) and [signed-notices.md](specifications/application/signed-notices.md) |
+| `core/src/main/resources/denylist/btc_mainnet.denylist` | Bans that apply from the start, and the only bans of currencies and payment methods. Add the entries of the fields `bannedCurrencies` and `bannedPaymentMethods` of the live filter which it misses, and the entries of the current trade and node notices. See [filter-and-deny-list.md](filter-and-deny-list.md) and [signed-notices.md](specifications/application/signed-notices.md) |
 | `core/src/main/java/bisq/core/notice/NoticeSigners.java` (`getSignersOfRelease`) | The public keys which can sign each type of notice, with the PGP keys in `core/src/main/resources/keys/notices/<type>/`. Before a key is removed, the notices which it signed are published again with another key of their type, see [filter-and-deny-list.md](filter-and-deny-list.md#signed-notices) |
 | `core/src/main/resources/btcfeereceivers/btc_mainnet.btcfeereceivers` | Who receives trade fees in BTC besides the Burning Men, and with which share. See [btc-fee-receiver-routing.md](burningman/btc-fee-receiver-routing.md) |
 | `core/src/main/resources/btc_mainnet.trusted_bsq_block_providers` | Trusted BSQ block providers with their public keys |
@@ -222,6 +222,14 @@ release notes announce this option for daemon operators.
 
 Before the first notice is published, the seed nodes must run a release with notices. A node which starts
 gets the stored notices from the seed nodes, and a seed node of an earlier version has none.
+
+The release turns off the network filter, so it needs at least one key for each type of notice. Without a key
+for trade notices, a trader can be banned only with the next release. The steps before the first such release
+are in [filter-and-deny-list.md](filter-and-deny-list.md#signed-network-filter).
+
+The fields `disableTradeBelowVersion` and `disableDaoBelowVersion` of the filter require an update only from
+versions which apply the filter. Where a step of this checklist requires a later release with one of them,
+publish also a software notice with the same version. It applies for the users who accept it.
 
 ### 2.7 Audit the bundled resources
 
@@ -891,7 +899,8 @@ delayed payout transaction from them, so a difference breaks the trade.
 
 Before releasing the version that requires signed onion address claims, confirm that the deployment schedule
 gives traders time to upgrade before January 7, 2027 at 00:00 UTC. Coordinate the minimum trading version
-in the signed filter with that cutoff. Revisit the activation date if the signing release is delayed.
+in the signed filter, and in a software notice, with that cutoff. Revisit the activation date if the
+signing release is delayed.
 [Peer connection activation](specifications/network/peer-connections.md#activation-and-legacy-peers)
 
 ### Protocol and database version numbers

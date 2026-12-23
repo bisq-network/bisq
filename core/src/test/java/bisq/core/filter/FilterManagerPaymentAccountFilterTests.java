@@ -69,6 +69,7 @@ public class FilterManagerPaymentAccountFilterTests {
                 mock(BanFilter.class),
                 mock(PriceFeedService.class),
                 false,
+                true,
                 true
         );
     }
