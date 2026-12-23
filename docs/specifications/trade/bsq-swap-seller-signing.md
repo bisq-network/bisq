@@ -38,7 +38,8 @@ buyer no authorization.
    sign for inputs of the maker. The buyer, as maker or taker, does not sign and publish a
    transaction of the seller. The seller processes the buyer's optional finalized transaction
    only after handing its signature to the transport and while the trade is still in preparation
-   without a protocol error. Ignored messages leave the running timeout in place.
+   without a protocol error. Ignored messages leave the running timeout in place. A notice or a ban
+   which arrives during the swap also fails it, see rule 12 of [`trade-holds.md`](trade-holds.md).
 3. **The offer is closed before the signature leaves the node.** As maker, the seller closes the
    offer for which it signed and writes its open offers to disk before it sends the signed
    transaction. The offer must still be reserved for the trade at that point. If it is not, or if

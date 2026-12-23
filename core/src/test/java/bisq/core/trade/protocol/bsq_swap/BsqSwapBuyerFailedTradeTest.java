@@ -18,6 +18,7 @@
 package bisq.core.trade.protocol.bsq_swap;
 
 import bisq.core.btc.model.RawTransactionInput;
+import bisq.core.offer.TradeKind;
 import bisq.core.testutil.ManualTimer;
 import bisq.core.trade.TradeManager;
 import bisq.core.trade.model.bsq_swap.BsqSwapBuyerAsMakerTrade;
@@ -130,6 +131,53 @@ class BsqSwapBuyerFailedTradeTest {
         BsqSwapFinalizeTxRequest request = receiveSwapTx();
 
         assertSame(request, trade.getBsqSwapProtocolModel().getTradeMessage());
+    }
+
+    @Test
+    void theTakerDoesNotSignOnceANoticePausesSwaps() throws Exception {
+        takeSellOffer();
+        assertAStoppedSwapIsNotSigned();
+    }
+
+    @Test
+    void theMakerDoesNotSignOnceANoticePausesSwaps() throws Exception {
+        receiveTakeOfferRequest();
+        assertAStoppedSwapIsNotSigned();
+    }
+
+    // The user or the arrival choice has accepted a ban of the seller
+    @Test
+    void theTakerDoesNotSignOnceTheSellerIsBanned() throws Exception {
+        takeSellOffer();
+        when(env.provider.getFilterPolicyService().isNodeAddressBanned(SELLER)).thenReturn(true);
+
+        receiveSwapTx();
+
+        assertTrue(trade.getErrorMessage().contains("banned"));
+    }
+
+    @Test
+    void theMakerDoesNotSignOnceTheSellerIsBanned() throws Exception {
+        receiveTakeOfferRequest();
+        when(env.provider.getFilterPolicyService().isNodeAddressBanned(SELLER)).thenReturn(true);
+
+        receiveSwapTx();
+
+        assertTrue(trade.getErrorMessage().contains("banned"));
+    }
+
+    private void assertAStoppedSwapIsNotSigned() {
+        assertNull(trade.getErrorMessage());
+        when(env.provider.getFilterPolicyService().isNewTradePaused(TradeKind.BSQ_SWAP)).thenReturn(true);
+
+        receiveSwapTx();
+
+        assertTrue(trade.getErrorMessage().contains("paused"));
+
+        // The end of the pause does not bring the failed swap back
+        when(env.provider.getFilterPolicyService().isNewTradePaused(TradeKind.BSQ_SWAP)).thenReturn(false);
+        BsqSwapFinalizeTxRequest request = receiveSwapTx();
+        assertNotSame(request, trade.getBsqSwapProtocolModel().getTradeMessage());
     }
 
     @Test

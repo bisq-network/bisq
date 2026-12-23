@@ -24,6 +24,7 @@ import bisq.core.offer.OfferBookService;
 import bisq.core.offer.OfferFilterService;
 import bisq.core.offer.OpenOffer;
 import bisq.core.offer.OpenOfferManager;
+import bisq.core.offer.TradeKind;
 import bisq.core.proto.persistable.CorePersistenceProtoResolver;
 import bisq.core.provider.price.PriceFeedService;
 import bisq.core.support.dispute.mediation.mediator.MediatorManager;
@@ -232,6 +233,28 @@ class BsqSwapSellerAsMakerAuthorizationTest {
     }
 
     // Without the signature, the taker cannot publish a swap tx, so we do not watch for one
+    // The signature is still private while the offer is written to disk
+    @Test
+    void doesNotSendTheSignedTxIfANoticeArrivesDuringTheOfferWrite() {
+        receiveRequest();
+        when(env.provider.getFilterPolicyService().isNewTradePaused(TradeKind.BSQ_SWAP)).thenReturn(true);
+
+        completeWrites();
+
+        assertTrue(env.sentRequests.isEmpty());
+        assertEquals(0, env.numWatchedTxs());
+    }
+
+    @Test
+    void doesNotSendTheSignedTxIfTheMakerBansTheTakerDuringTheOfferWrite() {
+        receiveRequest();
+        when(env.provider.getFilterPolicyService().isNodeAddressBanned(BUYER)).thenReturn(true);
+
+        completeWrites();
+
+        assertTrue(env.sentRequests.isEmpty());
+    }
+
     @Test
     void doesNotSendTheSignedTxIfTheOfferCannotBeRemovedFromDisk() {
         receiveRequest();

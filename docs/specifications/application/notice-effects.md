@@ -62,8 +62,8 @@ are accepted is defined in [notice-decisions.md](notice-decisions.md).
      both traders have accepted, only the bans of the network filter count, and they fail the step.
    - The ban of a currency or a payment method on the ban list of the release has the same effect,
      except at the two steps of the mediated payout.
-   - Every source counts for a BSQ swap as well. It checks the bans at its first step, and a ban
-     fails it.
+   - Every source counts for a BSQ swap as well. A ban fails it at the next step before the
+     node signs, see rule 12 of [`../trade/trade-holds.md`](../trade/trade-holds.md).
 
 ### Persisted node bans
 
