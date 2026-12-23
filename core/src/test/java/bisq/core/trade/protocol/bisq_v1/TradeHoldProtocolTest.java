@@ -56,14 +56,17 @@ import bisq.core.trade.protocol.bisq_v1.messages.ShareBuyerPaymentAccountMessage
 import bisq.core.trade.protocol.bisq_v1.model.ProcessModel;
 import bisq.core.trade.protocol.bisq_v1.model.TradingPeer;
 import bisq.core.trade.protocol.bisq_v1.tasks.ApplyFilter;
+import bisq.core.trade.protocol.bisq_v1.tasks.VerifyPeersAccountAgeWitness;
 import bisq.core.trade.protocol.bisq_v1.tasks.EnforceFilterVersion;
 import bisq.core.trade.protocol.bisq_v1.tasks.arbitration.PublishedDelayedPayoutTx;
+import bisq.core.trade.protocol.bisq_v1.tasks.buyer.BuyerAddsDepositTxToWallet;
 import bisq.core.trade.protocol.bisq_v1.tasks.buyer.BuyerProcessDelayedPayoutTxSignatureRequest;
 import bisq.core.trade.protocol.bisq_v1.tasks.buyer.BuyerProcessDepositTxAndDelayedPayoutTxMessage;
 import bisq.core.trade.protocol.bisq_v1.tasks.buyer.BuyerProcessPayoutTxPublishedMessage;
 import bisq.core.trade.protocol.bisq_v1.tasks.buyer.BuyerSendCounterCurrencyTransferStartedMessage;
 import bisq.core.trade.protocol.bisq_v1.tasks.buyer.BuyerSendsShareBuyerPaymentAccountMessage;
 import bisq.core.trade.protocol.bisq_v1.tasks.buyer.BuyerSetupPayoutTxListener;
+import bisq.core.trade.protocol.bisq_v1.tasks.buyer.BuyerVerifiesFinalDelayedPayoutTx;
 import bisq.core.trade.protocol.bisq_v1.tasks.mediation.SignMediatedPayoutTx;
 import bisq.core.trade.protocol.bisq_v1.tasks.seller.SellerProcessCounterCurrencyTransferStartedMessage;
 import bisq.core.trade.protocol.bisq_v1.tasks.seller.SellerProcessDelayedPayoutTxSignatureResponse;
@@ -616,17 +619,21 @@ class TradeHoldProtocolTest {
         assertFalse(executedTasks.contains(ApplyFilter.class));
     }
 
-    // The buyer must not send its payment account to a banned seller
+    // The buyer must neither send its payment account to a banned seller nor publish the deposit tx, which its wallet
+    // does at the next start
     @Test
-    void theBuyerFailsTheTradeWithABannedSellerBeforeItSendsItsPaymentAccount() {
+    void theBuyerFailsTheTradeWithABannedSellerBeforeItAddsTheDepositTxAndSendsItsPaymentAccount() {
         createProtocol(Role.BUYER_AS_TAKER, Trade.State.TAKER_PUBLISHED_TAKER_FEE_TX);
 
         receive(mockMessage(DepositTxAndDelayedPayoutTxMessage.class));
 
-        assertTrue(executedTasks.indexOf(ApplyFilter.class) >
-                executedTasks.indexOf(BuyerProcessDepositTxAndDelayedPayoutTxMessage.class));
-        assertTrue(executedTasks.indexOf(ApplyFilter.class) <
-                executedTasks.indexOf(BuyerSendsShareBuyerPaymentAccountMessage.class));
+        assertEquals(List.of(BuyerProcessDepositTxAndDelayedPayoutTxMessage.class,
+                        ApplyFilter.class,
+                        VerifyPeersAccountAgeWitness.class,
+                        BuyerAddsDepositTxToWallet.class,
+                        BuyerSendsShareBuyerPaymentAccountMessage.class,
+                        BuyerVerifiesFinalDelayedPayoutTx.class),
+                executedTasks);
     }
 
     private PaymentAccountPayload setUpBannableTrade() {

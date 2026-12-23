@@ -29,7 +29,8 @@ BSQ swaps have no payment account data and are out of scope.
    method of the offer for both.
 4. If the payment method is missing on either side, the check fails.
 5. Newly revealed data which fails the check is not stored for the trade and not shown, and the
-   protocol step fails as for a wrong hash.
+   protocol step fails as for a wrong hash. The BTC buyer then does not add the deposit transaction,
+   which it gets with the data, to its wallet, as the wallet would publish it at the next start.
 6. The BTC seller applies the check each time it validates the account of the BTC buyer, also for
    account data which was stored before a restart (see
    [`fiat-buyer-payment-account-validation.md`](fiat-buyer-payment-account-validation.md)). Stored

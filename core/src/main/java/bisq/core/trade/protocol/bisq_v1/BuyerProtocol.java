@@ -28,6 +28,7 @@ import bisq.core.trade.protocol.bisq_v1.messages.PayoutTxPublishedMessage;
 import bisq.core.trade.protocol.bisq_v1.tasks.ApplyFilter;
 import bisq.core.trade.protocol.bisq_v1.tasks.TradeTask;
 import bisq.core.trade.protocol.bisq_v1.tasks.VerifyPeersAccountAgeWitness;
+import bisq.core.trade.protocol.bisq_v1.tasks.buyer.BuyerAddsDepositTxToWallet;
 import bisq.core.trade.protocol.bisq_v1.tasks.buyer.BuyerProcessDepositTxAndDelayedPayoutTxMessage;
 import bisq.core.trade.protocol.bisq_v1.tasks.buyer.BuyerProcessPayoutTxPublishedMessage;
 import bisq.core.trade.protocol.bisq_v1.tasks.buyer.BuyerSendCounterCurrencyTransferStartedMessage;
@@ -166,6 +167,7 @@ public abstract class BuyerProtocol extends DisputeProtocol {
                 .setup(tasks(BuyerProcessDepositTxAndDelayedPayoutTxMessage.class,
                         ApplyFilter.class,
                         VerifyPeersAccountAgeWitness.class,
+                        BuyerAddsDepositTxToWallet.class,
                         BuyerSendsShareBuyerPaymentAccountMessage.class,
                         BuyerVerifiesFinalDelayedPayoutTx.class)
                         .using(new TradeTaskRunner(trade,

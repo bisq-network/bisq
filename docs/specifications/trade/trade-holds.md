@@ -93,7 +93,8 @@ continues. What stops new trades is defined in
 
 11. A ban fails the trade instead of putting it on hold at the steps before the taker fee is
     published, and when the buyer gets the payment account of the seller. In the second case the
-    buyer does not send its own payment account.
+    buyer does not send its own payment account, and does not add the deposit transaction to its
+    wallet, which would publish it at the next start.
 
 ### BSQ swaps
 
@@ -135,7 +136,8 @@ continues. What stops new trades is defined in
   neither the currency nor the payment method, so the end of their support must not lock the bitcoin.
 - Rule 9: the end of a pause can be the acceptance of the stop of the auto-confirmation.
 - Rule 11: the buyer must not give its account data to a banned trader. The seller of a fiat trade
-  does not publish the deposit without them.
+  does not publish the deposit without them, so the bitcoin of both traders stay free if the buyer
+  does not publish it either. The seller of an altcoin trade can have published it already.
 - Rule 12: a swap times out after 40 seconds and locks no funds before its transaction is published, so
   failing it costs nothing, and the user can start another one. A hold would mostly end by the
   timeout, without a reason for the user.

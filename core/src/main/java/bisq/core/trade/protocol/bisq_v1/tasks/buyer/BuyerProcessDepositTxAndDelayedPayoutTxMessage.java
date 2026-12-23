@@ -17,9 +17,7 @@
 
 package bisq.core.trade.protocol.bisq_v1.tasks.buyer;
 
-import bisq.core.btc.model.AddressEntry;
 import bisq.core.btc.wallet.BtcWalletService;
-import bisq.core.btc.wallet.WalletService;
 import bisq.core.payment.payload.PaymentAccountPayload;
 import bisq.core.payment.payload.StableCoinAccountPayload;
 import bisq.core.trade.model.bisq_v1.BuyerAsMakerTrade;
@@ -39,7 +37,6 @@ import bisq.common.taskrunner.TaskRunner;
 import bisq.common.util.Utilities;
 
 import org.bitcoinj.core.Transaction;
-import org.bitcoinj.wallet.Wallet;
 
 import java.security.PrivateKey;
 
@@ -47,8 +44,6 @@ import java.util.Arrays;
 
 import lombok.extern.slf4j.Slf4j;
 
-import static bisq.core.trade.model.bisq_v1.Trade.State.BUYER_RECEIVED_DEPOSIT_TX_PUBLISHED_MSG;
-import static bisq.core.trade.model.bisq_v1.Trade.State.BUYER_SAW_DEPOSIT_TX_IN_NETWORK;
 import static bisq.core.trade.validation.CustomPaymentMethodValidation.checkPeersPaymentAccountPayload;
 import static bisq.core.trade.validation.DepositTxValidation.checkCanonicalDepositTxFields;
 import static bisq.core.trade.validation.TradeValidation.checkPaymentMethodFromContract;
@@ -78,7 +73,6 @@ public class BuyerProcessDepositTxAndDelayedPayoutTxMessage extends TradeTask {
             }
 
             BtcWalletService btcWalletService = processModel.getBtcWalletService();
-            Wallet wallet = btcWalletService.getWallet();
             TradingPeer tradePeer = processModel.getTradePeer();
             PubKeyRing pubKeyRing = processModel.getPubKeyRing();
 
@@ -110,12 +104,6 @@ public class BuyerProcessDepositTxAndDelayedPayoutTxMessage extends TradeTask {
 
             DepositTxValidation.checkDepositTxMatchesIgnoringWitnessesAndScriptSigs(peersDepositTx, myDepositTx, btcWalletService);
 
-            // To access tx confidence we need to add that tx into our wallet.
-            Transaction committedDepositTx = WalletService.maybeAddSelfTxToWallet(peersDepositTx, wallet);
-            BtcWalletService.printTx("peersDepositTx received from peer", committedDepositTx);
-
-            // update with full tx
-            trade.applyDepositTx(committedDepositTx);
             trade.applyDelayedPayoutTxBytes(peersDelayedPayoutTxBytes);
 
             trade.setTradingPeerNodeAddress(processModel.getTempTradingPeerNodeAddress());
@@ -151,14 +139,6 @@ public class BuyerProcessDepositTxAndDelayedPayoutTxMessage extends TradeTask {
                 byte[] contractHash = Hash.getSha256Hash(contractAsJson);
                 trade.setContractHash(contractHash);
             }
-
-            // If we got already the confirmation we don't want to apply an earlier state
-            if (trade.getTradeState().ordinal() < BUYER_SAW_DEPOSIT_TX_IN_NETWORK.ordinal()) {
-                trade.setState(BUYER_RECEIVED_DEPOSIT_TX_PUBLISHED_MSG);
-            }
-
-            btcWalletService.swapTradeEntryToAvailableEntry(trade.getId(),
-                    AddressEntry.Context.RESERVED_FOR_TRADE);
 
             processModel.getTradeManager().requestPersistence();
 
