@@ -22,8 +22,10 @@ import bisq.core.payment.payload.PerfectMoneyAccountPayload;
 
 import bisq.network.p2p.NodeAddress;
 
-import java.util.List;
+import javafx.beans.property.SimpleObjectProperty;
+
 import java.util.Properties;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.Test;
 
@@ -107,5 +109,40 @@ public class FilterPolicyServiceTests {
         when(filterManager.requireUpdateToNewVersionForTrading()).thenReturn(true);
 
         assertTrue(filterPolicyService.requireUpdateToNewVersionForTrading());
+    }
+
+    @Test
+    void notifiesListenersWhenNetworkFilterChanges() {
+        SimpleObjectProperty<Filter> filterProperty = new SimpleObjectProperty<>();
+        FilterManager filterManager = mock(FilterManager.class);
+        when(filterManager.filterProperty()).thenReturn(filterProperty);
+        FilterPolicyService filterPolicyService = new FilterPolicyService(DenyList.empty(), filterManager);
+        AtomicInteger changes = new AtomicInteger();
+        Runnable listener = changes::incrementAndGet;
+        filterPolicyService.addListener(listener);
+
+        filterProperty.set(mock(Filter.class));
+        assertEquals(1, changes.get());
+
+        filterPolicyService.removeListener(listener);
+        filterProperty.set(mock(Filter.class));
+        assertEquals(1, changes.get());
+    }
+
+    @Test
+    void aFailingListenerDoesNotKeepOtherListenersFromBeingCalled() {
+        SimpleObjectProperty<Filter> filterProperty = new SimpleObjectProperty<>();
+        FilterManager filterManager = mock(FilterManager.class);
+        when(filterManager.filterProperty()).thenReturn(filterProperty);
+        FilterPolicyService filterPolicyService = new FilterPolicyService(DenyList.empty(), filterManager);
+        AtomicInteger changes = new AtomicInteger();
+        filterPolicyService.addListener(() -> {
+            throw new IllegalStateException("test");
+        });
+        filterPolicyService.addListener(changes::incrementAndGet);
+
+        filterProperty.set(mock(Filter.class));
+
+        assertEquals(1, changes.get());
     }
 }
