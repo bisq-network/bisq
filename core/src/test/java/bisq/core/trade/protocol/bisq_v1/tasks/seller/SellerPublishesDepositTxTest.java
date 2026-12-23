@@ -213,6 +213,26 @@ class SellerPublishesDepositTxTest {
         verify(trade, never()).setErrorMessage(null);
     }
 
+    // The user can move the trade to the failed trades while the seller still waits to publish the deposit
+    @Test
+    void aFailedTradeIsReopenedOnceTheSellerHasPublishedTheDeposit() {
+        ProcessModel processModel = processModel(true, true);
+        Transaction depositTx = new Transaction(MainNetParams.get());
+        TradeWalletService tradeWalletService = mock(TradeWalletService.class);
+        when(processModel.getDepositTx()).thenReturn(depositTx);
+        when(processModel.getTradeWalletService()).thenReturn(tradeWalletService);
+        when(processModel.getBtcWalletService()).thenReturn(mock(BtcWalletService.class));
+        Trade trade = trade(processModel);
+        runTask(trade);
+        ArgumentCaptor<TxBroadcaster.Callback> callback = ArgumentCaptor.forClass(TxBroadcaster.Callback.class);
+        verify(tradeWalletService).broadcastTx(same(depositTx), callback.capture());
+        verify(processModel.getTradeManager(), never()).reopenIfFailed(trade);
+
+        callback.getValue().onSuccess(depositTx);
+
+        verify(processModel.getTradeManager()).reopenIfFailed(trade);
+    }
+
     @Test
     void heldFiatDepositWatcherDetectsPeerBroadcastAndClearsHoldError() {
         Res.setup();
@@ -253,6 +273,7 @@ class SellerPublishesDepositTxTest {
         verify(trade).setErrorMessage(null);
         verify(btcWalletService).swapTradeEntryToAvailableEntry("offer-id", AddressEntry.Context.RESERVED_FOR_TRADE);
         verify(btcWalletService).removeAddressConfidenceListener(same(listenerCaptor.getValue()));
+        verify(processModel.getTradeManager()).reopenIfFailed(trade);
     }
 
     @Test

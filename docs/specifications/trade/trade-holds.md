@@ -49,7 +49,13 @@ continues. What stops new trades is defined in
    transaction with the payment account of the seller, the payment account of the buyer, the report
    of the payment and the payout. It answers these messages as usual, and the buyer sends the seller
    its payment account. The node goes on to watch the deposit transaction and the payout
-   transaction.
+   transaction. The node of the seller watches the deposit from the moment at which it sends it to
+   the buyer, also after the trade has failed, after a restart, and for a trade which the user has
+   moved to the failed trades. Once the deposit is published, the node moves such a trade back to the
+   open trades, unless the wallet already knows its payout when the node starts. A trade which the
+   user has moved after the publication of its deposit stays there. The node of the buyer moves no
+   trade back, so the application tells a buyer who has signed for the deposit that the other trader
+   can still publish it.
 6. A dispute goes on during a hold: opening it, rejecting the result of a mediation, and the
    arbitration. The mediated payout waits if a ban of the peer, its payment account or the offer
    concerns the trade, or if a newer version is required:
@@ -114,6 +120,9 @@ continues. What stops new trades is defined in
   buyer anyway, so holding the deposit back usually keeps the bitcoin of both traders free. The
   seller of an altcoin trade publishes it right after sending it, without a step in between which
   could wait.
+- Rule 5, deposit: the buyer can publish it at any time, and its wallet does so at the next start. The
+  bitcoin of the seller is locked then, and the messages of the peer and a dispute need the trade
+  among the open trades.
 - Rule 5: a message which has arrived is not sent again. If the node ignored it, the trade could not
   continue after the hold. The account of the buyer is sent as well, because the seller has all
   signatures of the buyer at that step.

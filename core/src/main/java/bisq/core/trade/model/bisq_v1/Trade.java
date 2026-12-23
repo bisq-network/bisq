@@ -849,7 +849,7 @@ public abstract class Trade extends TradeModel {
      * @return why the node takes no own step of this trade, or empty if it takes them
      */
     public Optional<TradeHold> getHold() {
-        // A closed or failed trade is not initialized
+        // The node does not initialize a trade which it does not follow, such as a closed one
         return getProcessModel().getProvider() == null ?
                 Optional.empty() :
                 TradeHold.find(this, getProcessModel().getFilterPolicyService());

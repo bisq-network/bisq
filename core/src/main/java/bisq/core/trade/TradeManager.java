@@ -61,6 +61,7 @@ import bisq.core.trade.protocol.bisq_v1.MakerProtocol;
 import bisq.core.trade.protocol.bisq_v1.TakerProtocol;
 import bisq.core.trade.protocol.bisq_v1.messages.InputsForDepositTxRequest;
 import bisq.core.trade.protocol.bisq_v1.model.ProcessModel;
+import bisq.core.trade.protocol.bisq_v1.tasks.seller.SellerPublishesDepositTx;
 import bisq.core.trade.protocol.bsq_swap.BsqSwapMakerProtocol;
 import bisq.core.trade.protocol.bsq_swap.messages.BsqSwapRequest;
 import bisq.core.trade.protocol.bsq_swap.messages.BuyersBsqSwapRequest;
@@ -516,6 +517,7 @@ public class TradeManager implements PersistedDataHost, DecryptedDirectMessageLi
 
         provider.getFilterPolicyService().addListener(this::onPolicyChanged);
         persistedTradesInitialized.set(true);
+        failedTradesManager.getTrades().forEach(this::watchDepositOfFailedTrade);
 
         // We do not include failed trades as they should not be counted anyway in the trade statistics
         Set<TradeModel> allTrades = new HashSet<>(closedTradableManager.getClosedTrades());
@@ -992,6 +994,39 @@ public class TradeManager implements PersistedDataHost, DecryptedDirectMessageLi
         addTrade(trade);
         // The hold can have begun or ended meanwhile
         ((DisputeProtocol) getTradeProtocol(trade)).onPolicyChanged();
+    }
+
+    // The buyer gets the complete deposit tx before the seller publishes it, so it can publish it also after the user of
+    // the seller has given up the trade
+    private void watchDepositOfFailedTrade(Trade trade) {
+        ProcessModel processModel = trade.getProcessModel();
+        if (processModel.getFinalizedDepositTx() == null) {
+            return;
+        }
+        try {
+            processModel.applyTransient(provider, this, trade.getOffer());
+            Transaction depositTx = btcWalletService.getTransaction(processModel.getDepositTx().getTxId());
+            boolean isPaidOut = depositTx != null && !depositTx.getOutput(0).isAvailableForSpending();
+            if (!isPaidOut) {
+                SellerPublishesDepositTx.watchFinalizedDepositTx(trade);
+            }
+        } catch (RuntimeException e) {
+            log.error("Watching the deposit tx of a failed trade failed. tradeId={}", trade.getId(), e);
+        }
+    }
+
+    /**
+     * Once its deposit is published, a trade has bitcoin locked and can get a payment, a payout or a dispute, for which
+     * it has to be among the open trades.
+     */
+    public void reopenIfFailed(Trade trade) {
+        // Not by its ID, as an earlier attempt to take the same offer has the same one
+        if (failedTradesManager.getObservableList().contains(trade)) {
+            log.info("The deposit tx of the failed trade {} is published, so we move it back to the open trades",
+                    trade.getId());
+            failedTradesManager.removeTrade(trade);
+            addTradeToPendingTrades(trade);
+        }
     }
 
     public Stream<Trade> getTradesStreamWithFundsLockedIn() {
