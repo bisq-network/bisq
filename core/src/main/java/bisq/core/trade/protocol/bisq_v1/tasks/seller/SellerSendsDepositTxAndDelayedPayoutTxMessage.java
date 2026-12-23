@@ -142,11 +142,12 @@ public class SellerSendsDepositTxAndDelayedPayoutTxMessage extends SendMailboxMe
                 SellerPublishesDepositTx.watchFinalizedDepositTx(trade);
             }
 
+            // Before the send, as a send which fails at once has already scheduled the next one when it returns
+            cleanup();
             super.run();
         } catch (Throwable t) {
-            failed(t);
-        } finally {
             cleanup();
+            failed(t);
         }
     }
 

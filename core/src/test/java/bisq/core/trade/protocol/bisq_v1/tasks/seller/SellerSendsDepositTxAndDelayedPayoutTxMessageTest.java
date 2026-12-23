@@ -27,7 +27,14 @@ import bisq.core.testutil.ManualTimer;
 import bisq.core.trade.TradeManager;
 import bisq.core.trade.bisq_v1.TradeHold;
 import bisq.core.trade.model.bisq_v1.Trade;
+import bisq.core.trade.protocol.bisq_v1.messages.DepositTxAndDelayedPayoutTxMessage;
+import bisq.core.trade.protocol.bisq_v1.messages.TradeMailboxMessage;
 import bisq.core.trade.protocol.bisq_v1.model.ProcessModel;
+import bisq.core.trade.protocol.bisq_v1.model.TradingPeer;
+
+import bisq.network.p2p.P2PService;
+import bisq.network.p2p.SendMailboxMessageListener;
+import bisq.network.p2p.mailbox.MailboxMessageService;
 
 import bisq.common.FrameRateTimer;
 import bisq.common.UserThread;
@@ -115,6 +122,45 @@ class SellerSendsDepositTxAndDelayedPayoutTxMessageTest {
 
         verify(btcWalletService).addAddressConfidenceListener(any(AddressConfidenceListener.class));
         verify(trade).setHoldError(TradeHold.NOTICE_WAITS.getDescription(trade));
+    }
+
+    // A hold can end while the node has no connection. The send then fails before it returns.
+    @Test
+    void theMessageIsSentAgainAfterASendWhichFailedAtOnce() {
+        UserThread.setTimerClass(ManualTimer.class);
+        MailboxMessageService mailboxMessageService = mock(MailboxMessageService.class);
+        doAnswer(invocation -> {
+            invocation.<SendMailboxMessageListener>getArgument(3).onFault("No connection");
+            return null;
+        }).when(mailboxMessageService).sendEncryptedMailboxMessage(any(), any(), any(), any());
+        P2PService p2PService = mock(P2PService.class);
+        when(p2PService.getMailboxMessageService()).thenReturn(mailboxMessageService);
+        ProcessModel processModel = mock(ProcessModel.class);
+        when(processModel.getP2PService()).thenReturn(p2PService);
+        when(processModel.getTradePeer()).thenReturn(mock(TradingPeer.class));
+        when(processModel.getDepositTxMessageStateProperty())
+                .thenReturn(new SimpleObjectProperty<>(MessageState.UNDEFINED));
+        Trade trade = mock(Trade.class);
+        when(trade.getProcessModel()).thenReturn(processModel);
+        when(trade.getOffer()).thenReturn(mock(Offer.class));
+        DepositTxAndDelayedPayoutTxMessage message = mock(DepositTxAndDelayedPayoutTxMessage.class);
+        var task = new SellerSendsDepositTxAndDelayedPayoutTxMessage(mockTaskRunner(), trade) {
+            @Override
+            protected TradeMailboxMessage getTradeMailboxMessage(String tradeId) {
+                return message;
+            }
+
+            void start() {
+                run();
+            }
+        };
+
+        task.start();
+        verify(mailboxMessageService, times(1)).sendEncryptedMailboxMessage(any(), any(), any(), any());
+
+        ManualTimer.firePendingTimers();
+        verify(mailboxMessageService, times(2)).sendEncryptedMailboxMessage(any(), any(), any(), any());
+        verify(trade, never()).setErrorMessage(any());
     }
 
     @SuppressWarnings("unchecked")
