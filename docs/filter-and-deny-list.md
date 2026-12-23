@@ -1,11 +1,13 @@
 # Filter and deny-list policy
 
-Bisq has two policy sources for emergency bans and feature switches:
+Bisq has three policy sources for emergency bans and feature switches:
 
 * The signed network `Filter`, managed by `FilterManager` and distributed over P2P.
 * The static startup `DenyList`, loaded from `core/src/main/resources/denylist/<network>.denylist`.
+* The [signed notices](specifications/application/signed-notices.md), of which only the entries apply which the
+  user has accepted, see [notice-effects.md](specifications/application/notice-effects.md).
 
-Use `FilterPolicyService` for policy decisions in application code. It merges the static deny-list and the active signed filter where both sources apply. Direct `FilterManager` usage should be limited to filter lifecycle concerns, filter property listeners, developer filter publishing, and compatibility paths where the signed filter object itself is required.
+Use `FilterPolicyService` for policy decisions in application code. It merges the static deny-list, the active signed filter and the accepted entries of the notices where these sources apply. Direct `FilterManager` usage should be limited to filter lifecycle concerns, filter property listeners, developer filter publishing, and compatibility paths where the signed filter object itself is required.
 
 ## Signed network filter
 
@@ -69,7 +71,7 @@ Some filter node settings are persisted into the local options file because they
 * `bannedBtcNodes`
 * `bannedPriceRelayNodes`
 
-Those persisted values are filter state, not user preferences. `FilterManager` clears them from the local options file when `--ignoreNetworkFilter=true` is set so stale signed-filter state cannot affect later startup. Explicitly configured `bannedSeedNodes` and `bannedBtcNodes` values that are present in the runtime config are still honored by the seed and Bitcoin node startup providers.
+Those persisted values are the bans of the filter together with the accepted entries of the node notice, not user preferences. `NodeBanService` is the only writer of these options. It writes them when the filter arrives or is removed, when the node has received the data of the network without a filter, and when a decision about a notice changes. Until the node knows whether there is a filter, it keeps the values of the last start and only adds accepted entries, also those which the options lack at the start. With `--ignoreNetworkFilter=true` it removes the bans of the filter at the start and keeps the accepted ones. Explicitly configured `bannedSeedNodes` and `bannedBtcNodes` values that are present in the runtime config are still honored by the seed and Bitcoin node startup providers.
 
 First-run lag with `--ignoreNetworkFilter=true`: `FilterManager.onAllServicesInitialized` rewrites the options file *during* the current startup, after `WalletsSetup` and `DefaultSeedNodeRepository` have already read `config.bannedBtcNodes` / `config.bannedSeedNodes` / `config.bannedPriceRelayNodes`. The keys are dual-purpose (used both for filter-persisted state and for operator-supplied bans), so a user enabling the flag for the first time will still see the previously persisted filter-derived bans for this run. The persisted state is cleared from the options file before the next run.
 
@@ -94,6 +96,10 @@ The deny-list currently supports:
 * banned price relay nodes
 * banned Bitcoin nodes
 * banned auto-confirm explorers
+
+The bans of offers, trading nodes and payment accounts apply only if the user has accepted the ban list or has
+not decided yet, see [notice-decisions.md](specifications/application/notice-decisions.md). The other bans always
+apply.
 
 The deny-list does not hold a required trading version. The resource ships inside the release that
 reads it, and the value would only be compared with the version of that same release, so it could
@@ -159,10 +165,16 @@ Startup policy is split by timing:
 
 * Seed nodes are selected before a live network filter can arrive. `DefaultSeedNodeRepository` applies the static deny-list and configured seed-node bans.
 * Bitcoin nodes are selected during wallet setup. `BtcNodesSetupPreferences` applies the static deny-list and configured Bitcoin-node bans.
-* Price relay nodes are initialized before live filter updates. `PriceFeedNodeAddressProvider` applies the static deny-list and persisted signed-filter price-relay bans, then `FilterManager` can update runtime price relay bans after a valid network filter arrives.
+* Price relay nodes are initialized before live filter updates. `PriceFeedNodeAddressProvider` applies the static deny-list and the persisted price-relay bans, then `NodeBanService` updates the runtime price relay bans when a valid network filter arrives or the user accepts an entry of a node notice.
 * P2P network peer bans use the `BanFilter` predicate registered by `FilterManager`, which includes static deny-list network-peer bans and active signed-filter network-peer bans.
 
-When `--ignoreNetworkFilter=true` is set, live network filters are not loaded. Static deny-list bans (including deny-list seed, Bitcoin, and price-relay nodes) remain in effect; use `--ignoreDenyList=true` to skip the static resource instead. Runtime `bannedSeedNodes` and `bannedBtcNodes` options still apply as local operator bans. Manual user options such as custom seed nodes or custom Bitcoin nodes are not part of signed-filter state and are not disabled by that flag.
+A ban option on the command line replaces the value of the config file for that run. The node then selects the seed
+nodes or Bitcoin nodes of that option without the bans of the file, also without the accepted entries of a node
+notice, and it applies price relay bans of the command line only until it knows whether there is a network filter.
+Accepted price relay entries of a node notice apply in that run as well. It does not write the value of the command
+line into the file.
+
+When `--ignoreNetworkFilter=true` is set, live network filters are not loaded. Static deny-list bans (including deny-list seed, Bitcoin, and price-relay nodes) remain in effect; use `--ignoreDenyList=true` to skip the static resource instead. The options `bannedSeedNodes` and `bannedBtcNodes` apply as local operator bans if the command line sets them. In the config file they count as bans of the filter: the node uses them at that start and then removes them from the file, except for the accepted entries of a node notice. Manual user options such as custom seed nodes or custom Bitcoin nodes are not part of signed-filter state and are not disabled by that flag.
 
 ## Payment account filters
 
@@ -252,6 +264,6 @@ When adding a policy category, prefer this order:
 3. Expose the decision through `FilterPolicyService`.
 4. Route consumers through `FilterPolicyService`, not directly through `FilterManager`.
 5. Add tests for signed-filter behavior, deny-list behavior, and the merged behavior when both sources exist.
-6. If the policy persists filter-derived node state to config, make startup readers honor `--ignoreNetworkFilter=true`.
+6. If the policy persists filter-derived node state to config, let `NodeBanService` write it, so that the removal of the filter and `--ignoreNetworkFilter=true` remove it.
 
 Keep deny-list values normalized to the format expected by the consuming component. Node-address lists use `host:port`. Price relay bans use the bare onion service id without protocol, slash, or `.onion`.
