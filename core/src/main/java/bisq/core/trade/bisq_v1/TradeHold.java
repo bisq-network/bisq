@@ -21,9 +21,7 @@ import bisq.core.filter.FilterPolicyService;
 import bisq.core.locale.Res;
 import bisq.core.offer.TradeKind;
 import bisq.core.trade.model.bisq_v1.BuyerTrade;
-import bisq.core.trade.model.bisq_v1.Contract;
 import bisq.core.trade.model.bisq_v1.Trade;
-import bisq.core.trade.protocol.bisq_v1.model.ProcessModel;
 
 import bisq.network.p2p.NodeAddress;
 
@@ -88,17 +86,10 @@ public enum TradeHold {
     private static boolean isPeerOrOfferBanned(Trade trade,
                                                FilterPolicyService filterPolicyService,
                                                @Nullable NodeAddress peer) {
-        ProcessModel processModel = trade.getProcessModel();
-        // The peer can change its address during the trade, so each address which the node knows counts
-        Contract contract = trade.getContract();
-        return (peer != null && filterPolicyService.isNodeAddressBanned(peer)) ||
-                contract != null && filterPolicyService.isNodeAddressBanned(
-                        contract.getPeersNodeAddress(processModel.getPubKeyRing())) ||
-                filterPolicyService.isNodeAddressBanned(trade.getTradingPeerNodeAddress()) ||
-                TradeUtil.findBanOfPeerOrOffer(trade.getId(),
-                        filterPolicyService,
-                        processModel.getTempTradingPeerNodeAddress(),
-                        processModel.getTradePeer().getPaymentAccountPayload()).isPresent();
+        return TradeUtil.findBanOfPeerOrOffer(trade,
+                filterPolicyService,
+                peer,
+                trade.getProcessModel().getTradePeer().getPaymentAccountPayload()).isPresent();
     }
 
     /**

@@ -24,8 +24,10 @@ import bisq.core.offer.Offer;
 import bisq.core.offer.TradeKind;
 import bisq.core.payment.payload.PaymentAccountPayload;
 import bisq.core.trade.model.TradeModel;
+import bisq.core.trade.model.bisq_v1.Contract;
 import bisq.core.trade.model.bisq_v1.Trade;
 import bisq.core.trade.model.bsq_swap.BsqSwapTrade;
+import bisq.core.trade.protocol.bisq_v1.model.ProcessModel;
 
 import bisq.network.p2p.NodeAddress;
 
@@ -39,11 +41,12 @@ import javax.inject.Inject;
 import javax.inject.Singleton;
 
 import java.util.Date;
+import java.util.LinkedHashSet;
 import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 
 import lombok.extern.slf4j.Slf4j;
-
-import java.util.Optional;
 
 import javax.annotation.Nullable;
 
@@ -256,7 +259,7 @@ public class TradeUtil {
             // Also the maker, as each user decides about the stop, see new-trade-stops.md
             failed.handleErrorMessage("BSQ swaps are stopped.");
         } else {
-            Optional<String> ban = findBan(tradeModel.getId(), offer, filterPolicyService, nodeAddress,
+            Optional<String> ban = findBan(tradeModel, offer, filterPolicyService, nodeAddress,
                     paymentAccountPayload);
             ban.ifPresentOrElse(failed::handleErrorMessage, complete::handleResult);
         }
@@ -265,29 +268,61 @@ public class TradeUtil {
     /**
      * @return the message about the ban which concerns the trade, or empty if there is none
      */
-    static Optional<String> findBan(String offerId,
+    static Optional<String> findBan(TradeModel tradeModel,
                                     Offer offer,
                                     FilterPolicyService filterPolicyService,
                                     @Nullable NodeAddress peer,
                                     @Nullable PaymentAccountPayload peersPaymentAccountPayload) {
-        return findBanOfPeerOrOffer(offerId, filterPolicyService, peer, peersPaymentAccountPayload)
+        return findBanOfPeerOrOffer(tradeModel, filterPolicyService, peer, peersPaymentAccountPayload)
                 .or(() -> findBanOfMarket(offer, filterPolicyService));
     }
 
-    static Optional<String> findBanOfPeerOrOffer(String offerId,
+    static Optional<String> findBanOfPeerOrOffer(TradeModel tradeModel,
                                                  FilterPolicyService filterPolicyService,
                                                  @Nullable NodeAddress peer,
                                                  @Nullable PaymentAccountPayload peersPaymentAccountPayload) {
-        if (filterPolicyService.isNodeAddressBanned(peer)) {
-            return Optional.of("Other trader is banned by their node address.\n" +
-                    "tradingPeerNodeAddress=" + peer);
-        } else if (filterPolicyService.isOfferIdBanned(offerId)) {
-            return Optional.of("Offer ID is banned.\n" + "Offer ID=" + offerId);
+        for (NodeAddress address : getKnownPeerAddresses(tradeModel, peer)) {
+            if (filterPolicyService.isNodeAddressBanned(address)) {
+                return Optional.of("Other trader is banned by their node address.\n" +
+                        "tradingPeerNodeAddress=" + address);
+            }
+        }
+        if (filterPolicyService.isOfferIdBanned(tradeModel.getId())) {
+            return Optional.of("Offer ID is banned.\n" + "Offer ID=" + tradeModel.getId());
         } else if (filterPolicyService.arePeersPaymentAccountDataBanned(peersPaymentAccountPayload)) {
             return Optional.of("Other trader is banned by their trading account data.\n" +
                     "paymentAccountPayload=" + peersPaymentAccountPayload.getPaymentDetails());
         }
         return Optional.empty();
+    }
+
+    // The peer can change its address during the trade, so each address which the node knows counts
+    private static Set<NodeAddress> getKnownPeerAddresses(TradeModel tradeModel, @Nullable NodeAddress peer) {
+        Set<NodeAddress> addresses = new LinkedHashSet<>();
+        if (peer != null) {
+            addresses.add(peer);
+        }
+        if (tradeModel.getTradingPeerNodeAddress() != null) {
+            addresses.add(tradeModel.getTradingPeerNodeAddress());
+        }
+        if (tradeModel instanceof Trade trade) {
+            ProcessModel processModel = trade.getProcessModel();
+            Contract contract = trade.getContract();
+            if (contract != null && processModel != null) {
+                NodeAddress contractPeer = contract.getPeersNodeAddress(processModel.getPubKeyRing());
+                if (contractPeer != null) {
+                    addresses.add(contractPeer);
+                }
+            }
+            if (processModel != null && processModel.getTempTradingPeerNodeAddress() != null) {
+                addresses.add(processModel.getTempTradingPeerNodeAddress());
+            }
+        } else if (tradeModel instanceof BsqSwapTrade bsqSwapTrade &&
+                bsqSwapTrade.getBsqSwapProtocolModel() != null &&
+                bsqSwapTrade.getBsqSwapProtocolModel().getTempTradingPeerNodeAddress() != null) {
+            addresses.add(bsqSwapTrade.getBsqSwapProtocolModel().getTempTradingPeerNodeAddress());
+        }
+        return addresses;
     }
 
     static Optional<String> findBanOfMarket(Offer offer, FilterPolicyService filterPolicyService) {
