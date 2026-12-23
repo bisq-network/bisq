@@ -155,4 +155,21 @@ public class PriceFeedNodeAddressProviderTest {
                 denyExhausted,
                 mock(Preferences.class)));
     }
+
+    @Test
+    void doesNotFallBackToARelayOfTheDenyList() {
+        Properties properties = new Properties();
+        properties.setProperty("bannedPriceRelayNodes", "denied");
+        PriceFeedNodeAddressProvider provider = new PriceFeedNodeAddressProvider(new Config(),
+                List.of("denied.onion", "banned.onion"),
+                false,
+                DenyList.fromProperties(properties));
+
+        // No relay is left, so the node keeps the one of the notice
+        provider.applyBannedNodes(List.of("banned"));
+
+        assertEquals("http://banned.onion/", provider.getBaseUrl());
+        provider.selectNextProviderBaseUrl();
+        assertEquals("http://banned.onion/", provider.getBaseUrl());
+    }
 }
