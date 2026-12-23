@@ -25,6 +25,7 @@ import bisq.core.account.witness.AccountAgeWitnessService;
 import bisq.core.btc.setup.WalletsSetup;
 import bisq.core.btc.wallet.BtcWalletService;
 import bisq.core.dao.DaoFacade;
+import bisq.core.filter.FilterPolicyService;
 import bisq.core.offer.OfferUtil;
 import bisq.core.support.dispute.mediation.MediationManager;
 import bisq.core.support.dispute.refund.RefundManager;
@@ -71,6 +72,7 @@ class PendingTradesDataModelPaymentConfirmationTest {
             mock(RefundManager.class),
             mock(TraderChatManager.class),
             mock(Preferences.class),
+            mock(FilterPolicyService.class),
             mock(P2PService.class),
             mock(WalletsSetup.class),
             mock(AccountAgeWitnessService.class),

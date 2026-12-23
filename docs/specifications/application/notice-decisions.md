@@ -57,7 +57,9 @@ which entries of the notices their node follows.
 
 ### Which trades pause
 
-10. An entry which waits for an answer pauses these new trades of the node, as maker and as taker:
+10. An entry which waits for an answer pauses these trades of the node, as maker and as taker. New
+    ones stop, see [`../offer/new-trade-stops.md`](../offer/new-trade-stops.md), and running ones
+    are on hold, see [`../trade/trade-holds.md`](../trade/trade-holds.md):
 
     | Entry | Paused trades |
     | --- | --- |

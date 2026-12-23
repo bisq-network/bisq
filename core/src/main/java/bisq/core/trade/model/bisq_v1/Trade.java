@@ -29,6 +29,7 @@ import bisq.core.proto.CoreProtoResolver;
 import bisq.core.support.dispute.mediation.MediationResultState;
 import bisq.core.support.dispute.refund.RefundResultState;
 import bisq.core.support.messages.ChatMessage;
+import bisq.core.trade.bisq_v1.TradeHold;
 import bisq.core.trade.model.TradeModel;
 import bisq.core.trade.model.TradePhase;
 import bisq.core.trade.model.TradeState;
@@ -389,6 +390,7 @@ public abstract class Trade extends TradeModel {
     transient private Transaction depositTx;
     @Getter
     transient private boolean isInitialized;
+    transient private boolean hasHeldStep;
 
     // Added in v1.2.0
     @Nullable
@@ -825,6 +827,38 @@ public abstract class Trade extends TradeModel {
     public abstract Coin getPayoutAmount();
 
     public abstract boolean confirmPermitted();
+
+    /**
+     * @return why the node takes no own step of this trade, or empty if it takes them
+     */
+    public Optional<TradeHold> getHold() {
+        // A closed or failed trade is not initialized
+        return getProcessModel().getProvider() == null ?
+                Optional.empty() :
+                TradeHold.find(this, getProcessModel().getFilterPolicyService());
+    }
+
+    /**
+     * To be called before a step which {@link #consumeEndOfHold()} lets run again.
+     *
+     * @return whether the step has to wait
+     */
+    public boolean holdStep() {
+        boolean isOnHold = getHold().isPresent();
+        hasHeldStep |= isOnHold;
+        return isOnHold;
+    }
+
+    /**
+     * @return true once after a hold with a held step has ended
+     */
+    public boolean consumeEndOfHold() {
+        if (!hasHeldStep || getHold().isPresent()) {
+            return false;
+        }
+        hasHeldStep = false;
+        return true;
+    }
 
     ///////////////////////////////////////////////////////////////////////////////////////////
     // Setters

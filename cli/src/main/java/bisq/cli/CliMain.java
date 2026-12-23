@@ -552,6 +552,8 @@ public class CliMain {
                         out.println(trade.getContractAsJson());
                     else
                         new TableBuilder(TRADE_DETAIL_TBL, trade).build().print(out);
+                    if (!trade.getHold().isEmpty())
+                        out.println(trade.getHold());
 
                     return;
                 }

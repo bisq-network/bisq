@@ -23,6 +23,7 @@ import bisq.core.btc.wallet.TradeWalletService;
 import bisq.core.btc.wallet.TxBroadcaster;
 import bisq.core.dao.state.model.blockchain.TxType;
 import bisq.core.trade.model.bisq_v1.Trade;
+import bisq.core.trade.protocol.bisq_v1.DisputeProtocol;
 import bisq.core.trade.protocol.bisq_v1.tasks.TradeTask;
 
 import bisq.common.taskrunner.TaskRunner;
@@ -113,6 +114,14 @@ public class TakerPublishFeeTx extends TradeTask {
 
                 processModel.getTradeManager().requestPersistence();
 
+                if (processModel.getTradeManager().getTradeProtocol(trade) instanceof DisputeProtocol disputeProtocol &&
+                        disputeProtocol.holdContinuation(() -> {
+                            if (!completed) {
+                                complete();
+                            }
+                        })) {
+                    return;
+                }
                 complete();
             }
         } else {

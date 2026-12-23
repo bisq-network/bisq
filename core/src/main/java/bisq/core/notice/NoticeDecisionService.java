@@ -419,8 +419,8 @@ public class NoticeDecisionService implements NoticePolicy {
     private String getEffectUntilAnswered(PendingNotice notice) {
         Set<TradeKind> pausedTrades = getPausedTrades(notice.entries());
         String effect = pausedTrades.isEmpty() ? "This does not pause trades." :
-                pausedTrades.contains(TradeKind.OTHER) ? "New trades are paused until then." :
-                        "New trades of these kinds are paused until then: " + pausedTrades + ".";
+                pausedTrades.contains(TradeKind.OTHER) ? "New and open trades are paused until then." :
+                        "New and open trades of these kinds are paused until then: " + pausedTrades + ".";
         return effect + describeStopsWhichGoOn(notice, " until then") + getRestartHint(notice.entries());
     }
 

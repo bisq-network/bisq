@@ -61,6 +61,7 @@ public final class TradeInfoV1Builder {
     private ContractInfo contract;
     private String closingStatus;
     private String errorMessage;
+    private String hold;
     private String autoConfTxId;
     private String autoConfTxKey;
 
@@ -191,6 +192,11 @@ public final class TradeInfoV1Builder {
 
     public TradeInfoV1Builder withErrorMessage(String errorMessage) {
         this.errorMessage = errorMessage;
+        return this;
+    }
+
+    public TradeInfoV1Builder withHold(String hold) {
+        this.hold = hold;
         return this;
     }
 

@@ -17,6 +17,7 @@
 
 package bisq.desktop.main.portfolio.pendingtrades.steps;
 
+import bisq.desktop.components.AutoTooltipLabel;
 import bisq.desktop.components.BisqScrollPane;
 import bisq.desktop.components.InfoTextField;
 import bisq.desktop.components.TitledGroupBg;
@@ -52,6 +53,8 @@ import org.bitcoinj.core.listeners.NewBestBlockListener;
 
 import de.jensd.fx.fontawesome.AwesomeDude;
 import de.jensd.fx.fontawesome.AwesomeIcon;
+
+import com.google.common.annotations.VisibleForTesting;
 
 import javafx.scene.control.Label;
 import javafx.scene.control.ProgressBar;
@@ -102,6 +105,8 @@ public abstract class TradeStepView extends AnchorPane {
     private ClockWatcher.Listener clockListener;
     private final ChangeListener<String> errorMessageListener;
     protected Label infoLabel;
+    private final Label holdLabel;
+    private final Runnable policyListener = this::updateHold;
     private Popup acceptMediationResultPopup;
     private BootstrapListener bootstrapListener;
     private TradeSubView.ChatCallback chatCallback;
@@ -144,7 +149,11 @@ public abstract class TradeStepView extends AnchorPane {
 
         gridPane.getColumnConstraints().addAll(columnConstraints1, columnConstraints2);
 
-        scrollPane.setContent(gridPane);
+        holdLabel = new AutoTooltipLabel();
+        holdLabel.setWrapText(true);
+        holdLabel.getStyleClass().add("error-text");
+        VBox.setVgrow(gridPane, Priority.ALWAYS);
+        scrollPane.setContent(new VBox(10, holdLabel, gridPane));
 
         AnchorPane.setLeftAnchor(this, 0d);
         AnchorPane.setRightAnchor(this, 0d);
@@ -221,6 +230,9 @@ public abstract class TradeStepView extends AnchorPane {
 
         model.clockWatcher.addListener(clockListener);
 
+        model.dataModel.filterPolicyService.addListener(policyListener);
+        updateHold();
+
         if (infoLabel != null) {
             infoLabel.setText(getInfoText());
         }
@@ -291,6 +303,8 @@ public abstract class TradeStepView extends AnchorPane {
         if (tradePeriodStateSubscription != null)
             tradePeriodStateSubscription.unsubscribe();
 
+        model.dataModel.filterPolicyService.removeListener(policyListener);
+
         if (clockListener != null)
             model.clockWatcher.removeListener(clockListener);
 
@@ -314,6 +328,24 @@ public abstract class TradeStepView extends AnchorPane {
     protected void addContent() {
         addTradeInfoBlock();
         addInfoBlock();
+    }
+
+    protected void updateHold() {
+        showHold(trade.getHold().map(hold -> hold.getDescription(trade)).orElse(""));
+    }
+
+    @VisibleForTesting
+    void showHold(String text) {
+        holdLabel.setText(text);
+        holdLabel.setVisible(!text.isEmpty());
+        holdLabel.setManaged(!text.isEmpty());
+    }
+
+    // For a confirmation which the trade protocol has refused
+    protected String getRefusalText() {
+        return trade.getHold()
+                .map(hold -> hold.getDescription(trade))
+                .orElseGet(() -> Res.get("popup.warning.sendMsgFailed"));
     }
 
     protected void addTradeInfoBlock() {

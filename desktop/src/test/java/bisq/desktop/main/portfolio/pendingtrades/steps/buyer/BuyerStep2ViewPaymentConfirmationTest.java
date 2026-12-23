@@ -22,6 +22,7 @@ import bisq.desktop.main.portfolio.pendingtrades.PendingTradesDataModel;
 import bisq.desktop.main.portfolio.pendingtrades.PendingTradesViewModel;
 
 import bisq.core.locale.Res;
+import bisq.core.trade.bisq_v1.TradeHold;
 import bisq.core.trade.model.bisq_v1.Trade;
 
 import bisq.common.Timer;
@@ -33,6 +34,7 @@ import java.lang.reflect.Method;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
@@ -145,6 +147,36 @@ class BuyerStep2ViewPaymentConfirmationTest {
         verify(view).showStatus(false, "");
         assertEquals(1, popups.constructed().size());
         verify(popups.constructed().get(0)).warning(Res.get("popup.warning.sendMsgFailed"));
+    }
+
+    @Test
+    void aConfirmationRefusedByAHoldShowsTheReason() throws Exception {
+        when(trade.getHold()).thenReturn(Optional.of(TradeHold.NOTICE_WAITS));
+        doAnswer(call -> {
+            call.<ErrorMessageHandler>getArgument(2).handleErrorMessage("refused");
+            return null;
+        }).when(dataModel).onPaymentStarted(eq(trade), any(), any());
+
+        confirmPaymentStarted();
+
+        verify(popups.constructed().get(0)).warning(Res.get("trade.hold.NOTICE_WAITS"));
+    }
+
+    // The popup asks the user to send the payment
+    @Test
+    void thePaymentPopupWaitsForTheEndOfAHold() {
+        doNothing().when(view).showPopup();
+        when(trade.isDepositConfirmed()).thenReturn(true);
+        when(trade.getHold()).thenReturn(Optional.of(TradeHold.NOTICE_WAITS));
+
+        view.showPaymentPopupUnlessOnHold();
+        view.showPaymentPopupAfterHold();
+        verify(view, never()).showPopup();
+
+        when(trade.getHold()).thenReturn(Optional.empty());
+        view.showPaymentPopupAfterHold();
+        view.showPaymentPopupAfterHold();
+        verify(view).showPopup();
     }
 
     private void confirmPaymentStarted() throws Exception {
