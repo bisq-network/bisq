@@ -936,6 +936,26 @@ class TradeHoldProtocolTest {
         lastTaskRunner.run();
 
         verify(trade).recordHold(anyLong());
+        verify(processModel).setSellerPaymentAccountScreened(true);
+    }
+
+    @Test
+    void aBannedSellerAccountInDepositMessageRecordsHoldHistoryWhenApplyFilterFails() {
+        createProtocol(Role.BUYER_AS_TAKER, Trade.State.TAKER_PUBLISHED_TAKER_FEE_TX);
+        PaymentAccountPayload bannedSellerAccount = setUpBannableTrade();
+        when(filterPolicyService.arePeersPaymentAccountDataBanned(bannedSellerAccount)).thenReturn(true);
+        when(trade.getTradingPeerNodeAddress()).thenReturn(PEER);
+
+        DepositTxAndDelayedPayoutTxMessage message = (DepositTxAndDelayedPayoutTxMessage)
+                mockMessage(DepositTxAndDelayedPayoutTxMessage.class);
+        ((BuyerProtocol) protocol).handle(message, PEER);
+        // Execute the actual ApplyFilter task inside the captured TradeTaskRunner so its fault callback runs
+        lastTaskRunner.addTasks(ApplyFilter.class);
+        lastTaskRunner.run();
+
+        verify(trade).setErrorMessage(any());
+        verify(trade).recordHold(anyLong());
+        verify(processModel, never()).setSellerPaymentAccountScreened(true);
     }
 
     private FluentProtocol record(TradeProtocol tradeProtocol, FluentProtocol.Condition condition) {

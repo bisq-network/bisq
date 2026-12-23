@@ -96,6 +96,14 @@ public abstract class BuyerProtocol extends DisputeProtocol {
     @Override
     protected void onInitialized() {
         super.onInitialized();
+        // Restored trades that already received and verified the seller's payment account without failing
+        // already passed ApplyFilter in a previous session
+        if (!trade.hasFailed() &&
+                ((processModel.getTradePeer() != null &&
+                        processModel.getTradePeer().getPaymentAccountPayload() != null) ||
+                        trade.getTradeState() == Trade.State.BUYER_RECEIVED_DEPOSIT_TX_PUBLISHED_MSG)) {
+            processModel.setSellerPaymentAccountScreened(true);
+        }
         // We get called the constructor with any possible state and phase. As we don't want to log an error for such
         // cases we use the alternative 'given' method instead of 'expect'.
         given(phase(Trade.Phase.TAKER_FEE_PUBLISHED)
@@ -172,8 +180,12 @@ public abstract class BuyerProtocol extends DisputeProtocol {
                                         processModel.getTradeManager().requestPersistence();
                                     }
                                     handleTaskRunnerSuccess(message);
+                                    processModel.setSellerPaymentAccountScreened(true);
                                 },
-                                errorMessage -> handleTaskRunnerFault(message, errorMessage))))
+                                errorMessage -> {
+                                    handleTaskRunnerFault(message, errorMessage);
+                                    updateHold();
+                                })))
                 .executeTasks();
     }
 

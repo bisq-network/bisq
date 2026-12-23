@@ -35,6 +35,7 @@ import javafx.collections.ListChangeListener;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -65,6 +66,7 @@ public class TradeEvents {
     private void setTradePhaseListener(Trade trade) {
         log.info("We got a new trade. id={}", trade.getId());
         if (!trade.isPayoutPublished()) {
+            AtomicBoolean buyerDepositConfirmedAlertSent = new AtomicBoolean();
             trade.statePhaseProperty().addListener((observable, oldValue, newValue) -> {
                 String msg = null;
                 String shortId = trade.getShortId();
@@ -74,8 +76,7 @@ public class TradeEvents {
                     case DEPOSIT_PUBLISHED:
                         break;
                     case DEPOSIT_CONFIRMED:
-                        if (trade.getContract() != null && pubKeyRing.equals(trade.getContract().getBuyerPubKeyRing()))
-                            msg = Res.get("account.notifications.trade.message.msg.conf", shortId);
+                        maybeSendBuyerDepositConfirmedAlert(trade, buyerDepositConfirmedAlertSent);
                         break;
                     case FIAT_SENT:
                         // We only notify the seller
@@ -93,18 +94,46 @@ public class TradeEvents {
                         break;
                 }
                 if (msg != null) {
-                    MobileMessage message = new MobileMessage(Res.get("account.notifications.trade.message.title"),
-                            msg,
-                            shortId,
-                            MobileMessageType.TRADE);
-                    try {
-                        mobileNotificationService.sendMessage(message);
-                    } catch (Exception e) {
-                        log.error(e.toString());
-                        e.printStackTrace();
-                    }
+                    sendTradeMessage(shortId, msg);
                 }
             });
+            if (trade.getProcessModel() != null &&
+                    trade.getProcessModel().sellerPaymentAccountScreenedProperty() != null) {
+                trade.getProcessModel().sellerPaymentAccountScreenedProperty()
+                        .addListener((observable, oldValue, newValue) -> {
+                            if (Boolean.TRUE.equals(newValue)) {
+                                maybeSendBuyerDepositConfirmedAlert(trade, buyerDepositConfirmedAlertSent);
+                            }
+                        });
+            }
+        }
+    }
+
+    private void maybeSendBuyerDepositConfirmedAlert(Trade trade, AtomicBoolean alreadySent) {
+        if (!alreadySent.get() &&
+                trade.getTradePhase() == Trade.Phase.DEPOSIT_CONFIRMED &&
+                trade.getContract() != null &&
+                pubKeyRing.equals(trade.getContract().getBuyerPubKeyRing()) &&
+                trade.getProcessModel() != null &&
+                trade.getProcessModel().isSellerPaymentAccountScreened() &&
+                !trade.hasFailed() &&
+                trade.getHold().isEmpty()) {
+            alreadySent.set(true);
+            sendTradeMessage(trade.getShortId(),
+                    Res.get("account.notifications.trade.message.msg.conf", trade.getShortId()));
+        }
+    }
+
+    private void sendTradeMessage(String shortId, String msg) {
+        MobileMessage message = new MobileMessage(Res.get("account.notifications.trade.message.title"),
+                msg,
+                shortId,
+                MobileMessageType.TRADE);
+        try {
+            mobileNotificationService.sendMessage(message);
+        } catch (Exception e) {
+            log.error(e.toString());
+            e.printStackTrace();
         }
     }
 

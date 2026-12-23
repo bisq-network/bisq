@@ -142,6 +142,8 @@ import javax.annotation.Nullable;
 
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 import static bisq.desktop.util.FormBuilder.*;
 import static com.google.common.base.Preconditions.checkNotNull;
@@ -152,8 +154,12 @@ public class BuyerStep2View extends TradeStepView {
     private Label statusLabel;
     private BusyAnimation busyAnimation;
     private Subscription tradeStatePropertySubscription;
+    private Subscription errorMessageSubscription;
+    private Subscription sellerAccountScreenedSubscription;
     private Timer timeoutTimer;
     private boolean isPaymentPopupHeld;
+    @Nullable
+    private PaymentPopup paymentPopup;
     private AutoTooltipButton fillBsqButton;
 
     ///////////////////////////////////////////////////////////////////////////////////////////
@@ -217,6 +223,25 @@ public class BuyerStep2View extends TradeStepView {
                 }
             });
         }
+        if (errorMessageSubscription == null && trade.errorMessageProperty() != null) {
+            errorMessageSubscription = EasyBind.subscribe(trade.errorMessageProperty(), error -> {
+                if (error != null) {
+                    discardPaymentPopupForHold();
+                } else {
+                    showPaymentPopupAfterHold();
+                }
+            });
+        }
+        if (sellerAccountScreenedSubscription == null &&
+                trade.getProcessModel() != null &&
+                trade.getProcessModel().sellerPaymentAccountScreenedProperty() != null) {
+            sellerAccountScreenedSubscription = EasyBind.subscribe(
+                    trade.getProcessModel().sellerPaymentAccountScreenedProperty(), screened -> {
+                        if (Boolean.TRUE.equals(screened)) {
+                            showPaymentPopupAfterHold();
+                        }
+                    });
+        }
     }
 
     @Override
@@ -231,6 +256,19 @@ public class BuyerStep2View extends TradeStepView {
         if (tradeStatePropertySubscription != null) {
             tradeStatePropertySubscription.unsubscribe();
             tradeStatePropertySubscription = null;
+        }
+        if (errorMessageSubscription != null) {
+            errorMessageSubscription.unsubscribe();
+            errorMessageSubscription = null;
+        }
+        if (sellerAccountScreenedSubscription != null) {
+            sellerAccountScreenedSubscription.unsubscribe();
+            sellerAccountScreenedSubscription = null;
+        }
+
+        if (paymentPopup != null && !paymentPopup.wasDisplayed()) {
+            paymentPopup.discard();
+            paymentPopup = null;
         }
     }
 
@@ -563,17 +601,53 @@ public class BuyerStep2View extends TradeStepView {
         super.updateHold();
 
         updateConfirmButton();
-        showPaymentPopupAfterHold();
+        if (!isPaymentPromptAllowed()) {
+            discardPaymentPopupForHold();
+        } else {
+            showPaymentPopupAfterHold();
+        }
+    }
+
+    @VisibleForTesting
+    boolean isPaymentPromptAllowed() {
+        return trade.isDepositConfirmed() &&
+                !trade.isFiatSent() &&
+                !trade.hasFailed() &&
+                trade.getHold().isEmpty() &&
+                trade.getProcessModel() != null &&
+                trade.getProcessModel().getProvider() != null &&
+                trade.getProcessModel().isSellerPaymentAccountScreened();
+    }
+
+    @VisibleForTesting
+    void discardPaymentPopupForHold() {
+        if (paymentPopup == null) {
+            if (trade.isDepositConfirmed() && !trade.isFiatSent()) {
+                isPaymentPopupHeld = true;
+            }
+            return;
+        }
+        PaymentPopup popup = paymentPopup;
+        paymentPopup = null;
+        popup.discard();
+        if (trade.isDepositConfirmed() && !trade.isFiatSent()) {
+            isPaymentPopupHeld = true;
+            if (popup.wasDisplayed()) {
+                DontShowAgainLookup.dontShowAgain(paymentPopupKey(), false);
+            }
+        }
     }
 
     @VisibleForTesting
     void showPaymentPopupAfterHold() {
-        if (isPaymentPopupHeld && trade.getHold().isEmpty()) {
+        if (isPaymentPopupHeld && isPaymentPromptAllowed()) {
             isPaymentPopupHeld = false;
-            if (trade.isDepositConfirmed() && !trade.isFiatSent()) {
-                showPopup();
-            }
+            showPopup();
         }
+    }
+
+    private String paymentPopupKey() {
+        return "startPayment" + trade.getId();
     }
 
     private void updateConfirmButton() {
@@ -585,9 +659,12 @@ public class BuyerStep2View extends TradeStepView {
     // The popup asks the user to send the payment
     @VisibleForTesting
     void showPaymentPopupUnlessOnHold() {
-        isPaymentPopupHeld = trade.getHold().isPresent();
-        if (!isPaymentPopupHeld) {
+        if (isPaymentPromptAllowed()) {
+            isPaymentPopupHeld = false;
             showPopup();
+        } else if (trade.isDepositConfirmed() && !trade.isFiatSent()) {
+            isPaymentPopupHeld = true;
+            discardPaymentPopupForHold();
         }
     }
 
@@ -839,13 +916,87 @@ public class BuyerStep2View extends TradeStepView {
                         fees;
             }
 
-            String key = "startPayment" + trade.getId();
+            String key = paymentPopupKey();
             if (!DevEnv.isIgnorePopupsInDevMode() && DontShowAgainLookup.showAgain(key)) {
-                DontShowAgainLookup.dontShowAgain(key, true);
-                new Popup().headLine(Res.get("popup.attention.forTradeWithId", id))
+                PaymentPopup popup = createPaymentPopup(
+                        this::isPaymentPromptAllowed,
+                        () -> DontShowAgainLookup.dontShowAgain(key, true),
+                        suppressed -> {
+                            if (paymentPopup == suppressed) {
+                                isPaymentPopupHeld = true;
+                                paymentPopup = null;
+                            }
+                        },
+                        finished -> {
+                            if (paymentPopup == finished) {
+                                paymentPopup = null;
+                            }
+                        });
+                paymentPopup = popup;
+                popup.headLine(Res.get("popup.attention.forTradeWithId", id))
                         .attention(message)
                         .show();
             }
+        }
+    }
+
+    @VisibleForTesting
+    PaymentPopup createPaymentPopup(BooleanSupplier canDisplay,
+                                    Runnable onDisplayed,
+                                    Consumer<PaymentPopup> onSuppressedByHold,
+                                    Consumer<PaymentPopup> onFinished) {
+        return new PaymentPopup(canDisplay, onDisplayed, onSuppressedByHold, onFinished);
+    }
+
+    @VisibleForTesting
+    static class PaymentPopup extends Popup {
+        private final BooleanSupplier canDisplay;
+        private final Runnable onDisplayed;
+        private final Consumer<PaymentPopup> onSuppressedByHold;
+        private final Consumer<PaymentPopup> onFinished;
+        private boolean isDiscarded;
+        private boolean wasDisplayed;
+
+        PaymentPopup(BooleanSupplier canDisplay,
+                     Runnable onDisplayed,
+                     Consumer<PaymentPopup> onSuppressedByHold,
+                     Consumer<PaymentPopup> onFinished) {
+            this.canDisplay = canDisplay;
+            this.onDisplayed = onDisplayed;
+            this.onSuppressedByHold = onSuppressedByHold;
+            this.onFinished = onFinished;
+        }
+
+        void discard() {
+            isDiscarded = true;
+            if (stage != null) {
+                hide();
+            }
+        }
+
+        boolean wasDisplayed() {
+            return wasDisplayed;
+        }
+
+        @Override
+        public void onReadyForDisplay() {
+            if (isDiscarded || !canDisplay.getAsBoolean()) {
+                if (!isDiscarded) {
+                    onSuppressedByHold.accept(this);
+                }
+                onHidden();
+                isHiddenProperty.set(true);
+            } else {
+                wasDisplayed = true;
+                onDisplayed.run();
+                super.onReadyForDisplay();
+            }
+        }
+
+        @Override
+        protected void onHidden() {
+            super.onHidden();
+            onFinished.accept(this);
         }
     }
 

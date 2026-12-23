@@ -254,6 +254,7 @@ public abstract class TradeStepView extends AnchorPane {
     protected void onPendingTradesInitialized() {
         model.dataModel.btcWalletService.addNewBestBlockListener(newBestBlockListener);
         checkIfLockTimeIsOver();
+        updateHold();
     }
 
     private void registerSubscriptions() {
@@ -265,6 +266,7 @@ public abstract class TradeStepView extends AnchorPane {
 
         mediationResultStateSubscription = EasyBind.subscribe(trade.mediationResultStateProperty(), newValue -> {
             if (newValue != null) {
+                updateHold();
                 updateMediationResultState(true);
             }
         });

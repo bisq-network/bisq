@@ -226,6 +226,39 @@ class TradeStepViewMediationResultTest {
         verify(popup).setSecondaryButtonDisabledState(selfAccepted);
     }
 
+    @Test
+    void onPendingTradesInitializedRefreshesHold() {
+        doNothing().when(fixture.view).updateHold();
+        when(fixture.trade.getDisputeState()).thenReturn(Trade.DisputeState.NO_DISPUTE);
+        when(fixture.trade.getDepositTx()).thenReturn(null);
+
+        fixture.view.onPendingTradesInitialized();
+
+        verify(fixture.view).updateHold();
+    }
+
+    @Test
+    void mediationResultStateChangeRefreshesHold() throws Exception {
+        SimpleObjectProperty<Trade.DisputeState> disputeState = new SimpleObjectProperty<>(Trade.DisputeState.NO_DISPUTE);
+        SimpleObjectProperty<MediationResultState> mediationResultState =
+                new SimpleObjectProperty<>(MediationResultState.UNDEFINED_MEDIATION_RESULT);
+        when(fixture.trade.disputeStateProperty()).thenReturn(disputeState);
+        when(fixture.trade.mediationResultStateProperty()).thenReturn(mediationResultState);
+        doNothing().when(fixture.view).updateHold();
+        doNothing().when(fixture.view).updateMediationResultState(anyBoolean());
+        doNothing().when(fixture.view).updateDisputeState(any());
+        java.lang.reflect.Method register = TradeStepView.class.getDeclaredMethod("registerSubscriptions");
+        register.setAccessible(true);
+        try (MockedStatic<bisq.common.UserThread> userThread = mockStatic(bisq.common.UserThread.class)) {
+            register.invoke(fixture.view);
+            clearInvocations(fixture.view);
+
+            mediationResultState.set(MediationResultState.RECEIVED_SIG_MSG);
+
+            verify(fixture.view).updateHold();
+        }
+    }
+
     private Popup failStaleAction() {
         Popup oldPopup = openResult();
         fixture.result.set(result(2_000));
