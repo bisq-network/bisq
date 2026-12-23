@@ -60,8 +60,11 @@ continues. What stops new trades is defined in
      currency or payment method does not hold it either.
    - A payout which the peer publishes is processed, by rule 5.
 7. The trade shows the reason of the hold, and asks a buyer who has not reported the payment not to
-   send it. The API refuses to confirm a payment with this reason and names the hold in the data of
-   the trade.
+   send it. During the hold, neither the application nor a paired phone notifies the buyer that the
+   payment is due. If the deposit has confirmed meanwhile, or the hold has closed an open
+   notification or popup of the application, the buyer is notified once the hold has ended, unless a
+   dispute has been opened: the payout can then go another way. The API refuses to confirm a payment
+   with this reason and names the hold in the data of the trade.
 
 ### How a trade continues
 

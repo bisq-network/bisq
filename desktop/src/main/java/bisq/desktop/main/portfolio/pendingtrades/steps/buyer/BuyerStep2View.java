@@ -635,6 +635,7 @@ public class BuyerStep2View extends TradeStepView {
             if (popup.wasDisplayed()) {
                 DontShowAgainLookup.dontShowAgain(paymentPopupKey(), false);
             }
+            model.dataModel.onPaymentPopupHeld(trade);
         }
     }
 

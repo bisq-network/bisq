@@ -17,6 +17,7 @@
 
 package bisq.core.notifications.alerts;
 
+import bisq.core.filter.FilterPolicyService;
 import bisq.core.locale.Res;
 import bisq.core.notifications.MobileNotificationService;
 import bisq.core.trade.TradeManager;
@@ -33,13 +34,19 @@ import bisq.common.crypto.Sig;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.collections.FXCollections;
+import javafx.collections.ObservableList;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -48,17 +55,20 @@ import static org.mockito.Mockito.when;
 
 class TradeEventsHoldTest {
     private PubKeyRing buyerPubKeyRing;
+    private KeyRing keyRing;
     private MobileNotificationService mobileNotificationService;
     private Trade trade;
     private ProcessModel processModel;
     private SimpleObjectProperty<Trade.Phase> phaseProperty;
     private SimpleBooleanProperty sellerAccountScreened;
+    private ObservableList<Trade> openTrades;
+    private final List<Runnable> policyListeners = new ArrayList<>();
 
     @BeforeEach
     void setUp() {
         Res.setup();
         buyerPubKeyRing = new PubKeyRing(Sig.generateKeyPair().getPublic(), Encryption.generateKeyPair().getPublic());
-        KeyRing keyRing = mock(KeyRing.class);
+        keyRing = mock(KeyRing.class);
         when(keyRing.getPubKeyRing()).thenReturn(buyerPubKeyRing);
         mobileNotificationService = mock(MobileNotificationService.class);
         trade = mock(Trade.class);
@@ -74,10 +84,23 @@ class TradeEventsHoldTest {
         when(trade.getTradePhase()).thenAnswer(invocation -> phaseProperty.get());
         when(processModel.sellerPaymentAccountScreenedProperty()).thenReturn(sellerAccountScreened);
         when(processModel.isSellerPaymentAccountScreened()).thenAnswer(invocation -> sellerAccountScreened.get());
+        when(trade.isPaymentDue()).thenCallRealMethod();
+        when(trade.isDepositConfirmed()).thenCallRealMethod();
+        when(trade.isFiatSent()).thenCallRealMethod();
+        when(trade.getDisputeState()).thenReturn(Trade.DisputeState.NO_DISPUTE);
+        startApplication();
+    }
 
+    private void startApplication() {
+        policyListeners.clear();
         TradeManager tradeManager = mock(TradeManager.class);
-        when(tradeManager.getObservableList()).thenReturn(FXCollections.observableArrayList(trade));
-        new TradeEvents(tradeManager, keyRing, mobileNotificationService).onAllServicesInitialized();
+        openTrades = FXCollections.observableArrayList(trade);
+        when(tradeManager.getObservableList()).thenReturn(openTrades);
+        FilterPolicyService filterPolicyService = mock(FilterPolicyService.class);
+        doAnswer(invocation -> policyListeners.add(invocation.getArgument(0)))
+                .when(filterPolicyService).addListener(any());
+        new TradeEvents(tradeManager, keyRing, mobileNotificationService, filterPolicyService)
+                .onAllServicesInitialized();
     }
 
     @Test
@@ -88,6 +111,88 @@ class TradeEventsHoldTest {
         phaseProperty.set(Trade.Phase.DEPOSIT_CONFIRMED);
 
         verify(mobileNotificationService, never()).sendMessage(any());
+    }
+
+    @Test
+    void sendsTheAlertOnceAfterTheHoldInWhichTheDepositConfirmed() throws Exception {
+        sellerAccountScreened.set(true);
+        setHold(Optional.of(TradeHold.NOTICE_WAITS));
+        phaseProperty.set(Trade.Phase.DEPOSIT_CONFIRMED);
+
+        // Another reason holds the trade now
+        setHold(Optional.of(TradeHold.UPDATE_REQUIRED));
+        verify(mobileNotificationService, never()).sendMessage(any());
+
+        setHold(Optional.empty());
+        verify(mobileNotificationService, times(1)).sendMessage(any());
+
+        setHold(Optional.of(TradeHold.NOTICE_WAITS));
+        setHold(Optional.empty());
+        verify(mobileNotificationService, times(1)).sendMessage(any());
+    }
+
+    @Test
+    void sendsTheAlertAfterAHoldAlsoIfTheDepositConfirmedBeforeARestart() throws Exception {
+        sellerAccountScreened.set(true);
+        setHold(Optional.of(TradeHold.BANNED));
+        phaseProperty.set(Trade.Phase.DEPOSIT_CONFIRMED);
+
+        startApplication();
+        verify(mobileNotificationService, never()).sendMessage(any());
+
+        setHold(Optional.empty());
+        verify(mobileNotificationService, times(1)).sendMessage(any());
+    }
+
+    // The mediator or arbitrator decides then how the trade goes on
+    @ParameterizedTest
+    @EnumSource(value = Trade.DisputeState.class, names = {"MEDIATION_REQUESTED", "MEDIATION_CLOSED", "REFUND_REQUESTED"})
+    void sendsNoAlertAfterTheHoldIfADisputeWasOpened(Trade.DisputeState disputeState) throws Exception {
+        sellerAccountScreened.set(true);
+        setHold(Optional.of(TradeHold.BANNED));
+        phaseProperty.set(Trade.Phase.DEPOSIT_CONFIRMED);
+        when(trade.getDisputeState()).thenReturn(disputeState);
+
+        setHold(Optional.empty());
+
+        verify(mobileNotificationService, never()).sendMessage(any());
+    }
+
+    // It has the same ID
+    @Test
+    void theRemovalOfAnEarlierAttemptToTakeTheOfferKeepsTheAlert() throws Exception {
+        Trade earlierAttempt = mock(Trade.class);
+        when(earlierAttempt.getId()).thenReturn("offer-id");
+        when(earlierAttempt.getHold()).thenReturn(Optional.empty());
+        when(earlierAttempt.statePhaseProperty()).thenReturn(new SimpleObjectProperty<>(Trade.Phase.INIT));
+        when(trade.getId()).thenReturn("offer-id");
+        openTrades.add(earlierAttempt);
+        sellerAccountScreened.set(true);
+        setHold(Optional.of(TradeHold.NOTICE_WAITS));
+        phaseProperty.set(Trade.Phase.DEPOSIT_CONFIRMED);
+
+        openTrades.remove(earlierAttempt);
+        setHold(Optional.empty());
+
+        verify(mobileNotificationService, times(1)).sendMessage(any());
+    }
+
+    @Test
+    void sendsNoAlertAfterTheHoldIfNoPaymentIsDue() throws Exception {
+        sellerAccountScreened.set(true);
+        setHold(Optional.of(TradeHold.NOTICE_WAITS));
+        phaseProperty.set(Trade.Phase.DEPOSIT_CONFIRMED);
+
+        // The user has moved the trade to the failed trades
+        openTrades.remove(trade);
+        setHold(Optional.empty());
+
+        verify(mobileNotificationService, never()).sendMessage(any());
+    }
+
+    private void setHold(Optional<TradeHold> hold) {
+        when(trade.getHold()).thenReturn(hold);
+        policyListeners.forEach(Runnable::run);
     }
 
     @Test

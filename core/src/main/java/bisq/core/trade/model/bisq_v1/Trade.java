@@ -1121,6 +1121,19 @@ public abstract class Trade extends TradeModel {
         return getTradePhase().ordinal() >= Phase.PAYOUT_PUBLISHED.ordinal() || isWithdrawn();
     }
 
+    /**
+     * @return whether the application can ask the buyer to send the payment. After a dispute has been opened, the
+     * payout can go another way, and the buyer must not lose a payment for it.
+     */
+    public boolean isPaymentDue() {
+        return isDepositConfirmed() &&
+                !isFiatSent() &&
+                getProcessModel().isSellerPaymentAccountScreened() &&
+                !hasFailed() &&
+                getDisputeState().isNotDisputed() &&
+                getHold().isEmpty();
+    }
+
     // Trades loaded from disk can contain details received before the buyer checked the payload type.
     public boolean hasMismatchedSellerPaymentRail() {
         PaymentAccountPayload sellerAccount = contract == null ? null : contract.getSellerPaymentAccountPayload();

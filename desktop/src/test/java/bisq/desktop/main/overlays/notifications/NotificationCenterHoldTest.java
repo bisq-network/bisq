@@ -19,6 +19,7 @@ package bisq.desktop.main.overlays.notifications;
 
 import bisq.desktop.Navigation;
 import bisq.desktop.common.view.ViewPath;
+import bisq.desktop.main.portfolio.pendingtrades.PendingTradesView;
 
 import bisq.core.filter.FilterPolicyService;
 import bisq.core.locale.Res;
@@ -41,23 +42,36 @@ import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 
 import java.lang.reflect.Field;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.MockedStatic;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 class NotificationCenterHoldTest {
+    private NotificationCenter center;
+    private ViewPath currentPath;
+
     @BeforeAll
     static void setUpResources() {
         Res.setup();
@@ -87,6 +101,16 @@ class NotificationCenterHoldTest {
                 NotificationCenter.getTradePhaseMessage(trade, Trade.Phase.DEPOSIT_CONFIRMED));
     }
 
+    // The mediator or arbitrator decides then how the trade goes on
+    @ParameterizedTest
+    @EnumSource(value = Trade.DisputeState.class, mode = EnumSource.Mode.EXCLUDE, names = "NO_DISPUTE")
+    void theBuyerIsNotAskedToPayInADispute(Trade.DisputeState disputeState) {
+        Trade trade = buyerTrade(true, false, Optional.empty());
+        when(trade.getDisputeState()).thenReturn(disputeState);
+
+        assertNull(NotificationCenter.getTradePhaseMessage(trade, Trade.Phase.DEPOSIT_CONFIRMED));
+    }
+
     @Test
     void notificationCenterWaitsForSellerAccountScreeningInBothOrdersAndSkipsBannedTrades() throws Exception {
         Preferences preferences = mock(Preferences.class);
@@ -98,6 +122,7 @@ class NotificationCenterHoldTest {
 
             // Case 1: Deposit confirms first, then allowed seller account finishes screening
             Trade confirmFirst = mock(BuyerAsTakerTrade.class);
+            useRealPaymentRule(confirmFirst);
             ProcessModel pm1 = mock(ProcessModel.class);
             SimpleObjectProperty<Trade.Phase> phase1 = new SimpleObjectProperty<>(Trade.Phase.DEPOSIT_PUBLISHED);
             SimpleObjectProperty<Trade.DisputeState> dispute1 = new SimpleObjectProperty<>(Trade.DisputeState.NO_DISPUTE);
@@ -114,6 +139,7 @@ class NotificationCenterHoldTest {
 
             // Case 2: Deposit confirms first, then banned seller account fails ApplyFilter
             Trade bannedAfterConfirm = mock(BuyerAsTakerTrade.class);
+            useRealPaymentRule(bannedAfterConfirm);
             ProcessModel pm2 = mock(ProcessModel.class);
             SimpleObjectProperty<Trade.Phase> phase2 = new SimpleObjectProperty<>(Trade.Phase.DEPOSIT_PUBLISHED);
             SimpleObjectProperty<Trade.DisputeState> dispute2 = new SimpleObjectProperty<>(Trade.DisputeState.NO_DISPUTE);
@@ -130,6 +156,7 @@ class NotificationCenterHoldTest {
 
             // Case 3: Allowed seller account finishes screening first, then deposit confirms
             Trade screenFirst = mock(BuyerAsTakerTrade.class);
+            useRealPaymentRule(screenFirst);
             ProcessModel pm3 = mock(ProcessModel.class);
             SimpleObjectProperty<Trade.Phase> phase3 = new SimpleObjectProperty<>(Trade.Phase.DEPOSIT_PUBLISHED);
             SimpleObjectProperty<Trade.DisputeState> dispute3 = new SimpleObjectProperty<>(Trade.DisputeState.NO_DISPUTE);
@@ -194,6 +221,7 @@ class NotificationCenterHoldTest {
             devEnv.when(DevEnv::isIgnorePopupsInDevMode).thenReturn(true);
 
             Trade trade = mock(BuyerAsTakerTrade.class);
+            useRealPaymentRule(trade);
             ProcessModel pm = mock(ProcessModel.class);
             SimpleObjectProperty<Trade.Phase> phase = new SimpleObjectProperty<>(Trade.Phase.DEPOSIT_PUBLISHED);
             SimpleObjectProperty<Trade.DisputeState> dispute = new SimpleObjectProperty<>(Trade.DisputeState.NO_DISPUTE);
@@ -251,6 +279,187 @@ class NotificationCenterHoldTest {
         }
     }
 
+    // The deposit can confirm during a hold, and a hold dismisses a prompt which is open. The user has seen neither
+    // of them to the end, so the buyer is asked to pay once the hold has ended.
+    @Test
+    void thePaymentPromptComesBackWhenTheHoldEnds() throws Exception {
+        try (MockedStatic<DevEnv> devEnv = mockStatic(DevEnv.class)) {
+            devEnv.when(DevEnv::isIgnorePopupsInDevMode).thenReturn(true);
+            Set<String> closedPrompts = new HashSet<>();
+            SimpleObjectProperty<Trade.Phase> phase = new SimpleObjectProperty<>(Trade.Phase.DEPOSIT_PUBLISHED);
+            Trade trade = openBuyerTrade("trade-id", phase);
+            List<Runnable> policyListeners = new ArrayList<>();
+            Map<String, ?> notifications = initializeCenter(trade, policyListeners, closedPrompts);
+
+            // The deposit confirms during a hold
+            setHold(trade, Optional.of(TradeHold.NOTICE_WAITS), policyListeners);
+            phase.set(Trade.Phase.DEPOSIT_CONFIRMED);
+            assertFalse(notifications.containsKey("trade-id"));
+            setHold(trade, Optional.empty(), policyListeners);
+            assertTrue(notifications.containsKey("trade-id"));
+
+            // Another hold dismisses the prompt
+            setHold(trade, Optional.of(TradeHold.NOTICE_WAITS), policyListeners);
+            assertFalse(notifications.containsKey("trade-id"));
+            setHold(trade, Optional.empty(), policyListeners);
+            assertTrue(notifications.containsKey("trade-id"));
+
+            // The user has closed the prompt before the hold
+            closedPrompts.add("NotificationCenter_DEPOSIT_CONFIRMEDtrade-id");
+            setHold(trade, Optional.of(TradeHold.NOTICE_WAITS), policyListeners);
+            setHold(trade, Optional.empty(), policyListeners);
+            assertFalse(notifications.containsKey("trade-id"));
+        }
+    }
+
+    @Test
+    void theEndOfAHoldAsksForAPaymentOnlyWhileItIsDue() throws Exception {
+        try (MockedStatic<DevEnv> devEnv = mockStatic(DevEnv.class)) {
+            devEnv.when(DevEnv::isIgnorePopupsInDevMode).thenReturn(true);
+            SimpleObjectProperty<Trade.Phase> phase = new SimpleObjectProperty<>(Trade.Phase.DEPOSIT_PUBLISHED);
+            Trade trade = openBuyerTrade("trade-id", phase);
+            List<Runnable> policyListeners = new ArrayList<>();
+            Map<String, ?> notifications = initializeCenter(trade, policyListeners, new HashSet<>());
+
+            setHold(trade, Optional.of(TradeHold.NOTICE_WAITS), policyListeners);
+            setHold(trade, Optional.empty(), policyListeners);
+            assertFalse(notifications.containsKey("trade-id"));
+
+            setHold(trade, Optional.of(TradeHold.NOTICE_WAITS), policyListeners);
+            phase.set(Trade.Phase.FIAT_SENT);
+            setHold(trade, Optional.empty(), policyListeners);
+            assertFalse(notifications.containsKey("trade-id"));
+
+            // The payout of a mediation can follow a deposit which has confirmed during the hold
+            setHold(trade, Optional.of(TradeHold.NOTICE_WAITS), policyListeners);
+            phase.set(Trade.Phase.DEPOSIT_CONFIRMED);
+            phase.set(Trade.Phase.PAYOUT_PUBLISHED);
+            when(trade.isPayoutPublished()).thenReturn(true);
+            setHold(trade, Optional.empty(), policyListeners);
+            assertFalse(notifications.containsKey("trade-id"));
+        }
+    }
+
+    @Test
+    void theEndOfAHoldDoesNotAskForAPaymentInADispute() throws Exception {
+        try (MockedStatic<DevEnv> devEnv = mockStatic(DevEnv.class)) {
+            devEnv.when(DevEnv::isIgnorePopupsInDevMode).thenReturn(true);
+            SimpleObjectProperty<Trade.Phase> phase = new SimpleObjectProperty<>(Trade.Phase.DEPOSIT_PUBLISHED);
+            Trade trade = openBuyerTrade("trade-id", phase);
+            List<Runnable> policyListeners = new ArrayList<>();
+            Map<String, ?> notifications = initializeCenter(trade, policyListeners, new HashSet<>());
+
+            setHold(trade, Optional.of(TradeHold.BANNED), policyListeners);
+            phase.set(Trade.Phase.DEPOSIT_CONFIRMED);
+            when(trade.getDisputeState()).thenReturn(Trade.DisputeState.MEDIATION_REQUESTED);
+            setHold(trade, Optional.empty(), policyListeners);
+
+            assertFalse(notifications.containsKey("trade-id"));
+        }
+    }
+
+    // The user has seen the trade when the deposit confirmed, and can have paid meanwhile
+    @Test
+    void aPolicyChangeWithoutAHoldDoesNotAskForThePayment() throws Exception {
+        try (MockedStatic<DevEnv> devEnv = mockStatic(DevEnv.class)) {
+            devEnv.when(DevEnv::isIgnorePopupsInDevMode).thenReturn(true);
+            Set<String> closedPrompts = new HashSet<>(Set.of("NotificationCenter_DEPOSIT_CONFIRMEDtrade-id"));
+            SimpleObjectProperty<Trade.Phase> phase = new SimpleObjectProperty<>(Trade.Phase.DEPOSIT_PUBLISHED);
+            Trade trade = openBuyerTrade("trade-id", phase);
+            List<Runnable> policyListeners = new ArrayList<>();
+            Map<String, ?> notifications = initializeCenter(trade, policyListeners, closedPrompts);
+            phase.set(Trade.Phase.DEPOSIT_CONFIRMED);
+            closedPrompts.clear();
+
+            policyListeners.forEach(Runnable::run);
+
+            assertFalse(notifications.containsKey("trade-id"));
+        }
+    }
+
+    // The step of the selected trade asks with its own popup
+    @ParameterizedTest
+    @CsvSource({
+            // The hold closes the popup, and the user leaves the step before the hold ends
+            "true, true, true",
+            // The step is still open and shows its popup again
+            "true, false, false",
+            // The user has closed the popup before the hold, and can have paid meanwhile
+            "false, true, false"})
+    void theEndOfAHoldNotifiesInPlaceOfAPopupWhichTheHoldHasClosed(boolean isPopupClosedByHold,
+                                                                   boolean isStepLeft,
+                                                                   boolean isNotified) throws Exception {
+        try (MockedStatic<DevEnv> devEnv = mockStatic(DevEnv.class)) {
+            devEnv.when(DevEnv::isIgnorePopupsInDevMode).thenReturn(true);
+            SimpleObjectProperty<Trade.Phase> phase = new SimpleObjectProperty<>(Trade.Phase.DEPOSIT_PUBLISHED);
+            Trade trade = openBuyerTrade("trade-id", phase);
+            List<Runnable> policyListeners = new ArrayList<>();
+            Map<String, ?> notifications = initializeCenter(trade, policyListeners, new HashSet<>());
+            when(currentPath.contains(PendingTradesView.class)).thenReturn(true);
+            center.setSelectedTradeId("trade-id");
+            phase.set(Trade.Phase.DEPOSIT_CONFIRMED);
+            assertFalse(notifications.containsKey("trade-id"));
+
+            setHold(trade, Optional.of(TradeHold.BANNED), policyListeners);
+            if (isPopupClosedByHold) {
+                center.onPaymentPopupHeld("trade-id");
+            }
+            if (isStepLeft) {
+                when(currentPath.contains(PendingTradesView.class)).thenReturn(false);
+                center.setSelectedTradeId(null);
+            }
+            setHold(trade, Optional.empty(), policyListeners);
+
+            assertEquals(isNotified, notifications.containsKey("trade-id"));
+        }
+    }
+
+    private static void setHold(Trade trade, Optional<TradeHold> hold, List<Runnable> policyListeners) {
+        when(trade.getHold()).thenReturn(hold);
+        policyListeners.forEach(Runnable::run);
+    }
+
+    private static Trade openBuyerTrade(String id, SimpleObjectProperty<Trade.Phase> phase) {
+        Trade trade = buyerTrade(true, false, Optional.empty());
+        when(trade.getId()).thenReturn(id);
+        when(trade.getShortId()).thenReturn(id);
+        when(trade.statePhaseProperty()).thenReturn(phase);
+        when(trade.getTradePhase()).thenAnswer(invocation -> phase.get());
+        when(trade.disputeStateProperty()).thenReturn(new SimpleObjectProperty<>(Trade.DisputeState.NO_DISPUTE));
+        return trade;
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, ?> initializeCenter(Trade trade,
+                                            List<Runnable> policyListeners,
+                                            Set<String> closedPrompts) throws ReflectiveOperationException {
+        Preferences preferences = mock(Preferences.class);
+        when(preferences.getUseAnimationsProperty()).thenReturn(new SimpleBooleanProperty(false));
+        when(preferences.showAgain(anyString()))
+                .thenAnswer(invocation -> !closedPrompts.contains(invocation.<String>getArgument(0)));
+        DontShowAgainLookup.setPreferences(preferences);
+        TradeManager tradeManager = mock(TradeManager.class);
+        when(tradeManager.getObservableList()).thenReturn(FXCollections.observableArrayList(trade));
+        MediationManager mediationManager = mock(MediationManager.class);
+        when(mediationManager.getTradeIdsOfRefusedPeerDisputes()).thenReturn(FXCollections.observableArrayList());
+        RefundManager refundManager = mock(RefundManager.class);
+        when(refundManager.getTradeIdsOfRefusedPeerDisputes()).thenReturn(FXCollections.observableArrayList());
+        Navigation navigation = mock(Navigation.class);
+        currentPath = mock(ViewPath.class);
+        when(navigation.getCurrentPath()).thenReturn(currentPath);
+        FilterPolicyService filterPolicyService = mock(FilterPolicyService.class);
+        doAnswer(invocation -> policyListeners.add(invocation.getArgument(0)))
+                .when(filterPolicyService).addListener(any());
+
+        center = new NotificationCenter(tradeManager, mediationManager, refundManager,
+                preferences, navigation, filterPolicyService);
+        center.onAllServicesAndViewsInitialized();
+
+        Field notificationsField = NotificationCenter.class.getDeclaredField("paymentNotificationsByTradeId");
+        notificationsField.setAccessible(true);
+        return (Map<String, ?>) notificationsField.get(center);
+    }
+
     private static Trade buyerTrade(boolean sellerAccountScreened, boolean failed, Optional<TradeHold> hold) {
         Trade trade = mock(BuyerAsTakerTrade.class);
         ProcessModel processModel = mock(ProcessModel.class);
@@ -258,7 +467,16 @@ class NotificationCenterHoldTest {
         when(trade.getProcessModel()).thenReturn(processModel);
         when(trade.hasFailed()).thenReturn(failed);
         when(trade.getHold()).thenReturn(hold);
+        when(trade.getTradePhase()).thenReturn(Trade.Phase.DEPOSIT_CONFIRMED);
+        useRealPaymentRule(trade);
         return trade;
+    }
+
+    private static void useRealPaymentRule(Trade trade) {
+        when(trade.isPaymentDue()).thenCallRealMethod();
+        when(trade.isDepositConfirmed()).thenCallRealMethod();
+        when(trade.isFiatSent()).thenCallRealMethod();
+        when(trade.getDisputeState()).thenReturn(Trade.DisputeState.NO_DISPUTE);
     }
 
     @Test

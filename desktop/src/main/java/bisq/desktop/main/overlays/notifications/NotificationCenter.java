@@ -54,8 +54,10 @@ import javafx.collections.ObservableList;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
@@ -96,6 +98,8 @@ public class NotificationCenter {
     private final Map<String, Subscription> sellerAccountScreenedSubscriptionsMap = new HashMap<>();
     private final Map<String, Subscription> errorMessageSubscriptionsMap = new HashMap<>();
     private final Map<String, PaymentNotification> paymentNotificationsByTradeId = new HashMap<>();
+    // The trades for which a hold has suppressed or dismissed the request to pay
+    private final Set<String> tradeIdsWithHeldPaymentRequest = new HashSet<>();
     @Nullable
     private String selectedTradeId;
 
@@ -120,7 +124,7 @@ public class NotificationCenter {
     }
 
     public void onAllServicesAndViewsInitialized() {
-        filterPolicyService.addListener(this::dismissHeldPaymentNotifications);
+        filterPolicyService.addListener(this::updatePaymentNotifications);
 
         tradeManager.getObservableList().addListener((ListChangeListener<Trade>) change -> {
             change.next();
@@ -128,6 +132,7 @@ public class NotificationCenter {
                 change.getRemoved().forEach(trade -> {
                     String tradeId = trade.getId();
                     dismissPaymentNotification(tradeId);
+                    tradeIdsWithHeldPaymentRequest.remove(tradeId);
                     if (disputeStateSubscriptionsMap.containsKey(tradeId)) {
                         disputeStateSubscriptionsMap.get(tradeId).unsubscribe();
                         disputeStateSubscriptionsMap.remove(tradeId);
@@ -224,13 +229,23 @@ public class NotificationCenter {
         this.selectItemByTradeIdConsumer = selectItemByTradeIdConsumer;
     }
 
+    // The payment step of the selected trade asks with its own popup. If a hold closes the popup, the user can have left
+    // the step when the hold ends.
+    public void onPaymentPopupHeld(String tradeId) {
+        tradeIdsWithHeldPaymentRequest.add(tradeId);
+    }
+
     ///////////////////////////////////////////////////////////////////////////////////////////
     // Private
     ///////////////////////////////////////////////////////////////////////////////////////////
 
     private void onTradePhaseChanged(Trade trade, Trade.Phase phase) {
-        if (trade instanceof BuyerTrade && phase != Trade.Phase.DEPOSIT_CONFIRMED) {
-            dismissPaymentNotification(trade.getId());
+        if (trade instanceof BuyerTrade) {
+            if (phase != Trade.Phase.DEPOSIT_CONFIRMED) {
+                dismissPaymentNotification(trade.getId());
+            } else if (trade.getHold().isPresent()) {
+                tradeIdsWithHeldPaymentRequest.add(trade.getId());
+            }
         }
         String message = getTradePhaseMessage(trade, phase);
 
@@ -245,10 +260,7 @@ public class NotificationCenter {
                         return;
                     }
                     PaymentNotification paymentNotification = new PaymentNotification(
-                            () -> isBuyerReadyForPaymentPrompt(trade) &&
-                                    trade.getTradePhase() == Trade.Phase.DEPOSIT_CONFIRMED &&
-                                    !trade.isFiatSent() &&
-                                    tradeManager.getObservableList().contains(trade),
+                            () -> trade.isPaymentDue() && tradeManager.getObservableList().contains(trade),
                             finished -> {
                                 if (paymentNotificationsByTradeId.get(trade.getId()) == finished) {
                                     paymentNotificationsByTradeId.remove(trade.getId());
@@ -286,10 +298,17 @@ public class NotificationCenter {
         }
     }
 
-    private void dismissHeldPaymentNotifications() {
+    // As the user has not closed a request which a hold has kept back, the buyer gets it once the hold has ended
+    private void updatePaymentNotifications() {
         for (Trade trade : tradeManager.getObservableList()) {
+            String tradeId = trade.getId();
             if (trade.getHold().isPresent()) {
-                dismissPaymentNotification(trade.getId());
+                if (paymentNotificationsByTradeId.containsKey(tradeId)) {
+                    dismissPaymentNotification(tradeId);
+                    tradeIdsWithHeldPaymentRequest.add(tradeId);
+                }
+            } else if (tradeIdsWithHeldPaymentRequest.remove(tradeId) && trade.isPaymentDue()) {
+                onTradePhaseChanged(trade, Trade.Phase.DEPOSIT_CONFIRMED);
             }
         }
     }
@@ -350,20 +369,13 @@ public class NotificationCenter {
         }
 
         if (trade instanceof BuyerTrade && phase.ordinal() == Trade.Phase.DEPOSIT_CONFIRMED.ordinal()) {
-            if (isBuyerReadyForPaymentPrompt(trade)) {
+            if (trade.isPaymentDue()) {
                 message = Res.get("notification.trade.confirmed");
             }
         } else if (trade instanceof SellerTrade && phase.ordinal() == Trade.Phase.FIAT_SENT.ordinal()) {
             message = Res.get("notification.trade.paymentStarted");
         }
         return message;
-    }
-
-    private static boolean isBuyerReadyForPaymentPrompt(Trade trade) {
-        return trade.getProcessModel() != null &&
-                trade.getProcessModel().isSellerPaymentAccountScreened() &&
-                !trade.hasFailed() &&
-                trade.getHold().isEmpty();
     }
 
     private void onDisputeStateChanged(Trade trade, Trade.DisputeState disputeState) {

@@ -234,6 +234,11 @@ public class PendingTradesDataModel extends ActivatableDataModel {
         }
     }
 
+    // The step of the trade had asked for the payment with its popup when a hold began
+    public void onPaymentPopupHeld(Trade trade) {
+        notificationCenter.onPaymentPopupHeld(trade.getId());
+    }
+
     public void onFiatPaymentReceived(Trade expectedTrade, ResultHandler resultHandler, ErrorMessageHandler errorMessageHandler) {
         Trade trade = getTrade();
         // See onPaymentStarted: release the payout only for the trade the user confirmed, not the current selection.

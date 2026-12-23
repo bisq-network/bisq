@@ -275,10 +275,23 @@ class BuyerStep2ViewPaymentConfirmationTest {
 
         verify(popup).discard();
         verify(preferences).dontShowAgain("startPaymenttrade-1", false);
+        // The user can leave the step before the hold ends
+        verify(dataModel).onPaymentPopupHeld(trade);
 
         when(trade.getHold()).thenReturn(Optional.empty());
         view.showPaymentPopupAfterHold();
         verify(view).showPopup();
+    }
+
+    // The user has closed the popup, and can have paid meanwhile
+    @Test
+    void aHoldWithoutAnOpenPaymentPopupLeadsToNoNotification() {
+        when(trade.isDepositConfirmed()).thenReturn(true);
+        when(trade.getHold()).thenReturn(Optional.of(TradeHold.NOTICE_WAITS));
+
+        view.discardPaymentPopupForHold();
+
+        verify(dataModel, never()).onPaymentPopupHeld(any());
     }
 
     private void confirmPaymentStarted() throws Exception {
