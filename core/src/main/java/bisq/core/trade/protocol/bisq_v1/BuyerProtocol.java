@@ -200,8 +200,7 @@ public abstract class BuyerProtocol extends DisputeProtocol {
         expect(phase(expectedPhase)
                 .with(event)
                 .preCondition(trade.confirmPermitted()))
-                .setup(tasks(ApplyFilter.class,
-                        getVerifyPeersFeePaymentClass(),
+                .setup(tasks(getVerifyPeersFeePaymentClass(),
                         BuyerSignPayoutTx.class,
                         BuyerSetupPayoutTxListener.class,
                         BuyerSendCounterCurrencyTransferStartedMessage.class)

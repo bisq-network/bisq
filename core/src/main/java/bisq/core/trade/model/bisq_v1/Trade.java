@@ -838,6 +838,21 @@ public abstract class Trade extends TradeModel {
                 TradeHold.find(this, getProcessModel().getFilterPolicyService());
     }
 
+    public Optional<TradeHold> getHold(@Nullable NodeAddress peer) {
+        return getProcessModel().getProvider() == null ?
+                Optional.empty() :
+                TradeHold.find(this, getProcessModel().getFilterPolicyService(), peer);
+    }
+
+    /**
+     * @return why the node neither accepts the result of a mediation nor publishes its payout, or empty if it does
+     */
+    public Optional<TradeHold> getHoldOfMediatedPayout() {
+        return getProcessModel().getProvider() == null ?
+                Optional.empty() :
+                TradeHold.findForMediatedPayout(this, getProcessModel().getFilterPolicyService());
+    }
+
     /**
      * To be called before a step which {@link #consumeEndOfHold()} lets run again.
      *
@@ -845,6 +860,12 @@ public abstract class Trade extends TradeModel {
      */
     public boolean holdStep() {
         boolean isOnHold = getHold().isPresent();
+        hasHeldStep |= isOnHold;
+        return isOnHold;
+    }
+
+    public boolean holdStep(@Nullable NodeAddress peer) {
+        boolean isOnHold = getHold(peer).isPresent();
         hasHeldStep |= isOnHold;
         return isOnHold;
     }

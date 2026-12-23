@@ -17,7 +17,6 @@
 
 package bisq.core.trade.protocol.bisq_v1;
 
-import bisq.core.trade.protocol.bisq_v1.tasks.ApplyFilter;
 import bisq.core.trade.protocol.bisq_v1.tasks.VerifyPeersAccountAgeWitness;
 import bisq.core.trade.protocol.bisq_v1.tasks.seller.SellerFinalizesDelayedPayoutTx;
 import bisq.core.trade.protocol.bisq_v1.tasks.seller.SellerProcessDelayedPayoutTxSignatureResponse;
@@ -34,7 +33,6 @@ class SellerProtocolTaskSetsTest {
     @Test
     void depositPublicationIsAttemptedAfterDeliveryAndAfterBuyerValidation() {
         assertArrayEquals(new Class[]{SellerProcessShareBuyerPaymentAccountMessage.class,
-                        ApplyFilter.class,
                         VerifyPeersAccountAgeWitness.class,
                         SellerPublishesDepositTx.class,
                         SellerPublishesTradeStatistics.class},

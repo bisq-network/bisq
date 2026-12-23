@@ -18,7 +18,6 @@
 package bisq.core.trade.protocol.bisq_v1;
 
 import bisq.core.trade.model.TradeModel;
-import bisq.core.trade.protocol.bisq_v1.tasks.ApplyFilter;
 import bisq.core.trade.protocol.bisq_v1.tasks.VerifyPeersAccountAgeWitness;
 import bisq.core.trade.protocol.bisq_v1.tasks.seller.SellerFinalizesDelayedPayoutTx;
 import bisq.core.trade.protocol.bisq_v1.tasks.seller.SellerProcessDelayedPayoutTxSignatureResponse;
@@ -57,12 +56,10 @@ final class SellerProtocolTaskSets {
     static Class<? extends Task<TradeModel>>[] afterBuyerPaymentAccountReveal(boolean publishDeposit) {
         return publishDeposit
                 ? new Class[]{SellerProcessShareBuyerPaymentAccountMessage.class,
-                ApplyFilter.class,
                 VerifyPeersAccountAgeWitness.class,
                 SellerPublishesDepositTx.class,
                 SellerPublishesTradeStatistics.class}
                 : new Class[]{SellerProcessShareBuyerPaymentAccountMessage.class,
-                ApplyFilter.class,
                 VerifyPeersAccountAgeWitness.class};
     }
 }

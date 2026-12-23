@@ -38,6 +38,7 @@ import bisq.core.support.messages.SupportMessage;
 import bisq.core.trade.ClosedTradableManager;
 import bisq.core.trade.TradeManager;
 import bisq.core.trade.bisq_v1.FailedTradesManager;
+import bisq.core.trade.bisq_v1.TradeHold;
 import bisq.core.trade.model.bisq_v1.Trade;
 import bisq.core.trade.protocol.bisq_v1.DisputeProtocol;
 import bisq.core.trade.protocol.bisq_v1.model.ProcessModel;
@@ -335,6 +336,13 @@ public final class MediationManager extends DisputeManager<MediationDisputeList>
     public void onAcceptMediationResult(Trade trade,
                                         ResultHandler resultHandler,
                                         ErrorMessageHandler errorMessageHandler) {
+        // The protocol refuses it as well, but a refused acceptance must not be stored
+        Optional<TradeHold> hold = trade.getHoldOfMediatedPayout();
+        if (hold.isPresent()) {
+            errorMessageHandler.handleErrorMessage(hold.get().getDescription(trade));
+            return;
+        }
+
         String tradeId = trade.getId();
         Optional<Dispute> optionalDispute = findDispute(tradeId);
         checkArgument(optionalDispute.isPresent(), "dispute must be present");

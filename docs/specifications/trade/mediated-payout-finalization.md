@@ -38,6 +38,10 @@ peer's MediatedPayoutTxPublishedMessage also after that and during a refund requ
   ready, the node checks again at each new block. It does not publish the payout if its wallet knows
   the delayed payout tx: the wallet gets that tx only once a trader published it to request
   arbitration, and it spends the deposit output that the payout would spend.
+- During a hold of the mediated payout by rule 6 of [`trade-holds.md`](trade-holds.md), for example
+  because the user has accepted a ban of the peer, the trader cannot accept the result, and the node
+  does not publish the payout without a click. If only the publication is left, the node publishes it
+  once the hold ends and the other conditions still apply.
 - If the publication without a click fails, the node logs it, and it is no error of the trade, as
   the trader did not start it: the UI shows a trade error at once and offers to move the trade to
   the failed trades. Unless the failed attempt had put the payout tx into the wallet for the
