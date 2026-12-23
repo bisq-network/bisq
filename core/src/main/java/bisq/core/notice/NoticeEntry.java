@@ -80,6 +80,11 @@ public record NoticeEntry(Kind kind, String value) {
         return kind.getType();
     }
 
+    // The node selects these nodes at its start, before it receives notices
+    public boolean isAvoidedOnlyAfterRestart() {
+        return kind == Kind.SEED_NODE || kind == Kind.BTC_NODE;
+    }
+
     // All other entries name what they concern by their value
     boolean isStopWithoutVersion() {
         return getType() == NoticeType.SOFTWARE && value.isEmpty();

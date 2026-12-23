@@ -86,6 +86,7 @@ class NoticeWindow extends QuestionWindow {
                 automaticAnswer != null));
         if (notice.type() == NoticeType.NODE) {
             addAddresses();
+            NoticeTexts.getRestartHint(notice.entries(), automaticAnswer).ifPresent(this::addText);
         }
         addSigner();
         if (automaticAnswer != null) {

@@ -189,7 +189,30 @@ public class NoticeDecisionServiceTest {
 
         messages = LogCapture.captureMessages(NoticeDecisionService.class, () -> receive(
                 new NodeNotice(List.of(), List.of(), List.of("s.onion:1"), List.of(), List.of())));
-        assertTrue(messages.get(0).endsWith("This does not pause trades."), messages.get(0));
+        assertTrue(messages.get(0).contains("This does not pause trades."), messages.get(0));
+    }
+
+    // The node selects its seed and Bitcoin nodes at the start
+    @Test
+    void theLogSaysThatAnAcceptedSeedOrBitcoinNodeNeedsARestart() {
+        NodeNotice seedNode = new NodeNotice(List.of(), List.of(), List.of("s.onion:1"), List.of(), List.of());
+        NodeNotice bitcoinNode = new NodeNotice(List.of(), List.of(), List.of(), List.of("b.onion:1"), List.of());
+        NodeNotice others = new NodeNotice(List.of("m.onion:1"), List.of("r.onion:1"), List.of(), List.of(), List.of("p"));
+
+        assertTrue(logOf(() -> receive(seedNode)).endsWith("first start after its acceptance."));
+        assertTrue(logOf(() -> decisionService.answer(decisionService.getEntries(NoticeType.NODE), true))
+                .endsWith("first start after its acceptance."));
+        assertTrue(logOf(() -> receive(bitcoinNode)).endsWith("first start after its acceptance."));
+        assertFalse(logOf(() -> receive(others)).contains("after its acceptance"));
+
+        decisionService.setArrivalChoice(ArrivalChoice.ACCEPT);
+        assertTrue(logOf(() -> receive(bitcoinNode)).endsWith("first start after its acceptance."));
+        decisionService.setArrivalChoice(ArrivalChoice.REJECT);
+        assertFalse(logOf(() -> receive(bitcoinNode)).contains("after its acceptance"));
+    }
+
+    private static String logOf(Runnable action) {
+        return String.join("\n", LogCapture.captureMessages(NoticeDecisionService.class, action));
     }
 
     // The automatic answer is not stored, so it changes with the choice

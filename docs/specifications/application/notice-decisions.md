@@ -84,6 +84,9 @@ which entries of the notices their node follows.
     An entry with an automatic answer waits for none. The desktop application informs about it once,
     after the questions, in a window which says that the application follows the notice or does not
     follow it because of the arrival choice, and which asks nothing.
+
+    The window of a node notice, also the one which only informs about an accepted notice, says that
+    a restart is needed for a seed node or Bitcoin node which it names. So does the log of rule 17.
 14. The window of a trade notice says only that accounts of traders were banned for trade violations,
     usually a chargeback or a scam attempt. It names neither the traders nor their accounts.
 15. A rejection, and the arrival choice to reject automatically, show that the support of the

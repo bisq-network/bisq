@@ -30,8 +30,11 @@ import java.util.Date;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
+
+import javax.annotation.Nullable;
 
 /**
  * The texts are fixed for each type of notice, as a notice carries no message of the signers.
@@ -60,6 +63,18 @@ class NoticeTexts {
                     .map(entry -> "- " + getNumberOfNodes(entry.getKey(), entry.getValue()))
                     .collect(Collectors.joining("\n")) + "\n\n" + Res.get("notice.node.effect");
         };
+    }
+
+    /**
+     * @param automaticAnswer whether the choice of the user has accepted or rejected the entries, or null if they wait
+     *                        for an answer
+     * @return empty if no restart is needed for the entries
+     */
+    static Optional<String> getRestartHint(List<NoticeEntry> entries, @Nullable Boolean automaticAnswer) {
+        if (entries.stream().noneMatch(NoticeEntry::isAvoidedOnlyAfterRestart) || Boolean.FALSE.equals(automaticAnswer)) {
+            return Optional.empty();
+        }
+        return Optional.of(Res.get(automaticAnswer == null ? "notice.node.restart" : "notice.node.restartAccepted"));
     }
 
     private static String getStop(NoticeEntry entry, boolean goesOn, boolean isInformation) {

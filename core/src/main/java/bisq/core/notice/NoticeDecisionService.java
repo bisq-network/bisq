@@ -212,6 +212,9 @@ public class NoticeDecisionService implements NoticePolicy {
         entries.stream()
                 .filter(currentEntries::contains)
                 .forEach(entry -> choices.getAnswerByEntry().put(entry.getKey(), accepted));
+        if (accepted && entries.stream().anyMatch(NoticeEntry::isAvoidedOnlyAfterRestart)) {
+            log.warn("The notice is accepted.{}", getRestartHint(entries));
+        }
         // The answer about a stop below a version ends the one about its earlier version
         dropAnswersOfWithdrawnEntries();
         onDecided();
@@ -357,11 +360,12 @@ public class NoticeDecisionService implements NoticePolicy {
         getNotices(this::getAutomaticallyAnsweredEntries).stream()
                 .filter(notice -> List.of(types).contains(notice.type()))
                 .forEach(notice -> log.warn("A {} notice of {}, signed with the key {}, was {} automatically, as " +
-                                "chosen in advance. Entries: {}.{}",
+                                "chosen in advance. Entries: {}.{}{}",
                         notice.type(), Instant.ofEpochMilli(notice.date()), notice.signer().getId(),
                         getArrivalChoice().orElseThrow() == ArrivalChoice.ACCEPT ? "accepted" : "rejected",
                         describeEntries(notice),
-                        describeStopsWhichGoOn(notice, "")));
+                        describeStopsWhichGoOn(notice, ""),
+                        getArrivalChoice().orElseThrow() == ArrivalChoice.ACCEPT ? getRestartHint(notice.entries()) : ""));
         getPendingNotices().stream()
                 .filter(notice -> List.of(types).contains(notice.type()))
                 .forEach(notice -> log.warn("A {} notice of {}, signed with the key {}, waits for an answer, in the " +
@@ -377,7 +381,13 @@ public class NoticeDecisionService implements NoticePolicy {
         String effect = pausedTrades.isEmpty() ? "This does not pause trades." :
                 pausedTrades.contains(TradeKind.OTHER) ? "New trades are paused until then." :
                         "New trades of these kinds are paused until then: " + pausedTrades + ".";
-        return effect + describeStopsWhichGoOn(notice, " until then");
+        return effect + describeStopsWhichGoOn(notice, " until then") + getRestartHint(notice.entries());
+    }
+
+    // A node without a user interface is restarted by its operator, who learns only from the log that it is needed
+    private static String getRestartHint(Collection<NoticeEntry> entries) {
+        return entries.stream().anyMatch(NoticeEntry::isAvoidedOnlyAfterRestart) ?
+                " A seed node or Bitcoin node is avoided from the first start after its acceptance." : "";
     }
 
     private String describeStopsWhichGoOn(PendingNotice notice, String until) {

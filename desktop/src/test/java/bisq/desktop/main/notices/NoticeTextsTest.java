@@ -33,6 +33,7 @@ import java.util.Arrays;
 import java.util.Date;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 import org.junit.jupiter.api.BeforeAll;
@@ -126,6 +127,19 @@ class NoticeTextsTest {
         assertFalse(description.contains(".onion"), description);
         assertTrue(description.contains(": 2"), description);
         assertTrue(description.split("\n").length >= 6, description);
+    }
+
+    @Test
+    void anAcceptedSeedOrBitcoinNodeNeedsARestart() {
+        for (NoticeEntry.Kind kind : NoticeEntry.Kind.values()) {
+            List<NoticeEntry> entries = List.of(new NoticeEntry(kind, "value"));
+            boolean needsRestart = kind == NoticeEntry.Kind.SEED_NODE || kind == NoticeEntry.Kind.BTC_NODE;
+            assertEquals(needsRestart ? Optional.of(Res.get("notice.node.restart")) : Optional.empty(),
+                    NoticeTexts.getRestartHint(entries, null), kind.name());
+            assertEquals(needsRestart ? Optional.of(Res.get("notice.node.restartAccepted")) : Optional.empty(),
+                    NoticeTexts.getRestartHint(entries, true), kind.name());
+            assertEquals(Optional.empty(), NoticeTexts.getRestartHint(entries, false), kind.name());
+        }
     }
 
     @Test
