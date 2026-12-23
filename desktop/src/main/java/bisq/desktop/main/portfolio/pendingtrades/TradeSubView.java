@@ -156,6 +156,7 @@ public abstract class TradeSubView extends HBox {
                 }
             };
             tradeStepView.setChatCallback(chatCallback);
+            tradeStepView.setReloadHandler(() -> createAndAddTradeStepView(viewClass));
             tradeStepView.activate();
         } catch (Exception e) {
             log.error("Creating viewClass {} caused an error {}", viewClass, e.getMessage());

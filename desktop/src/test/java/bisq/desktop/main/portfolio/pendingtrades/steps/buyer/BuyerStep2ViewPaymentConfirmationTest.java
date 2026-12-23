@@ -23,6 +23,7 @@ import bisq.desktop.main.portfolio.pendingtrades.PendingTradesViewModel;
 
 import bisq.core.locale.Res;
 import bisq.core.offer.Offer;
+import bisq.core.payment.payload.PaymentAccountPayload;
 import bisq.core.payment.payload.PaymentMethod;
 import bisq.core.trade.bisq_v1.TradeHold;
 import bisq.core.trade.model.bisq_v1.Trade;
@@ -42,6 +43,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
@@ -49,6 +51,8 @@ import org.mockito.MockedStatic;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -207,6 +211,45 @@ class BuyerStep2ViewPaymentConfirmationTest {
         when(trade.getHold()).thenReturn(Optional.empty());
         view.showPaymentPopupAfterHold();
         view.showPaymentPopupAfterHold();
+        verify(view).showPopup();
+    }
+
+    // The form of a view which was created before the account of the seller arrived has no payment details
+    @Test
+    void aViewWithoutTheAccountOfTheSellerIsReplacedWhenTheAccountIsScreened() throws Exception {
+        AtomicInteger reloads = new AtomicInteger();
+        view.setReloadHandler(reloads::incrementAndGet);
+        doNothing().when(view).showPopup();
+        when(trade.isDepositConfirmed()).thenReturn(true);
+        when(trade.getHold()).thenReturn(Optional.empty());
+        setField(view, "isPaymentPopupHeld", true);
+        setField(view, "isSellersAccountMissing", true);
+        when(dataModel.getSellersPaymentAccountPayload()).thenReturn(mock(PaymentAccountPayload.class));
+
+        view.onSellersAccountScreened();
+
+        // The new view asks the user to pay
+        assertEquals(1, reloads.get());
+        verify(view, never()).showPopup();
+    }
+
+    // Without this distinction, a new view would replace itself again and again
+    @ParameterizedTest
+    @CsvSource({"true, false", "false, true"})
+    void aViewWhichANewOneWouldNotChangeStays(boolean isMissingInTheView, boolean isAccountKnown) throws Exception {
+        AtomicInteger reloads = new AtomicInteger();
+        view.setReloadHandler(reloads::incrementAndGet);
+        doNothing().when(view).showPopup();
+        when(trade.isDepositConfirmed()).thenReturn(true);
+        when(trade.getHold()).thenReturn(Optional.empty());
+        setField(view, "isPaymentPopupHeld", true);
+        setField(view, "isSellersAccountMissing", isMissingInTheView);
+        when(dataModel.getSellersPaymentAccountPayload())
+                .thenReturn(isAccountKnown ? mock(PaymentAccountPayload.class) : null);
+
+        view.onSellersAccountScreened();
+
+        assertEquals(0, reloads.get());
         verify(view).showPopup();
     }
 

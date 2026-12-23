@@ -158,6 +158,8 @@ public class BuyerStep2View extends TradeStepView {
     private Subscription sellerAccountScreenedSubscription;
     private Timer timeoutTimer;
     private boolean isPaymentPopupHeld;
+    // Set by addContent, which runs in the super constructor. An initializer would reset it.
+    private boolean isSellersAccountMissing;
     @Nullable
     private PaymentPopup paymentPopup;
     private AutoTooltipButton fillBsqButton;
@@ -238,7 +240,7 @@ public class BuyerStep2View extends TradeStepView {
             sellerAccountScreenedSubscription = EasyBind.subscribe(
                     trade.getProcessModel().sellerPaymentAccountScreenedProperty(), screened -> {
                         if (Boolean.TRUE.equals(screened)) {
-                            showPaymentPopupAfterHold();
+                            onSellersAccountScreened();
                         }
                     });
         }
@@ -297,6 +299,7 @@ public class BuyerStep2View extends TradeStepView {
         PaymentAccountPayload paymentAccountPayload = getSellersPaymentAccountPayloadOfOffersRail();
         PaymentAccountPayload buyersPaymentAccountPayload = model.dataModel.getBuyersPaymentAccountPayload();
         String paymentMethodId = paymentAccountPayload != null ? paymentAccountPayload.getPaymentMethodId() : "";
+        isSellersAccountMissing = paymentAccountPayload == null;
 
         // consider special case where we might need to show buyer's (instead of seller's) payment method ID
         String paymentMethodIdToDisplay = buyersPaymentAccountPayload instanceof SepaAccountPayload
@@ -647,6 +650,18 @@ public class BuyerStep2View extends TradeStepView {
         if (isPaymentPopupHeld && isPaymentPromptAllowed()) {
             isPaymentPopupHeld = false;
             showPopup();
+        }
+    }
+
+    // The message with the account can arrive after the deposit is confirmed. The popup would then ask the user to pay
+    // next to a form which says that the details of the seller are missing.
+    @VisibleForTesting
+    void onSellersAccountScreened() {
+        if (isSellersAccountMissing && getSellersPaymentAccountPayloadOfOffersRail() != null) {
+            // The new view shows the popup
+            reload();
+        } else {
+            showPaymentPopupAfterHold();
         }
     }
 

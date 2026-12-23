@@ -72,6 +72,8 @@ import javafx.geometry.Insets;
 import org.fxmisc.easybind.EasyBind;
 import org.fxmisc.easybind.Subscription;
 
+import javax.annotation.Nullable;
+
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.value.ChangeListener;
 
@@ -110,6 +112,8 @@ public abstract class TradeStepView extends AnchorPane {
     private Popup acceptMediationResultPopup;
     private BootstrapListener bootstrapListener;
     private TradeSubView.ChatCallback chatCallback;
+    @Nullable
+    private Runnable reloadHandler;
     private final NewBestBlockListener newBestBlockListener;
     private ChangeListener<Boolean> pendingTradesInitializedListener;
 
@@ -448,6 +452,17 @@ public abstract class TradeStepView extends AnchorPane {
 
         tradeStepInfo.setFirstHalfOverWarnTextSupplier(this::getFirstHalfOverWarnText);
         tradeStepInfo.setPeriodOverWarnTextSupplier(this::getPeriodOverWarnText);
+    }
+
+    public void setReloadHandler(Runnable reloadHandler) {
+        this.reloadHandler = reloadHandler;
+    }
+
+    // Replaces this view by a new one, for data which the content shows and which was not there when it was added
+    protected void reload() {
+        if (reloadHandler != null) {
+            reloadHandler.run();
+        }
     }
 
     protected void hideTradeStepInfo() {
