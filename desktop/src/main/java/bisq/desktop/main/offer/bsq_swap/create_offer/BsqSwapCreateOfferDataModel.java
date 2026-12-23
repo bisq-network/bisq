@@ -22,11 +22,14 @@ see <http://www.gnu.org/licenses/>.
 package bisq.desktop.main.offer.bsq_swap.create_offer;
 
 import bisq.desktop.main.offer.bsq_swap.BsqSwapOfferDataModel;
+import bisq.desktop.util.GUIUtil;
 
 import bisq.core.locale.TradeCurrency;
 import bisq.core.offer.Offer;
 import bisq.core.offer.OfferDirection;
 import bisq.core.offer.OfferUtil;
+import bisq.core.offer.OpenOfferManager;
+import bisq.core.offer.TradeKind;
 import bisq.core.offer.bsq_swap.BsqSwapOfferModel;
 import bisq.core.offer.bsq_swap.BsqSwapOfferPayload;
 import bisq.core.offer.bsq_swap.OpenBsqSwapOfferService;
@@ -62,6 +65,7 @@ import static java.util.Comparator.comparing;
 @Slf4j
 class BsqSwapCreateOfferDataModel extends BsqSwapOfferDataModel {
     private final OpenBsqSwapOfferService openBsqSwapOfferService;
+    private final OpenOfferManager openOfferManager;
     Offer offer;
     private SetChangeListener<PaymentAccount> paymentAccountsChangeListener;
     @Getter
@@ -77,6 +81,7 @@ class BsqSwapCreateOfferDataModel extends BsqSwapOfferDataModel {
     @Inject
     BsqSwapCreateOfferDataModel(BsqSwapOfferModel bsqSwapOfferModel,
                                 OpenBsqSwapOfferService openBsqSwapOfferService,
+                                OpenOfferManager openOfferManager,
                                 User user,
                                 P2PService p2PService,
                                 @Named(FormattingUtils.BTC_FORMATTER_KEY) CoinFormatter btcFormatter) {
@@ -86,6 +91,7 @@ class BsqSwapCreateOfferDataModel extends BsqSwapOfferDataModel {
                 btcFormatter);
 
         this.openBsqSwapOfferService = openBsqSwapOfferService;
+        this.openOfferManager = openOfferManager;
 
         setOfferId(OfferUtil.getRandomOfferId());
     }
@@ -101,6 +107,11 @@ class BsqSwapCreateOfferDataModel extends BsqSwapOfferDataModel {
         fillPaymentAccounts();
         applyPaymentAccount();
         applyTradeCurrency();
+    }
+
+    @Override
+    public boolean canPlaceOrTakeOffer() {
+        return super.canPlaceOrTakeOffer() && GUIUtil.canStartNewTradeOrShowPopup(openOfferManager, TradeKind.BSQ_SWAP);
     }
 
     protected void requestNewOffer(Consumer<Offer> resultHandler, Consumer<String> errorHandler) {

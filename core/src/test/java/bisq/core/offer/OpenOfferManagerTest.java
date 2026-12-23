@@ -694,6 +694,22 @@ public class OpenOfferManagerTest {
         verify(createOfferService).getReservedFundsForOffer(any(), any(), anyDouble(), anyDouble());
     }
 
+    @Test
+    public void testTheReasonOfAStopDependsOnTheKindOfTrade() {
+        Res.setup();
+        OpenOfferManager manager = newManagerForPublishing(mock(OfferBookService.class));
+        assertEquals(Optional.empty(), manager.getNewTradeStopReason(TradeKind.BSQ_SWAP));
+
+        when(filterPolicyService.isBsqSwapDisabled()).thenReturn(true);
+        assertEquals(Optional.of(Res.get("offerbook.warning.bsqSwapsStopped")),
+                manager.getNewTradeStopReason(TradeKind.BSQ_SWAP));
+        assertEquals(Optional.empty(), manager.getNewTradeStopReason(TradeKind.OTHER));
+
+        when(filterPolicyService.requireUpdateToNewVersionForTrading()).thenReturn(true);
+        assertEquals(Optional.of(Res.get("popup.warning.mandatoryUpdate.trading")),
+                manager.getNewTradeStopReason(TradeKind.OTHER));
+    }
+
     // The first step of the trade would fail, so the taker gets an answer at once
     @Test
     public void testAStoppedMakerAnswersThatItStartsNoNewTrades() {

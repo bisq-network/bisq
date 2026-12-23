@@ -25,11 +25,13 @@ import bisq.core.api.CoreApi;
 import bisq.core.btc.setup.WalletsSetup;
 import bisq.core.btc.wallet.BsqWalletService;
 import bisq.core.dao.state.DaoStateService;
+import bisq.core.locale.Res;
 import bisq.core.locale.TradeCurrency;
 import bisq.core.offer.Offer;
 import bisq.core.offer.OfferDirection;
 import bisq.core.offer.OfferFilterService;
 import bisq.core.offer.OpenOfferManager;
+import bisq.core.offer.TradeKind;
 import bisq.core.payment.payload.PaymentMethod;
 import bisq.core.provider.price.PriceFeedService;
 import bisq.core.trade.ClosedTradableManager;
@@ -50,6 +52,7 @@ import javax.inject.Named;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 
+import java.util.Optional;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
@@ -112,6 +115,22 @@ public class BsqOfferBookViewModel extends OfferBookViewModel {
             boolean notMyOfferOrShowMyOffersActivated = !isMyOffer(offerBookListItem.getOffer()) || preferences.isShowOwnOffersInOfferBook();
             return directionResult && currencyResult && paymentMethodResult && notMyOfferOrShowMyOffersActivated;
         };
+    }
+
+    // As OfferView selects the view for the new offer
+    @Override
+    boolean isBsqSwapOfferToCreate() {
+        return selectedPaymentMethod.isBsqSwap() || isShowAllEntry(selectedPaymentMethod.getId());
+    }
+
+    // The view for a BSQ swap offer, in which the user could change to an account of another payment method, stays closed
+    @Override
+    Optional<String> getNewTradeStopReason() {
+        boolean isOtherOfferPossible = openOfferManager.getNewTradeStopReason(TradeKind.OTHER).isEmpty();
+        return super.getNewTradeStopReason()
+                .map(reason -> isOtherOfferPossible ?
+                        reason + "\n\n" + Res.get("offerbook.bsq.useOtherPaymentMethod") :
+                        reason);
     }
 
     // Offers of others with a price far from the average BSQ price of 90 days are hidden. Without an average, as on a

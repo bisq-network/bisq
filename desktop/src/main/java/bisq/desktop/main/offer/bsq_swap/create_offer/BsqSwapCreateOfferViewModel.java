@@ -208,6 +208,8 @@ class BsqSwapCreateOfferViewModel extends BsqSwapOfferViewModel<BsqSwapCreateOff
 
     void onPlaceOffer() {
         errorMessage.set(null);
+        // The offer is the same for each attempt, and its listener is not called if the same error is set again
+        dataModel.offer.setErrorMessage(null);
         createOfferRequested = true;
 
         if (timeoutTimer == null) {

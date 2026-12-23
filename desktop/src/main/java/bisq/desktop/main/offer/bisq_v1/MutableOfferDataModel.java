@@ -801,7 +801,8 @@ public abstract class MutableOfferDataModel extends OfferDataModel implements Bs
 
     boolean canPlaceOffer() {
         return GUIUtil.isBootstrappedOrShowPopup(p2PService) &&
-                GUIUtil.canCreateOrTakeOfferOrShowPopup(user, navigation, tradeCurrency);
+                GUIUtil.canCreateOrTakeOfferOrShowPopup(user, navigation, tradeCurrency) &&
+                GUIUtil.canStartNewTradeOrShowPopup(openOfferManager, getTradeKind());
     }
 
     boolean isNewTradeStopped() {
