@@ -14,8 +14,8 @@ limits for the number of items in a response.
   `p2pDataStorageMaxSize`. The append-only payloads get 25% of it, the protected storage entries
   75%.
 - The limit applies to the items of the priority LOW. These are all items but the account age
-  witnesses and signed witnesses (MID) and the filters, alerts and dispute agents (HIGH). Items of
-  the priorities MID and HIGH do not count for the limit.
+  witnesses and signed witnesses (MID) and the filters, alerts, signed notices and dispute agents
+  (HIGH). Items of the priorities MID and HIGH do not count for the limit.
 - The LOW items are added in the order of the storage while their total size stays within the
   limit. The first item that exceeds the limit and all items after it are left out, and the response
   is marked as truncated. The requester then repeats its request with the hashes of the items that it
@@ -72,12 +72,12 @@ truncated response. Only a response which no requester of this version reads is 
 
 - Items of the priorities MID and HIGH do not count for the limit, and any peer can add large ones
   to the storage: an entry of a payload type with the priority HIGH, as only the nodes that use a
-  filter, an alert or a dispute agent check its privileged signature, and a signed witness, as the
-  storage checks neither its signature nor the size of its key fields. The cut to the largest
-  message keeps such a response readable, but the items use up responses and requests, and the
-  witnesses of the last response of a requester, which is not marked as truncated, are not applied
-  if witnesses were applied before. A size limit that counts all items, as the inventory of Bisq 2
-  has, and size limits for the fields of a signed witness would remove the cause.
+  filter, an alert, a signed notice or a dispute agent check its privileged signature, and a signed
+  witness, as the storage checks neither its signature nor the size of its key fields. The cut to
+  the largest message keeps such a response readable, but the items use up responses and requests,
+  and the witnesses of the last response of a requester, which is not marked as truncated, are not
+  applied if witnesses were applied before. A size limit that counts all items, as the inventory of
+  Bisq 2 has, and size limits for the fields of a signed witness would remove the cause.
 - The storage has no size limit of its own for an item. A single message above 200 kB is dropped,
   and the same limit applies to the serialized message when it arrives in a bundle. An entry of a
   `GetDataResponse` has no such per-item check.

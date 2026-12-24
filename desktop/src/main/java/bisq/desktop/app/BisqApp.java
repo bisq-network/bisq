@@ -22,6 +22,7 @@ import bisq.desktop.common.view.View;
 import bisq.desktop.common.view.ViewLoader;
 import bisq.desktop.main.MainView;
 import bisq.desktop.main.debug.DebugView;
+import bisq.desktop.main.notices.NoticeSignerWindow;
 import bisq.desktop.main.overlays.popups.Popup;
 import bisq.desktop.main.overlays.windows.BsqEmptyWalletWindow;
 import bisq.desktop.main.overlays.windows.BtcEmptyWalletWindow;
@@ -333,6 +334,8 @@ public class BisqApp extends Application implements UncaughtExceptionHandler {
                     injector.getInstance(SendAlertMessageWindow.class).show();
                 } else if (Utilities.isAltOrCtrlPressed(KeyCode.F, keyEvent)) {
                     injector.getInstance(FilterWindow.class).show();
+                } else if (Utilities.isAltOrCtrlPressed(KeyCode.P, keyEvent)) {
+                    injector.getInstance(NoticeSignerWindow.class).show();
                 } else if (Utilities.isAltOrCtrlPressed(KeyCode.H, keyEvent)) {
                     log.warn("We re-published all proposalPayloads and blindVotePayloads to the P2P network.");
                     injector.getInstance(MissingDataRequestService.class).reRepublishAllGovernanceData();

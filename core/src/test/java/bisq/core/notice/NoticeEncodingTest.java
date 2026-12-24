@@ -19,9 +19,14 @@ package bisq.core.notice;
 
 import bisq.core.filter.PaymentAccountFilter;
 
+import bisq.network.p2p.storage.P2PDataStorage;
+
+import bisq.common.crypto.Sig;
 import bisq.common.encoding.canonical.CanonicalEncoder;
 import bisq.common.encoding.canonical.CanonicalSchema;
 import bisq.common.util.Hex;
+
+import java.security.PublicKey;
 
 import java.nio.charset.StandardCharsets;
 
@@ -31,6 +36,7 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -49,6 +55,7 @@ import static bisq.core.notice.NoticeFixtures.signerKey;
 import static bisq.core.notice.NoticeFixtures.toSigner;
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -252,6 +259,42 @@ public class NoticeEncodingTest {
                     () -> new Notice(schemaVersion, "BTC_MAINNET", DATE, TRADE_NOTICE));
         }
     }
+
+    // The nodes of a later version need the notice, so this version stores and relays the entry as it is
+    @Test
+    void relaysANoticeWhichItCannotReadUnchanged() throws Exception {
+        protobuf.Notice proto = notice(TRADE_NOTICE, DATE).toProtoMessage();
+        for (byte[] noticeBytes : List.of(proto.toBuilder().setSchemaVersion(2).build().toByteArray(),
+                proto.toBuilder().setUnknownFields(UNKNOWN_FIELD).build().toByteArray())) {
+            SignedNotice signedNotice = signBytes(noticeBytes, signerKey(NoticeType.TRADE));
+            byte[] payloadBytes = new NoticePayload(signedNotice, Sig.generateKeyPair().getPublic())
+                    .toProtoMessage()
+                    .toByteArray();
+
+            NoticePayload relayed = NoticePayload.fromProto(protobuf.StoragePayload.parseFrom(payloadBytes)
+                    .getNoticePayload());
+
+            assertThrows(IllegalArgumentException.class, relayed.getSignedNotice()::getNotice);
+            assertArrayEquals(payloadBytes, relayed.toProtoMessage().toByteArray());
+            assertArrayEquals(payloadBytes, relayed.encodeCanonical());
+        }
+    }
+
+    // So a copy with other bytes is another entry in the P2P network and cannot take the place of the original
+    @Test
+    void theStorageKeyCoversTheNoticeBytes() {
+        SignedNotice signedNotice = sign(notice(TRADE_NOTICE, DATE), signerKey(NoticeType.TRADE));
+        byte[] otherBytes = notice(TRADE_NOTICE, DATE).toProtoMessage().toBuilder()
+                .setUnknownFields(UNKNOWN_FIELD)
+                .build()
+                .toByteArray();
+        PublicKey owner = Sig.generateKeyPair().getPublic();
+
+        assertFalse(Arrays.equals(P2PDataStorage.get32ByteHash(new NoticePayload(signedNotice, owner)),
+                P2PDataStorage.get32ByteHash(new NoticePayload(new SignedNotice(otherBytes,
+                        signedNotice.getSignature()), owner))));
+    }
+
 
     ///////////////////////////////////////////////////////////////////////////////////////////
     // Helpers
