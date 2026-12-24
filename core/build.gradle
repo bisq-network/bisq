@@ -58,6 +58,8 @@ dependencies {
     testAnnotationProcessor libs.lombok
     testCompileOnly libs.lombok
     testImplementation libs.natpryce.make.it.easy
+    // Signs notices with PGP keys, as the signers do with GnuPG
+    testImplementation libs.bouncycastle.bcpg.jdk18on
 
     integrationTestAnnotationProcessor libs.lombok
     integrationTestCompileOnly libs.lombok

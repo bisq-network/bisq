@@ -84,7 +84,7 @@ A typical class (`NodeAddress`):
 - **Repeated strings.** Empty elements are kept. Keep a parity test with an empty element.
 - **Blind-vote plaintexts.** `VoteWithProposalTxIdList` and `MeritList` are encrypted and later parsed with protobuf. Their canonical bytes must stay identical to protobuf; the switches `verifyBlindVoteEncryptedVotesSerialization` and `verifyBlindVoteEncryptedMeritListSerialization` compare them on live data.
 - **Builders.** A shared base builder method must return a new builder on every call, as `Proposal.getBaseProposalSchemaBuilder()` does.
-- **Decoding is out of scope.** Canonical bytes are produced from Bisq model objects only, never from parsed protobuf messages that may carry unknown fields.
+- **Decoding is out of scope.** Canonical bytes are produced from Bisq model objects only, never from parsed protobuf messages that may carry unknown fields. To accept only canonical bytes from the network, read them into the model, encode the model and compare the result with the bytes, as `Notice.fromBytes` does (see the design document).
 
 ## Testing
 

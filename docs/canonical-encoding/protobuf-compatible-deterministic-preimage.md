@@ -51,6 +51,14 @@ separate canonical-validation problem, including duplicate fields, unknown field
 varints, and merge behavior. That problem should be designed separately only if a concrete Bisq
 requirement appears.
 
+Signed notices must accept only canonical bytes, and they need no decoder for it. `Notice.fromBytes`
+reads the bytes with protobuf into the model, encodes the model with the schema of its schema version
+and accepts the bytes only if they equal the result. Protobuf reads duplicate, unknown and reordered
+fields, non-minimal varints and written defaults without an error, but the model does not keep them,
+so the encoding differs and the bytes are refused. The check holds if the model keeps every value
+which the schema encodes and if encoding the model read from canonical bytes gives these bytes;
+`NoticeEncodingTest` tests both.
+
 ## Concept
 
 The canonical encoder has two parts:

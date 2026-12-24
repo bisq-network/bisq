@@ -701,6 +701,7 @@ message PrivateNotificationPayload {
     bytes sig_public_key_bytes = 3;
 }
 
+// Signed in filters and in trade notices of schema version 1, so its fields never change
 message PaymentAccountFilter {
     string payment_method_id = 1;
     string get_method_name = 2;
@@ -796,6 +797,51 @@ message Filter {
     repeated string addedSeedNodes = 38;
     string uid = 39;
     bool disable_bsq_swap = 40;
+}
+
+message SignedNotice {
+    // The canonical encoding of a Notice in its schema version. A node reads the values, encodes them again and accepts
+    // the notice only if the result is these bytes, so that nothing but the values which it checks can be in them.
+    bytes notice_bytes = 1;
+    // One binary PGP signature packet of a key which can sign notices of this type. Nodes find the key with the
+    // signature.
+    bytes signature = 2;
+}
+
+// Never change the number or the type of a field of Notice or of the messages in it. A field which a version adds
+// belongs to a new schema version, and later versions keep reading the earlier schema versions.
+message Notice {
+    int32 schema_version = 1; // 1 is the only schema version
+    string network = 2; // name of BaseCurrencyNetwork enum
+    int64 date = 3;
+    oneof content {
+        SoftwareNotice software_notice = 4;
+        TradeNotice trade_notice = 5;
+        NodeNotice node_notice = 6;
+    }
+}
+
+message SoftwareNotice {
+    string disable_trade_below_version = 1;
+    string disable_dao_below_version = 2;
+    bool disable_dao = 3;
+    bool disable_bsq_swap = 4;
+    bool disable_api = 5;
+    bool disable_auto_conf = 6;
+}
+
+message TradeNotice {
+    repeated string node_addresses_banned_from_trading = 1;
+    repeated PaymentAccountFilter banned_payment_accounts = 2; // Hashed values only
+}
+
+// All entries are nodes to avoid
+message NodeNotice {
+    repeated string mediators = 1;
+    repeated string refund_agents = 2;
+    repeated string seed_nodes = 3;
+    repeated string btc_nodes = 4;
+    repeated string price_relay_nodes = 5;
 }
 
 /* Deprecated. Java class removed in 1.10.3; kept to reserve the old wire format. */
