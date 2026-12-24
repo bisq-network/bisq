@@ -98,6 +98,34 @@ public class PriceFeedServiceTest {
         verify(nodeAddressProvider, never()).selectNextProviderBaseUrl();
     }
 
+    // Also if the banned node still answers
+    @Test
+    public void theNextRequestUsesTheNodeWhichABanHasSelected() {
+        String otherUrl = "http://localhost:8079/";
+        priceFeedService.startRequestingPrices();
+        verify(httpClient, never()).setBaseUrl(otherUrl);
+
+        when(nodeAddressProvider.getBaseUrl()).thenReturn(otherUrl);
+        priceFeedService.startRequestingPrices();
+
+        verify(httpClient).setBaseUrl(otherUrl);
+        verify(nodeAddressProvider, never()).selectNextProviderBaseUrl();
+    }
+
+    // Otherwise its failure would be taken for one of an earlier request and start no retry
+    @Test
+    public void aPendingRequestKeepsItsProvider() {
+        String otherUrl = "http://localhost:8079/";
+        when(nodeAddressProvider.getBaseUrl()).thenReturn(otherUrl);
+        when(httpClient.hasPendingRequest()).thenReturn(true);
+        priceFeedService.startRequestingPrices();
+        verify(httpClient, never()).setBaseUrl(otherUrl);
+
+        when(httpClient.hasPendingRequest()).thenReturn(false);
+        priceFeedService.startRequestingPrices();
+        verify(httpClient).setBaseUrl(otherUrl);
+    }
+
     // After the shutdown the price feed must not start a request, whoever asks for it. No request is started
     // before the shutdown either, as PriceRequest.shutDown would stop the executor that all tests share.
     @Test

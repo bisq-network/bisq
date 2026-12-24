@@ -38,6 +38,28 @@ data directory if there is no active filter. Older versions continue to apply th
   are listed in the code, and only a release removes one of them.
 * `disableMempoolValidation`: only the local option `--bypassMempoolValidation` turns the check of trade fee
   transactions with a block explorer off, see [take-offer-preconditions.md](specifications/offer/take-offer-preconditions.md).
+* `delayedPayoutPaymentAccounts`: the seller's application no longer delays the release of the bitcoin for buyers
+  whose account is on this list.
+* `bannedAutoConfExplorers`: which block explorers the auto-confirmation of XMR trades does not use is decided by
+  a release, so these bans come from the deny-list only. If an explorer misbehaves, the filter can still turn
+  auto-confirm off (`disableAutoConf`) until a release bans the explorer.
+* `addedSeedNodes` and `addedBtcNodes`: the node connects only to the seed nodes and Bitcoin nodes of the release
+  and to the ones the user configured. Older versions wrote these nodes to the options `filterProvidedSeedNodes`
+  and `filterProvidedBtcNodes` and used them after the next start. This version removes both options at every
+  start.
+
+A filter is empty for older versions only without the legacy fields which the window copies (see above). The window
+copies none if the node has no active filter and its data directory has published none. Both ways to get there start
+with empty fields, and the window takes payment accounts as plain account data only, not as hashes: the account bans
+of the filter end unless their plain account data is entered again. So first note the values which are to stay, and
+take the hashed account bans over into the deny-list, where they apply from the release which carries them (see
+"Adding a payment account ban to the deny-list"). Then the key holder whose data directory published the active
+filter removes it with "Remove filter", which also deletes the plain account data stored there, enters the values
+which are to stay and publishes at once: no filter applies in between, and a node which starts then warns its user
+(see below). Or a key holder publishes from a new data directory which runs with `--ignoreNetworkFilter=true`.
+
+Do not end the filter by removing it without a new one. A mainnet node of this version which receives no filter
+warns its user at every start that this is unexpected.
 
 Only one active network filter is used. `FilterManager` accepts signed filters from trusted developer keys, rejects signatures that do not verify, rejects filters too far in the future, and prefers the newest valid filter by creation date, whichever trusted key signed it.
 
@@ -46,8 +68,6 @@ Some filter node settings are persisted into the local options file because they
 * `bannedSeedNodes`
 * `bannedBtcNodes`
 * `bannedPriceRelayNodes`
-* `filterProvidedSeedNodes`
-* `filterProvidedBtcNodes`
 
 Those persisted values are filter state, not user preferences. `FilterManager` clears them from the local options file when `--ignoreNetworkFilter=true` is set so stale signed-filter state cannot affect later startup. Explicitly configured `bannedSeedNodes` and `bannedBtcNodes` values that are present in the runtime config are still honored by the seed and Bitcoin node startup providers.
 
@@ -92,7 +112,7 @@ Startup policy is split by timing:
 * Price relay nodes are initialized before live filter updates. `PriceFeedNodeAddressProvider` applies the static deny-list and persisted signed-filter price-relay bans, then `FilterManager` can update runtime price relay bans after a valid network filter arrives.
 * P2P network peer bans use the `BanFilter` predicate registered by `FilterManager`, which includes static deny-list network-peer bans and active signed-filter network-peer bans.
 
-When `--ignoreNetworkFilter=true` is set, live network filters are not loaded and filter-provided seed or Bitcoin nodes are ignored. Static deny-list bans (including deny-list seed, Bitcoin, and price-relay nodes) remain in effect; use `--ignoreDenyList=true` to skip the static resource instead. Runtime `bannedSeedNodes` and `bannedBtcNodes` options still apply as local operator bans. Manual user options such as custom seed nodes or custom Bitcoin nodes are not part of signed-filter state and are not disabled by that flag.
+When `--ignoreNetworkFilter=true` is set, live network filters are not loaded. Static deny-list bans (including deny-list seed, Bitcoin, and price-relay nodes) remain in effect; use `--ignoreDenyList=true` to skip the static resource instead. Runtime `bannedSeedNodes` and `bannedBtcNodes` options still apply as local operator bans. Manual user options such as custom seed nodes or custom Bitcoin nodes are not part of signed-filter state and are not disabled by that flag.
 
 ## Payment account filters
 
@@ -117,7 +137,7 @@ getMethodName
 canonicalized value
 ```
 
-Only the account value is canonicalized by trimming and lowercasing. The payment method id and getter name remain part of the hash domain exactly as supplied.
+Only the account value is canonicalized by trimming and lowercasing. The payment method id and getter name remain part of the hash domain exactly as supplied. An account whose getter returns an empty value matches no entry.
 
 The filter window stores plaintext preimages only in local `UserPayload` fields so developers can edit filters later. Those preimages are not included in the signed network `Filter`; the network filter receives only hash values. Plaintext filter values remain supported by the matcher only as transitional compatibility for already-published filters.
 

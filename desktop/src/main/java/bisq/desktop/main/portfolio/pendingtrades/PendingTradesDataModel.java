@@ -32,7 +32,6 @@ import bisq.core.account.witness.AccountAgeWitnessService;
 import bisq.core.btc.setup.WalletsSetup;
 import bisq.core.btc.wallet.BtcWalletService;
 import bisq.core.dao.DaoFacade;
-import bisq.core.filter.FilterPolicyService;
 import bisq.core.locale.Res;
 import bisq.core.offer.Offer;
 import bisq.core.offer.OfferDirection;
@@ -63,7 +62,6 @@ import bisq.core.util.coin.CoinFormatter;
 
 import bisq.network.p2p.P2PService;
 
-import bisq.common.app.DevEnv;
 import bisq.common.crypto.PubKeyRing;
 import bisq.common.handlers.ErrorMessageHandler;
 import bisq.common.UserThread;
@@ -92,7 +90,6 @@ import org.bouncycastle.crypto.params.KeyParameter;
 
 import java.util.Date;
 import java.util.Objects;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
@@ -118,7 +115,6 @@ public class PendingTradesDataModel extends ActivatableDataModel {
     public final WalletPasswordWindow walletPasswordWindow;
     private final NotificationCenter notificationCenter;
     private final OfferUtil offerUtil;
-    private final FilterPolicyService filterPolicyService;
     private final CoinFormatter btcFormatter;
 
     final ObservableList<PendingTradesListItem> list = FXCollections.observableArrayList();
@@ -157,7 +153,6 @@ public class PendingTradesDataModel extends ActivatableDataModel {
                                   WalletPasswordWindow walletPasswordWindow,
                                   NotificationCenter notificationCenter,
                                   OfferUtil offerUtil,
-                                  FilterPolicyService filterPolicyService,
                                   @Named(FormattingUtils.BTC_FORMATTER_KEY) CoinFormatter formatter) {
         this.tradeManager = tradeManager;
         this.btcWalletService = btcWalletService;
@@ -174,7 +169,6 @@ public class PendingTradesDataModel extends ActivatableDataModel {
         this.walletPasswordWindow = walletPasswordWindow;
         this.notificationCenter = notificationCenter;
         this.offerUtil = offerUtil;
-        this.filterPolicyService = filterPolicyService;
         this.btcFormatter = formatter;
 
         tradesListChangeListener = change -> onListChanged();
@@ -750,14 +744,6 @@ public class PendingTradesDataModel extends ActivatableDataModel {
                 });
     }
 
-    public boolean requiresPayoutDelay() {
-        return filterPolicyService.isDelayedPayoutPaymentAccount(Objects.requireNonNull(getTrade()).getProcessModel().getTradePeer().getPaymentAccountPayload());
-    }
-
-    public boolean requiredPayoutDelayHasPassed() {
-        return getSellerConfirmedPaymentReceiptDate() > 0 && new Date().after(getDelayedPayoutDate());
-    }
-
     public void setSellerConfirmedPaymentReceiptDate(Trade expectedTrade) {
         // Record the receipt date only for the trade the user confirmed, see onFiatPaymentReceived.
         if (getTrade() != expectedTrade) {
@@ -771,14 +757,5 @@ public class PendingTradesDataModel extends ActivatableDataModel {
 
     public long getSellerConfirmedPaymentReceiptDate() {
         return Objects.requireNonNull(getTrade()).getSellerConfirmedPaymentReceiptDate();
-    }
-
-    public Date getDelayedPayoutDate() {
-        return new Date(getSellerConfirmedPaymentReceiptDate() + getPayoutDelay());
-    }
-
-    private long getPayoutDelay() {
-        return DevEnv.isDevMode() ? TimeUnit.SECONDS.toMillis(10) :
-                TimeUnit.DAYS.toMillis(14);
     }
 }

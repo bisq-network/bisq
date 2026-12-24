@@ -9,16 +9,16 @@ import static org.hamcrest.Matchers.equalTo;
 
 public class BtcNodeTest {
     @Test
-    void hardcodedAndFilterProvidedNodeShouldBeEqual() {
-        var aliceHardcodedBtcNode = new BtcNodes.BtcNode(null,
+    void theOperatorShouldNotMatterForEquality() {
+        var aliceNode = new BtcNodes.BtcNode(null,
                 "alice_btc_node.onion", null,
                 BtcNodes.BtcNode.DEFAULT_PORT, "@Alice");
 
-        var aliceNodeFromFilter = new BtcNodes.BtcNode(null,
+        var sameNodeOfOtherOperator = new BtcNodes.BtcNode(null,
                 "alice_btc_node.onion", null,
-                BtcNodes.BtcNode.DEFAULT_PORT, "Provided by filter");
+                BtcNodes.BtcNode.DEFAULT_PORT, "@Bob");
 
-        assertThat(aliceHardcodedBtcNode, equalTo(aliceNodeFromFilter));
+        assertThat(aliceNode, equalTo(sameNodeOfOtherOperator));
     }
 
     @ParameterizedTest

@@ -76,7 +76,7 @@ public class DenyListBlocksCreateOfferTest extends DockerMethodTest {
 
     private void assertPolicyFailure(StatusRuntimeException exception, String expectedPolicyTerm) {
         String message = exception.getMessage().toLowerCase(Locale.ROOT);
-        assertTrue(message.contains(expectedPolicyTerm) && message.contains("blocked"),
+        assertTrue(message.contains(expectedPolicyTerm) && message.contains("banned"),
                 "expected deny-list policy failure mentioning " + expectedPolicyTerm + ", got: " + exception.getMessage());
     }
 }

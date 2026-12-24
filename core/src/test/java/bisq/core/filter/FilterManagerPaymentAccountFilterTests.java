@@ -83,16 +83,6 @@ public class FilterManagerPaymentAccountFilterTests {
     }
 
     @Test
-    void delayedPayoutPaymentAccountsUseHashedMatcher() {
-        PerfectMoneyAccountPayload payload = perfectMoneyPayload("Account-123");
-        String hash = PaymentAccountFilterMatcher.hashValue(PAYMENT_METHOD_ID, GET_METHOD_NAME, "account-123");
-        filterManager.filterProperty().set(filter(Collections.emptyList(),
-                List.of(new PaymentAccountFilter(PAYMENT_METHOD_ID, GET_METHOD_NAME, hash))));
-
-        assertTrue(filterManager.isDelayedPayoutPaymentAccount(payload));
-    }
-
-    @Test
     void hashedMatcherDoesNotMatchWrongValue() {
         PerfectMoneyAccountPayload payload = perfectMoneyPayload("Account-123");
         String hash = PaymentAccountFilterMatcher.hashValue(PAYMENT_METHOD_ID, GET_METHOD_NAME, "other-account");

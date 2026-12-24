@@ -53,6 +53,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -176,6 +177,68 @@ public class FilterManagerInitializationTests {
         assertFalse(configContent.contains("bannedSeedNodes"));
         assertFalse(configContent.contains("filterProvidedSeedNodes"));
         assertFalse(configContent.contains("bannedPriceRelayNodes"));
+        assertTrue(configContent.contains("otherOption=keep"));
+    }
+
+    // The node does not read the options of older versions, so a config file which it cannot change does not stop
+    // its start
+    @Test
+    void startsIfTheOptionsOfOlderVersionsCannotBeRemoved(@TempDir Path tmpDir) throws IOException {
+        P2PService p2PService = mock(P2PService.class);
+        Config config = mock(Config.class);
+        Path configFilePath = tmpDir.resolve("configFile");
+        Files.createDirectory(configFilePath);
+        doReturn(configFilePath.toFile()).when(config).getConfigFile();
+        var filterManager = new FilterManager(
+                p2PService,
+                mock(KeyRing.class),
+                mock(User.class),
+                DenyList.empty(),
+                config,
+                mock(PriceFeedNodeAddressProvider.class),
+                mock(BanFilter.class),
+                mock(PriceFeedService.class),
+                false,
+                true
+        );
+        P2PDataStorage p2pDataStorage = mock(P2PDataStorage.class);
+        doReturn(new HashMap<>()).when(p2pDataStorage).getMap();
+        doReturn(p2pDataStorage).when(p2PService).getP2PDataStorage();
+
+        filterManager.onAllServicesInitialized();
+
+        verify(p2PService).addHashSetChangedListener(any());
+    }
+
+    // Usually the node has received the data before the services start, so it does not call the listener any more
+    @Test
+    void clearsPersistedBansWhenInitialDataWasAlreadyReceived(@TempDir Path tmpDir) throws IOException {
+        P2PService p2PService = mock(P2PService.class);
+        Config config = mock(Config.class);
+        Path configFilePath = tmpDir.resolve("configFile");
+        Files.writeString(configFilePath, "bannedSeedNodes=filter-seed.onion:8000\notherOption=keep\n");
+        doReturn(configFilePath.toFile()).when(config).getConfigFile();
+        var filterManager = new FilterManager(
+                p2PService,
+                mock(KeyRing.class),
+                mock(User.class),
+                DenyList.empty(),
+                config,
+                mock(PriceFeedNodeAddressProvider.class),
+                mock(BanFilter.class),
+                mock(PriceFeedService.class),
+                false,
+                true
+        );
+        P2PDataStorage p2pDataStorage = mock(P2PDataStorage.class);
+        doReturn(new HashMap<>()).when(p2pDataStorage).getMap();
+        doReturn(p2pDataStorage).when(p2PService).getP2PDataStorage();
+        doReturn(true).when(p2PService).isInitialDataReceived();
+
+        filterManager.onAllServicesInitialized();
+
+        String configContent = Files.readString(configFilePath);
+        assertFalse(configContent.contains("bannedSeedNodes"));
         assertTrue(configContent.contains("otherOption=keep"));
     }
 }

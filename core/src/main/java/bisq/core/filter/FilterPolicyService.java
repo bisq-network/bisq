@@ -71,8 +71,7 @@ public class FilterPolicyService {
     }
 
     public boolean isAutoConfExplorerBanned(String address) {
-        return denyList.getBannedAutoConfExplorers().contains(address) ||
-                filterManager.isAutoConfExplorerBanned(address);
+        return denyList.getBannedAutoConfExplorers().contains(address);
     }
 
     public boolean isWitnessSignerPubKeyBanned(String witnessSignerPubKeyAsHex) {
@@ -85,10 +84,6 @@ public class FilterPolicyService {
                 (denyList.getBannedPaymentAccounts().stream()
                         .anyMatch(bannedAccount -> PaymentAccountFilterMatcher.matches(paymentAccountPayload, bannedAccount)) ||
                         filterManager.arePeersPaymentAccountDataBanned(paymentAccountPayload));
-    }
-
-    public boolean isDelayedPayoutPaymentAccount(PaymentAccountPayload paymentAccountPayload) {
-        return filterManager.isDelayedPayoutPaymentAccount(paymentAccountPayload);
     }
 
     public boolean isBsqSwapDisabled() {
