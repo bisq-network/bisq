@@ -146,10 +146,26 @@ own list of keys in `NoticeSigners`, and one signature of one of them is enough.
   The command changes with the entries, so complete them first. Use the window of your own
   Bisq application for this, as the signed text contains only a hash of the entries.
 * Sign with the latest release. A later release can add a schema version of notices. Its window creates a notice in
-  that schema version only if the notice needs it, and earlier versions refuse such a notice. Use its fields in trade
-  and node notices only once that release is required for trading, and in no software notice, which has to reach the
-  versions that it stops. The window of an earlier version starts from an older notice if the current one has a later
-  schema version, and the new notice then ends the entries of the newer one.
+  that schema version only if the notice needs it, and earlier versions refuse such a notice. Before you use its fields,
+  require that release for trading and for the DAO with a software notice without these fields, signed with a key which
+  the earlier versions list as well. Once its user has accepted it, an earlier version does neither, so it is not at
+  risk there if it misses a notice.
+* If the earlier versions need a notice of the same type next to one with such a field, for example the software notice
+  which requires the release, publish it with a release from before the one which adds the field. That release needs its
+  own data directory. A node which can read both notices follows the one with the later date, so that has to be the one
+  with the field, and it has to arrive first:
+  1. Complete and sign the notice for the earlier versions in the window of the earlier release. Do not publish it yet
+     and leave the window open. Closing it or changing something in it, also the type, sets a new date.
+  2. Only then open the window of the latest release. Check that it has every entry of the notice with the field, as it
+     can start with the entries of another notice. Then sign and publish it.
+  3. Once a second node of the latest release holds that notice, wait some minutes and publish the first one. If you
+     have to sign the first one again, start again with step 1, as it has a later date then.
+  4. Some minutes later, check on a second node of the earlier release that it holds the first one, and open the window
+     of the latest release again. If the entry in the new field is missing there, the dates were in the wrong order. Do
+     step 2 again.
+
+  Do the same whenever you publish the one for the earlier versions again. Until then, the last one stays in the P2P
+  network for its 180 days.
 * To add a PGP key for a type, save the public key as `<last 8 digits of the fingerprint>.asc` in the directory of the
   type below `core/src/main/resources/keys/notices/` (`software`, `trade` or `node`) and add the full fingerprint to the
   list of the type in `NoticeSigners`. Update the expected signers in `NoticeSignersTest`, which names every key of each

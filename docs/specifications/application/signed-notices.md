@@ -113,6 +113,13 @@ accepts and holds, and how a notice is published.
     current notice. The window asks the signer to confirm if the node holds no notice of the type. If
     the publication fails for another reason, for example because the node is not connected yet, the
     signer can repeat it without a new signature.
+17. A notice with a field of a later schema version does not reach the earlier versions (rule 10).
+    Before the signers use such a field, they usually require the release which adds it for trading
+    and for the DAO, with a software notice which the earlier versions can read. If the earlier
+    versions need a notice of the same type next to the one with the field, the signers publish it
+    with a version which does not know the field. It needs an earlier date than the one with the
+    field, and they publish it only after that one has spread. A node which can read both then keeps
+    the one with the field (rule 7).
 
 ## Signed format
 
@@ -217,6 +224,14 @@ of the list for the type. A notice has at most 150 KiB and its signature at most
 - Rule 16: a notice which another signer published meanwhile would otherwise end without the signer
   seeing it. A node which holds no notice of the type may have missed one, for example if no seed
   node answered.
+- Rule 17: an earlier version which neither trades nor uses the DAO is not at risk there if it
+  misses a notice. A node which can read both notices follows the newest one. With a later date, the
+  notice for the earlier versions would therefore end the entries which only the one with the field
+  contains. If it arrives first, it ends those of the former notice with the field until the new one
+  arrives. In both cases the node drops the answers about these entries and asks again once they
+  return ([`notice-decisions.md`](notice-decisions.md), rule 4). A node which knows the field
+  refuses to publish a notice which is older than the one it holds (rule 11), while a node which
+  does not know the field has not taken that one.
 - Signed format, bytes: the notice travels as its bytes, so that an earlier version can store and
   relay a notice of a later schema version unchanged. The key of the entry in the P2P network covers
   these bytes, so a copy with other bytes is another entry and cannot take the place of the
@@ -268,15 +283,20 @@ the first notice is published.
   key, the signers therefore publish every current notice of that key again with another key, see
   the guide for signers.
 - A peer that is the only source of a node can withhold a notice. The node then keeps the older one.
-- A notice which needs a later schema version does not reach the earlier versions, as they cannot
-  check the fields which it adds. They keep the notice of its type which they hold (rule 8), and a
-  node of such a version which holds none gets none once the older notices of the type have left
-  the P2P network. The signers therefore use the fields of a later schema version in trade and node
-  notices only once the release which adds them is required for trading, as the earlier versions
-  no longer trade then (rule 13). A software notice has to reach the versions which it stops, also
-  a node of such a version which starts without a notice, so the signers use no field of a later
-  schema version in it. The maintainers have not decided how a later release can add a field to
-  software notices which the signers can use.
+- An earlier version cannot check a field of a later schema version, so its nodes miss the notices
+  with such a field and keep the last notice of the type which they can read (rule 8). The software
+  notice which requires the later release (rule 17) does not stop every such node. One whose user
+  has rejected the stops still trades and uses the DAO, as does one which started after that notice
+  had left the P2P network (rule 12). Until a user has answered, the trades pause, but the DAO goes
+  on. A node which no longer trades still connects to a Bitcoin node which only a missed notice
+  names.
+- Of two notices of a type which it can read, a node follows the one with the later date, also if
+  only the other one has a field of a later schema version. A signer who gives the notice for the
+  earlier versions the later date by mistake therefore ends the entries which only the one with the
+  field contains (rule 17), and the window does not warn about it. The guide for signers asks to
+  check this afterwards. The maintainers have not decided whether the nodes of the release which
+  adds the first such field keep a notice of a later schema version whatever the dates are. This
+  would also change rule 10, as a notice which lifts such a field has the earlier schema version.
 - A node does not tell its user that it has received a notice of a schema version which it does not
   know.
 - The entry of a notice in the P2P network carries the public key of the node which published it, as
@@ -287,5 +307,6 @@ the first notice is published.
 - The node of a signer which has not received the newest notice of a type, or whose version does
   not know its schema version, starts from an older one. Rule 16 cannot detect this, as the node
   does not hold the newer notice. The window shows the date of the current notice. The guide for
-  signers asks to sign with the latest release. The maintainers have not decided whether the window
-  warns about a notice of a later schema version.
+  signers asks to sign with the latest release, and says how to publish a notice for the earlier
+  versions with an earlier one (rule 17). The maintainers have not decided whether the window warns
+  about a notice of a later schema version.
