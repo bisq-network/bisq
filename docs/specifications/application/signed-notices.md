@@ -87,7 +87,8 @@ accepts and holds, and how a notice is published.
 
 11. Any node can publish a notice, as only the signature counts. It refuses a notice which other
     nodes would not accept by rule 7. When it publishes a notice, it removes its own older notices of
-    the same type from the P2P network.
+    the same type from the P2P network, except for those of an earlier schema version than the new
+    one.
 12. A notice leaves the P2P network 180 days after it was published. Nodes which start after that do
     not receive it. Before a notice is 180 days old, the signers sign its content again with a new
     date and publish it. This also holds for a notice without entries which has lifted another one,
@@ -194,6 +195,9 @@ of the list for the type. A notice has at most 150 KiB and its signature at most
   notice replaces the held one whatever its schema version, so that the signers of every version
   can lift a notice, also one which was signed with a stolen key: a notice without entries needs no
   later schema version.
+- Rule 11: the nodes of an earlier version cannot read a notice of a later schema version. If such a
+  node starts without a notice, it still needs the one of the earlier schema version, for example
+  the one which requires a later release.
 - Rule 13: an earlier version does not have the ban list of the later release. Once the later release
   is required for trading, the earlier version no longer trades.
 - Rule 14: nodes ignore a notice which is not newer than the one they hold (rule 7).

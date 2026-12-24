@@ -374,7 +374,8 @@ public class NoticeService implements PersistedDataHost {
         return Arrays.compareUnsigned(candidate.getNoticeBytes(), existing.getNoticeBytes()) > 0;
     }
 
-    // New nodes need only the newest notice
+    // New nodes need only the newest notice which they can read. Those of an earlier version cannot read a later schema
+    // version, so the notices of an earlier one stay, for example the one which stops these nodes.
     private void removeMyOlderNotices(NoticePayload newPayload, Notice newNotice) {
         p2PService.getDataMap().values().stream()
                 .map(ProtectedStorageEntry::getProtectedStoragePayload)
@@ -385,6 +386,7 @@ public class NoticeService implements PersistedDataHost {
                     try {
                         Notice notice = payload.getSignedNotice().getNotice();
                         return notice.getType() == newNotice.getType() &&
+                                notice.getSchemaVersion() >= newNotice.getSchemaVersion() &&
                                 isNewer(newPayload.getSignedNotice(), newNotice, payload.getSignedNotice(), notice);
                     } catch (InvalidProtocolBufferException | IllegalArgumentException e) {
                         return false;

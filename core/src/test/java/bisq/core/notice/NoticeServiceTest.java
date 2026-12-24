@@ -457,6 +457,38 @@ public class NoticeServiceTest {
         verify(p2PService, never()).removeData(ofOtherNode);
     }
 
+    // The nodes of an earlier version cannot read the new one
+    @Test
+    void keepsMyOlderNoticeOfAnEarlierSchemaVersionWhenPublishing() throws Exception {
+        NoticePayload myOlder = myOlderNoticeOfSchemaVersion(Notice.SCHEMA_VERSION - 1);
+
+        publish(signedNotice(SOFTWARE_NOTICE, NOW));
+
+        verify(p2PService, never()).removeData(myOlder);
+    }
+
+    @Test
+    void removesMyOlderNoticeOfALaterSchemaVersionWhenPublishing() throws Exception {
+        NoticePayload myOlder = myOlderNoticeOfSchemaVersion(Notice.SCHEMA_VERSION + 1);
+
+        publish(signedNotice(SOFTWARE_NOTICE, NOW));
+
+        verify(p2PService).removeData(myOlder);
+    }
+
+    // There is no second schema version yet
+    private NoticePayload myOlderNoticeOfSchemaVersion(int schemaVersion) throws Exception {
+        Notice notice = mock(Notice.class);
+        when(notice.getSchemaVersion()).thenReturn(schemaVersion);
+        when(notice.getType()).thenReturn(NoticeType.SOFTWARE);
+        when(notice.getDate()).thenReturn(NOW - 1);
+        SignedNotice signedNotice = mock(SignedNotice.class);
+        when(signedNotice.getNotice()).thenReturn(notice);
+        NoticePayload payload = new NoticePayload(signedNotice, MY_KEY_PAIR.getPublic());
+        add(payload);
+        return payload;
+    }
+
     @Test
     void removesMyOlderNoticeWithTheSameDateWhenPublishing() {
         SignedNotice first = signedNotice(software("1.0.0"), NOW);
