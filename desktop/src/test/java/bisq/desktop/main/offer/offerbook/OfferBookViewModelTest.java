@@ -26,6 +26,7 @@ import bisq.core.locale.FiatCurrency;
 import bisq.core.locale.GlobalSettings;
 import bisq.core.locale.Res;
 import bisq.core.offer.Offer;
+import bisq.core.offer.OfferFilterService;
 import bisq.core.offer.OpenOfferManager;
 import bisq.core.offer.bisq_v1.OfferPayload;
 import bisq.core.offer.bisq_v1.OfferPayloadExtraDataMap;
@@ -92,6 +93,7 @@ public class OfferBookViewModelTest {
     private final CoinFormatter coinFormatter = new ImmutableCoinFormatter(Config.baseCurrencyNetworkParameters().getMonetaryFormat());
     private User user;
     private final DaoStateService daoStateService = new DaoStateService(null, null, null);
+    private final OfferFilterService offerFilterService = mock(OfferFilterService.class);
 
     @BeforeEach
     public void setUp() {
@@ -263,7 +265,7 @@ public class OfferBookViewModelTest {
 
         final OfferBookViewModel model = new BtcOfferBookViewModel(user, openOfferManager, offerBook, empty, null, null, null,
                 null, null, null, null, getPriceUtil(),
-                null, coinFormatter, new BsqFormatter(), null, null, daoStateService);
+                offerFilterService, coinFormatter, new BsqFormatter(), null, null, daoStateService);
         model.activate();
 
         assertEquals(6, model.maxPlacesForAmount.intValue());
@@ -281,7 +283,7 @@ public class OfferBookViewModelTest {
         when(offerBook.getOfferBookListItems()).thenReturn(offerBookListItems);
 
         final OfferBookViewModel model = new BtcOfferBookViewModel(user, openOfferManager, offerBook, empty, null, null, null,
-                null, null, null, null, getPriceUtil(), null, coinFormatter, new BsqFormatter(), null, null, daoStateService);
+                null, null, null, null, getPriceUtil(), offerFilterService, coinFormatter, new BsqFormatter(), null, null, daoStateService);
         model.activate();
 
         assertEquals(15, model.maxPlacesForAmount.intValue());
@@ -311,7 +313,7 @@ public class OfferBookViewModelTest {
         when(offerBook.getOfferBookListItems()).thenReturn(offerBookListItems);
 
         final OfferBookViewModel model = new BtcOfferBookViewModel(user, openOfferManager, offerBook, empty, null, null, null,
-                null, null, null, null, getPriceUtil(), null,
+                null, null, null, null, getPriceUtil(), offerFilterService,
                 coinFormatter, new BsqFormatter(), null, null, daoStateService);
         model.activate();
 
@@ -332,7 +334,7 @@ public class OfferBookViewModelTest {
         when(offerBook.getOfferBookListItems()).thenReturn(offerBookListItems);
 
         final OfferBookViewModel model = new BtcOfferBookViewModel(user, openOfferManager, offerBook, empty, null, null, null,
-                null, null, null, null, getPriceUtil(), null, coinFormatter, new BsqFormatter(), null, null, daoStateService);
+                null, null, null, null, getPriceUtil(), offerFilterService, coinFormatter, new BsqFormatter(), null, null, daoStateService);
         model.activate();
 
         assertEquals(9, model.maxPlacesForVolume.intValue());
@@ -364,7 +366,7 @@ public class OfferBookViewModelTest {
         when(offerBook.getOfferBookListItems()).thenReturn(offerBookListItems);
 
         final OfferBookViewModel model = new BtcOfferBookViewModel(user, openOfferManager, offerBook, empty, null, null, null,
-                null, null, null, null, getPriceUtil(), null, coinFormatter, new BsqFormatter(), null, null, daoStateService);
+                null, null, null, null, getPriceUtil(), offerFilterService, coinFormatter, new BsqFormatter(), null, null, daoStateService);
         model.activate();
 
         assertEquals(7, model.maxPlacesForPrice.intValue());
@@ -417,7 +419,7 @@ public class OfferBookViewModelTest {
         offerBookListItems.addAll(item1, item2);
 
         final OfferBookViewModel model = new BtcOfferBookViewModel(user, openOfferManager, offerBook, empty, null, null, priceFeedService,
-                null, null, null, null, getPriceUtil(), null, coinFormatter, new BsqFormatter(), null, null, daoStateService);
+                null, null, null, null, getPriceUtil(), offerFilterService, coinFormatter, new BsqFormatter(), null, null, daoStateService);
         model.activate();
 
         assertEquals(8, model.maxPlacesForMarketPriceMargin.intValue()); //" (1.97%)"
@@ -438,7 +440,7 @@ public class OfferBookViewModelTest {
         when(priceFeedService.getMarketPrice(anyString())).thenReturn(new MarketPrice("USD", 12684.0450, Instant.now().getEpochSecond(), true));
 
         final OfferBookViewModel model = new BtcOfferBookViewModel(user, openOfferManager, offerBook, empty, null, null, null,
-                null, null, null, null, getPriceUtil(), null, coinFormatter, new BsqFormatter(), null, null, daoStateService);
+                null, null, null, null, getPriceUtil(), offerFilterService, coinFormatter, new BsqFormatter(), null, null, daoStateService);
 
         final OfferBookListItem item = make(btcBuyItem.but(
                 with(useMarketBasedPrice, true),

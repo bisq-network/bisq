@@ -20,6 +20,7 @@ package bisq.core.offer;
 import bisq.core.filter.FilterPolicyService;
 import bisq.core.locale.CurrencyUtil;
 import bisq.core.locale.Res;
+import bisq.core.offer.bsq_swap.BsqSwapOfferPayload;
 import bisq.core.provider.price.PriceFeedService;
 import bisq.core.util.JsonUtil;
 
@@ -137,9 +138,22 @@ public class OfferBookService {
     // API
     ///////////////////////////////////////////////////////////////////////////////////////////
 
+    /**
+     * @return whether the node keeps the offer unpublished until a stop of new trades ends, see
+     * docs/specifications/offer/new-trade-stops.md
+     */
+    public boolean isPublicationStopped(Offer offer) {
+        return filterPolicyService.requireUpdateToNewVersionForTrading() ||
+                (offer.isBsqSwapOffer() && filterPolicyService.isBsqSwapDisabled());
+    }
+
     public void addOffer(Offer offer, ResultHandler resultHandler, ErrorMessageHandler errorMessageHandler) {
         if (filterPolicyService.requireUpdateToNewVersionForTrading()) {
             errorMessageHandler.handleErrorMessage(Res.get("popup.warning.mandatoryUpdate.trading"));
+            return;
+        }
+        if (offer.isBsqSwapOffer() && filterPolicyService.isBsqSwapDisabled()) {
+            errorMessageHandler.handleErrorMessage(Res.get("offerbook.warning.bsqSwapsStopped"));
             return;
         }
 
@@ -172,6 +186,10 @@ public class OfferBookService {
                            ErrorMessageHandler errorMessageHandler) {
         if (filterPolicyService.requireUpdateToNewVersionForTrading()) {
             errorMessageHandler.handleErrorMessage(Res.get("popup.warning.mandatoryUpdate.trading"));
+            return;
+        }
+        if (offerPayloadBase instanceof BsqSwapOfferPayload && filterPolicyService.isBsqSwapDisabled()) {
+            errorMessageHandler.handleErrorMessage(Res.get("offerbook.warning.bsqSwapsStopped"));
             return;
         }
 

@@ -59,6 +59,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -207,6 +208,32 @@ class OfferBookTest {
         verify(offerBookService, times(3)).getOffers();
     }
 
+    // The user can accept, reject or withdraw a ban while the offer book is open
+    @Test
+    void openBookReappliesAdmissionWhenABanChanges() {
+        var policyListener = ArgumentCaptor.forClass(Runnable.class);
+        verify(filterPolicyService).addListener(policyListener.capture());
+        Offer offer = offer(OFFER_ID, pubKeyRing(), 100_000);
+        Offer offerOfOtherMaker = make(OfferMaker.btcUsdOffer.but(
+                with(OfferMaker.id, "other-maker"),
+                with(OfferMaker.pubKeyRing, pubKeyRing()),
+                with(OfferMaker.nodeAddress, new NodeAddress("b".repeat(56) + ".onion", 9999))));
+        when(offerBookService.getOffers()).thenReturn(List.of(offer, offerOfOtherMaker));
+        offerBook.fillOfferBookListItems();
+        assertEquals(List.of(offer, offerOfOtherMaker), offersInBook());
+        assertEquals(2, offerBook.getBuyOfferCountMap().get("USD"));
+
+        when(filterPolicyService.isNodeAddressBanned(MAKER_NODE_ADDRESS)).thenReturn(true);
+        policyListener.getValue().run();
+        assertEquals(List.of(offerOfOtherMaker), offersInBook());
+        assertEquals(1, offerBook.getBuyOfferCountMap().get("USD"));
+
+        when(filterPolicyService.isNodeAddressBanned(MAKER_NODE_ADDRESS)).thenReturn(false);
+        policyListener.getValue().run();
+        assertEquals(List.of(offer, offerOfOtherMaker), offersInBook());
+        assertEquals(2, offerBook.getBuyOfferCountMap().get("USD"));
+    }
+
     @Test
     void arrivingOfferOfBannedMakerIsNotListed() {
         Offer offer = offer(OFFER_ID, pubKeyRing(), 100_000);
@@ -226,12 +253,17 @@ class OfferBookTest {
         UserThread.executeAtShutdown(() -> {
         });
 
+        var policyListener = ArgumentCaptor.forClass(Runnable.class);
+        verify(filterPolicyService).addListener(policyListener.capture());
+
         listener.onAdded(addedOffer);
         listener.onRemoved(removedOffer);
+        policyListener.getValue().run();
 
         assertEquals(1, offerBook.getOfferBookListItems().size());
         assertSame(existingItem, offerBook.getOfferBookListItems().get(0));
         verifyNoInteractions(addedOffer, removedOffer);
+        verify(offerBookService, never()).getOffers();
     }
 
     private List<Offer> offersInBook() {

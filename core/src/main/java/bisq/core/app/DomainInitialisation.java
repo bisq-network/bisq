@@ -213,6 +213,10 @@ public class DomainInitialisation {
 
         tradeLimits.onAllServicesInitialized();
 
+        // Before persisted trades resume or offers are published, as the filter in the initial P2P data can affect both
+        filterManager.setFilterWarningHandler(filterWarningHandler);
+        filterManager.onAllServicesInitialized();
+
         tradeManager.onAllServicesInitialized();
         arbitrationManager.onAllServicesInitialized();
         mediationManager.onAllServicesInitialized();
@@ -259,9 +263,6 @@ public class DomainInitialisation {
         signedWitnessService.onAllServicesInitialized();
 
         priceFeedService.setCurrencyCodeOnInit();
-
-        filterManager.setFilterWarningHandler(filterWarningHandler);
-        filterManager.onAllServicesInitialized();
 
         voteResultService.getVoteResultExceptions().addListener((ListChangeListener<VoteResultException>) c -> {
             c.next();

@@ -154,6 +154,12 @@ public class OfferBook implements DaoStateListener {
         priceFeedService.updateCounterProperty().addListener(priceFeedServiceUpdateListener);
         maxTradeLimit = tradeLimits.getMaxTradeLimitFromDaoParam();
         daoStateService.addDaoStateListener(this);
+        // A new ban removes offers from the displayed list, and a lifted one admits offers which are absent from it
+        offerFilterService.addPolicyListener(() -> {
+            if (!UserThread.isJvmShutdownInProgress()) {
+                fillOfferBookListItems();
+            }
+        });
     }
 
     @Override

@@ -29,18 +29,37 @@ import javax.inject.Singleton;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+import lombok.extern.slf4j.Slf4j;
 
 import javax.annotation.Nullable;
 
+@Slf4j
 @Singleton
 public class FilterPolicyService {
     private final DenyList denyList;
     private final FilterManager filterManager;
+    private final List<Runnable> listeners = new CopyOnWriteArrayList<>();
+    private boolean listening;
 
     @Inject
     public FilterPolicyService(DenyList denyList, FilterManager filterManager) {
         this.denyList = denyList;
         this.filterManager = filterManager;
+    }
+
+    // Called when the network filter has changed
+    public void addListener(Runnable listener) {
+        if (!listening) {
+            listening = true;
+            filterManager.filterProperty().addListener((observable, oldValue, newValue) -> notifyListeners());
+        }
+        listeners.add(listener);
+    }
+
+    public void removeListener(Runnable listener) {
+        listeners.remove(listener);
     }
 
     public boolean isOfferIdBanned(String offerId) {
@@ -128,5 +147,16 @@ public class FilterPolicyService {
         Set<T> merged = new LinkedHashSet<>(first);
         merged.addAll(second);
         return List.copyOf(merged);
+    }
+
+    // One listener must not keep the others on the old policy
+    private void notifyListeners() {
+        listeners.forEach(listener -> {
+            try {
+                listener.run();
+            } catch (RuntimeException e) {
+                log.error("Applying a change of the bans and stops failed", e);
+            }
+        });
     }
 }

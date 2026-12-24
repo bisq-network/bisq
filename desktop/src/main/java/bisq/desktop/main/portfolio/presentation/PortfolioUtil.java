@@ -29,16 +29,22 @@ import bisq.desktop.util.GUIUtil;
 
 import bisq.core.offer.OfferDirection;
 import bisq.core.offer.OfferPayloadBase;
+import bisq.core.offer.OpenOfferManager;
+import bisq.core.offer.TradeKind;
 import bisq.core.offer.bsq_swap.BsqSwapOfferPayload;
 
 public class PortfolioUtil {
 
-    public static void duplicateOffer(Navigation navigation, OfferPayloadBase offerPayload) {
-        if (!GUIUtil.isDaoStateReadyAndInSyncOrShowPopup()) {
+    public static void duplicateOffer(Navigation navigation,
+                                      OpenOfferManager openOfferManager,
+                                      OfferPayloadBase offerPayload) {
+        boolean isBsqSwap = offerPayload instanceof BsqSwapOfferPayload;
+        if (!GUIUtil.isDaoStateReadyAndInSyncOrShowPopup() ||
+                !GUIUtil.canStartNewTradeOrShowPopup(openOfferManager, TradeKind.of(offerPayload))) {
             return;
         }
 
-        if (offerPayload instanceof BsqSwapOfferPayload) {
+        if (isBsqSwap) {
             // BUY Bitcoin means SELL BSQ
             var offerViewClass = offerPayload.getDirection() == OfferDirection.BUY ? SellOfferView.class : BuyOfferView.class;
             navigation.navigateToWithData(offerPayload, MainView.class, offerViewClass, BsqOfferBookView.class, CreateOfferView.class);

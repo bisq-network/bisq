@@ -42,6 +42,8 @@ import bisq.core.locale.TradeCurrency;
 import bisq.core.monetary.Price;
 import bisq.core.monetary.Volume;
 import bisq.core.offer.OfferRestrictions;
+import bisq.core.offer.OpenOfferManager;
+import bisq.core.offer.TradeKind;
 import bisq.core.payment.PaymentAccount;
 import bisq.core.payment.PaymentAccountList;
 import bisq.core.payment.payload.PaymentMethod;
@@ -1013,6 +1015,13 @@ public class GUIUtil {
     // Gate for actions which publish a DAO transaction
     public static boolean isDaoStateInSyncOrShowPopup() {
         return checkNotNull(daoPresentation, "daoPresentation must be set").isDaoStateInSyncOrShowPopup();
+    }
+
+    // Gate for actions which create an offer
+    public static boolean canStartNewTradeOrShowPopup(OpenOfferManager openOfferManager, TradeKind tradeKind) {
+        Optional<String> stopReason = openOfferManager.getNewTradeStopReason(tradeKind);
+        stopReason.ifPresent(reason -> new Popup().warning(reason).show());
+        return stopReason.isEmpty();
     }
 
     public static boolean canCreateOrTakeOfferOrShowPopup(User user,

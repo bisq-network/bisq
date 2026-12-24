@@ -40,10 +40,11 @@ take: they are shown dimmed, a click explains the reason, and they are hidden wh
 shows only "Offers matching my accounts". The API refuses getoffer, getbsqswapoffer and takeoffer
 for them with the reason IS_IGNORED_BY_MAKER.
 
-A ban of the offer, its currency, its payment method or the maker, by the filter or by the deny
-list, and a required update are shown before this one, as they apply to every user. The trade
-limits are shown after it, as no other payment account helps while the maker ignores the user. The
-user's own ignore list comes before these reasons.
+A ban of the currency or of the payment method of the offer and a required update are shown before
+this one, as they do not depend on what the maker decides. The trade limits are shown after it, as no
+other payment account helps while the maker ignores the user. The user's own ignore list comes before
+these reasons. A ban of the offer or of its maker is not among these reasons, as such an offer is not
+presented, see [`offer-book-admission.md`](offer-book-admission.md).
 
 The node keeps this in memory for one hour after the last refusal, and a restart clears it. During
 that hour the offer book and the API do not let the user take that maker's offers, so the block

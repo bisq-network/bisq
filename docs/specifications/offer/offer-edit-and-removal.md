@@ -15,6 +15,12 @@ not fail the edit: the edit succeeds once the offer is edited locally, and the o
 by the republish that follows the bootstrap. An edit-success report therefore means the offer is
 edited locally and queued for publication, not that it is already visible on the offer book.
 
+An edit through the API which enables a deactivated offer is also an activation, which publishes the
+offer at once. If the activation is refused, the edit stays applied, the offer stays deactivated and
+the client receives the refusal as an error. Unlike the publication of an available offer, the
+activation also fails before the P2P network is bootstrapped. For the other refusals see
+[`new-trade-stops.md`](new-trade-stops.md).
+
 ## Removal
 
 A successful removal has removed the offer locally, marked it canceled and enqueued the removal

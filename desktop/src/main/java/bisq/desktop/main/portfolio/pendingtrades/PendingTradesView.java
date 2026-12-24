@@ -36,6 +36,7 @@ import bisq.desktop.util.FormBuilder;
 
 import bisq.core.alert.PrivateNotificationManager;
 import bisq.core.locale.Res;
+import bisq.core.offer.OpenOfferManager;
 import bisq.core.offer.bisq_v1.OfferPayload;
 import bisq.core.provider.mempool.FeeValidationStatus;
 import bisq.core.support.dispute.mediation.MediationResultState;
@@ -128,6 +129,7 @@ public class PendingTradesView extends ActivatableViewAndModel<VBox, PendingTrad
     private final Navigation navigation;
     private final KeyRing keyRing;
     private final PrivateNotificationManager privateNotificationManager;
+    private final OpenOfferManager openOfferManager;
     private final boolean useDevPrivilegeKeys;
     private final boolean useDevModeHeader;
     private final Preferences preferences;
@@ -174,6 +176,7 @@ public class PendingTradesView extends ActivatableViewAndModel<VBox, PendingTrad
                              Navigation navigation,
                              KeyRing keyRing,
                              PrivateNotificationManager privateNotificationManager,
+                             OpenOfferManager openOfferManager,
                              Preferences preferences,
                              @Named(Config.USE_DEV_PRIVILEGE_KEYS) boolean useDevPrivilegeKeys,
                              @Named(Config.USE_DEV_MODE_HEADER) boolean useDevModeHeader) {
@@ -182,6 +185,7 @@ public class PendingTradesView extends ActivatableViewAndModel<VBox, PendingTrad
         this.navigation = navigation;
         this.keyRing = keyRing;
         this.privateNotificationManager = privateNotificationManager;
+        this.openOfferManager = openOfferManager;
         this.preferences = preferences;
         this.useDevPrivilegeKeys = useDevPrivilegeKeys;
         this.useDevModeHeader = useDevModeHeader;
@@ -247,7 +251,7 @@ public class PendingTradesView extends ActivatableViewAndModel<VBox, PendingTrad
                         try {
                             OfferPayload offerPayload = row.getItem().getTrade().getOffer().getOfferPayload().orElseThrow();
                             if (offerPayload.getPubKeyRing().equals(keyRing.getPubKeyRing())) {
-                                PortfolioUtil.duplicateOffer(navigation, offerPayload);
+                                PortfolioUtil.duplicateOffer(navigation, openOfferManager, offerPayload);
                             } else {
                                 new Popup().warning(Res.get("portfolio.context.notYourOffer")).show();
                             }

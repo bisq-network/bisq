@@ -39,6 +39,7 @@ import bisq.desktop.util.GUIUtil;
 import bisq.core.locale.Res;
 import bisq.core.offer.OpenOffer;
 import bisq.core.offer.OpenOfferManager;
+import bisq.core.offer.TradeKind;
 import bisq.core.provider.price.PriceFeedService;
 import bisq.core.user.DontShowAgainLookup;
 
@@ -456,7 +457,7 @@ public class OpenOffersView extends ActivatableViewAndModel<VBox, OpenOffersView
             return;
         }
         if (model.isBootstrappedOrShowPopup()) {
-            PortfolioUtil.duplicateOffer(navigation, item.getOffer().getOfferPayloadBase());
+            PortfolioUtil.duplicateOffer(navigation, openOfferManager, item.getOffer().getOfferPayloadBase());
         }
     }
 
@@ -464,7 +465,8 @@ public class OpenOffersView extends ActivatableViewAndModel<VBox, OpenOffersView
         if (item == null) {
             return;
         }
-        if (model.isBootstrappedOrShowPopup() && GUIUtil.isDaoStateReadyAndInSyncOrShowPopup()) {
+        if (model.isBootstrappedOrShowPopup() && GUIUtil.isDaoStateReadyAndInSyncOrShowPopup() &&
+                GUIUtil.canStartNewTradeOrShowPopup(openOfferManager, TradeKind.of(item.getOffer()))) {
             String key = "clonedOfferInfo";
             if (DontShowAgainLookup.showAgain(key)) {
                 new Popup().backgroundInfo(Res.get("offerbook.clonedOffer.info"))

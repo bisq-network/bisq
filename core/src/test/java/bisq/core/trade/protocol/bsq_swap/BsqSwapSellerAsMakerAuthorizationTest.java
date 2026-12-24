@@ -19,6 +19,7 @@ package bisq.core.trade.protocol.bsq_swap;
 
 import bisq.core.api.CoreContext;
 import bisq.core.dao.burningman.DelayedPayoutTxReceiverService;
+import bisq.core.filter.FilterPolicyService;
 import bisq.core.offer.OfferBookService;
 import bisq.core.offer.OfferFilterService;
 import bisq.core.offer.OpenOffer;
@@ -125,6 +126,7 @@ class BsqSwapSellerAsMakerAuthorizationTest {
                 null,
                 env.daoFacade,
                 null,
+                mock(FilterPolicyService.class),
                 null,
                 null,
                 null,

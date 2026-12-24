@@ -1091,6 +1091,7 @@ enum AvailabilityResult {
     MAKER_DENIED_API_USER = 12;
     PRICE_CHECK_FAILED = 13;
     INVALID_SNAPSHOT_HEIGHT = 14;
+    NEW_TRADES_STOPPED = 15;
 }
 
 message PaymentAccountPayload {

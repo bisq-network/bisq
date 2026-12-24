@@ -119,6 +119,16 @@ public class OfferFilterService {
         }
     }
 
+    // Called when stops or bans have changed, which the results of isAdmittableToOfferBook and canTakeOffer
+    // depend on
+    public void addPolicyListener(Runnable listener) {
+        filterPolicyService.addListener(listener);
+    }
+
+    public void removePolicyListener(Runnable listener) {
+        filterPolicyService.removeListener(listener);
+    }
+
     // The offers of the network which the offer book of a node holds, see
     // docs/specifications/offer/offer-book-admission.md
     public boolean isAdmittableToOfferBook(Offer offer) {

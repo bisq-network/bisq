@@ -47,6 +47,7 @@ import bisq.core.offer.OfferDirection;
 import bisq.core.offer.OfferFilterService;
 import bisq.core.offer.OpenOffer;
 import bisq.core.offer.OpenOfferManager;
+import bisq.core.offer.TradeKind;
 import bisq.core.payment.PaymentAccount;
 import bisq.core.payment.PaymentAccountUtil;
 import bisq.core.payment.payload.PaymentMethod;
@@ -105,7 +106,7 @@ import javax.annotation.Nullable;
 
 @Slf4j
 abstract class OfferBookViewModel extends ActivatableViewModel implements DaoStateListener {
-    private final OpenOfferManager openOfferManager;
+    final OpenOfferManager openOfferManager;
     private final User user;
     private final OfferBook offerBook;
     final Preferences preferences;
@@ -129,6 +130,8 @@ abstract class OfferBookViewModel extends ActivatableViewModel implements DaoSta
     private final ListChangeListener<TradeCurrency> tradeCurrencyListChangeListener;
     private final ListChangeListener<OfferBookListItem> filterItemsListener;
     private final ListChangeListener<OfferBookListItem> offerBookListItemsListener;
+    // Which offers the user can take depends on the policy
+    private final Runnable policyListener = this::filterOffers;
     private TradeCurrency selectedTradeCurrency;
     @Getter
     private final ObservableList<TradeCurrency> tradeCurrencies = FXCollections.observableArrayList();
@@ -266,6 +269,7 @@ abstract class OfferBookViewModel extends ActivatableViewModel implements DaoSta
         updateSelectedTradeCurrency();
         preferences.getTradeCurrenciesAsObservable().addListener(tradeCurrencyListChangeListener);
         offerBook.getOfferBookListItems().addListener(offerBookListItemsListener);
+        offerFilterService.addPolicyListener(policyListener);
         offerBook.fillOfferBookListItems();
         filterOffers();
         setMarketPriceFeedCurrency();
@@ -279,6 +283,7 @@ abstract class OfferBookViewModel extends ActivatableViewModel implements DaoSta
         filteredItems.removeListener(filterItemsListener);
         preferences.getTradeCurrenciesAsObservable().removeListener(tradeCurrencyListChangeListener);
         offerBook.getOfferBookListItems().removeListener(offerBookListItemsListener);
+        offerFilterService.removePolicyListener(policyListener);
         daoStateService.removeDaoStateListener(this);
     }
 
@@ -639,6 +644,16 @@ abstract class OfferBookViewModel extends ActivatableViewModel implements DaoSta
                 GUIUtil.isBootstrappedOrShowPopup(p2PService);
     }
 
+    Optional<String> getNewTradeStopReason() {
+        return openOfferManager.getNewTradeStopReason(TradeKind.of(isBsqSwapOfferToCreate(),
+                selectedTradeCurrency == null ? "" : selectedTradeCurrency.getCode()));
+    }
+
+    // The kind of offer which the create button starts
+    boolean isBsqSwapOfferToCreate() {
+        return false;
+    }
+
     boolean isTradeRulesAccepted() {
         return preferences.isTradeRulesAccepted();
     }
@@ -710,7 +725,7 @@ abstract class OfferBookViewModel extends ActivatableViewModel implements DaoSta
         return offerFilterService.isOfferBanned(offer);
     }
 
-    private boolean isShowAllEntry(String id) {
+    boolean isShowAllEntry(String id) {
         return id.equals(GUIUtil.SHOW_ALL_FLAG);
     }
 

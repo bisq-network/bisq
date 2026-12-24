@@ -31,6 +31,7 @@ import bisq.core.offer.OfferPayloadBase;
 import bisq.core.offer.OfferUtil;
 import bisq.core.offer.OpenOffer;
 import bisq.core.offer.OpenOfferManager;
+import bisq.core.offer.TradeKind;
 import bisq.core.offer.placeoffer.bsq_swap.PlaceBsqSwapOfferModel;
 import bisq.core.offer.placeoffer.bsq_swap.PlaceBsqSwapOfferProtocol;
 import bisq.core.payment.payload.PaymentMethod;
@@ -59,6 +60,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
@@ -233,6 +235,13 @@ public class OpenBsqSwapOfferService {
             return;
         }
 
+        Optional<String> stopReason = openOfferManager.getNewTradeStopReason(TradeKind.BSQ_SWAP);
+        if (stopReason.isPresent()) {
+            offer.setErrorMessage(stopReason.get());
+            errorMessageHandler.handleErrorMessage(stopReason.get());
+            return;
+        }
+
         PlaceBsqSwapOfferModel model = new PlaceBsqSwapOfferModel(offer, offerBookService);
         PlaceBsqSwapOfferProtocol protocol = new PlaceBsqSwapOfferProtocol(model,
                 () -> {
@@ -318,6 +327,7 @@ public class OpenBsqSwapOfferService {
                 () -> {
                     openOffer.setState(OpenOffer.State.AVAILABLE);
                     openOfferManager.requestPersistence();
+                    openOfferManager.onOfferPublished();
                     log.info("enableBsqSwapOffer{}", openOffer.getShortId());
                 },
                 errorMessage -> log.warn("Failed to enableBsqSwapOffer {}", openOffer.getShortId()));
