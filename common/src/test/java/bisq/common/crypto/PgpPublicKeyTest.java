@@ -27,6 +27,7 @@ import java.util.Arrays;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -35,9 +36,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The files are from GnuPG 2.4.7. The keys were created only for them: an RSA key as a release signer has it, and an
- * Ed25519 key with a signing subkey. <code>gpg --armor --detach-sign</code> created the signatures. Each file name says
- * which other key, text or option was used.
+ * The files are from GnuPG 2.4.7. The keys were created only for them: an RSA key as a release signer has it, an
+ * Ed25519 key with a signing subkey, an ECDSA key and an Ed448 key. <code>gpg --armor --detach-sign</code> created the
+ * signatures. Each file name says which other key, text or option was used.
  */
 class PgpPublicKeyTest {
     private static final String FINGERPRINT = "D4463D5BEC46494831A7F4608C3ACB52C74C1E7B";
@@ -164,6 +165,14 @@ class PgpPublicKeyTest {
                 () -> new PgpPublicKey(read("signer.asc"), PRIMARY_KEY_FINGERPRINT));
         assertThrows(IllegalArgumentException.class, () -> new PgpPublicKey(read("signature.asc"), FINGERPRINT));
         assertThrows(IllegalArgumentException.class, () -> new PgpPublicKey(new byte[0], FINGERPRINT));
+    }
+
+    // Anyone can make a second valid signature from an ECDSA signature. Ed448 keys have the algorithm of Ed25519 keys.
+    @ParameterizedTest
+    @CsvSource({"ecdsa-signer.asc, C68DB913AB9A7D35B9B41B2050FC3FF1173709C4",
+            "ed448-signer.asc, 5241CB80DDAD7EF10B61B7BD094A0D919990BC150357E2C3B18B69D2A0BE32DA"})
+    void refusesOtherKindsOfKeysThanRsaAndEd25519(String keyFile, String fingerprint) {
+        assertThrows(IllegalArgumentException.class, () -> new PgpPublicKey(read(keyFile), fingerprint));
     }
 
     @ParameterizedTest

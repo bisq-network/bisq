@@ -153,8 +153,9 @@ own list of keys in `NoticeSigners`, and one signature of one of them is enough.
 * To add a PGP key for a type, save the public key as `<last 8 digits of the fingerprint>.asc` in the directory of the
   type below `core/src/main/resources/keys/notices/` (`software`, `trade` or `node`) and add the full fingerprint to the
   list of the type in `NoticeSigners`. Update the expected signers in `NoticeSignersTest`, which names every key of each
-  type. Only PGP keys sign notices. Use a new key for each type, and none of the network filter. The files directly in
-  `core/src/main/resources/keys/` verify the in-app update and sign no notices.
+  type. Only PGP keys sign notices, and only RSA and Ed25519 keys of version 4, as GnuPG creates them. Use a new key
+  for each type, and none of the network filter. The files directly in `core/src/main/resources/keys/` verify the in-app
+  update and sign no notices.
 * On testnet and regtest, also those of the DAO, a node which runs with `--useDevPrivilegeKeys` also accepts the
   developer key `5559F1C2EB08B1B9F22CF7A4B682233DAB2E96D7` for every type, and the window chooses it. Anyone can sign
   with it, so mainnet and the DAO beta network, which uses real bitcoin, never accept it. Its secret key has no

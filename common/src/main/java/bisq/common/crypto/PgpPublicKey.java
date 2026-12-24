@@ -23,6 +23,8 @@ import org.bouncycastle.bcpg.ArmoredInputStream;
 import org.bouncycastle.bcpg.BCPGInputStream;
 import org.bouncycastle.bcpg.HashAlgorithmTags;
 import org.bouncycastle.bcpg.PacketTags;
+import org.bouncycastle.bcpg.PublicKeyAlgorithmTags;
+import org.bouncycastle.bcpg.PublicKeyPacket;
 import org.bouncycastle.openpgp.PGPException;
 import org.bouncycastle.openpgp.PGPPublicKey;
 import org.bouncycastle.openpgp.PGPPublicKeyRing;
@@ -46,6 +48,10 @@ import static com.google.common.base.Preconditions.checkArgument;
  * an application knows only the expiry date from the time of its release.
  */
 public final class PgpPublicKey {
+    // RSA and Ed25519. With some other kinds of keys, such as ECDSA, anyone can make a second valid signature from the
+    // signature of the key.
+    private static final Set<Integer> KEY_ALGORITHMS = Set.of(PublicKeyAlgorithmTags.RSA_GENERAL,
+            PublicKeyAlgorithmTags.EDDSA_LEGACY);
     // With a weaker hash, one signature could fit two documents
     private static final Set<Integer> HASH_ALGORITHMS = Set.of(HashAlgorithmTags.SHA256,
             HashAlgorithmTags.SHA384,
@@ -55,7 +61,7 @@ public final class PgpPublicKey {
     private final PGPPublicKey publicKey;
 
     /**
-     * @param armoredPublicKey what <code>gpg --armor --export</code> writes
+     * @param armoredPublicKey what <code>gpg --armor --export</code> writes for an RSA or Ed25519 key
      * @param fingerprint      the full fingerprint of the key which signs, the primary key or a subkey. A reviewer can
      *                         compare it, unlike the key.
      */
@@ -68,6 +74,10 @@ public final class PgpPublicKey {
             throw new IllegalArgumentException("The PGP key cannot be read", e);
         }
         checkArgument(publicKey != null, "There is no PGP key with the fingerprint %s", fingerprint);
+        // GnuPG creates an Ed448 key with the algorithm of an Ed25519 key, but with version 5
+        checkArgument(publicKey.getVersion() == PublicKeyPacket.VERSION_4 &&
+                        KEY_ALGORITHMS.contains(publicKey.getAlgorithm()),
+                "The PGP key %s is not an RSA or Ed25519 key of version 4", fingerprint);
     }
 
     public String getFingerprint() {
