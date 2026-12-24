@@ -48,7 +48,8 @@ accepts and holds, and how a notice is published.
 7. A node accepts a notice from the P2P network only if all of the following hold:
    - its bytes are exactly the encoding of its values in a schema version which the node knows
      (rule 10),
-   - it is valid by rule 6,
+   - it is valid by rule 6, and its signature has the only encoding which counts (see the signed
+     format),
    - it is signed for the Bitcoin network of the node,
    - its date is not more than 2 hours ahead of the clock of the node and not older than 180 days,
    - its values are well-formed (schema version 1 limits): versions have the format
@@ -127,11 +128,22 @@ bytes, encodes them again and verifies the signature over the result. It accepts
 the result is the bytes which it has received.
 
 The PGP key signs the text as a binary document in a detached signature, as `gpg --detach-sign` does.
-The notice carries this one signature packet without armor. The signature must use SHA-256, SHA-384
-or SHA-512.
+The signature must use SHA-256, SHA-384 or SHA-512. The notice carries this one signature packet
+without armor and in only one encoding, the one which GnuPG writes:
 
-The signed notice does not name its key. A node finds it by verifying the signature with the keys of
-the list for the type. A notice has at most 150 KiB and its signature at most 10,000 bytes.
+- The header has the old packet format and the shortest length, and the packet has version 4.
+- The ID of the key is the only subpacket which the signature does not cover.
+- The two bytes before the numbers of the signature are the first two bytes of the signed hash.
+- The numbers have no leading zeros and their exact count of bits, and nothing follows them. The
+  number of an RSA signature is smaller than the modulus of the key. The two numbers of an Ed25519
+  signature have at most 256 bits each, and the second one is in the range which RFC 8032 requires.
+
+A node reads the signature, writes it again in this encoding and accepts the notice only if the
+result is the bytes which it has received. The PGP program of a signer can use another encoding. The
+window of the signer writes the signature in this one.
+
+The signed notice has no field for its key. A node finds it by verifying the signature with the keys
+of the list for the type. A notice has at most 150 KiB and its signature at most 10,000 bytes.
 
 ## Reasons
 
@@ -194,6 +206,10 @@ the list for the type. A notice has at most 150 KiB and its signature at most 10
   typing error.
 - Signed format, key: a node must verify the signature with the listed keys anyway. A key which the
   notice named would only be another value which can be wrong.
+- Signed format, encoding of the signature: OpenPGP allows several encodings of one signature, and
+  anyone can write a signature in another one. If a node accepted them, it could hold a copy of a
+  notice with other bytes than its signer has published. With one encoding and the kinds of keys of
+  rule 4, only the signer can create another signature of a notice.
 - Rule 16: a notice which another signer published meanwhile would otherwise end without the signer
   seeing it. A node which holds no notice of the type may have missed one, for example if no seed
   node answered.
@@ -248,11 +264,6 @@ the first notice is published.
   key, the signers therefore publish every current notice of that key again with another key, see
   the guide for signers.
 - A peer that is the only source of a node can withhold a notice. The node then keeps the older one.
-- OpenPGP allows several encodings of one signature, and a node accepts many of them. Anyone can
-  therefore create a copy of a notice with other bytes of the signature. The copy is another entry in
-  the P2P network with the same notice bytes, so it has the values, the ID and the decisions of the
-  notice. A node holds the copy which it receives first, with up to 10,000 bytes of the signature.
-  The maintainers have not decided whether nodes accept only one encoding of a signature.
 - A notice which needs a later schema version does not reach the earlier versions, as they cannot
   check the fields which it adds. They keep the notice of its type which they hold (rule 8), and a
   node of such a version which holds none gets none once the older notices of the type have left

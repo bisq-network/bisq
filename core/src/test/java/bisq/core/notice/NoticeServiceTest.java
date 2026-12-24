@@ -72,6 +72,7 @@ import static bisq.core.notice.NoticeFixtures.signBytes;
 import static bisq.core.notice.NoticeFixtures.signedNotice;
 import static bisq.core.notice.NoticeFixtures.signerKey;
 import static bisq.core.notice.NoticeFixtures.toSigner;
+import static bisq.core.notice.NoticeFixtures.withOtherSignatureEncoding;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -218,6 +219,7 @@ public class NoticeServiceTest {
 
         receive(signedNotice(TRADE_NOTICE, NOW, PgpTestKey.generate()));
         receive(signedNotice(TRADE_NOTICE, NOW, signerKey(NoticeType.NODE)));
+        receive(withOtherSignatureEncoding(signedNotice(TRADE_NOTICE, NOW)));
         String otherNetwork = Config.baseCurrencyNetwork().isMainnet() ? "BTC_REGTEST" : "BTC_MAINNET";
         receive(sign(new Notice(otherNetwork, NOW, TRADE_NOTICE), signerKey(NoticeType.TRADE)));
         receive(signedNotice(new TradeNotice(List.of("Trader.onion:9999"), List.of()), NOW));

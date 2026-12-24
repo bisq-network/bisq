@@ -54,6 +54,7 @@ import static bisq.core.notice.NoticeFixtures.signBytes;
 import static bisq.core.notice.NoticeFixtures.signedNotice;
 import static bisq.core.notice.NoticeFixtures.signerKey;
 import static bisq.core.notice.NoticeFixtures.toSigner;
+import static bisq.core.notice.NoticeFixtures.withOtherSignatureEncoding;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 public class NoticeSignersTest {
@@ -177,6 +178,15 @@ public class NoticeSignersTest {
             assertEquals(Optional.empty(), SIGNERS.findSigner(new SignedNotice(noticeBytes,
                     Arrays.copyOf(signature, length))));
         }
+    }
+
+    // Anyone could make such a copy of a notice
+    @Test
+    void refusesTheSignatureInAnotherEncoding() {
+        SignedNotice signedNotice = signedNotice(TRADE_NOTICE, 1);
+
+        assertEquals(Optional.of(toSigner(signerKey(NoticeType.TRADE))), SIGNERS.findSigner(signedNotice));
+        assertEquals(Optional.empty(), SIGNERS.findSigner(withOtherSignatureEncoding(signedNotice)));
     }
 
     // A signature which the same key made for another purpose does not count

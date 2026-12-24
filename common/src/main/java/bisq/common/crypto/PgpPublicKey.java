@@ -22,22 +22,28 @@ import bisq.common.util.Hex;
 import org.bouncycastle.bcpg.ArmoredInputStream;
 import org.bouncycastle.bcpg.BCPGInputStream;
 import org.bouncycastle.bcpg.HashAlgorithmTags;
-import org.bouncycastle.bcpg.PacketTags;
 import org.bouncycastle.bcpg.PublicKeyAlgorithmTags;
 import org.bouncycastle.bcpg.PublicKeyPacket;
+import org.bouncycastle.bcpg.SignaturePacket;
+import org.bouncycastle.bcpg.SignatureSubpacket;
+import org.bouncycastle.bcpg.sig.IssuerKeyID;
 import org.bouncycastle.openpgp.PGPException;
 import org.bouncycastle.openpgp.PGPPublicKey;
 import org.bouncycastle.openpgp.PGPPublicKeyRing;
 import org.bouncycastle.openpgp.PGPSignature;
+import org.bouncycastle.openpgp.operator.PGPDigestCalculator;
 import org.bouncycastle.openpgp.operator.bc.BcKeyFingerprintCalculator;
 import org.bouncycastle.openpgp.operator.bc.BcPGPContentVerifierBuilderProvider;
+import org.bouncycastle.openpgp.operator.bc.BcPGPDigestCalculatorProvider;
 
 import java.nio.charset.StandardCharsets;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.OutputStream;
 
+import java.util.Arrays;
 import java.util.Locale;
 import java.util.Set;
 
@@ -46,6 +52,9 @@ import static com.google.common.base.Preconditions.checkArgument;
 /**
  * Verifies the signatures which a PGP key creates with <code>gpg --detach-sign</code>. An expired key still counts, as
  * an application knows only the expiry date from the time of its release.
+ * <p>
+ * OpenPGP allows several encodings of one signature. Only the one which GnuPG writes counts, as anyone could otherwise
+ * make other valid bytes from a signature.
  */
 public final class PgpPublicKey {
     // RSA and Ed25519. With some other kinds of keys, such as ECDSA, anyone can make a second valid signature from the
@@ -56,6 +65,7 @@ public final class PgpPublicKey {
     private static final Set<Integer> HASH_ALGORITHMS = Set.of(HashAlgorithmTags.SHA256,
             HashAlgorithmTags.SHA384,
             HashAlgorithmTags.SHA512);
+    private static final int ED25519_NUMBER_BITS = 256;
     private static final int END_OF_PACKETS = -1;
 
     private final PGPPublicKey publicKey;
@@ -86,25 +96,21 @@ public final class PgpPublicKey {
 
     /**
      * @param signature can come from anyone and contain anything
-     * @return whether it is one signature of exactly this document by this key
+     * @return whether it is one signature of exactly this document by this key, in the only encoding which counts
      */
     public boolean hasSigned(byte[] document, byte[] signature) {
-        if (!hasBoundedSignaturePacket(signature)) {
+        if (!startsLikeGnuPG(signature)) {
             return false;
         }
         try {
-            BCPGInputStream inputStream = new BCPGInputStream(new ByteArrayInputStream(signature));
-            // Keeps other content away from the parsers of the many other packets
-            if (inputStream.nextPacketTag() != PacketTags.SIGNATURE) {
+            SignaturePacket packet = readPacket(signature);
+            if (packet.getSignatureType() != PGPSignature.BINARY_DOCUMENT ||
+                    !HASH_ALGORITHMS.contains(packet.getHashAlgorithm()) ||
+                    !hasNumbersOfUsualLength(packet) ||
+                    !Arrays.equals(signature, encode(packet, publicKey.getKeyID(), getStartOfHash(packet, document)))) {
                 return false;
             }
-            PGPSignature pgpSignature = new PGPSignature(inputStream);
-            if (inputStream.nextPacketTag() != END_OF_PACKETS ||
-                    pgpSignature.getKeyID() != publicKey.getKeyID() ||
-                    pgpSignature.getSignatureType() != PGPSignature.BINARY_DOCUMENT ||
-                    !HASH_ALGORITHMS.contains(pgpSignature.getHashAlgorithm())) {
-                return false;
-            }
+            PGPSignature pgpSignature = new PGPSignature(new BCPGInputStream(new ByteArrayInputStream(signature)));
             pgpSignature.init(new BcPGPContentVerifierBuilderProvider(), publicKey);
             pgpSignature.update(document);
             return pgpSignature.verify();
@@ -113,115 +119,63 @@ public final class PgpPublicKey {
         }
     }
 
-    // BouncyCastle allocates the declared subpacket buffer before reading from the stream. Checking the single
-    // signature packet's framing and subpacket vector lengths against signature.length keeps crafted packets from
-    // amplifying memory allocation beyond the signature bytes themselves.
-    private static boolean hasBoundedSignaturePacket(byte[] signature) {
-        if (signature.length < 2) {
-            return false;
-        }
-        int header = signature[0] & 0xff;
-        if ((header & 0x80) == 0) {
-            return false;
-        }
-        int tag;
-        int bodyStart;
-        long bodyLen;
-        if ((header & 0x40) != 0) {
-            tag = header & 0x3f;
-            int firstLen = signature[1] & 0xff;
-            if (firstLen < 192) {
-                bodyStart = 2;
-                bodyLen = firstLen;
-            } else if (firstLen < 224) {
-                if (signature.length < 3) {
-                    return false;
-                }
-                bodyStart = 3;
-                bodyLen = ((firstLen - 192) << 8) + (signature[2] & 0xff) + 192;
-            } else if (firstLen == 255) {
-                if (signature.length < 6) {
-                    return false;
-                }
-                bodyStart = 6;
-                bodyLen = readUint32(signature, 2);
-            } else {
-                return false;
-            }
-        } else {
-            tag = (header >> 2) & 0x0f;
-            int lenType = header & 0x03;
-            switch (lenType) {
-                case 0 -> {
-                    bodyStart = 2;
-                    bodyLen = signature[1] & 0xff;
-                }
-                case 1 -> {
-                    if (signature.length < 3) {
-                        return false;
-                    }
-                    bodyStart = 3;
-                    bodyLen = readUint16(signature, 1);
-                }
-                case 2 -> {
-                    if (signature.length < 5) {
-                        return false;
-                    }
-                    bodyStart = 5;
-                    bodyLen = readUint32(signature, 1);
-                }
-                default -> {
-                    bodyStart = 1;
-                    bodyLen = signature.length - 1;
-                }
-            }
-        }
-        if (tag != PacketTags.SIGNATURE || bodyLen < 1 || bodyLen != signature.length - bodyStart) {
-            return false;
-        }
-        int bodyEnd = signature.length;
-        int version = signature[bodyStart] & 0xff;
-        if (version == 2 || version == 3) {
-            return true;
-        }
-        if (version != 4 && version != 5 && version != 6) {
-            return false;
-        }
-        int lenBytes = version == 6 ? 4 : 2;
-        int pos = bodyStart + 4;
-        for (int vector = 0; vector < 2; vector++) {
-            if (pos + lenBytes > bodyEnd) {
-                return false;
-            }
-            long subpacketLen = lenBytes == 4 ? readUint32(signature, pos) : readUint16(signature, pos);
-            pos += lenBytes;
-            if (subpacketLen > bodyEnd - pos) {
-                return false;
-            }
-            pos += (int) subpacketLen;
-        }
-        return true;
+    // The old header of a signature packet with a length of one or two bytes, then version 4. It keeps other content
+    // away from the parsers of the many other packets, and version 6, for which the library allocates up to 2 MiB.
+    private static boolean startsLikeGnuPG(byte[] signature) {
+        return signature.length > 3 &&
+                (signature[0] == (byte) 0x88 && signature[2] == SignaturePacket.VERSION_4 ||
+                        signature[0] == (byte) 0x89 && signature[3] == SignaturePacket.VERSION_4);
     }
 
-    private static int readUint16(byte[] data, int offset) {
-        return ((data[offset] & 0xff) << 8) | (data[offset + 1] & 0xff);
+    private static SignaturePacket readPacket(byte[] signature) throws IOException {
+        BCPGInputStream inputStream = new BCPGInputStream(new ByteArrayInputStream(signature));
+        SignaturePacket packet = (SignaturePacket) inputStream.readPacket();
+        checkArgument(inputStream.nextPacketTag() == END_OF_PACKETS, "There is more than one PGP packet");
+        return packet;
     }
 
-    private static long readUint32(byte[] data, int offset) {
-        return ((long) (data[offset] & 0xff) << 24) |
-                ((long) (data[offset + 1] & 0xff) << 16) |
-                ((long) (data[offset + 2] & 0xff) << 8) |
-                (data[offset + 3] & 0xff);
+    // The two numbers of an Ed25519 signature have 32 bytes each. The library also reads a longer second one, so other
+    // numbers would count as the same signature.
+    private static boolean hasNumbersOfUsualLength(SignaturePacket packet) {
+        return packet.getKeyAlgorithm() != PublicKeyAlgorithmTags.EDDSA_LEGACY ||
+                Arrays.stream(packet.getSignature())
+                        .allMatch(number -> number.getValue().bitLength() <= ED25519_NUMBER_BITS);
+    }
+
+    // The library ignores these two bytes in a signature
+    private static byte[] getStartOfHash(SignaturePacket packet, byte[] document) throws IOException, PGPException {
+        PGPDigestCalculator calculator = new BcPGPDigestCalculatorProvider().get(packet.getHashAlgorithm());
+        try (OutputStream outputStream = calculator.getOutputStream()) {
+            outputStream.write(document);
+            outputStream.write(packet.getSignatureTrailer());
+        }
+        return Arrays.copyOf(calculator.getDigest(), 2);
+    }
+
+    // As GnuPG writes it. The ID of the key is the only subpacket which the signature does not cover.
+    private static byte[] encode(SignaturePacket packet, long keyId, byte[] startOfHash) throws IOException {
+        return new SignaturePacket(packet.getSignatureType(),
+                keyId,
+                packet.getKeyAlgorithm(),
+                packet.getHashAlgorithm(),
+                packet.getHashedSubPackets(),
+                new SignatureSubpacket[]{new IssuerKeyID(false, keyId)},
+                startOfHash,
+                packet.getSignature())
+                .getEncoded();
     }
 
     /**
-     * @param armoredSignature what <code>gpg --armor --detach-sign</code> writes
+     * @param armoredSignature what <code>gpg --armor --detach-sign</code> writes. Another program can use another
+     *                         encoding.
+     * @return the signature in the only encoding which counts
      * @throws IllegalArgumentException if it cannot be read
      */
     public static byte[] readSignature(String armoredSignature) {
         try (InputStream inputStream = new ArmoredInputStream(
                 new ByteArrayInputStream(armoredSignature.getBytes(StandardCharsets.UTF_8)))) {
-            return inputStream.readAllBytes();
+            SignaturePacket packet = readPacket(inputStream.readAllBytes());
+            return encode(packet, packet.getKeyID(), packet.getFingerPrint());
         } catch (IOException | RuntimeException e) {
             throw new IllegalArgumentException("The PGP signature cannot be read", e);
         }
