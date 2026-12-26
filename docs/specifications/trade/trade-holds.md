@@ -52,7 +52,8 @@ continues. What stops new trades is defined in
    transaction. The node of the seller watches the deposit from the moment at which it sends it to
    the buyer, also after the trade has failed, after a restart, and for a trade which the user has
    moved to the failed trades. Until the deposit is in a block, it counts as published only with the
-   signatures which the seller has sent. Once the deposit is published, the node moves such a trade
+   signatures which the seller has sent. Once the deposit is published, the node of the seller
+   publishes the trade statistics, as after its own publication, and it moves such a trade
    back to the open trades, unless the wallet already knows its payout when the node starts. A trade
    which the user has moved after the publication of its deposit stays there. The node of the buyer
    moves no trade back, so the application tells a buyer who has signed for the deposit that the
