@@ -32,6 +32,7 @@ cat > "${RATEMETERS_FILE}" <<'EOF'
   {"grpcServiceClassName":"GrpcOffersService",        "methodRateMeters":[{"disabled":{"allowedCallsPerTimeWindow":1,"timeUnit":"SECONDS","numTimeUnits":1}}]},
   {"grpcServiceClassName":"GrpcTradesService",        "methodRateMeters":[{"disabled":{"allowedCallsPerTimeWindow":1,"timeUnit":"SECONDS","numTimeUnits":1}}]},
   {"grpcServiceClassName":"GrpcPaymentAccountsService","methodRateMeters":[{"disabled":{"allowedCallsPerTimeWindow":1,"timeUnit":"SECONDS","numTimeUnits":1}}]},
+  {"grpcServiceClassName":"GrpcNoticesService",       "methodRateMeters":[{"disabled":{"allowedCallsPerTimeWindow":1,"timeUnit":"SECONDS","numTimeUnits":1}}]},
   {"grpcServiceClassName":"GrpcWalletsService",       "methodRateMeters":[{"disabled":{"allowedCallsPerTimeWindow":1,"timeUnit":"SECONDS","numTimeUnits":1}}]},
   {"grpcServiceClassName":"GrpcDaoService",           "methodRateMeters":[{"disabled":{"allowedCallsPerTimeWindow":1,"timeUnit":"SECONDS","numTimeUnits":1}}]},
   {"grpcServiceClassName":"GrpcDisputeAgentsService", "methodRateMeters":[{"disabled":{"allowedCallsPerTimeWindow":1,"timeUnit":"SECONDS","numTimeUnits":1}}]}
