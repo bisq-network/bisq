@@ -63,6 +63,10 @@ public enum Method {
     unsettxfeerate,
     withdrawfunds,
     stop,
+    getnotices,
+    answernotice,
+    withdrawnoticeanswers,
+    setbanlistchoice,
     getdaostatus,
     confirmpaymentstartedxmr,
     // DAO governance verbs.

@@ -44,6 +44,8 @@ import org.bitcoinj.core.Sha256Hash;
 import javax.inject.Inject;
 import javax.inject.Named;
 
+import com.google.common.annotations.VisibleForTesting;
+
 import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.SimpleObjectProperty;
 
@@ -78,6 +80,10 @@ import static org.bitcoinj.core.Utils.HEX;
 @Slf4j
 public class FilterManager {
     private static final long MAX_FILTER_DATE_DRIFT = TimeUnit.HOURS.toMillis(2);
+    // The release has turned the network filter off. The node treats every filter as with
+    // --ignoreNetworkFilter: it has no effect and the node bans which a filter persisted are cleared. The P2P network
+    // still stores and relays filters, so older versions keep applying them.
+    private static final boolean NETWORK_FILTER_ENABLED_BY_RELEASE = false;
 
     private static final String FILTER_PROVIDED_SEED_NODES = "filterProvidedSeedNodes";
     private static final String FILTER_PROVIDED_BTC_NODES = "filterProvidedBtcNodes";
@@ -122,6 +128,31 @@ public class FilterManager {
                          PriceFeedService priceFeedService,
                          @Named(Config.IGNORE_NETWORK_FILTER) boolean ignoreNetworkFilter,
                          @Named(Config.USE_DEV_PRIVILEGE_KEYS) boolean useDevPrivilegeKeys) {
+        this(p2PService,
+                keyRing,
+                user,
+                denyList,
+                config,
+                nodeBanService,
+                banFilter,
+                priceFeedService,
+                ignoreNetworkFilter,
+                useDevPrivilegeKeys,
+                NETWORK_FILTER_ENABLED_BY_RELEASE);
+    }
+
+    @VisibleForTesting
+    FilterManager(P2PService p2PService,
+                  KeyRing keyRing,
+                  User user,
+                  DenyList denyList,
+                  Config config,
+                  NodeBanService nodeBanService,
+                  BanFilter banFilter,
+                  PriceFeedService priceFeedService,
+                  boolean ignoreNetworkFilter,
+                  boolean useDevPrivilegeKeys,
+                  boolean networkFilterEnabledByRelease) {
         this.p2PService = p2PService;
         this.keyRing = keyRing;
         this.user = user;
@@ -129,7 +160,7 @@ public class FilterManager {
         this.configFileEditor = new ConfigFileEditor(config.getConfigFile());
         this.nodeBanService = nodeBanService;
         this.priceFeedService = priceFeedService;
-        this.ignoreNetworkFilter = ignoreNetworkFilter;
+        this.ignoreNetworkFilter = ignoreNetworkFilter || !networkFilterEnabledByRelease;
 
         publicKeys = useDevPrivilegeKeys ?
                 DevEnv.getDevPrivilegePubKeys() :

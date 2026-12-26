@@ -327,6 +327,8 @@ needs this order:
 2. Set `disableTradeBelowVersion` of the filter to that version, before the
    activation height of the vote. Versions without a hard cap (up to 1.9.22)
    follow the DAO value directly and are excluded by the same setting.
+   For versions which do not apply the filter, publish a software notice with
+   that version. It applies for the users who accept it.
 3. Activate the DAO vote. One vote can at most double the value.
 
 Without step 2, after the vote:

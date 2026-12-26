@@ -83,6 +83,7 @@ public class FilterManagerInitializationTests {
                 mock(BanFilter.class),
                 mock(PriceFeedService.class),
                 false,
+                true,
                 true
         );
 
@@ -108,6 +109,7 @@ public class FilterManagerInitializationTests {
                 mock(BanFilter.class),
                 mock(PriceFeedService.class),
                 false,
+                true,
                 true
         );
 
@@ -166,6 +168,7 @@ public class FilterManagerInitializationTests {
                 mock(BanFilter.class),
                 mock(PriceFeedService.class),
                 true,
+                true,
                 true
         );
 
@@ -203,6 +206,7 @@ public class FilterManagerInitializationTests {
                 mock(BanFilter.class),
                 mock(PriceFeedService.class),
                 false,
+                true,
                 true
         );
         P2PDataStorage p2pDataStorage = mock(P2PDataStorage.class);
@@ -234,6 +238,7 @@ public class FilterManagerInitializationTests {
                 mock(BanFilter.class),
                 mock(PriceFeedService.class),
                 false,
+                true,
                 true
         );
         P2PDataStorage p2pDataStorage = mock(P2PDataStorage.class);

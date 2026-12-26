@@ -11,7 +11,8 @@ which trades continue.
    - the network filter or an accepted software notice requires a newer version for trading than its
      own, see [`../application/notice-effects.md`](../application/notice-effects.md), or
    - entries of a notice wait for an answer. Then it stops only the trades which these entries
-     pause, for example only BSQ swaps, see [`../application/notice-decisions.md`](../application/notice-decisions.md).
+     pause, for example only BSQ swaps, see rule 18 of
+     [`../application/notice-decisions.md`](../application/notice-decisions.md).
 2. While new trades are stopped, the node:
    - neither publishes its offers nor extends their lifetime, so they leave the offer book of other
      nodes when their lifetime ends,

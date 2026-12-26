@@ -108,6 +108,7 @@ public class FilterManagerLegacyFieldsTests {
                     mock(BanFilter.class),
                     mock(PriceFeedService.class),
                     false,
+                    true,
                     true);
 
             Filter filter = MockFilterFactory.signFilter(createLegacyFilter(signerPubKeyAsHex), signerKey);

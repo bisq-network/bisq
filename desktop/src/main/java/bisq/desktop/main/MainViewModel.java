@@ -23,6 +23,7 @@ import bisq.desktop.common.model.ViewModel;
 import bisq.desktop.components.TxIdTextField;
 import bisq.desktop.main.account.AccountView;
 import bisq.desktop.main.account.content.backup.BackupView;
+import bisq.desktop.main.notices.NoticePresentation;
 import bisq.desktop.main.overlays.Overlay;
 import bisq.desktop.main.overlays.notifications.Notification;
 import bisq.desktop.main.overlays.notifications.NotificationCenter;
@@ -142,6 +143,7 @@ public class MainViewModel implements ViewModel, BisqSetup.BisqSetupListener {
     private final DaoPresentation daoPresentation;
     private final AccountPresentation accountPresentation;
     private final SettingsPresentation settingsPresentation;
+    private final NoticePresentation noticePresentation;
     private final P2PService p2PService;
     private final TradeManager tradeManager;
     private final BsqSwapTradeManager bsqSwapTradeManager;
@@ -192,6 +194,7 @@ public class MainViewModel implements ViewModel, BisqSetup.BisqSetupListener {
                          DaoPresentation daoPresentation,
                          AccountPresentation accountPresentation,
                          SettingsPresentation settingsPresentation,
+                         NoticePresentation noticePresentation,
                          P2PService p2PService,
                          TradeManager tradeManager,
                          BsqSwapTradeManager bsqSwapTradeManager,
@@ -221,6 +224,7 @@ public class MainViewModel implements ViewModel, BisqSetup.BisqSetupListener {
         this.daoPresentation = daoPresentation;
         this.accountPresentation = accountPresentation;
         this.settingsPresentation = settingsPresentation;
+        this.noticePresentation = noticePresentation;
         this.p2PService = p2PService;
         this.tradeManager = tradeManager;
         this.bsqSwapTradeManager = bsqSwapTradeManager;
@@ -370,6 +374,8 @@ public class MainViewModel implements ViewModel, BisqSetup.BisqSetupListener {
         notificationCenter.onAllServicesAndViewsInitialized();
 
         maybeShowPopupsFromQueue();
+
+        noticePresentation.onMainWindowShown();
 
         walletColdStorageReminder.onAppStarted();
     }

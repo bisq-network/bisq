@@ -1,0 +1,18 @@
+withdrawnoticeanswers
+
+NAME
+----
+withdrawnoticeanswers - withdraw all answers to notices
+
+SYNOPSIS
+--------
+withdrawnoticeanswers
+
+DESCRIPTION
+-----------
+Withdraws all answers to notices. The daemon option onNotice then decides about each entry of the
+current notices: the entries wait for an answer again, or they are accepted or rejected.
+
+EXAMPLES
+--------
+$ ./bisq-cli --password=xyz --port=9998 withdrawnoticeanswers
