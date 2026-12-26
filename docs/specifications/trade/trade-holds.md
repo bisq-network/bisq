@@ -73,10 +73,12 @@ continues. What stops new trades is defined in
    send it. Before the deposit is published, the desktop application has no step of the trade to
    show. The user then sees the hold in the details of the trade, and a seller whose deposit waits
    sees the reason as the error of the trade. During the hold, neither the application nor a paired
-   phone notifies the buyer that the payment is due. If the deposit has confirmed meanwhile, or the
-   hold has closed an open notification or popup of the application, the buyer is notified once the
-   hold has ended, unless a dispute has been opened: the payout can then go another way. The API
-   refuses to confirm a payment with this reason and names the hold in the data of the trade.
+   phone notifies the buyer that the payment is due. A notification or popup of the application
+   which asks for the payment and is open when the hold begins is closed, also if the application
+   shows another trade at that time. If the deposit has confirmed meanwhile, or the hold has closed
+   an open notification or popup of the application, the buyer is notified once the hold has ended,
+   unless a dispute has been opened: the payout can then go another way. The API refuses to confirm
+   a payment with this reason and names the hold in the data of the trade.
 
 ### How a trade continues
 

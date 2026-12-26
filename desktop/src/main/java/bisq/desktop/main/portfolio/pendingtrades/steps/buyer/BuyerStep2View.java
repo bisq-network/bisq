@@ -138,6 +138,8 @@ import javafx.scene.layout.Priority;
 import org.fxmisc.easybind.EasyBind;
 import org.fxmisc.easybind.Subscription;
 
+import javafx.beans.value.ChangeListener;
+
 import javax.annotation.Nullable;
 
 import java.util.List;
@@ -929,9 +931,26 @@ public class BuyerStep2View extends TradeStepView {
 
             String key = paymentPopupKey();
             if (!DevEnv.isIgnorePopupsInDevMode() && DontShowAgainLookup.showAgain(key)) {
+                // A displayed popup stays open when this view is deactivated, which happens at each change of the
+                // list of open trades, and the next view can show another trade. So the popup has its own
+                // listeners while it is displayed. They close it at a hold or an error of the trade.
+                Runnable popupPolicyListener = () -> {
+                    if (!isPaymentPromptAllowed()) {
+                        discardPaymentPopupForHold();
+                    }
+                };
+                ChangeListener<String> popupErrorListener = (observable, oldValue, newValue) -> {
+                    if (newValue != null) {
+                        discardPaymentPopupForHold();
+                    }
+                };
                 PaymentPopup popup = createPaymentPopup(
                         this::isPaymentPromptAllowed,
-                        () -> DontShowAgainLookup.dontShowAgain(key, true),
+                        () -> {
+                            DontShowAgainLookup.dontShowAgain(key, true);
+                            model.dataModel.filterPolicyService.addListener(popupPolicyListener);
+                            trade.errorMessageProperty().addListener(popupErrorListener);
+                        },
                         suppressed -> {
                             if (paymentPopup == suppressed) {
                                 isPaymentPopupHeld = true;
@@ -939,6 +958,8 @@ public class BuyerStep2View extends TradeStepView {
                             }
                         },
                         finished -> {
+                            model.dataModel.filterPolicyService.removeListener(popupPolicyListener);
+                            trade.errorMessageProperty().removeListener(popupErrorListener);
                             if (paymentPopup == finished) {
                                 paymentPopup = null;
                             }
