@@ -206,12 +206,22 @@ public class NoticeService implements PersistedDataHost {
         verifyIsNotOutdated(signedNotice, notice);
 
         NoticePayload payload = new NoticePayload(signedNotice, keyRing.getSignatureKeyPair().getPublic());
+        // A node which is not connected yet is refused below
+        checkArgument(!p2PService.isBootstrapped() || hasPeerWhichGets(payload),
+                "No peer of this node knows notices at the moment, so the notice would reach no node. " +
+                        "Try again later.");
         try {
             checkArgument(p2PService.addProtectedStorageEntry(payload), "The notice could not be published");
         } catch (NetworkNotReadyException e) {
             throw new IllegalArgumentException("The node is not connected to the P2P network yet");
         }
         removeMyOlderNotices(payload, notice);
+    }
+
+    // The node sends a notice once, and only to the peers which know notices
+    private boolean hasPeerWhichGets(NoticePayload payload) {
+        return p2PService.getNetworkNode().getConfirmedConnections().stream()
+                .anyMatch(connection -> connection.getCapabilities().containsAll(payload.getRequiredCapabilities()));
     }
 
 

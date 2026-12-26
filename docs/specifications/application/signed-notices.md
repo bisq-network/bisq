@@ -111,9 +111,11 @@ accepts and holds, and how a notice is published.
     is for exactly this notice. It never asks for a private key.
 16. The node of the signer refuses to publish a notice if the current notice of its type has
     changed since the signer started from it. The window then shows the changes against the new
-    current notice. The window asks the signer to confirm if the node holds no notice of the type. If
-    the publication fails for another reason, for example because the node is not connected yet, the
-    signer can repeat it without a new signature.
+    current notice. The window asks the signer to confirm if the node holds no notice of the type.
+    The node also refuses to publish while none of its peers knows notices at that moment, as it
+    sends a notice once and only to such peers. It does not learn whether a peer has received the
+    notice. If the publication fails for this or another reason, for example because the node is not
+    connected yet, the signer can repeat it without a new signature.
 17. A notice with a field of a later schema version does not reach the earlier versions (rule 10).
     Before the signers use such a field, they usually require the release which adds it for trading
     and for the DAO, with a software notice which the earlier versions can read. If the earlier
@@ -251,7 +253,8 @@ Notices are a new type of entry in the P2P network. Nodes send them only to node
 capability for it (`SIGNED_NOTICE`), so earlier versions do not receive them. The network filter is
 still published for these versions. A node which starts gets the stored notices from the seed nodes,
 and a seed node of an earlier version has none, so the seed nodes need a version with notices before
-the first notice is published.
+the first notice is published. The node of the signer needs at least one peer with such a version
+when it publishes (rule 16).
 
 ## Known gaps
 

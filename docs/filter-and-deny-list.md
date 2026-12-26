@@ -204,6 +204,11 @@ own list of keys in `NoticeSigners`, and one signature of one of them is enough.
   a second node which holds it, and enter them. Publish also in that case, as the refused notice has the later date
   and replaces the other one at the next start of each node. After publishing, check on a second node that it holds
   the new notice.
+* Your node sends a notice once, to its peers which know notices. It refuses to publish while it has no such peer,
+  for example while most nodes still run an earlier release. Keep the window open and publish again some minutes
+  later, with the same signature. The node looks at its peers at the moment when you publish and does not learn
+  whether one of them has received the notice, so check on a second node after each publication that it holds the
+  new notice.
 * Every newer software notice, also one with the same entries, asks the users again who have rejected a stop without a
   version. The trades which such a stop concerns pause until they answer, unless they have chosen to accept or
   reject notices automatically.
