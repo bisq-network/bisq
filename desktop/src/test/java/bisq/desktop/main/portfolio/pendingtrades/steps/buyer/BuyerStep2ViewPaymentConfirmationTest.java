@@ -37,6 +37,8 @@ import bisq.common.Timer;
 import bisq.common.UserThread;
 import bisq.common.handlers.ErrorMessageHandler;
 
+import javafx.beans.property.ObjectProperty;
+import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.beans.value.ChangeListener;
 
@@ -87,6 +89,8 @@ class BuyerStep2ViewPaymentConfirmationTest {
     private final List<Timer> timers = new ArrayList<>();
     private final List<Runnable> policyListeners = new ArrayList<>();
     private final ErrorMessage errorMessage = new ErrorMessage();
+    private final ObjectProperty<Trade.DisputeState> disputeState =
+            new SimpleObjectProperty<>(Trade.DisputeState.NO_DISPUTE);
     private Preferences preferences;
     private Runnable onPopupDisplayed;
     private Consumer<BuyerStep2View.PaymentPopup> onPopupFinished;
@@ -239,6 +243,20 @@ class BuyerStep2ViewPaymentConfirmationTest {
         view.showPaymentPopupAfterHold();
 
         verify(view, never()).showPopup();
+    }
+
+    @Test
+    void openingADisputeClosesThePaymentPopupWithoutRequeuingIt() throws Exception {
+        when(trade.isDepositConfirmed()).thenReturn(true);
+        BuyerStep2View.PaymentPopup popup = mock(BuyerStep2View.PaymentPopup.class);
+        when(popup.wasDisplayed()).thenReturn(true);
+        setField(view, "paymentPopup", popup);
+
+        when(trade.getDisputeState()).thenReturn(Trade.DisputeState.MEDIATION_STARTED_BY_PEER);
+        view.applyOnDisputeOpened();
+
+        verify(popup).discard();
+        verify(dataModel, never()).onPaymentPopupHeld(any());
     }
 
     // The form of a view which was created before the account of the seller arrived has no payment details
@@ -423,6 +441,19 @@ class BuyerStep2ViewPaymentConfirmationTest {
         verify(dataModel).onPaymentPopupHeld(trade);
     }
 
+    // The payout can go another way once a dispute is open, so the request is not recorded for a later time
+    @Test
+    void aDisputeClosesADisplayedPaymentPopupWhoseViewWasReplaced() throws Exception {
+        BuyerStep2View.PaymentPopup popup = displayPaymentPopup();
+
+        when(trade.getDisputeState()).thenReturn(Trade.DisputeState.MEDIATION_STARTED_BY_PEER);
+        disputeState.set(Trade.DisputeState.MEDIATION_STARTED_BY_PEER);
+
+        verify(popup).discard();
+        verify(preferences, never()).dontShowAgain("startPaymenttrade-1", false);
+        verify(dataModel, never()).onPaymentPopupHeld(any());
+    }
+
     // The user can have paid after closing the popup. A replaced view must not stay in memory for a closed popup.
     @Test
     void aPaymentPopupWhichTheUserHasClosedIsNotClosedAgain() throws Exception {
@@ -437,6 +468,11 @@ class BuyerStep2ViewPaymentConfirmationTest {
         when(trade.getHold()).thenReturn(Optional.of(TradeHold.NOTICE_WAITS));
         runPolicyListeners();
         errorMessage.set("error");
+        // With the popup set again, a listener which was left would close it
+        when(trade.getDisputeState()).thenReturn(Trade.DisputeState.MEDIATION_STARTED_BY_PEER);
+        setField(view, "paymentPopup", popup);
+        disputeState.set(Trade.DisputeState.MEDIATION_STARTED_BY_PEER);
+        setField(view, "paymentPopup", null);
         view.discardPaymentPopupForHold();
         verify(popup, never()).discard();
         verify(dataModel, never()).onPaymentPopupHeld(any());
@@ -457,6 +493,7 @@ class BuyerStep2ViewPaymentConfirmationTest {
         when(trade.isDepositConfirmed()).thenReturn(true);
         when(trade.getHold()).thenReturn(Optional.empty());
         when(trade.errorMessageProperty()).thenReturn(errorMessage);
+        when(trade.disputeStateProperty()).thenReturn(disputeState);
         BuyerStep2View.PaymentPopup popup = mock(BuyerStep2View.PaymentPopup.class,
                 withSettings().defaultAnswer(RETURNS_SELF));
         doAnswer(call -> {
