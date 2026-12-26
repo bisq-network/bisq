@@ -47,6 +47,8 @@ import com.google.common.annotations.VisibleForTesting;
 
 import lombok.extern.slf4j.Slf4j;
 
+import javax.annotation.Nullable;
+
 @Slf4j
 public abstract class BuyerProtocol extends DisputeProtocol {
     enum BuyerEvent implements FluentProtocol.Event {
@@ -86,6 +88,11 @@ public abstract class BuyerProtocol extends DisputeProtocol {
             Trade.Phase.DEPOSIT_CONFIRMED
     };
 
+    // The last send of the payment started message. It goes on until the seller confirms the message, which can take
+    // days, so the next send has to end it.
+    @Nullable
+    private TradeTaskRunner paymentStartedSend;
+
     ///////////////////////////////////////////////////////////////////////////////////////////
     // Constructor
     ///////////////////////////////////////////////////////////////////////////////////////////
@@ -122,11 +129,11 @@ public abstract class BuyerProtocol extends DisputeProtocol {
 
     @Override
     protected void runResumableSteps() {
-        given(anyPhase(Trade.Phase.FIAT_SENT, Trade.Phase.FIAT_RECEIVED)
-                .anyState(STARTUP_RESEND_PAYMENT_STARTED_STATES)
-                .with(BuyerEvent.STARTUP))
-                .setup(tasks(BuyerSendCounterCurrencyTransferStartedMessage.class))
-                .executeTasks();
+        sendPaymentStartedMessage(anyPhase(Trade.Phase.FIAT_SENT, Trade.Phase.FIAT_RECEIVED)
+                        .anyState(STARTUP_RESEND_PAYMENT_STARTED_STATES)
+                        .with(BuyerEvent.STARTUP),
+                () -> handleTaskRunnerSuccess(BuyerEvent.STARTUP),
+                errorMessage -> handleTaskRunnerFault(BuyerEvent.STARTUP, errorMessage));
     }
 
     @Override
@@ -211,22 +218,25 @@ public abstract class BuyerProtocol extends DisputeProtocol {
         }
 
         BuyerEvent event = BuyerEvent.PAYMENT_SENT;
+        ErrorMessageHandler faultHandler = errorMessage -> {
+            errorMessageHandler.handleErrorMessage(errorMessage);
+            handleTaskRunnerFault(event, errorMessage);
+        };
+        // The send has its own runner, so that an earlier send goes on if one of these tasks fails
         expect(phase(expectedPhase)
                 .with(event)
                 .preCondition(trade.confirmPermitted()))
                 .setup(tasks(getVerifyPeersFeePaymentClass(),
                         BuyerSignPayoutTx.class,
-                        BuyerSetupPayoutTxListener.class,
-                        BuyerSendCounterCurrencyTransferStartedMessage.class)
+                        BuyerSetupPayoutTxListener.class)
                         .using(new TradeTaskRunner(trade,
-                                () -> {
-                                    resultHandler.handleResult();
-                                    handleTaskRunnerSuccess(event);
-                                },
-                                (errorMessage) -> {
-                                    errorMessageHandler.handleErrorMessage(errorMessage);
-                                    handleTaskRunnerFault(event, errorMessage);
-                                })))
+                                () -> sendPaymentStartedMessage(new FluentProtocol.Condition(trade).with(event),
+                                        () -> {
+                                            resultHandler.handleResult();
+                                            handleTaskRunnerSuccess(event);
+                                        },
+                                        faultHandler),
+                                faultHandler)))
                 .run(() -> {
                     // A retry keeps the state. From BUYER_SEND_FAILED_FIAT_PAYMENT_INITIATED_MSG the next start resends
                     // the message also if a task before the send fails, which it would not do from
@@ -235,6 +245,22 @@ public abstract class BuyerProtocol extends DisputeProtocol {
                         trade.setState(Trade.State.BUYER_CONFIRMED_IN_UI_FIAT_PAYMENT_INITIATED);
                         processModel.getTradeManager().requestPersistence();
                     }
+                })
+                .executeTasks();
+    }
+
+    private void sendPaymentStartedMessage(FluentProtocol.Condition condition,
+                                           ResultHandler resultHandler,
+                                           ErrorMessageHandler errorMessageHandler) {
+        TradeTaskRunner taskRunner = new TradeTaskRunner(trade, resultHandler, errorMessageHandler);
+        given(condition)
+                .setup(tasks(BuyerSendCounterCurrencyTransferStartedMessage.class)
+                        .using(taskRunner))
+                .run(() -> {
+                    if (paymentStartedSend != null) {
+                        paymentStartedSend.cancel();
+                    }
+                    paymentStartedSend = taskRunner;
                 })
                 .executeTasks();
     }

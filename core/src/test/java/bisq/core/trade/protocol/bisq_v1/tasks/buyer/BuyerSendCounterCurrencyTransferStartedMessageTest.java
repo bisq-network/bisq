@@ -34,16 +34,11 @@ import bisq.network.p2p.SendMailboxMessageListener;
 import bisq.network.p2p.mailbox.MailboxMessageService;
 
 import bisq.common.FrameRateTimer;
-import bisq.common.Timer;
 import bisq.common.UserThread;
-import bisq.common.crypto.Encryption;
-import bisq.common.crypto.PubKeyRing;
-import bisq.common.crypto.Sig;
 import bisq.common.taskrunner.TaskRunner;
 
 import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.SimpleObjectProperty;
-import javafx.beans.value.ChangeListener;
 
 import java.lang.reflect.Method;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -60,9 +55,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -86,36 +81,14 @@ public class BuyerSendCounterCurrencyTransferStartedMessageTest {
     private final AtomicReference<String> errorMessage = new AtomicReference<>();
 
     @BeforeEach
-    @SuppressWarnings("unchecked")
     public void setUp() {
         trade = mock(Trade.class);
         processModel = mock(ProcessModel.class);
-        ProcessModel realState = new ProcessModel("offer-id", "account-id",
-                new PubKeyRing(Sig.generateKeyPair().getPublic(), Encryption.generateKeyPair().getPublic()));
-        paymentStartedMessageState = realState.getPaymentStartedMessageStateProperty();
+        paymentStartedMessageState = new SimpleObjectProperty<>(MessageState.UNDEFINED);
 
         when(trade.getProcessModel()).thenReturn(processModel);
         when(processModel.getPaymentStartedMessageStateProperty()).thenReturn(paymentStartedMessageState);
         when(processModel.getTradeManager()).thenReturn(mock(TradeManager.class));
-        when(processModel.startPaymentStartedAttempt()).thenAnswer(invocation -> realState.startPaymentStartedAttempt());
-        when(processModel.isCurrentPaymentStartedAttempt(anyInt())).thenAnswer(
-                invocation -> realState.isCurrentPaymentStartedAttempt(invocation.getArgument(0)));
-        doAnswer(invocation -> {
-            realState.setPaymentStartedResendTimer(invocation.getArgument(0), invocation.getArgument(1));
-            return null;
-        }).when(processModel).setPaymentStartedResendTimer(anyInt(), any(Timer.class));
-        doAnswer(invocation -> {
-            realState.stopPaymentStartedResendTimer(invocation.getArgument(0));
-            return null;
-        }).when(processModel).stopPaymentStartedResendTimer(anyInt());
-        doAnswer(invocation -> {
-            realState.replacePaymentStartedAckListener(invocation.getArgument(0), invocation.getArgument(1));
-            return null;
-        }).when(processModel).replacePaymentStartedAckListener(anyInt(), any());
-        doAnswer(invocation -> {
-            realState.clearPaymentStartedAttempt(invocation.getArgument(0));
-            return null;
-        }).when(processModel).clearPaymentStartedAttempt(anyInt());
     }
 
     @SuppressWarnings("unchecked")
@@ -192,7 +165,7 @@ public class BuyerSendCounterCurrencyTransferStartedMessageTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    public void replacementTaskReplacesHeldAckListenerSoLateAckAppliesOnce() throws Exception {
+    public void canceledHeldTasksLeaveTheAckToTheirReplacement() throws Exception {
         UserThread.setTimerClass(ManualTimer.class);
         when(trade.holdStep()).thenReturn(true);
         AtomicInteger completions = new AtomicInteger();
@@ -210,7 +183,8 @@ public class BuyerSendCounterCurrencyTransferStartedMessageTest {
         tryToSendAgainLater.invoke(firstTask);
         ManualTimer.latest().fire();
 
-        // A second hold cycle starts and replaces the first task's listener
+        // A second hold cycle starts with a new task
+        firstTask.onCanceled();
         TaskRunner<TradeModel> secondRunner = new TaskRunner<>(trade,
                 (Class<TradeModel>) (Class<?>) Trade.class,
                 completions::incrementAndGet,
@@ -221,6 +195,7 @@ public class BuyerSendCounterCurrencyTransferStartedMessageTest {
         ManualTimer.latest().fire();
 
         // After the hold ends, a replacement task starts and registers its own ACK listener
+        secondTask.onCanceled();
         when(trade.holdStep()).thenReturn(false);
         TaskRunner<TradeModel> thirdRunner = new TaskRunner<>(trade,
                 (Class<TradeModel>) (Class<?>) Trade.class,
@@ -244,37 +219,7 @@ public class BuyerSendCounterCurrencyTransferStartedMessageTest {
 
     @Test
     @SuppressWarnings("unchecked")
-    public void replacementTaskRunRetiresEarlierHeldAckListenerImmediately() throws Exception {
-        UserThread.setTimerClass(ManualTimer.class);
-        when(trade.holdStep()).thenReturn(true);
-        AtomicInteger completions = new AtomicInteger();
-
-        TaskRunner<TradeModel> firstRunner = new TaskRunner<>(trade,
-                (Class<TradeModel>) (Class<?>) Trade.class,
-                completions::incrementAndGet,
-                errorMessage::set);
-        BuyerSendCounterCurrencyTransferStartedMessage firstTask =
-                new BuyerSendCounterCurrencyTransferStartedMessage((TaskRunner<Trade>) (TaskRunner<?>) firstRunner, trade);
-        Method tryToSendAgainLater = BuyerSendCounterCurrencyTransferStartedMessage.class
-                .getDeclaredMethod("tryToSendAgainLater");
-        tryToSendAgainLater.setAccessible(true);
-        tryToSendAgainLater.invoke(firstTask);
-        ManualTimer.latest().fire();
-
-        // Replacement runs while ACK is already present: old listener must be retired before completing
-        paymentStartedMessageState.set(MessageState.SENT);
-        when(trade.holdStep()).thenReturn(false);
-        runTask();
-
-        // Even after replacement attempt failed in the stripped-down harness, old listener is gone
-        paymentStartedMessageState.set(MessageState.ACKNOWLEDGED);
-        assertEquals(0, completions.get());
-        verify(trade, never()).setStateIfValidTransitionTo(any());
-    }
-
-    @Test
-    @SuppressWarnings("unchecked")
-    public void supersededAttemptTimerAndLateCallbackCannotReclaimAckListener() throws Exception {
+    public void canceledTaskEndsItsTimerAndIgnoresLateCallbacks() throws Exception {
         UserThread.setTimerClass(ManualTimer.class);
         when(trade.holdStep()).thenReturn(false);
         AtomicInteger aCompletions = new AtomicInteger();
@@ -289,9 +234,6 @@ public class BuyerSendCounterCurrencyTransferStartedMessageTest {
         Method tryToSendAgainLater = BuyerSendCounterCurrencyTransferStartedMessage.class
                 .getDeclaredMethod("tryToSendAgainLater");
         tryToSendAgainLater.setAccessible(true);
-        Method sendAgainUnlessOnHold = BuyerSendCounterCurrencyTransferStartedMessage.class
-                .getDeclaredMethod("sendAgainUnlessOnHold");
-        sendAgainUnlessOnHold.setAccessible(true);
 
         // Attempt A schedules its retry timer while NOT on hold
         tryToSendAgainLater.invoke(attemptA);
@@ -299,6 +241,7 @@ public class BuyerSendCounterCurrencyTransferStartedMessageTest {
         assertFalse(timerA.isStopped());
 
         // Attempt B replaces A before A's timer fires (for example via manual retry after 10 seconds)
+        attemptA.onCanceled();
         TaskRunner<TradeModel> runnerB = new TaskRunner<>(trade,
                 (Class<TradeModel>) (Class<?>) Trade.class,
                 bCompletions::incrementAndGet,
@@ -308,17 +251,17 @@ public class BuyerSendCounterCurrencyTransferStartedMessageTest {
         tryToSendAgainLater.invoke(attemptB);
         ManualTimer timerB = ManualTimer.latest();
 
-        // A's timer is stopped immediately when B takes over
+        // Only the timer of B still runs
         assertTrue(timerA.isStopped());
         assertFalse(timerB.isStopped());
 
-        // Even if A's stale timer runnable or a late transport callback arrives, it must not send or reclaim ACK
-        sendAgainUnlessOnHold.invoke(attemptA);
+        // Even if a late transport callback of A arrives, it must not send or reclaim ACK
         attemptA.setStateFault();
         attemptA.setStateStoredInMailbox();
         attemptA.setStateArrived();
         verify(processModel, never()).getBtcWalletService();
         verify(trade, never()).setStateIfValidTransitionTo(any());
+        assertSame(timerB, ManualTimer.latest());
         assertFalse(timerB.isStopped());
 
         // Delivering the ACK completes only B once

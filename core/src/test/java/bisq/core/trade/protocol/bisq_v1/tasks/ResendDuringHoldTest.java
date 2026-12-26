@@ -29,11 +29,7 @@ import bisq.core.trade.protocol.bisq_v1.tasks.buyer.BuyerSendCounterCurrencyTran
 import bisq.core.trade.protocol.bisq_v1.tasks.seller.SellerSendsDepositTxAndDelayedPayoutTxMessage;
 
 import bisq.common.FrameRateTimer;
-import bisq.common.Timer;
 import bisq.common.UserThread;
-import bisq.common.crypto.Encryption;
-import bisq.common.crypto.PubKeyRing;
-import bisq.common.crypto.Sig;
 import bisq.common.taskrunner.TaskRunner;
 
 import javafx.beans.property.SimpleObjectProperty;
@@ -50,9 +46,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -70,33 +63,12 @@ class ResendDuringHoldTest {
     void setUp() {
         Res.setup();
         UserThread.setTimerClass(ManualTimer.class);
-        ProcessModel realState = new ProcessModel("offer-id", "account-id",
-                new PubKeyRing(Sig.generateKeyPair().getPublic(), Encryption.generateKeyPair().getPublic()));
         ProcessModel processModel = mock(ProcessModel.class);
         when(processModel.getPaymentStartedMessageStateProperty())
-                .thenReturn(realState.getPaymentStartedMessageStateProperty());
+                .thenReturn(new SimpleObjectProperty<>(MessageState.UNDEFINED));
         when(processModel.getDepositTxMessageStateProperty())
                 .thenReturn(new SimpleObjectProperty<>(MessageState.UNDEFINED));
         when(processModel.getTradeManager()).thenReturn(mock(TradeManager.class));
-        when(processModel.startPaymentStartedAttempt()).thenAnswer(invocation -> realState.startPaymentStartedAttempt());
-        when(processModel.isCurrentPaymentStartedAttempt(anyInt())).thenAnswer(
-                invocation -> realState.isCurrentPaymentStartedAttempt(invocation.getArgument(0)));
-        doAnswer(invocation -> {
-            realState.setPaymentStartedResendTimer(invocation.getArgument(0), invocation.getArgument(1));
-            return null;
-        }).when(processModel).setPaymentStartedResendTimer(anyInt(), any(Timer.class));
-        doAnswer(invocation -> {
-            realState.stopPaymentStartedResendTimer(invocation.getArgument(0));
-            return null;
-        }).when(processModel).stopPaymentStartedResendTimer(anyInt());
-        doAnswer(invocation -> {
-            realState.replacePaymentStartedAckListener(invocation.getArgument(0), invocation.getArgument(1));
-            return null;
-        }).when(processModel).replacePaymentStartedAckListener(anyInt(), any());
-        doAnswer(invocation -> {
-            realState.clearPaymentStartedAttempt(invocation.getArgument(0));
-            return null;
-        }).when(processModel).clearPaymentStartedAttempt(anyInt());
         when(trade.getProcessModel()).thenReturn(processModel);
         when(trade.getOffer()).thenReturn(offer);
     }

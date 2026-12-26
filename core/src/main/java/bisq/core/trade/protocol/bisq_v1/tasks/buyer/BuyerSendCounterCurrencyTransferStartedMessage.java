@@ -51,9 +51,10 @@ public class BuyerSendCounterCurrencyTransferStartedMessage extends SendMailboxM
     private static final int MAX_RESEND_ATTEMPTS = 10;
     private int delayInMin = 15;
     private int resendCounter = 0;
-    private int attemptId = 0;
     private CounterCurrencyTransferStartedMessage message;
     private ChangeListener<MessageState> listener;
+    private Timer timer;
+    private boolean canceled;
 
     public BuyerSendCounterCurrencyTransferStartedMessage(TaskRunner<Trade> taskHandler, Trade trade) {
         super(taskHandler, trade);
@@ -85,9 +86,6 @@ public class BuyerSendCounterCurrencyTransferStartedMessage extends SendMailboxM
 
     @Override
     protected void setStateSent() {
-        if (!ensureAttemptActive()) {
-            return;
-        }
         if (trade.getTradeState().ordinal() < BUYER_SENT_FIAT_PAYMENT_INITIATED_MSG.ordinal()) {
             trade.setStateIfValidTransitionTo(BUYER_SENT_FIAT_PAYMENT_INITIATED_MSG);
         }
@@ -97,7 +95,7 @@ public class BuyerSendCounterCurrencyTransferStartedMessage extends SendMailboxM
 
     @Override
     protected void setStateArrived() {
-        if (!ensureAttemptActive()) {
+        if (canceled) {
             return;
         }
         // the message has arrived but we're ultimately waiting for an AckMessage response
@@ -114,7 +112,7 @@ public class BuyerSendCounterCurrencyTransferStartedMessage extends SendMailboxM
 
     @Override
     protected void setStateStoredInMailbox() {
-        if (!ensureAttemptActive()) {
+        if (canceled) {
             return;
         }
         trade.setStateIfValidTransitionTo(Trade.State.BUYER_STORED_IN_MAILBOX_FIAT_PAYMENT_INITIATED_MSG);
@@ -132,7 +130,7 @@ public class BuyerSendCounterCurrencyTransferStartedMessage extends SendMailboxM
 
     @Override
     protected void setStateFault() {
-        if (!ensureAttemptActive()) {
+        if (canceled) {
             return;
         }
         trade.setStateIfValidTransitionTo(Trade.State.BUYER_SEND_FAILED_FIAT_PAYMENT_INITIATED_MSG);
@@ -146,9 +144,6 @@ public class BuyerSendCounterCurrencyTransferStartedMessage extends SendMailboxM
     protected void run() {
         try {
             runInterceptHook();
-            if (!ensureAttemptActive()) {
-                return;
-            }
 
             // The peer's ACK can be processed while no task instance is listening (e.g. it
             // arrived after a restart, before this task got re-created at startup). In that
@@ -173,31 +168,27 @@ public class BuyerSendCounterCurrencyTransferStartedMessage extends SendMailboxM
     // We override the default behaviour for complete and keep this task open until receipt of the AckMessage
     @Override
     protected void complete() {
-        if (!ensureAttemptActive()) {
-            return;
-        }
         onMessageStateChange(processModel.getPaymentStartedMessageStateProperty().get());  // check for AckMessage
     }
 
-    private boolean ensureAttemptActive() {
-        if (attemptId == 0) {
-            attemptId = processModel.startPaymentStartedAttempt();
-            return true;
-        }
-        return processModel.isCurrentPaymentStartedAttempt(attemptId);
+    // The callbacks of a message which is on its way still arrive after the cancel
+    @Override
+    protected void onCanceled() {
+        canceled = true;
+        cleanup();
     }
 
     private void cleanup() {
-        if (processModel.isCurrentPaymentStartedAttempt(attemptId)) {
-            processModel.clearPaymentStartedAttempt(attemptId);
+        if (timer != null) {
+            timer.stop();
         }
-        listener = null;
+        if (listener != null) {
+            processModel.getPaymentStartedMessageStateProperty().removeListener(listener);
+            listener = null;
+        }
     }
 
     private void tryToSendAgainLater() {
-        if (!ensureAttemptActive()) {
-            return;
-        }
         if (resendCounter >= MAX_RESEND_ATTEMPTS) {
             cleanup();
             log.warn("We never received an ACK message when sending the CounterCurrencyTransferStartedMessage to the peer. " +
@@ -207,13 +198,15 @@ public class BuyerSendCounterCurrencyTransferStartedMessage extends SendMailboxM
         }
 
         log.info("We will send the message again to the peer after a delay of {} min.", delayInMin);
-        Timer timer = UserThread.runAfter(this::sendAgainUnlessOnHold, delayInMin, TimeUnit.MINUTES);
-        processModel.setPaymentStartedResendTimer(attemptId, timer);
+        if (timer != null) {
+            timer.stop();
+        }
+        timer = UserThread.runAfter(this::sendAgainUnlessOnHold, delayInMin, TimeUnit.MINUTES);
 
         if (listener == null) {
-            // Keep a single attempt owning both the retry timer and ACK observer per trade
+            // We want to register listener only once
             listener = (observable, oldValue, newValue) -> onMessageStateChange(newValue);
-            processModel.replacePaymentStartedAckListener(attemptId, listener);
+            processModel.getPaymentStartedMessageStateProperty().addListener(listener);
             onMessageStateChange(processModel.getPaymentStartedMessageStateProperty().get());
         }
 
@@ -222,19 +215,16 @@ public class BuyerSendCounterCurrencyTransferStartedMessage extends SendMailboxM
     }
 
     private void sendAgainUnlessOnHold() {
-        if (!processModel.isCurrentPaymentStartedAttempt(attemptId)) {
-            return;
-        }
         if (trade.holdStep()) {
             // Stop outbound retries during the hold, but keep listening for an incoming ACK
-            processModel.stopPaymentStartedResendTimer(attemptId);
+            timer.stop();
         } else {
             run();
         }
     }
 
     private void onMessageStateChange(MessageState newValue) {
-        if (!processModel.isCurrentPaymentStartedAttempt(attemptId)) {
+        if (canceled) {
             return;
         }
         // Once we receive an ACK from our msg we know the peer has received the msg and we stop.

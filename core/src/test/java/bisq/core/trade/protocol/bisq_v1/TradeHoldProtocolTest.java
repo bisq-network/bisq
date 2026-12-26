@@ -442,6 +442,7 @@ class TradeHoldProtocolTest {
         setPaused(false);
         assertEquals(List.of(), executedTasks);
         onPaymentStarted();
+        lastTaskRunner.run();
         assertTrue(executedTasks.contains(BuyerSendCounterCurrencyTransferStartedMessage.class));
     }
 
