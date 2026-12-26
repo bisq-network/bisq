@@ -1,7 +1,4 @@
-// This gradle file contains tasks to install and clean dao-setup files downloaded from
-//          https://github.com/bisq-network/bisq/raw/master/docs/dao-setup.zip
-// These tasks are not run by the default build, but they can can be run during a full
-// or partial builds, or by themselves.
+// Install and clean the DAO test data from docs/dao-setup.zip.
 // To run a full Bisq clean build, test, and install dao-setup files:
 //      ./gradlew clean build :apitest:installDaoSetup
 // To install or re-install dao-setup file only:
@@ -15,29 +12,14 @@ def buildResourcesDir = project(":apitest").sourceSets.main.resources.srcDirs.fi
 
 // This task requires ant in the system $PATH.
 task installDaoSetup(dependsOn: 'cleanDaoSetup') {
-    // Downloading, unzipping and copying the dao-setup files uses the project model while the
+    // Unzipping and copying the dao-setup files uses the project model while the
     // task runs, which the configuration cache does not allow.
-    notCompatibleWithConfigurationCache('Downloads and installs the dao-setup files at execution time')
+    notCompatibleWithConfigurationCache('Installs the dao-setup files at execution time')
 
     doLast {
-        println "Installing dao-setup directories in build dir $buildResourcesDir ..."
-        def src = 'https://github.com/bisq-network/bisq/raw/master/docs/dao-setup.zip'
-        def destfile = buildResourcesDir + '/dao-setup.zip'
-        def url = new URL(src)
-        def f = new File(destfile)
-        if (f.exists()) {
-            println "File $destfile already exists, skipping download."
-        } else {
-            if (!f.parentFile.exists())
-                mkdir "$buildResourcesDir"
-
-            println "Downloading $url to $buildResourcesDir ..."
-            url.withInputStream { i -> f.withOutputStream { it << i } }
-        }
-
-        // We need an ant task for unzipping the dao-setup.zip file.
-        println "Unzipping $destfile to $buildResourcesDir ..."
-        ant.unzip(src: 'src/main/resources/dao-setup.zip',
+        def archive = rootProject.file('docs/dao-setup.zip')
+        println "Unzipping $archive to $buildResourcesDir ..."
+        ant.unzip(src: archive,
                 dest: 'src/main/resources',
                 overwrite: "true") {
             // Warning: overwrite: "true" does not work if empty dirs exist, so the

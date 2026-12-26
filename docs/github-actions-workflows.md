@@ -241,11 +241,9 @@ twice when a run is retried or an issue is converted to a pull request.
    at the end of a successful job when there was no exact hit, also for pull requests. GitHub scopes such a cache
    to the pull request. The key differs from the one of Build Bisq, so the two never share a cache.
 4. Runs `./gradlew --no-daemon :seednode:installDist :daemon:installDist :cli:installDist :apitest:installDaoSetup`.
-   `installDaoSetup` (in [`apitest/dao-setup.gradle`](../apitest/dao-setup.gradle)) downloads `dao-setup.zip`
-   from `https://github.com/bisq-network/bisq/raw/master/docs/dao-setup.zip` when
-   `apitest/src/main/resources/dao-setup.zip` does not exist. On CI it never exists, so the job always tests the
-   `dao-setup.zip` of `master` and not the copy in the checked-out commit. It then unzips the regtest chain and the
-   app data directories of Alice and Bob into `apitest/src/main/resources/`.
+   `installDaoSetup` (in [`apitest/dao-setup.gradle`](../apitest/dao-setup.gradle)) extracts the regtest chain
+   and the app data directories of Alice and Bob from the checked-out `docs/dao-setup.zip` into
+   `apitest/src/main/resources/`.
 5. Sets up Docker Buildx and caches its layers in `/tmp/.buildx-cache`. The key is the hash of
    `apitest/docker/Dockerfile.*` and `apitest/docker/*entrypoint.sh`.
 6. Builds two images:

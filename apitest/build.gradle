@@ -8,17 +8,6 @@ application {
     applicationDefaultJvmArgs = ['-Dlogback.configurationFile=apitest/build/resources/main/logback.xml']
 }
 
-// The external dao-setup.gradle file contains tasks to install and clean dao-setup
-// files downloaded from
-//          https://github.com/bisq-network/bisq/raw/master/docs/dao-setup.zip
-// These tasks are not run by the default build, but they can can be run during
-// full or partial builds, or by themselves.
-// To run the regular clean + build + test (non api), and install dao-setup files:
-//      ./gradlew clean build :apitest:installDaoSetup
-// To install or re-install dao-setup file only:
-//      ./gradlew :apitest:installDaoSetup -x test
-// To clean installed dao-setup files:
-//      ./gradlew :apitest:cleanDaoSetup -x test
 apply from: 'dao-setup.gradle'
 
 // We have to disable the :apitest 'test' task by default because we do not want
