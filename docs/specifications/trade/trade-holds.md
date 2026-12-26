@@ -78,11 +78,11 @@ continues. What stops new trades is defined in
    phone notifies the buyer that the payment is due. A notification or popup of the application
    which asks for the payment and is open when the hold begins is closed, also if the application
    shows another trade at that time. If the deposit has confirmed meanwhile, or the hold has closed
-   an open notification or popup of the application, the buyer is notified once the hold has ended,
-   unless a dispute has been opened: the payout can then go another way. For the same reason the
-   opening of a dispute closes a notification or popup which asks for the payment, also if the
-   application shows another trade at that time. The API refuses to confirm a payment with this
-   reason and names the hold in the data of the trade.
+   an open notification or popup of the application, the buyer is notified once the hold has ended
+   only if the trade is still open and no dispute has been opened. The opening of a dispute also
+   closes a notification or popup which asks for the payment, whichever trade the application shows
+   at that time, as the payout can then go another way. During a hold the API refuses to confirm a
+   payment, gives the reason and names the hold in the data of the trade.
 
 ### How a trade continues
 
