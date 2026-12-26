@@ -26,9 +26,10 @@ which trades continue.
    - applies an edit of an available offer, which stays available without being published,
    - applies an edit through the API which enables a deactivated offer, but refuses to activate the
      offer, so that it stays deactivated and the client receives the refusal as an error,
-   - does not take offers. The desktop application names the reason at the offer. A pause hides no
-     offer of its offer book, also not with the setting to show only the offers which match the
-     accounts of the user,
+   - does not take offers. It checks this before it asks the maker, and again when the maker has
+     answered that the offer is available, before it creates the trade. The desktop application
+     names the reason at the offer. A pause hides no offer of its offer book, also not with the
+     setting to show only the offers which match the accounts of the user,
    - answers the availability requests of takers that it starts no new trades,
    - fails a new trade at the first step of the trade protocol, as maker and as taker, and as taker
      again before it publishes its fee.
@@ -52,6 +53,10 @@ which trades continue.
 - Rule 2, availability requests: the taker would otherwise start a trade which the maker fails at its
   first step, and would learn it only from the timeout of the trade protocol. Earlier versions do not
   know this answer and show an error without the reason.
+- Rule 2, taking: a stop can begin while the maker is asked, for example when a notice arrives.
+  The first step of the trade would fail when the node has already created the trade. A Bisq v1 trade
+  would stay with an error, and the node could not take its offer again after the stop, see
+  [`take-offer-preconditions.md`](take-offer-preconditions.md).
 - Rule 2, activation: the node activates a BSQ swap offer for which the wallet lacks the funds
   without publishing it, and publishes it once the funds arrive. During a stop its activation is
   refused as for any other offer, so that the user learns about the stop.
