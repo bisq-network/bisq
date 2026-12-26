@@ -139,7 +139,7 @@ public class SellerSendsDepositTxAndDelayedPayoutTxMessage extends SendMailboxMe
             runInterceptHook();
 
             // The buyer can publish the deposit tx as soon as it has got it, also if we fail here and do not publish it
-            SellerPublishesDepositTx.watchFinalizedDepositTx(trade);
+            processModel.getTradeManager().getSellerDepositTxService().watchFinalizedDepositTx(trade);
 
             // Before the send, as a send which fails at once has already scheduled the next one when it returns
             cleanup();
@@ -194,7 +194,7 @@ public class SellerSendsDepositTxAndDelayedPayoutTxMessage extends SendMailboxMe
         // After the hold, the protocol starts a new task for a fiat trade. An altcoin trade has no such step.
         if (checkNotNull(trade.getOffer()).isFiatOffer()) {
             TradeHold.showAsError(trade);
-            SellerPublishesDepositTx.watchFinalizedDepositTx(trade);
+            processModel.getTradeManager().getSellerDepositTxService().watchFinalizedDepositTx(trade);
         } else {
             failed(trade.getHold().orElseThrow().getDescription(trade));
         }

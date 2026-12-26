@@ -22,6 +22,7 @@ import bisq.core.network.MessageState;
 import bisq.core.offer.Offer;
 import bisq.core.testutil.ManualTimer;
 import bisq.core.trade.TradeManager;
+import bisq.core.trade.bisq_v1.SellerDepositTxService;
 import bisq.core.trade.bisq_v1.TradeHold;
 import bisq.core.trade.model.bisq_v1.Trade;
 import bisq.core.trade.protocol.bisq_v1.model.ProcessModel;
@@ -68,7 +69,9 @@ class ResendDuringHoldTest {
                 .thenReturn(new SimpleObjectProperty<>(MessageState.UNDEFINED));
         when(processModel.getDepositTxMessageStateProperty())
                 .thenReturn(new SimpleObjectProperty<>(MessageState.UNDEFINED));
-        when(processModel.getTradeManager()).thenReturn(mock(TradeManager.class));
+        TradeManager tradeManager = mock(TradeManager.class);
+        when(tradeManager.getSellerDepositTxService()).thenReturn(new SellerDepositTxService());
+        when(processModel.getTradeManager()).thenReturn(tradeManager);
         when(trade.getProcessModel()).thenReturn(processModel);
         when(trade.getOffer()).thenReturn(offer);
     }

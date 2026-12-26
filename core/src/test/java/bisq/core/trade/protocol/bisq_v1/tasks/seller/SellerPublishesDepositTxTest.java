@@ -26,14 +26,12 @@ import bisq.core.btc.wallet.TxBroadcaster;
 import bisq.core.offer.Offer;
 import bisq.core.locale.Res;
 import bisq.core.trade.TradeManager;
+import bisq.core.trade.bisq_v1.SellerDepositTxService;
 import bisq.core.trade.bisq_v1.TradeHold;
 import bisq.core.trade.model.TradeModel;
 import bisq.core.trade.model.bisq_v1.Trade;
 import bisq.core.trade.protocol.bisq_v1.model.ProcessModel;
 
-import bisq.common.crypto.Encryption;
-import bisq.common.crypto.PubKeyRing;
-import bisq.common.crypto.Sig;
 import bisq.common.taskrunner.TaskRunner;
 
 import org.bitcoinj.core.Coin;
@@ -58,11 +56,13 @@ import org.mockito.ArgumentCaptor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -193,6 +193,78 @@ class SellerPublishesDepositTxTest {
     }
 
     @Test
+    void aBroadcastWhichThrowsReleasesTheGuardSoPublicationCanBeRetried() {
+        ProcessModel processModel = processModel(true, true);
+        Transaction depositTx = new Transaction(MainNetParams.get());
+        TradeWalletService tradeWalletService = mock(TradeWalletService.class);
+        when(processModel.getDepositTx()).thenReturn(depositTx);
+        when(processModel.getTradeWalletService()).thenReturn(tradeWalletService);
+        doThrow(new IllegalStateException("The wallet is not ready")).doNothing()
+                .when(tradeWalletService).broadcastTx(any(), any());
+        Trade trade = trade(processModel);
+
+        assertNotNull(runTask(trade).errorMessage());
+        assertNull(runTask(trade).errorMessage());
+
+        verify(tradeWalletService, times(2)).broadcastTx(same(depositTx), any(TxBroadcaster.Callback.class));
+    }
+
+    // Peers can announce the tx of our own broadcast before the broadcaster has called back
+    @Test
+    void theOwnPendingBroadcastIsNotTakenForAPublicationByTheBuyer() {
+        ProcessModel processModel = processModel(true, true);
+        Transaction depositTx = depositTxWithOutput();
+        BtcWalletService btcWalletService = mock(BtcWalletService.class);
+        TradeWalletService tradeWalletService = mock(TradeWalletService.class);
+        when(btcWalletService.getParams()).thenReturn(MainNetParams.get());
+        when(tradeWalletService.getWalletTx(depositTx.getTxId())).thenReturn(depositTx);
+        when(processModel.getDepositTx()).thenReturn(depositTx);
+        when(processModel.getBtcWalletService()).thenReturn(btcWalletService);
+        when(processModel.getTradeWalletService()).thenReturn(tradeWalletService);
+        Trade trade = trade(processModel);
+        runTask(trade);
+        ArgumentCaptor<AddressConfidenceListener> listener = ArgumentCaptor.forClass(AddressConfidenceListener.class);
+        verify(btcWalletService).addAddressConfidenceListener(listener.capture());
+        ArgumentCaptor<TxBroadcaster.Callback> callback = ArgumentCaptor.forClass(TxBroadcaster.Callback.class);
+        verify(tradeWalletService).broadcastTx(same(depositTx), callback.capture());
+        TransactionConfidence confidence = new TransactionConfidence(depositTx.getTxId());
+        confidence.setConfidenceType(TransactionConfidence.ConfidenceType.PENDING);
+        confidence.setSource(TransactionConfidence.Source.NETWORK);
+
+        listener.getValue().onTransactionConfidenceChanged(confidence);
+        verify(trade, never()).applyDepositTx(any());
+
+        callback.getValue().onFailure(new TxBroadcastException("broadcast failed"));
+        listener.getValue().onTransactionConfidenceChanged(confidence);
+        verify(trade).applyDepositTx(same(depositTx));
+    }
+
+    // The protocol and two of its tasks start the watch
+    @Test
+    void theDepositIsNotWatchedTwiceAtTheSameTime() {
+        ProcessModel processModel = processModel(false, true);
+        Transaction depositTx = depositTxWithOutput();
+        BtcWalletService btcWalletService = mock(BtcWalletService.class);
+        when(btcWalletService.getParams()).thenReturn(MainNetParams.get());
+        when(processModel.getDepositTx()).thenReturn(depositTx);
+        when(processModel.getBtcWalletService()).thenReturn(btcWalletService);
+        when(processModel.getTradeWalletService()).thenReturn(mock(TradeWalletService.class));
+        Trade trade = trade(processModel);
+
+        runTask(trade);
+        runTask(trade);
+        ArgumentCaptor<AddressConfidenceListener> listener = ArgumentCaptor.forClass(AddressConfidenceListener.class);
+        verify(btcWalletService).addAddressConfidenceListener(listener.capture());
+
+        // The mock keeps the phase unpublished, so a third task proves that the end of the watch allows a new one
+        TransactionConfidence confidence = new TransactionConfidence(depositTx.getTxId());
+        confidence.setConfidenceType(TransactionConfidence.ConfidenceType.BUILDING);
+        listener.getValue().onTransactionConfidenceChanged(confidence);
+        runTask(trade);
+        verify(btcWalletService, times(2)).addAddressConfidenceListener(any());
+    }
+
+    @Test
     void concurrentValidationErrorDuringBroadcastIsPreserved() {
         Res.setup();
         ProcessModel processModel = processModel(true, true);
@@ -307,7 +379,7 @@ class SellerPublishesDepositTxTest {
         when(trade.getErrorMessage()).thenReturn(holdError);
         when(trade.isHoldError()).thenReturn(true);
 
-        SellerPublishesDepositTx.watchFinalizedDepositTx(trade);
+        processModel.getTradeManager().getSellerDepositTxService().watchFinalizedDepositTx(trade);
 
         ArgumentCaptor<AddressConfidenceListener> listenerCaptor =
                 ArgumentCaptor.forClass(AddressConfidenceListener.class);
@@ -479,7 +551,7 @@ class SellerPublishesDepositTxTest {
         when(tradeWalletService.getWalletTx(depositTx.getTxId())).thenReturn(walletTx);
         when(processModel.getTradeWalletService()).thenReturn(tradeWalletService);
         Trade trade = trade(processModel, true);
-        SellerPublishesDepositTx.watchFinalizedDepositTx(trade);
+        processModel.getTradeManager().getSellerDepositTxService().watchFinalizedDepositTx(trade);
         ArgumentCaptor<AddressConfidenceListener> listener = ArgumentCaptor.forClass(AddressConfidenceListener.class);
         verify(btcWalletService).addAddressConfidenceListener(listener.capture());
         listener.getValue().onTransactionConfidenceChanged(confidence);
@@ -607,26 +679,10 @@ class SellerPublishesDepositTxTest {
         ProcessModel processModel = mock(ProcessModel.class);
         when(processModel.isBuyerPaymentAccountValidated()).thenReturn(accountValidated);
         when(processModel.isDepositTxAndDelayedPayoutTxMessageDelivered()).thenReturn(messageDelivered);
-        when(processModel.getTradeManager()).thenReturn(mock(TradeManager.class));
-        // The single-flight guard is trade state, so we delegate it to a real ProcessModel instead of
-        // reimplementing it in the test.
-        ProcessModel guard = new ProcessModel("offer-id", "account-id", pubKeyRing());
-        when(processModel.tryStartDepositTxBroadcast()).thenAnswer(invocation -> guard.tryStartDepositTxBroadcast());
-        doAnswer(invocation -> {
-            guard.finishDepositTxBroadcast();
-            return null;
-        }).when(processModel).finishDepositTxBroadcast();
-        when(processModel.isDepositTxBroadcastPending()).thenAnswer(invocation -> guard.isDepositTxBroadcastPending());
-        when(processModel.tryStartDepositTxWatcher()).thenAnswer(invocation -> guard.tryStartDepositTxWatcher());
-        doAnswer(invocation -> {
-            guard.finishDepositTxWatcher();
-            return null;
-        }).when(processModel).finishDepositTxWatcher();
+        TradeManager tradeManager = mock(TradeManager.class);
+        when(tradeManager.getSellerDepositTxService()).thenReturn(new SellerDepositTxService());
+        when(processModel.getTradeManager()).thenReturn(tradeManager);
         return processModel;
-    }
-
-    private static PubKeyRing pubKeyRing() {
-        return new PubKeyRing(Sig.generateKeyPair().getPublic(), Encryption.generateKeyPair().getPublic());
     }
 
     private static Trade trade(ProcessModel processModel) {
