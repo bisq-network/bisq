@@ -38,6 +38,7 @@ import static bisq.apitest.config.ApiTestConfig.BTC;
 import static bisq.apitest.config.ApiTestConfig.USD;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static protobuf.OfferDirection.BUY;
 import static protobuf.OfferDirection.SELL;
 
 /**
@@ -71,6 +72,15 @@ abstract class NoticeScenario extends DockerTradeTest {
     protected static OfferInfo createAlicesSellOffer() {
         return aliceClient.createFixedPricedOffer(SELL.name(), USD, AMOUNT, AMOUNT, FIXED_PRICE,
                 defaultBuyerSecurityDepositPct.get(), alicesF2F.getId(), BTC);
+    }
+
+    /**
+     * Alice offers to buy BTC for USD, so she is the one who pays in the trade.
+     */
+    protected static OfferInfo placeAlicesBuyOffer() {
+        ensureF2FAccounts("US");
+        return DaoTestUtils.placeV1OfferWhenReady(() -> aliceClient.createFixedPricedOffer(BUY.name(), USD, AMOUNT,
+                AMOUNT, FIXED_PRICE, defaultBuyerSecurityDepositPct.get(), alicesF2F.getId(), BTC));
     }
 
     /**

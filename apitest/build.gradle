@@ -118,9 +118,11 @@ dependencies {
     testRuntimeOnly libs.javax.annotation
 }
 
-// The notice tests sign with the developer key, whose secret part the core tests hold
+// The notice tests sign with the developer key, whose secret part the core tests hold. One test stores a notice
+// which a signer has signed with GnuPG.
 processTestResources {
-    from(project(':core').file('src/test/resources/notices/developer-secret-key.asc')) {
+    from(project(':core').file('src/test/resources/notices')) {
+        include 'developer-secret-key.asc', 'software-notice-signature.asc'
         into 'notices'
     }
 }
