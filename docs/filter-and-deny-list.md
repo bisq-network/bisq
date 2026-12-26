@@ -178,7 +178,7 @@ own list of keys in `NoticeSigners`, and one signature of one of them is enough.
   type. Only PGP keys sign notices, and only RSA and Ed25519 keys of version 4, as GnuPG creates them. Use a new key
   for each type, and none of the network filter. The files directly in `core/src/main/resources/keys/` verify the in-app
   update and sign no notices.
-* On testnet and regtest, also those of the DAO, a node which runs with `--useDevPrivilegeKeys` also accepts the
+* On testnet and regtest, also those of the DAO, a node which runs with `--useDevPrivilegeKeys=true` also accepts the
   developer key `5559F1C2EB08B1B9F22CF7A4B682233DAB2E96D7` for every type, and the window chooses it. Anyone can sign
   with it, so mainnet and the DAO beta network, which uses real bitcoin, never accept it. Its secret key has no
   passphrase: keep it out of the GnuPG home with your own keys. Import it into a separate one with

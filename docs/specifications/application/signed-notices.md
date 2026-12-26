@@ -38,8 +38,8 @@ accepts and holds, and how a notice is published.
    These lists count on every network, so that the signers can practise on a test network.
 5. On the networks without real bitcoin, which are testnet and regtest, also those of the DAO, a
    PGP key for developers can sign every type of notice if the node runs with
-   `--useDevPrivilegeKeys`. Its secret key is published with the source code. Mainnet and the DAO
-   beta network, which use real bitcoin, never accept this key, also not with this option.
+   `--useDevPrivilegeKeys=true`. Its secret key is published with the source code. Mainnet and the
+   DAO beta network, which use real bitcoin, never accept this key, also not with this option.
 6. A notice is valid if one key of the list for its type has signed it. The type is read from the
    signed bytes. The list of the release alone decides: a node does not consider the expiry date or
    a revocation of a PGP key, and a subkey counts only if the list names it.
