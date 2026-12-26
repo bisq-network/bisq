@@ -19,6 +19,7 @@ package bisq.core.trade.protocol.bisq_v1.tasks.seller;
 
 import bisq.core.network.MessageState;
 import bisq.core.payment.payload.PaymentAccountPayload;
+import bisq.core.trade.bisq_v1.TradeHold;
 import bisq.core.trade.model.bisq_v1.Trade;
 import bisq.core.trade.protocol.TradeMessage;
 import bisq.core.trade.protocol.bisq_v1.messages.DepositTxAndDelayedPayoutTxMessage;
@@ -166,7 +167,7 @@ public class SellerSendsDepositTxAndDelayedPayoutTxMessage extends SendMailboxMe
         if (timer != null) {
             timer.stop();
         }
-        timer = UserThread.runAfter(this::run, delayInSec, TimeUnit.SECONDS);
+        timer = UserThread.runAfter(this::sendAgainUnlessOnHold, delayInSec, TimeUnit.SECONDS);
 
         if (resendCounter == 0) {
             // We want to register listener only once
@@ -177,6 +178,21 @@ public class SellerSendsDepositTxAndDelayedPayoutTxMessage extends SendMailboxMe
 
         delayInSec = delayInSec * 2;
         resendCounter++;
+    }
+
+    private void sendAgainUnlessOnHold() {
+        if (!trade.holdStep()) {
+            run();
+            return;
+        }
+
+        cleanup();
+        // After the hold, the protocol starts a new task for a fiat trade. An altcoin trade has no such step.
+        if (checkNotNull(trade.getOffer()).isFiatOffer()) {
+            TradeHold.showAsError(trade);
+        } else {
+            failed(trade.getHold().orElseThrow().getDescription(trade));
+        }
     }
 
     private void onMessageStateChange(MessageState newValue) {

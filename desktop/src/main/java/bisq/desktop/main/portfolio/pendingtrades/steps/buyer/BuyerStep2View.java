@@ -153,6 +153,7 @@ public class BuyerStep2View extends TradeStepView {
     private BusyAnimation busyAnimation;
     private Subscription tradeStatePropertySubscription;
     private Timer timeoutTimer;
+    private boolean isPaymentPopupHeld;
     private AutoTooltipButton fillBsqButton;
 
     ///////////////////////////////////////////////////////////////////////////////////////////
@@ -178,7 +179,7 @@ public class BuyerStep2View extends TradeStepView {
                     timeoutTimer.stop();
 
                 if (trade.isDepositConfirmed() && !trade.isFiatSent()) {
-                    showPopup();
+                    showPaymentPopupUnlessOnHold();
                 } else if (state.ordinal() <= Trade.State.BUYER_SEND_FAILED_FIAT_PAYMENT_INITIATED_MSG.ordinal()) {
                     if (!trade.hasFailed()) {
                         switch (state) {
@@ -554,8 +555,40 @@ public class BuyerStep2View extends TradeStepView {
     protected void updateDisputeState(Trade.DisputeState disputeState) {
         super.updateDisputeState(disputeState);
 
+        updateConfirmButton();
+    }
+
+    @Override
+    protected void updateHold() {
+        super.updateHold();
+
+        updateConfirmButton();
+        showPaymentPopupAfterHold();
+    }
+
+    @VisibleForTesting
+    void showPaymentPopupAfterHold() {
+        if (isPaymentPopupHeld && trade.getHold().isEmpty()) {
+            isPaymentPopupHeld = false;
+            if (trade.isDepositConfirmed() && !trade.isFiatSent()) {
+                showPopup();
+            }
+        }
+    }
+
+    private void updateConfirmButton() {
         confirmButton.setDisable(getSellersPaymentAccountPayloadOfOffersRail() == null
-                || !trade.confirmPermitted());
+                || !trade.confirmPermitted()
+                || trade.getHold().isPresent());
+    }
+
+    // The popup asks the user to send the payment
+    @VisibleForTesting
+    void showPaymentPopupUnlessOnHold() {
+        isPaymentPopupHeld = trade.getHold().isPresent();
+        if (!isPaymentPopupHeld) {
+            showPopup();
+        }
     }
 
 
@@ -710,7 +743,7 @@ public class BuyerStep2View extends TradeStepView {
             // The confirmation was refused, so the view must not offer to send it again
             stopSendingTimeout();
             showStatus(false, "");
-            new Popup().warning(Res.get("popup.warning.sendMsgFailed")).show();
+            new Popup().warning(getRefusalText()).show();
         });
     }
 
@@ -741,7 +774,8 @@ public class BuyerStep2View extends TradeStepView {
         return trade.hasMismatchedSellerPaymentRail() ? null : model.dataModel.getSellersPaymentAccountPayload();
     }
 
-    private void showPopup() {
+    @VisibleForTesting
+    void showPopup() {
         PaymentAccountPayload paymentAccountPayload = getSellersPaymentAccountPayloadOfOffersRail();
         if (paymentAccountPayload != null) {
             String message = Res.get("portfolio.pending.step2.confReached");

@@ -43,6 +43,8 @@ import java.util.Objects;
 
 import lombok.extern.slf4j.Slf4j;
 
+import java.util.Optional;
+
 import javax.annotation.Nullable;
 
 import static bisq.core.locale.CurrencyUtil.getCurrencyPair;
@@ -248,28 +250,55 @@ public class TradeUtil {
                                    ResultHandler complete,
                                    ErrorMessageHandler failed) {
         Offer offer = tradeModel.getOffer();
-        if (filterPolicyService.isNodeAddressBanned(nodeAddress)) {
-            failed.handleErrorMessage("Other trader is banned by their node address.\n" +
-                    "tradingPeerNodeAddress=" + nodeAddress);
-        } else if (filterPolicyService.isOfferIdBanned(tradeModel.getId())) {
-            failed.handleErrorMessage("Offer ID is banned.\n" + "Offer ID=" + tradeModel.getId());
-        } else if (offer == null) {
+        if (offer == null) {
             failed.handleErrorMessage("Offer is missing.\n" + "Offer ID=" + tradeModel.getId());
         } else if (tradeModel instanceof BsqSwapTrade && filterPolicyService.isBsqSwapDisabled()) {
             // Also the maker, as each user decides about the stop, see new-trade-stops.md
             failed.handleErrorMessage("BSQ swaps are stopped.");
-        } else if (filterPolicyService.isCurrencyBanned(offer.getCurrencyCode())) {
-            failed.handleErrorMessage("Currency is banned.\n" +
+        } else {
+            Optional<String> ban = findBan(tradeModel.getId(), offer, filterPolicyService, nodeAddress,
+                    paymentAccountPayload);
+            ban.ifPresentOrElse(failed::handleErrorMessage, complete::handleResult);
+        }
+    }
+
+    /**
+     * @return the message about the ban which concerns the trade, or empty if there is none
+     */
+    static Optional<String> findBan(String offerId,
+                                    Offer offer,
+                                    FilterPolicyService filterPolicyService,
+                                    @Nullable NodeAddress peer,
+                                    @Nullable PaymentAccountPayload peersPaymentAccountPayload) {
+        return findBanOfPeerOrOffer(offerId, filterPolicyService, peer, peersPaymentAccountPayload)
+                .or(() -> findBanOfMarket(offer, filterPolicyService));
+    }
+
+    static Optional<String> findBanOfPeerOrOffer(String offerId,
+                                                 FilterPolicyService filterPolicyService,
+                                                 @Nullable NodeAddress peer,
+                                                 @Nullable PaymentAccountPayload peersPaymentAccountPayload) {
+        if (filterPolicyService.isNodeAddressBanned(peer)) {
+            return Optional.of("Other trader is banned by their node address.\n" +
+                    "tradingPeerNodeAddress=" + peer);
+        } else if (filterPolicyService.isOfferIdBanned(offerId)) {
+            return Optional.of("Offer ID is banned.\n" + "Offer ID=" + offerId);
+        } else if (filterPolicyService.arePeersPaymentAccountDataBanned(peersPaymentAccountPayload)) {
+            return Optional.of("Other trader is banned by their trading account data.\n" +
+                    "paymentAccountPayload=" + peersPaymentAccountPayload.getPaymentDetails());
+        }
+        return Optional.empty();
+    }
+
+    static Optional<String> findBanOfMarket(Offer offer, FilterPolicyService filterPolicyService) {
+        if (filterPolicyService.isCurrencyBanned(offer.getCurrencyCode())) {
+            return Optional.of("Currency is banned.\n" +
                     "Currency code=" + offer.getCurrencyCode());
         } else if (filterPolicyService.isPaymentMethodBanned(offer.getPaymentMethod())) {
-            failed.handleErrorMessage("Payment method is banned.\n" +
+            return Optional.of("Payment method is banned.\n" +
                     "Payment method=" + offer.getPaymentMethod().getId());
-        } else if (paymentAccountPayload != null && filterPolicyService.arePeersPaymentAccountDataBanned(paymentAccountPayload)) {
-            failed.handleErrorMessage("Other trader is banned by their trading account data.\n" +
-                    "paymentAccountPayload=" + paymentAccountPayload.getPaymentDetails());
-        } else {
-            complete.handleResult();
         }
+        return Optional.empty();
     }
 
     public static void enforceFilterVersion(FilterPolicyService filterPolicyService,

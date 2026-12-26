@@ -64,6 +64,8 @@ import bisq.common.app.DevEnv;
 import bisq.common.util.Tuple2;
 import bisq.common.util.Tuple4;
 
+import com.google.common.annotations.VisibleForTesting;
+
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.Tooltip;
@@ -393,6 +395,16 @@ public class SellerStep3View extends TradeStepView {
     }
 
     @Override
+    protected void updateHold() {
+        super.updateHold();
+
+        updateConfirmButtonDisableState();
+        if (hasSelfAccepted()) {
+            confirmButton.setDisable(true);
+        }
+    }
+
+    @Override
     protected void updateMediationResultState(boolean blockOpeningOfResultAcceptedPopup) {
         super.updateMediationResultState(blockOpeningOfResultAcceptedPopup);
 
@@ -510,7 +522,14 @@ public class SellerStep3View extends TradeStepView {
         }
     }
 
-    private void confirmPaymentReceived() {
+    @VisibleForTesting
+    void confirmPaymentReceived() {
+        // The hold can have started while the user answered the popup
+        if (trade.getHold().isPresent()) {
+            new Popup().warning(getRefusalText()).show();
+            return;
+        }
+
         log.info("User pressed the [Confirm payment receipt] button for Trade {}", trade.getShortId());
 
         model.dataModel.setSellerConfirmedPaymentReceiptDate(trade);
@@ -525,7 +544,7 @@ public class SellerStep3View extends TradeStepView {
     }
 
     private void updateConfirmButtonDisableState() {
-        confirmButton.setDisable(!trade.confirmPermitted());
+        confirmButton.setDisable(!trade.confirmPermitted() || trade.getHold().isPresent());
     }
 
     private void onReleaseBitcoin() {
@@ -537,7 +556,8 @@ public class SellerStep3View extends TradeStepView {
         model.dataModel.onFiatPaymentReceived(trade, ShutdownDelayer::reportPaymentReceivedMessageSent, errorMessage -> {
             ShutdownDelayer.reportPaymentReceivedMessageSent();
             busyAnimation.stop();
-            new Popup().warning(Res.get("popup.warning.sendMsgFailed")).show();
+            statusLabel.setText("");
+            new Popup().warning(getRefusalText()).show();
         });
     }
 

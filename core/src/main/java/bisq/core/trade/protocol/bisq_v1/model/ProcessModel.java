@@ -86,6 +86,8 @@ import javax.annotation.Nullable;
 @Slf4j
 public class ProcessModel implements ProtocolModel<TradingPeer> {
     // Transient/Immutable (net set in constructor so they are not final, but at init)
+    @Nullable
+    @Getter
     transient private Provider provider;
     transient private TradeManager tradeManager;
     transient private Offer offer;

@@ -21,8 +21,10 @@ import bisq.desktop.main.portfolio.pendingtrades.PendingTradesDataModel;
 import bisq.desktop.main.portfolio.pendingtrades.PendingTradesViewModel;
 import bisq.desktop.main.portfolio.pendingtrades.TradeStepInfo;
 
+import bisq.core.locale.Res;
 import bisq.core.support.dispute.Dispute;
 import bisq.core.support.dispute.refund.RefundManager;
+import bisq.core.trade.bisq_v1.TradeHold;
 import bisq.core.trade.model.bisq_v1.Trade;
 
 import javafx.event.ActionEvent;
@@ -33,6 +35,7 @@ import com.sun.javafx.perf.PerformanceTracker;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
@@ -41,7 +44,9 @@ import org.mockito.MockedStatic;
 import java.lang.reflect.Field;
 import java.util.Optional;
 
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.verify;
@@ -52,6 +57,7 @@ class TradeStepViewRefundClaimTest {
 
     @BeforeEach
     void setUp() {
+        Res.setup();
         // No controls are constructed: only exercise view-state routing with a headless toolkit.
         toolkit = mockStatic(Toolkit.class);
         Toolkit headlessToolkit = mock(Toolkit.class);
@@ -80,14 +86,28 @@ class TradeStepViewRefundClaimTest {
         fixture.verifySignedRequestAction();
     }
 
+    @Test
+    void theHoldOfTheTradeIsShownUntilItEnds() throws Exception {
+        Fixture fixture = new Fixture(Trade.DisputeState.NO_DISPUTE);
+        doNothing().when(fixture.view).showHold(anyString());
+        when(fixture.trade.getHold()).thenReturn(Optional.of(TradeHold.NOTICE_WAITS));
+
+        fixture.view.updateHold();
+        verify(fixture.view).showHold(Res.get("trade.hold.NOTICE_WAITS"));
+
+        when(fixture.trade.getHold()).thenReturn(Optional.empty());
+        fixture.view.updateHold();
+        verify(fixture.view).showHold("");
+    }
+
     private static class Fixture {
+        final Trade trade = mock(Trade.class);
         final PendingTradesDataModel dataModel = mock(PendingTradesDataModel.class);
         final TradeStepInfo info = mock(TradeStepInfo.class);
         final TradeStepView view = mock(TradeStepView.class, CALLS_REAL_METHODS);
         final TradeStepInfo.State expectedState;
 
         Fixture(Trade.DisputeState state) throws Exception {
-            Trade trade = mock(Trade.class);
             when(trade.getDisputeState()).thenReturn(state);
             when(trade.getId()).thenReturn("trade-id");
             RefundManager manager = mock(RefundManager.class);

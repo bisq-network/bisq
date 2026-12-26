@@ -56,6 +56,7 @@ import bisq.core.trade.model.bsq_swap.BsqSwapTrade;
 import bisq.core.trade.protocol.Provider;
 import bisq.core.trade.protocol.TradeProtocol;
 import bisq.core.trade.protocol.TradeProtocolFactory;
+import bisq.core.trade.protocol.bisq_v1.DisputeProtocol;
 import bisq.core.trade.protocol.bisq_v1.MakerProtocol;
 import bisq.core.trade.protocol.bisq_v1.TakerProtocol;
 import bisq.core.trade.protocol.bisq_v1.messages.InputsForDepositTxRequest;
@@ -513,6 +514,7 @@ public class TradeManager implements PersistedDataHost, DecryptedDirectMessageLi
             requestPersistence();
         }
 
+        provider.getFilterPolicyService().addListener(this::onPolicyChanged);
         persistedTradesInitialized.set(true);
 
         // We do not include failed trades as they should not be counted anyway in the trade statistics
@@ -522,6 +524,19 @@ public class TradeManager implements PersistedDataHost, DecryptedDirectMessageLi
         String referralId = referralIdService.getOptionalReferralId().orElse(null);
         boolean isTorNetworkNode = p2PService.getNetworkNode() instanceof TorNetworkNode;
         tradeStatisticsManager.maybeRepublishTradeStatistics(allTrades, referralId, isTorNetworkNode);
+    }
+
+    private void onPolicyChanged() {
+        // The steps which continue can remove a trade from the list
+        for (Trade trade : List.copyOf(tradableList.getList())) {
+            if (getTradeProtocol(trade) instanceof DisputeProtocol disputeProtocol) {
+                try {
+                    disputeProtocol.onPolicyChanged();
+                } catch (RuntimeException e) {
+                    log.error("Continuing the trade after a hold failed. tradeId={}", trade.getId(), e);
+                }
+            }
+        }
     }
 
     private boolean initPersistedTrade(TradeModel tradeModel) {
@@ -865,6 +880,7 @@ public class TradeManager implements PersistedDataHost, DecryptedDirectMessageLi
     // If trade was completed (closed without fault but might be closed by a dispute) we move it to the closed trades
     public void onTradeCompleted(Trade trade) {
         removeTrade(trade);
+        trade.endHoldPeriod(System.currentTimeMillis());
         closedTradableManager.add(trade);
 
         // TODO The address entry should have been removed already. Check and if its the case remove that.
@@ -948,6 +964,7 @@ public class TradeManager implements PersistedDataHost, DecryptedDirectMessageLi
     // we move the trade to failedTradesManager
     public void onMoveInvalidTradeToFailedTrades(Trade trade) {
         removeTrade(trade);
+        trade.endHoldPeriod(System.currentTimeMillis());
         failedTradesManager.add(trade);
     }
 
@@ -956,6 +973,8 @@ public class TradeManager implements PersistedDataHost, DecryptedDirectMessageLi
             initPersistedTrade(trade);
         }
         addTrade(trade);
+        // The hold can have begun or ended meanwhile
+        ((DisputeProtocol) getTradeProtocol(trade)).onPolicyChanged();
     }
 
     public Stream<Trade> getTradesStreamWithFundsLockedIn() {

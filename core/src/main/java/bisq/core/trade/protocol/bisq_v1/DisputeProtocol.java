@@ -18,18 +18,21 @@
 package bisq.core.trade.protocol.bisq_v1;
 
 import bisq.core.btc.wallet.BtcWalletService;
+import bisq.core.trade.bisq_v1.TradeHold;
 import bisq.core.trade.model.bisq_v1.Trade;
 import bisq.core.trade.protocol.FluentProtocol;
 import bisq.core.trade.protocol.TradeMessage;
 import bisq.core.trade.protocol.TradeProtocol;
 import bisq.core.trade.protocol.TradeTaskRunner;
 import bisq.core.trade.protocol.bisq_v1.messages.CounterCurrencyTransferStartedMessage;
+import bisq.core.trade.protocol.bisq_v1.messages.DelayedPayoutTxSignatureRequest;
+import bisq.core.trade.protocol.bisq_v1.messages.DelayedPayoutTxSignatureResponse;
 import bisq.core.trade.protocol.bisq_v1.messages.DepositTxAndDelayedPayoutTxMessage;
+import bisq.core.trade.protocol.bisq_v1.messages.DepositTxMessage;
 import bisq.core.trade.protocol.bisq_v1.messages.MediatedPayoutTxPublishedMessage;
 import bisq.core.trade.protocol.bisq_v1.messages.MediatedPayoutTxSignatureMessage;
 import bisq.core.trade.protocol.bisq_v1.messages.PeerPublishedDelayedPayoutTxMessage;
 import bisq.core.trade.protocol.bisq_v1.model.ProcessModel;
-import bisq.core.trade.protocol.bisq_v1.tasks.ApplyFilter;
 import bisq.core.trade.protocol.bisq_v1.tasks.ProcessPeerPublishedDelayedPayoutTxMessage;
 import bisq.core.trade.protocol.bisq_v1.tasks.arbitration.PublishedDelayedPayoutTx;
 import bisq.core.trade.protocol.bisq_v1.tasks.arbitration.SendPeerPublishedDelayedPayoutTxMessage;
@@ -59,6 +62,8 @@ import javafx.beans.value.ChangeListener;
 
 import lombok.extern.slf4j.Slf4j;
 
+import java.util.Optional;
+
 import javax.annotation.Nullable;
 
 import static bisq.core.trade.validation.TradeValidation.checkTradeId;
@@ -74,6 +79,12 @@ public class DisputeProtocol extends TradeProtocol {
     // Set while the publication of the mediated payout waits for the wallet
     @Nullable
     private NewBestBlockListener walletReadyListener;
+
+    // The last message which moves the take offer process forward and came during a hold
+    @Nullable
+    private Runnable heldMessageHandler;
+    // Both traders have signed the mediated payout, and its publication waits for the end of a hold
+    private boolean isMediatedPayoutHeld;
 
     enum DisputeEvent implements FluentProtocol.Event {
         STARTUP,
@@ -101,6 +112,7 @@ public class DisputeProtocol extends TradeProtocol {
     @Override
     protected void onInitialized() {
         super.onInitialized();
+        updateHold();
         processModel.applyPaymentAccount(trade);
 
         // A trader who has accepted the mediation result also detects the peer's payout in the wallet, as the
@@ -112,6 +124,96 @@ public class DisputeProtocol extends TradeProtocol {
                 .preCondition(processModel.getMediatedPayoutTxSignature() != null))
                 .setup(tasks(SetupMediatedPayoutTxListener.class))
                 .executeTasks();
+    }
+
+    ///////////////////////////////////////////////////////////////////////////////////////////
+    // Hold, see docs/specifications/trade/trade-holds.md
+    ///////////////////////////////////////////////////////////////////////////////////////////
+
+    // Called when a ban, a notice or a decision about notices has changed
+    public void onPolicyChanged() {
+        updateHold();
+        if (isMediatedPayoutHeld && trade.getHoldOfMediatedPayout().isEmpty()) {
+            isMediatedPayoutHeld = false;
+            maybeFinalizeMediatedPayout();
+        }
+        if (!trade.consumeEndOfHold()) {
+            return;
+        }
+
+        log.info("The hold of the trade has ended. tradeId={}", trade.getId());
+        Runnable handler = heldMessageHandler;
+        heldMessageHandler = null;
+        // After the timeout, the peer has given up the take offer process as well
+        if (handler != null && isTimeoutRunning()) {
+            // It also starts the steps which follow, so they must not run twice
+            handler.run();
+        } else {
+            runResumableSteps();
+        }
+    }
+
+    // Also called when the node learns something about the peer which a ban can concern
+    protected void updateHold() {
+        TradeHold.updateError(trade);
+        if (trade.recordHold(System.currentTimeMillis())) {
+            processModel.getTradeManager().requestPersistence();
+        }
+    }
+
+    // Steps which run at the start and at the end of a hold
+    protected void runResumableSteps() {
+    }
+
+    protected void runResumableStepsUnlessOnHold() {
+        if (trade.holdStep()) {
+            log.info("The trade is on hold. tradeId={}", trade.getId());
+        } else {
+            trade.consumeEndOfHold();
+            runResumableSteps();
+        }
+    }
+
+    // Defers an in-flight take-offer continuation while a hold applies; onPolicyChanged runs it if the hold ends
+    // before the take-offer timeout expires.
+    public boolean holdContinuation(Runnable continuation) {
+        if (trade.holdStep()) {
+            log.warn("The trade is on hold, so the next step waits. tradeId={}", trade.getId());
+            heldMessageHandler = continuation;
+            return true;
+        }
+        return false;
+    }
+
+    // All other messages report what the peer has done, or belong to a dispute. The peer does not send them again after
+    // they have arrived, so they are processed also during a hold. The first message of the taker and the answer of the
+    // maker belong to a new trade, whose tasks check the stop of new trades.
+    @VisibleForTesting
+    static boolean isHeldDuringHold(TradeMessage message) {
+        return message instanceof DepositTxMessage ||
+                message instanceof DelayedPayoutTxSignatureRequest ||
+                message instanceof DelayedPayoutTxSignatureResponse;
+    }
+
+    @Override
+    protected void onDirectTradeMessage(TradeMessage message, NodeAddress peer) {
+        if (isHeldDuringHold(message) && trade.holdStep(peer)) {
+            log.warn("The trade is on hold, so the {} waits. tradeId={}",
+                    message.getClass().getSimpleName(), trade.getId());
+            heldMessageHandler = () -> onDirectTradeMessage(message, peer);
+            return;
+        }
+        super.onDirectTradeMessage(message, peer);
+    }
+
+    // For a step which the user starts
+    protected boolean isRefusedByHold(ErrorMessageHandler errorMessageHandler) {
+        return isRefusedByHold(trade.getHold(), errorMessageHandler);
+    }
+
+    private boolean isRefusedByHold(Optional<TradeHold> hold, ErrorMessageHandler errorMessageHandler) {
+        hold.ifPresent(reason -> errorMessageHandler.handleErrorMessage(reason.getDescription(trade)));
+        return hold.isPresent();
     }
 
     @Override
@@ -150,6 +252,10 @@ public class DisputeProtocol extends TradeProtocol {
 
     // Trader has not yet received the peer's signature but has clicked the accept button.
     public void onAcceptMediationResult(ResultHandler resultHandler, ErrorMessageHandler errorMessageHandler) {
+        if (isRefusedByHold(trade.getHoldOfMediatedPayout(), errorMessageHandler)) {
+            return;
+        }
+
         DisputeEvent event = DisputeEvent.MEDIATION_RESULT_ACCEPTED;
         expect(anyPhase(Trade.Phase.DEPOSIT_CONFIRMED,
                 Trade.Phase.FIAT_SENT,
@@ -160,8 +266,7 @@ public class DisputeProtocol extends TradeProtocol {
                         (trade.getPayoutTx() == null),
                         () -> errorMessageHandler.handleErrorMessage("We either have received already the signature from the peer or payout tx is already published."))
                 )
-                .setup(tasks(ApplyFilter.class,
-                        SignMediatedPayoutTx.class,
+                .setup(tasks(SignMediatedPayoutTx.class,
                         SendMediatedPayoutSignatureMessage.class,
                         SetupMediatedPayoutTxListener.class)
                         .using(new TradeTaskRunner(trade,
@@ -178,6 +283,10 @@ public class DisputeProtocol extends TradeProtocol {
 
     // Trader has already received the peer's signature and has clicked the accept button as well.
     public void onFinalizeMediationResultPayout(ResultHandler resultHandler, ErrorMessageHandler errorMessageHandler) {
+        if (isRefusedByHold(trade.getHoldOfMediatedPayout(), errorMessageHandler)) {
+            return;
+        }
+
         finalizeMediatedPayout(resultHandler, errorMessageHandler, true);
     }
 
@@ -192,8 +301,7 @@ public class DisputeProtocol extends TradeProtocol {
                 .with(event)
                 .preCondition(trade.getPayoutTx() == null,
                         () -> errorMessageHandler.handleErrorMessage("Payout tx is already published.")))
-                .setup(tasks(ApplyFilter.class,
-                        SignMediatedPayoutTx.class,
+                .setup(tasks(SignMediatedPayoutTx.class,
                         FinalizeMediatedPayoutTx.class,
                         BroadcastMediatedPayoutTx.class,
                         SendMediatedPayoutTxPublishedMessage.class)
@@ -344,6 +452,14 @@ public class DisputeProtocol extends TradeProtocol {
             if (isDelayedPayoutTxPublished(btcWalletService)) {
                 log.warn("We have both signatures of the mediated payout, but do not publish it as the delayed " +
                         "payout tx is published. tradeId={}", trade.getId());
+                return;
+            }
+
+            // A notice can have been accepted since our own acceptance
+            if (trade.getHoldOfMediatedPayout().isPresent()) {
+                log.warn("We have both signatures of the mediated payout and publish it only after the hold of the " +
+                        "trade. tradeId={}", trade.getId());
+                isMediatedPayoutHeld = true;
                 return;
             }
 

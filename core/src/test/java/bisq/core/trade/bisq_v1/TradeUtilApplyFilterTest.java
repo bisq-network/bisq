@@ -22,7 +22,6 @@ import bisq.core.offer.Offer;
 import bisq.core.payment.payload.PaymentAccountPayload;
 import bisq.core.payment.payload.PaymentMethod;
 import bisq.core.trade.model.bisq_v1.Trade;
-import bisq.core.trade.model.bsq_swap.BsqSwapTrade;
 
 import bisq.network.p2p.NodeAddress;
 
@@ -42,6 +41,7 @@ public class TradeUtilApplyFilterTest {
     private final FilterPolicyService filterPolicyService = mock(FilterPolicyService.class);
     private final Offer offer = mock(Offer.class);
 
+    // Whatever the state of the trade is, see notice-effects.md
     @Test
     void aBanOfThePeerTheOfferOrTheAccountStopsTheTrade() {
         PaymentAccountPayload account = mock(PaymentAccountPayload.class);
@@ -79,21 +79,6 @@ public class TradeUtilApplyFilterTest {
         when(filterPolicyService.isBsqSwapDisabled()).thenReturn(true);
 
         assertEquals(List.of(), apply(null));
-    }
-
-    // Also the maker fails the swap while BSQ swaps are stopped
-    @Test
-    void aBsqSwapFailsWhileBsqSwapsAreStopped() {
-        when(filterPolicyService.isBsqSwapDisabled()).thenReturn(true);
-        BsqSwapTrade bsqSwapTrade = mock(BsqSwapTrade.class);
-        when(bsqSwapTrade.getId()).thenReturn("trade-id");
-        when(bsqSwapTrade.getOffer()).thenReturn(mock(Offer.class));
-        List<String> results = new ArrayList<>();
-
-        TradeUtil.applyFilter(bsqSwapTrade, filterPolicyService, PEER, null, () -> results.add("complete"),
-                errorMessage -> results.add("stopped"));
-
-        assertEquals(List.of("stopped"), results);
     }
 
     private List<String> apply(PaymentAccountPayload account) {

@@ -188,7 +188,7 @@ public class NoticeDecisionServiceTest {
     void theLogNamesTheTradesWhichPause() {
         List<String> messages = LogCapture.captureMessages(NoticeDecisionService.class,
                 () -> receive(new SoftwareNotice("", "", false, true, false, false)));
-        assertTrue(messages.get(0).endsWith("New trades of these kinds are paused until then: [BSQ_SWAP]."),
+        assertTrue(messages.get(0).endsWith("New and open trades of these kinds are paused until then: [BSQ_SWAP]."),
                 messages.get(0));
 
         messages = LogCapture.captureMessages(NoticeDecisionService.class, () -> receive(
@@ -894,7 +894,7 @@ public class NoticeDecisionServiceTest {
                 () -> receive(stopsBelow("99.0.1")));
 
         assertEquals(1, messages.size(), messages.toString());
-        assertTrue(messages.get(0).endsWith("New trades are paused until then. These stops were accepted for another " +
+        assertTrue(messages.get(0).endsWith("New and open trades are paused until then. These stops were accepted for another " +
                 "version and stay in force until then: [NoticeEntry[kind=TRADE_BELOW_VERSION, value=99.0.1]]."),
                 messages.get(0));
     }

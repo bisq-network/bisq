@@ -33,8 +33,10 @@ import bisq.core.payment.payload.PaymentAccountPayload;
 import bisq.core.support.dispute.agent.DisputeAgentLookupMap;
 import bisq.core.support.dispute.arbitration.ArbitrationManager;
 import bisq.core.trade.TradeManager;
+import bisq.core.trade.bisq_v1.TradeHold;
 import bisq.core.trade.model.bisq_v1.Contract;
 import bisq.core.trade.model.bisq_v1.Trade;
+import bisq.core.trade.model.bisq_v1.TradeHoldPeriod;
 import bisq.core.trade.txproof.AssetTxProofResult;
 import bisq.core.util.FormattingUtils;
 import bisq.core.util.VolumeUtil;
@@ -47,6 +49,8 @@ import bisq.common.util.Tuple3;
 
 import org.bitcoinj.core.Transaction;
 import org.bitcoinj.core.Utils;
+
+import com.google.common.annotations.VisibleForTesting;
 
 import javax.inject.Inject;
 import javax.inject.Named;
@@ -71,6 +75,11 @@ import javafx.geometry.Insets;
 import javafx.beans.property.IntegerProperty;
 import javafx.beans.property.SimpleIntegerProperty;
 import javafx.beans.value.ChangeListener;
+
+import java.util.Arrays;
+import java.util.Date;
+import java.util.List;
+import java.util.stream.Collectors;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -215,6 +224,8 @@ public class TradeDetailsWindow extends Overlay<TradeDetailsWindow> {
             rows++;
         if (showXmrProofResult)
             rows++;
+        if (!trade.getHoldPeriods().isEmpty())
+            rows++;
 
         addTitledGroupBg(gridPane, ++rowIndex, rows, Res.get("shared.details"), Layout.GROUP_DISTANCE);
         addConfirmationLabelTextField(gridPane, rowIndex, Res.get("shared.tradeId"),
@@ -253,6 +264,12 @@ public class TradeDetailsWindow extends Overlay<TradeDetailsWindow> {
             addConfirmationLabelTextField(gridPane, ++rowIndex,
                     Res.get("portfolio.pending.step3_seller.autoConf.status.label"),
                     GUIUtil.getProofResultAsString(trade.getAssetTxProofResult()));
+        }
+
+        if (!trade.getHoldPeriods().isEmpty()) {
+            String holds = formatHoldPeriods(trade.getHoldPeriods());
+            addConfirmationLabelTextField(gridPane, ++rowIndex, Res.get("tradeDetailsWindow.holds"), holds)
+                    .second.setTooltip(new Tooltip(holds));
         }
 
         if (contract != null) {
@@ -356,6 +373,11 @@ public class TradeDetailsWindow extends Overlay<TradeDetailsWindow> {
                 data += "\n\nSelected mediator: " + DisputeAgentLookupMap.getMatrixUserName(contract.getMediatorNodeAddress().getFullAddress());
                 data += "\nSelected arbitrator (refund agent): " + DisputeAgentLookupMap.getMatrixUserName(contract.getRefundAgentNodeAddress().getFullAddress());
 
+                if (!trade.getHoldPeriods().isEmpty()) {
+                    data += "\n\n" + Res.getWithCol("tradeDetailsWindow.holds") + " " +
+                            formatHoldPeriods(trade.getHoldPeriods());
+                }
+
                 textArea.setText(data);
                 textArea.setPrefHeight(50);
                 textArea.setEditable(false);
@@ -396,5 +418,26 @@ public class TradeDetailsWindow extends Overlay<TradeDetailsWindow> {
             closeHandlerOptional.ifPresent(Runnable::run);
             hide();
         });
+    }
+
+    @VisibleForTesting
+    static String formatHoldPeriods(List<TradeHoldPeriod> holdPeriods) {
+        return holdPeriods.stream()
+                .map(TradeDetailsWindow::formatHoldPeriod)
+                .collect(Collectors.joining("; "));
+    }
+
+    private static String formatHoldPeriod(TradeHoldPeriod period) {
+        // A trade can have a reason which this version does not know
+        String reason = Arrays.stream(TradeHold.values())
+                .filter(hold -> hold.name().equals(period.reason()))
+                .findAny()
+                .map(hold -> Res.get("tradeDetailsWindow.holds." + hold.name()))
+                .orElse(period.reason());
+        String start = DisplayUtils.formatDateTime(new Date(period.startedAt()));
+        return period.isOngoing() ?
+                Res.get("tradeDetailsWindow.holds.since", reason, start) :
+                Res.get("tradeDetailsWindow.holds.period", reason, start,
+                        DisplayUtils.formatDateTime(new Date(period.endedAt())));
     }
 }

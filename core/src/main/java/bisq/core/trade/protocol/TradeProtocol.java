@@ -132,7 +132,7 @@ public abstract class TradeProtocol implements DecryptedDirectMessageListener, D
         }
 
         if (networkEnvelope instanceof TradeMessage) {
-            onTradeMessage((TradeMessage) networkEnvelope, peer);
+            onDirectTradeMessage((TradeMessage) networkEnvelope, peer);
         } else if (networkEnvelope instanceof AckMessage) {
             onAckMessage((AckMessage) networkEnvelope, peer);
         }
@@ -198,6 +198,10 @@ public abstract class TradeProtocol implements DecryptedDirectMessageListener, D
     ///////////////////////////////////////////////////////////////////////////////////////////
 
     protected abstract void onTradeMessage(TradeMessage message, NodeAddress peer);
+
+    protected void onDirectTradeMessage(TradeMessage message, NodeAddress peer) {
+        onTradeMessage(message, peer);
+    }
 
 
     ///////////////////////////////////////////////////////////////////////////////////////////
@@ -313,6 +317,10 @@ public abstract class TradeProtocol implements DecryptedDirectMessageListener, D
             protocolModel.getTradeManager().requestPersistence();
             cleanup();
         }, timeoutSec);
+    }
+
+    protected boolean isTimeoutRunning() {
+        return timeoutTimer != null;
     }
 
     protected void stopTimeout() {

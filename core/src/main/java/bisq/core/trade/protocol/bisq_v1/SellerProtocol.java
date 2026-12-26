@@ -17,6 +17,7 @@
 
 package bisq.core.trade.protocol.bisq_v1;
 
+import bisq.core.trade.bisq_v1.TradeHold;
 import bisq.core.trade.model.bisq_v1.SellerTrade;
 import bisq.core.trade.model.bisq_v1.Trade;
 import bisq.core.trade.protocol.FluentProtocol;
@@ -25,7 +26,6 @@ import bisq.core.trade.protocol.TradeTaskRunner;
 import bisq.core.trade.protocol.bisq_v1.messages.CounterCurrencyTransferStartedMessage;
 import bisq.core.trade.protocol.bisq_v1.messages.DelayedPayoutTxSignatureResponse;
 import bisq.core.trade.protocol.bisq_v1.messages.ShareBuyerPaymentAccountMessage;
-import bisq.core.trade.protocol.bisq_v1.tasks.ApplyFilter;
 import bisq.core.trade.protocol.bisq_v1.tasks.TradeTask;
 import bisq.core.trade.protocol.bisq_v1.tasks.VerifyPeersAccountAgeWitness;
 import bisq.core.trade.protocol.bisq_v1.tasks.seller.SellerBroadcastPayoutTx;
@@ -55,12 +55,24 @@ public abstract class SellerProtocol extends DisputeProtocol {
     @Override
     protected void onInitialized() {
         super.onInitialized();
+        runResumableStepsUnlessOnHold();
+        if (trade.getTradePhase() == Trade.Phase.TAKER_FEE_PUBLISHED && isDepositReadyToPublish()) {
+            TradeHold.showAsError(trade);
+        }
+    }
+
+    private boolean isDepositReadyToPublish() {
+        return trade.getOffer() != null &&
+                trade.getOffer().isFiatOffer() &&
+                processModel.getFinalizedDepositTx() != null &&
+                trade.getDelayedPayoutTxBytes() != null;
+    }
+
+    @Override
+    protected void runResumableSteps() {
         given(phase(Trade.Phase.TAKER_FEE_PUBLISHED)
                 .with(SellerEvent.STARTUP)
-                .preCondition(trade.getOffer() != null &&
-                        trade.getOffer().isFiatOffer() &&
-                        processModel.getFinalizedDepositTx() != null &&
-                        trade.getDelayedPayoutTxBytes() != null))
+                .preCondition(isDepositReadyToPublish()))
                 .setup(tasks(SellerProtocolTaskSets.afterInitialization(
                         processModel.isDepositTxAndDelayedPayoutTxMessageDelivered())))
                 .executeTasks();
@@ -114,6 +126,7 @@ public abstract class SellerProtocol extends DisputeProtocol {
                     stopTimeout();
                 })
                 .executeTasks();
+        updateHold();
     }
 
 
@@ -145,7 +158,6 @@ public abstract class SellerProtocol extends DisputeProtocol {
                 .setup(tasks(
                         SellerVerifyBuyerPaymentAccount.class,
                         SellerProcessCounterCurrencyTransferStartedMessage.class,
-                        ApplyFilter.class,
                         getVerifyPeersFeePaymentClass()))
                 .executeTasks();
     }
@@ -155,13 +167,16 @@ public abstract class SellerProtocol extends DisputeProtocol {
     ///////////////////////////////////////////////////////////////////////////////////////////
 
     public void onPaymentReceived(ResultHandler resultHandler, ErrorMessageHandler errorMessageHandler) {
+        if (isRefusedByHold(errorMessageHandler)) {
+            return;
+        }
+
         SellerEvent event = SellerEvent.PAYMENT_RECEIVED;
         expect(anyPhase(Trade.Phase.FIAT_SENT, Trade.Phase.PAYOUT_PUBLISHED)
                 .with(event)
                 .preCondition(trade.confirmPermitted()))
                 .setup(tasks(
                         SellerVerifyBuyerPaymentAccount.class,
-                        ApplyFilter.class,
                         getVerifyPeersFeePaymentClass(),
                         SellerSignAndFinalizePayoutTx.class,
                         SellerBroadcastPayoutTx.class,

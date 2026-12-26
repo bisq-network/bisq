@@ -105,7 +105,8 @@ public class BuyerAsTakerProtocol extends BuyerProtocol implements TakerProtocol
         expect(phase(Trade.Phase.INIT)
                 .with(message)
                 .from(peer))
-                .setup(tasks(TakerProcessesInputsForDepositTxResponse.class,
+                .setup(tasks(EnforceFilterVersion.class,
+                        TakerProcessesInputsForDepositTxResponse.class,
                         ApplyFilter.class,
                         TakerVerifyAndSignContract.class,
                         TakerPublishFeeTx.class,

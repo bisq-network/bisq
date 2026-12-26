@@ -108,6 +108,11 @@ public abstract class BuyerProtocol extends DisputeProtocol {
                 .setup(tasks(BuyerSetupPayoutTxListener.class))
                 .executeTasks();
 
+        runResumableStepsUnlessOnHold();
+    }
+
+    @Override
+    protected void runResumableSteps() {
         given(anyPhase(Trade.Phase.FIAT_SENT, Trade.Phase.FIAT_RECEIVED)
                 .anyState(STARTUP_RESEND_PAYMENT_STARTED_STATES)
                 .with(BuyerEvent.STARTUP))
@@ -187,12 +192,15 @@ public abstract class BuyerProtocol extends DisputeProtocol {
     private void sendPaymentStarted(Trade.Phase expectedPhase,
                                     ResultHandler resultHandler,
                                     ErrorMessageHandler errorMessageHandler) {
+        if (isRefusedByHold(errorMessageHandler)) {
+            return;
+        }
+
         BuyerEvent event = BuyerEvent.PAYMENT_SENT;
         expect(phase(expectedPhase)
                 .with(event)
                 .preCondition(trade.confirmPermitted()))
-                .setup(tasks(ApplyFilter.class,
-                        getVerifyPeersFeePaymentClass(),
+                .setup(tasks(getVerifyPeersFeePaymentClass(),
                         BuyerSignPayoutTx.class,
                         BuyerSetupPayoutTxListener.class,
                         BuyerSendCounterCurrencyTransferStartedMessage.class)

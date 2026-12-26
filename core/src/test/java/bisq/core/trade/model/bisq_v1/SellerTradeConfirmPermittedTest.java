@@ -17,6 +17,7 @@
 
 package bisq.core.trade.model.bisq_v1;
 
+import bisq.core.filter.FilterPolicyService;
 import bisq.core.offer.Offer;
 import bisq.core.offer.OfferDirection;
 import bisq.core.offer.OfferMaker;
@@ -45,6 +46,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 // After the mediator proposed a result that does not penalize the seller, the seller can still confirm the payment
 // receipt and complete the trade, but not after the mediated payout was published.
@@ -60,7 +62,9 @@ class SellerTradeConfirmPermittedTest {
                 with(OfferMaker.sellerSecurityDeposit, SELLER_SECURITY_DEPOSIT)));
         ProcessModel processModel = new ProcessModel(offer.getId(), "account-id",
                 new PubKeyRing(Sig.generateKeyPair().getPublic(), Encryption.generateKeyPair().getPublic()));
-        processModel.applyTransient(mock(Provider.class), mock(TradeManager.class), offer);
+        Provider provider = mock(Provider.class);
+        when(provider.getFilterPolicyService()).thenReturn(mock(FilterPolicyService.class));
+        processModel.applyTransient(provider, mock(TradeManager.class), offer);
         trade = new SellerAsMakerTrade(offer,
                 Coin.valueOf(1_000) /* txFee */,
                 Coin.valueOf(100) /* takerFee */,

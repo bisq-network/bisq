@@ -22,6 +22,8 @@ import bisq.core.btc.model.AddressEntry;
 import bisq.core.btc.wallet.BtcWalletService;
 import bisq.core.btc.wallet.TradeWalletService;
 import bisq.core.btc.wallet.utils.PayoutTransactionUtil;
+import bisq.core.filter.FilterPolicyService;
+import bisq.core.locale.Res;
 import bisq.core.payment.payload.PaymentMethod;
 import bisq.core.support.dispute.mediation.MediationResultState;
 import bisq.core.testutil.ManualTimer;
@@ -109,12 +111,14 @@ class MediatedPayoutSeenInWalletDuringRefundTest {
 
     @BeforeEach
     void setUp() {
+        Res.setup();
         Context.propagate(new Context(PARAMS));
         UserThread.setTimerClass(ManualTimer.class);
         P2PService p2PService = mock(P2PService.class);
         when(p2PService.getMailboxMessageService()).thenReturn(mock(MailboxMessageService.class));
         when(provider.getP2PService()).thenReturn(p2PService);
         when(provider.getUser()).thenReturn(mock(User.class));
+        when(provider.getFilterPolicyService()).thenReturn(mock(FilterPolicyService.class));
         when(provider.getBtcWalletService()).thenReturn(btcWalletService);
         when(provider.getTradeWalletService()).thenReturn(tradeWalletService);
         when(btcWalletService.getParams()).thenReturn(PARAMS);

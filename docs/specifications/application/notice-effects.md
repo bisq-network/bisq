@@ -31,7 +31,7 @@ are accepted is defined in [notice-decisions.md](notice-decisions.md).
 
    | Entry | Effect |
    | --- | --- |
-   | Trading below a version | New trades stop, see [`../offer/new-trade-stops.md`](../offer/new-trade-stops.md) |
+   | Trading below a version | New trades stop, see [`../offer/new-trade-stops.md`](../offer/new-trade-stops.md), and running trades are on hold until the update, see [`../trade/trade-holds.md`](../trade/trade-holds.md) |
    | DAO below a version, or the DAO | The DAO stops |
    | BSQ swaps | BSQ swaps stop, as maker and as taker, see [`../offer/new-trade-stops.md`](../offer/new-trade-stops.md) |
    | API | Offers cannot be taken with the API |
@@ -49,12 +49,21 @@ are accepted is defined in [notice-decisions.md](notice-decisions.md).
 6. A change of the network filter, of a notice or of a decision takes effect without a restart, with
    two exceptions: the seed nodes and Bitcoin nodes of rule 5, and the end of a stop of the
    auto-confirmation for the open trades whose proof was already sent, which it checks again only
-   after a restart.
+   after a restart. A running trade notices a change at once, see rule 7.
 
 ### Running trades
 
-7. A ban of the trader, the offer or the payment account of the peer fails a running trade at its
-   next filter check, as a ban of the network filter does. Every source counts.
+7. A ban of the trader, the offer or the payment account of the peer puts a running trade on hold,
+   see [`../trade/trade-holds.md`](../trade/trade-holds.md), or fails it at the steps which that
+   specification names.
+   - Every source counts, before and after the deposit. After the deposit, the funds of both traders
+     then stay locked until an arbitrator has decided about the trade, or until the ban ends. The
+     ban also holds the payout of a mediation, see rule 6 of
+     [`../trade/trade-holds.md`](../trade/trade-holds.md).
+   - The ban of a currency or a payment method on the ban list of the release has the same effect,
+     except on the payout of a mediation.
+   - Every source counts for a BSQ swap as well. A ban fails it at the next step before the
+     node signs, see rule 12 of [`../trade/trade-holds.md`](../trade/trade-holds.md).
 
 ### Persisted node bans
 
@@ -89,6 +98,12 @@ are accepted is defined in [notice-decisions.md](notice-decisions.md).
 - Rule 5: the node selects seed and Bitcoin nodes at the start, before notices arrive. Manual custom
   seed nodes and custom Bitcoin nodes already bypassed persisted filter bans; the maintainers have
   not decided whether accepted node notices or the ban list should filter custom node selections.
+- Rule 7: a trade which stays on hold after the deposit leaves the funds to a dispute, and one which
+  stops before it costs at most the fees. A user who accepts a ban accepts both, so that a banned
+  trader cannot complete a trade because the ban arrived after the deposit.
+- Rule 7, mediation: the payout of a mediation needs the signature of the user and can pay the banned
+  trader, so it is a trade with them like any other step. The price is that the bitcoin of the user
+  stay locked until an arbitration, which can start only after the lock time of the trade.
 - Rule 8: an earlier version wrote only the bans of the filter and removed them when the filter was
   gone. With two sources, the removal of one must not remove the bans of the other.
 - Rule 8, command line: an operator sets such an option for one run. Written into the file, its

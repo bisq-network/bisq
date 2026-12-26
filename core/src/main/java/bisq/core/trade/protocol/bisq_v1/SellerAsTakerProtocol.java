@@ -99,6 +99,7 @@ public class SellerAsTakerProtocol extends SellerProtocol implements TakerProtoc
                 .with(message)
                 .from(peer))
                 .setup(tasks(
+                        EnforceFilterVersion.class,
                         TakerProcessesInputsForDepositTxResponse.class,
                         ApplyFilter.class,
                         TakerVerifyAndSignContract.class,

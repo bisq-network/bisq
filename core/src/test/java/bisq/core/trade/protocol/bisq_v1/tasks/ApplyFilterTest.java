@@ -50,6 +50,7 @@ class ApplyFilterTest {
         when(processModel.getTradeManager()).thenReturn(tradeManager);
         Trade trade = mock(Trade.class);
         when(trade.getProcessModel()).thenReturn(processModel);
+        when(trade.getTradeState()).thenReturn(Trade.State.MAKER_SAW_ARRIVED_PUBLISH_DEPOSIT_TX_REQUEST);
         when(trade.getTradingPeerNodeAddress()).thenReturn(persistedPeerAddress);
         when(trade.getOffer()).thenReturn(mock(Offer.class));
         AtomicBoolean completed = new AtomicBoolean();

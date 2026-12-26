@@ -19,6 +19,7 @@ package bisq.core.api;
 
 import bisq.core.api.exception.FailedPreconditionException;
 import bisq.core.btc.wallet.BtcWalletService;
+import bisq.core.locale.Res;
 import bisq.core.offer.OfferUtil;
 import bisq.core.offer.bisq_v1.TakeOfferModel;
 import bisq.core.offer.bsq_swap.BsqSwapTakeOfferModel;
@@ -28,6 +29,7 @@ import bisq.core.trade.ClosedTradableFormatter;
 import bisq.core.trade.ClosedTradableManager;
 import bisq.core.trade.TradeManager;
 import bisq.core.trade.bisq_v1.FailedTradesManager;
+import bisq.core.trade.bisq_v1.TradeHold;
 import bisq.core.trade.bisq_v1.TradeUtil;
 import bisq.core.trade.bsq_swap.BsqSwapTradeManager;
 import bisq.core.trade.model.bisq_v1.BuyerAsTakerTrade;
@@ -43,6 +45,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
@@ -104,6 +107,32 @@ class CoreTradesServiceConfirmPermittedTest {
         verify(buyerProtocol, never()).onPaymentStarted(any(), any());
         verify(trade, never()).setCounterCurrencyTxId(any());
         verify(trade, never()).setCounterCurrencyExtraData(any());
+    }
+
+    @Test
+    void neitherTraderConfirmsDuringAHold() {
+        Res.setup();
+        Trade buyerTrade = tradeIn(BuyerAsTakerTrade.class, Trade.DisputeState.NO_DISPUTE);
+        when(buyerTrade.getHold()).thenReturn(Optional.of(TradeHold.NOTICE_WAITS));
+        BuyerProtocol buyerProtocol = mock(BuyerProtocol.class);
+        when(tradeManager.getTradeProtocol(buyerTrade)).thenReturn(buyerProtocol);
+
+        FailedPreconditionException exception = assertThrows(FailedPreconditionException.class,
+                () -> coreTradesService.confirmPaymentStarted(TRADE_ID, "txId", "txKey"));
+
+        assertEquals(TradeHold.NOTICE_WAITS.getDescription(buyerTrade), exception.getMessage());
+        verify(buyerProtocol, never()).onPaymentStarted(any(), any());
+        verify(buyerTrade, never()).setCounterCurrencyTxId(any());
+
+        Trade sellerTrade = tradeIn(SellerAsTakerTrade.class, Trade.DisputeState.NO_DISPUTE);
+        when(sellerTrade.getHold()).thenReturn(Optional.of(TradeHold.NOTICE_WAITS));
+        when(sellerTrade.isFiatSent()).thenReturn(true);
+        SellerProtocol sellerProtocol = mock(SellerProtocol.class);
+        when(tradeManager.getTradeProtocol(sellerTrade)).thenReturn(sellerProtocol);
+
+        assertThrows(FailedPreconditionException.class, () -> coreTradesService.confirmPaymentReceived(TRADE_ID));
+
+        verify(sellerProtocol, never()).onPaymentReceived(any(), any());
     }
 
     @Test
