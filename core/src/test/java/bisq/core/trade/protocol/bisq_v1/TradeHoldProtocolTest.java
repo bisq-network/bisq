@@ -136,8 +136,6 @@ class TradeHoldProtocolTest {
 
     private enum Ban {
         ADDRESS_OF_CONTRACT,
-        ADDRESS_OF_TRADE,
-        ADDRESS_OF_LAST_MESSAGE,
         OFFER,
         ACCOUNT,
         CURRENCY,
@@ -611,6 +609,38 @@ class TradeHoldProtocolTest {
         assertTrue(executedTasks.contains(SellerSignAndFinalizePayoutTx.class));
     }
 
+    // Once the trade has its contract, the addresses which the trade has from later messages do not count
+    @Test
+    void onlyTheAddressOfTheContractCountsAsTheAddressOfThePeerOnceTheContractExists() {
+        createProtocol(Role.SELLER_AS_MAKER, Trade.State.SELLER_RECEIVED_FIAT_PAYMENT_INITIATED_MSG);
+        setUpBannableTrade();
+        when(filterPolicyService.isNodeAddressBanned(PEER)).thenReturn(true);
+        when(filterPolicyService.isNodeAddressBanned(OTHER_ADDRESS_OF_PEER)).thenReturn(true);
+        protocol.onPolicyChanged();
+
+        assertEquals(java.util.Optional.empty(), trade.getHold());
+        assertEquals(java.util.Optional.empty(), trade.getHoldOfMediatedPayout());
+        onPaymentReceived();
+        assertEquals(List.of(), errors);
+        assertTrue(executedTasks.contains(SellerSignAndFinalizePayoutTx.class));
+    }
+
+    // Before the contract, each address which the node knows counts
+    @Test
+    void anAddressOfAMessageCountsAsTheAddressOfThePeerUntilTheContractExists() {
+        createProtocol(Role.SELLER_AS_MAKER, Trade.State.PREPARATION);
+        when(trade.getTradingPeerNodeAddress()).thenReturn(PEER);
+        when(processModel.getTempTradingPeerNodeAddress()).thenReturn(OTHER_ADDRESS_OF_PEER);
+        assertEquals(java.util.Optional.empty(), trade.getHold());
+
+        when(filterPolicyService.isNodeAddressBanned(OTHER_ADDRESS_OF_PEER)).thenReturn(true);
+        assertEquals(java.util.Optional.of(TradeHold.BANNED), trade.getHold());
+
+        when(filterPolicyService.isNodeAddressBanned(OTHER_ADDRESS_OF_PEER)).thenReturn(false);
+        when(filterPolicyService.isNodeAddressBanned(PEER)).thenReturn(true);
+        assertEquals(java.util.Optional.of(TradeHold.BANNED), trade.getHold());
+    }
+
     @Test
     void aBanBeforeTheDepositDoesNotSpeakOfLockedBitcoin() {
         createProtocol(Role.SELLER_AS_MAKER, Trade.State.TAKER_PUBLISHED_TAKER_FEE_TX);
@@ -625,6 +655,7 @@ class TradeHoldProtocolTest {
     void theReportOfThePaymentOfABannedBuyerIsRecorded() {
         createProtocol(Role.SELLER_AS_TAKER, Trade.State.DEPOSIT_CONFIRMED_IN_BLOCK_CHAIN);
         when(trade.getTradingPeerNodeAddress()).thenReturn(PEER);
+        setPeerAddressOfContract(PEER);
         when(trade.getDepositTx()).thenReturn(mock(Transaction.class));
         when(filterPolicyService.isNodeAddressBanned(PEER)).thenReturn(true);
 
@@ -655,13 +686,17 @@ class TradeHoldProtocolTest {
         when(trade.isDepositPublished()).thenReturn(true);
         when(trade.getTradingPeerNodeAddress()).thenReturn(PEER);
         when(processModel.getTempTradingPeerNodeAddress()).thenReturn(OTHER_ADDRESS_OF_PEER);
-        Contract contract = mock(Contract.class);
-        when(contract.getPeersNodeAddress(any())).thenReturn(FIRST_ADDRESS_OF_PEER);
-        when(trade.getContract()).thenReturn(contract);
+        setPeerAddressOfContract(FIRST_ADDRESS_OF_PEER);
         when(offer.getPaymentMethod()).thenReturn(PaymentMethod.SEPA);
         PaymentAccountPayload account = mock(PaymentAccountPayload.class);
         when(processModel.getTradePeer().getPaymentAccountPayload()).thenReturn(account);
         return account;
+    }
+
+    private void setPeerAddressOfContract(NodeAddress peer) {
+        Contract contract = mock(Contract.class);
+        when(contract.getPeersNodeAddress(any())).thenReturn(peer);
+        when(trade.getContract()).thenReturn(contract);
     }
 
     // Before and after the signature of the peer has arrived
@@ -676,9 +711,6 @@ class TradeHoldProtocolTest {
         switch (ban) {
             case ADDRESS_OF_CONTRACT ->
                     when(filterPolicyService.isNodeAddressBanned(FIRST_ADDRESS_OF_PEER)).thenReturn(isBanned);
-            case ADDRESS_OF_TRADE -> when(filterPolicyService.isNodeAddressBanned(PEER)).thenReturn(isBanned);
-            case ADDRESS_OF_LAST_MESSAGE ->
-                    when(filterPolicyService.isNodeAddressBanned(OTHER_ADDRESS_OF_PEER)).thenReturn(isBanned);
             case OFFER -> when(filterPolicyService.isOfferIdBanned(TRADE_ID)).thenReturn(isBanned);
             case ACCOUNT -> when(filterPolicyService.arePeersPaymentAccountDataBanned(account)).thenReturn(isBanned);
             case CURRENCY -> when(filterPolicyService.isCurrencyBanned("EUR")).thenReturn(isBanned);
@@ -760,46 +792,49 @@ class TradeHoldProtocolTest {
         protocol.onDirectMessage(decryptedMessage, sender);
     }
 
-    // A peer can switch to a newly banned node address before FluentProtocol updates tempTradingPeerNodeAddress
+    // The ban holds the step before FluentProtocol stores the address of the message
     @Test
-    void aBanOfTheIncomingPeerAddressHoldsTheStepBeforeProcessModelIsUpdated() {
-        NodeAddress bannedNewPeer = new NodeAddress("banned-new-peer.onion:9999");
-        when(filterPolicyService.isNodeAddressBanned(bannedNewPeer)).thenReturn(true);
+    void aBanOfThePeerHoldsAMessageOfTheTakeOfferProcessUntilItEndsOrTheTimeout() {
+        NodeAddress bannedPeer = new NodeAddress("banned-peer.onion:9999");
+        when(filterPolicyService.isNodeAddressBanned(bannedPeer)).thenReturn(true);
 
-        // 1. SellerAsMaker receiving DepositTxMessage from bannedNewPeer
+        // 1. SellerAsMaker receiving DepositTxMessage from the banned peer
         createProtocol(Role.SELLER_AS_MAKER, Trade.State.TAKER_PUBLISHED_TAKER_FEE_TX);
-        receive(mockMessage(DepositTxMessage.class), bannedNewPeer);
+        setPeerAddressOfContract(bannedPeer);
+        receive(mockMessage(DepositTxMessage.class), bannedPeer);
         assertEquals(List.of(), executedTasks);
-        verify(processModel, never()).setTempTradingPeerNodeAddress(bannedNewPeer);
+        verify(processModel, never()).setTempTradingPeerNodeAddress(bannedPeer);
 
-        // Unrelated policy change while bannedNewPeer is still banned must keep it waiting
+        // Unrelated policy change while the peer is still banned must keep it waiting
         protocol.onPolicyChanged();
         assertEquals(List.of(), executedTasks);
 
         // Lifting the ban before timeout resumes the deferred step
-        when(filterPolicyService.isNodeAddressBanned(bannedNewPeer)).thenReturn(false);
+        when(filterPolicyService.isNodeAddressBanned(bannedPeer)).thenReturn(false);
         protocol.onPolicyChanged();
         assertTrue(executedTasks.contains(SellerAsMakerProcessDepositTxMessage.class));
 
-        // 2. BuyerAsMaker receiving DelayedPayoutTxSignatureRequest from bannedNewPeer, then timeout expires
-        when(filterPolicyService.isNodeAddressBanned(bannedNewPeer)).thenReturn(true);
+        // 2. BuyerAsMaker receiving DelayedPayoutTxSignatureRequest from the banned peer, then timeout expires
+        when(filterPolicyService.isNodeAddressBanned(bannedPeer)).thenReturn(true);
         createProtocol(Role.BUYER_AS_MAKER, Trade.State.TAKER_PUBLISHED_TAKER_FEE_TX);
-        receive(mockMessage(DelayedPayoutTxSignatureRequest.class), bannedNewPeer);
+        setPeerAddressOfContract(bannedPeer);
+        receive(mockMessage(DelayedPayoutTxSignatureRequest.class), bannedPeer);
         assertEquals(List.of(), executedTasks);
 
         isTimeoutRunning = false;
-        when(filterPolicyService.isNodeAddressBanned(bannedNewPeer)).thenReturn(false);
+        when(filterPolicyService.isNodeAddressBanned(bannedPeer)).thenReturn(false);
         protocol.onPolicyChanged();
         assertEquals(List.of(), executedTasks);
 
-        // 3. SellerAsTaker receiving DelayedPayoutTxSignatureResponse from bannedNewPeer
+        // 3. SellerAsTaker receiving DelayedPayoutTxSignatureResponse from the banned peer
         isTimeoutRunning = true;
-        when(filterPolicyService.isNodeAddressBanned(bannedNewPeer)).thenReturn(true);
+        when(filterPolicyService.isNodeAddressBanned(bannedPeer)).thenReturn(true);
         createProtocol(Role.SELLER_AS_TAKER, Trade.State.TAKER_PUBLISHED_TAKER_FEE_TX);
-        receive(mockMessage(DelayedPayoutTxSignatureResponse.class), bannedNewPeer);
+        setPeerAddressOfContract(bannedPeer);
+        receive(mockMessage(DelayedPayoutTxSignatureResponse.class), bannedPeer);
         assertEquals(List.of(), executedTasks);
 
-        when(filterPolicyService.isNodeAddressBanned(bannedNewPeer)).thenReturn(false);
+        when(filterPolicyService.isNodeAddressBanned(bannedPeer)).thenReturn(false);
         protocol.onPolicyChanged();
         assertTrue(executedTasks.contains(SellerProcessDelayedPayoutTxSignatureResponse.class));
     }
@@ -935,8 +970,9 @@ class TradeHoldProtocolTest {
     }
 
     @Test
-    void aHeldPeerAddressIsReportedAndRecordedUntilTheBanEnds() {
+    void aBanWhichHoldsAMessageIsReportedAndRecordedUntilItEnds() {
         createProtocol(Role.SELLER_AS_MAKER, Trade.State.TAKER_PUBLISHED_TAKER_FEE_TX);
+        setPeerAddressOfContract(OTHER_ADDRESS_OF_PEER);
         when(trade.getTradingPeerNodeAddress()).thenReturn(PEER);
         when(filterPolicyService.isNodeAddressBanned(OTHER_ADDRESS_OF_PEER)).thenReturn(true);
 
@@ -956,23 +992,25 @@ class TradeHoldProtocolTest {
         assertTrue(executedTasks.contains(SellerAsMakerProcessDepositTxMessage.class), executedTasks.toString());
     }
 
+    // A hold by the address of the contract does not depend on the address of a later message
     @Test
-    void aReplacementMessageFromAnotherAddressKeepsPriorBannedAddressRecordedUntilBanEnds() {
+    void aHoldByTheAddressOfTheContractOutlastsLaterMessages() {
         createProtocol(Role.SELLER_AS_MAKER, Trade.State.TAKER_PUBLISHED_TAKER_FEE_TX);
+        setPeerAddressOfContract(OTHER_ADDRESS_OF_PEER);
         when(trade.getTradingPeerNodeAddress()).thenReturn(PEER);
         when(filterPolicyService.isNodeAddressBanned(OTHER_ADDRESS_OF_PEER)).thenReturn(true);
 
-        // First message from banned address A is deferred and recorded
+        // The message is held
         protocol.onDirectTradeMessage(mockMessage(DepositTxMessage.class), OTHER_ADDRESS_OF_PEER);
         assertEquals(List.of(), executedTasks);
         assertEquals(java.util.Optional.of(TradeHold.BANNED), trade.getHold());
 
-        // Replacement message from allowed address B while A is still banned must NOT erase A or end hold
+        // A later message with another address is held as well
         protocol.onDirectTradeMessage(mockMessage(DepositTxMessage.class), FIRST_ADDRESS_OF_PEER);
         assertEquals(List.of(), executedTasks);
         assertEquals(java.util.Optional.of(TradeHold.BANNED), trade.getHold());
 
-        // Once the ban on A ends, the deferred step executes once and does not replay on later policy changes
+        // Once the ban ends, the held step runs once and is not repeated at later policy changes
         when(filterPolicyService.isNodeAddressBanned(OTHER_ADDRESS_OF_PEER)).thenReturn(false);
         protocol.onPolicyChanged();
         assertEquals(java.util.Optional.empty(), trade.getHold());
@@ -1009,6 +1047,7 @@ class TradeHoldProtocolTest {
         when(trade.getDepositTx()).thenReturn(mock(Transaction.class));
         when(trade.getDisputeState()).thenReturn(Trade.DisputeState.MEDIATION_CLOSED);
         when(trade.getTradingPeerNodeAddress()).thenReturn(OTHER_ADDRESS_OF_PEER);
+        setPeerAddressOfContract(OTHER_ADDRESS_OF_PEER);
         when(filterPolicyService.isNodeAddressBanned(OTHER_ADDRESS_OF_PEER)).thenReturn(true);
 
         MediatedPayoutTxSignatureMessage message = (MediatedPayoutTxSignatureMessage)
@@ -1024,6 +1063,7 @@ class TradeHoldProtocolTest {
     void aDepositTxAndDelayedPayoutMessageUpdatesHoldHistory() {
         createProtocol(Role.BUYER_AS_TAKER, Trade.State.TAKER_PUBLISHED_TAKER_FEE_TX);
         when(trade.getTradingPeerNodeAddress()).thenReturn(OTHER_ADDRESS_OF_PEER);
+        setPeerAddressOfContract(OTHER_ADDRESS_OF_PEER);
         when(filterPolicyService.isNodeAddressBanned(OTHER_ADDRESS_OF_PEER)).thenReturn(true);
 
         DepositTxAndDelayedPayoutTxMessage message = (DepositTxAndDelayedPayoutTxMessage)

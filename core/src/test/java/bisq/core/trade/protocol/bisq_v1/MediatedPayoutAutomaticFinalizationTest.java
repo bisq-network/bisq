@@ -21,6 +21,7 @@ import bisq.core.btc.wallet.BtcWalletService;
 import bisq.core.filter.FilterPolicyService;
 import bisq.core.locale.Res;
 import bisq.core.testutil.ManualTimer;
+import bisq.core.trade.model.bisq_v1.Contract;
 import bisq.core.trade.model.bisq_v1.Trade;
 import bisq.core.trade.protocol.Provider;
 import bisq.core.trade.protocol.bisq_v1.messages.MediatedPayoutTxSignatureMessage;
@@ -259,6 +260,7 @@ class MediatedPayoutAutomaticFinalizationTest {
     @Test
     void theAutomaticPublicationWaitsForTheEndOfABan() {
         trade.setTradingPeerNodeAddress(PEER);
+        setPeerAddressOfContract(PEER);
         when(filterPolicyService.isNodeAddressBanned(PEER)).thenReturn(true);
 
         protocol.onStartupMailboxMessagesHandled();
@@ -278,6 +280,7 @@ class MediatedPayoutAutomaticFinalizationTest {
     @Test
     void theEndOfABanDoesNotPublishThePayoutOnceTheTradeIsInArbitration() {
         trade.setTradingPeerNodeAddress(PEER);
+        setPeerAddressOfContract(PEER);
         when(filterPolicyService.isNodeAddressBanned(PEER)).thenReturn(true);
         protocol.onStartupMailboxMessagesHandled();
         trade.setDisputeState(Trade.DisputeState.REFUND_REQUESTED);
@@ -328,6 +331,13 @@ class MediatedPayoutAutomaticFinalizationTest {
         assertEquals(List.of(SignMediatedPayoutTx.class,
                 SendMediatedPayoutSignatureMessage.class,
                 SetupMediatedPayoutTxListener.class), protocol.executedTasks);
+    }
+
+    // A trade in mediation has its contract, and a ban of the peer counts by the address of the contract
+    private void setPeerAddressOfContract(NodeAddress peer) {
+        Contract contract = mock(Contract.class);
+        when(contract.getPeersNodeAddress(any())).thenReturn(peer);
+        trade.setContract(contract);
     }
 
     private DisputeProtocol protocolWithRealTasks() {

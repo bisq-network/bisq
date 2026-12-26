@@ -11,9 +11,11 @@ continues. What stops new trades is defined in
 ### When a trade is on hold
 
 1. A trade is on hold while at least one of these reasons applies:
-   - a ban concerns it: of the peer by its address in the contract, in the trade or in the last
-     message, of the payment account of the peer, of the offer, the currency or the payment method. Which bans count
-     is defined in [`../application/notice-effects.md`](../application/notice-effects.md),
+   - a ban concerns it: of the peer by its address in the contract, of the payment account of the
+     peer, of the offer, the currency or the payment method. Until the trade has its contract, the
+     address of the maker in the offer and the addresses of the messages of the peer count as its
+     address. Which bans count is defined in
+     [`../application/notice-effects.md`](../application/notice-effects.md),
    - the network filter or an accepted software notice requires a newer version for trading than the
      one of the node, until the update,
    - an entry of a notice waits for an answer and pauses the trades of its kind, see rule 18 of
@@ -121,6 +123,9 @@ continues. What stops new trades is defined in
   failed trade behind.
 - Rule 1: a security problem can also concern the later steps of a trade, and the payout is the step
   which cannot be undone.
+- Rule 1, address of the peer: the node writes the address of the peer into the contract when it
+  creates the contract. Once the trade has its contract, the address of a message does not count,
+  so it neither begins nor ends a hold.
 - Rule 3, take offer process: the peer waits for the answer only until its own timeout.
 - Rule 3, deposit: the seller of a fiat trade waits for the payment account of the buyer anyway, so
   it can also wait for the end of a hold. This keeps the bitcoin of both traders free only until the
