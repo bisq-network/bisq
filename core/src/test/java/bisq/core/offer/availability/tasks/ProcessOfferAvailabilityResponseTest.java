@@ -21,9 +21,17 @@ import bisq.core.offer.Offer;
 import bisq.core.offer.availability.AvailabilityResult;
 import bisq.core.offer.availability.OfferAvailabilityModel;
 import bisq.core.offer.availability.messages.OfferAvailabilityResponse;
+import bisq.core.offer.bsq_swap.BsqSwapOfferPayload;
+import bisq.core.support.dispute.mediation.mediator.Mediator;
+import bisq.core.support.dispute.mediation.mediator.MediatorManager;
+
+import bisq.network.p2p.NodeAddress;
 
 import bisq.common.taskrunner.TaskRunner;
 
+import javafx.collections.FXCollections;
+
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.Test;
@@ -32,9 +40,50 @@ import static bisq.core.offer.OfferMaker.btcUsdOffer;
 import static com.natpryce.makeiteasy.MakeItEasy.make;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 public class ProcessOfferAvailabilityResponseTest {
+
+    @Test
+    public void aBsqSwapIsAvailableEvenWhenThereAreNoMediators() {
+        Offer offer = new Offer(mock(BsqSwapOfferPayload.class));
+        MediatorManager manager = mock(MediatorManager.class);
+        when(manager.getObservableMap()).thenReturn(FXCollections.observableHashMap());
+
+        OfferAvailabilityModel model = processAvailableOffer(offer, manager);
+
+        assertNull(model.getSelectedMediator());
+    }
+
+    @Test
+    public void aBisqV1OfferFromAnOlderMakerUsesALocalMediator() {
+        MediatorManager manager = mock(MediatorManager.class);
+        when(manager.getObservableMap()).thenReturn(FXCollections.observableHashMap());
+        NodeAddress address = new NodeAddress("mediator.onion:9999");
+        Mediator mediator = mock(Mediator.class);
+        when(mediator.getNodeAddress()).thenReturn(address);
+        manager.getObservableMap().put(address, mediator);
+
+        OfferAvailabilityModel model = processAvailableOffer(make(btcUsdOffer), manager);
+
+        assertEquals(address, model.getSelectedMediator());
+    }
+
+    private static OfferAvailabilityModel processAvailableOffer(Offer offer, MediatorManager manager) {
+        OfferAvailabilityModel model = new OfferAvailabilityModel(offer, null, null, null, manager, null, null, false);
+        model.setMessage(response(offer, AvailabilityResult.AVAILABLE));
+        AtomicBoolean completed = new AtomicBoolean();
+        TaskRunner<OfferAvailabilityModel> runner = new TaskRunner<>(model, () -> completed.set(true),
+                error -> { throw new AssertionError(error); });
+        runner.addTasks(ProcessOfferAvailabilityResponse.class);
+        runner.run();
+
+        assertTrue(completed.get());
+        assertEquals(Offer.State.AVAILABLE, offer.getState());
+        return model;
+    }
 
     @Test
     public void aStateListenerSeesTheReasonOfTheRefusal() {

@@ -28,8 +28,11 @@ import bisq.core.monetary.Price;
 import bisq.core.offer.Offer;
 import bisq.core.offer.OfferDirection;
 import bisq.core.offer.OfferUtil;
+import bisq.core.offer.TradeKind;
 import bisq.core.provider.fee.FeeService;
 import bisq.core.trade.TradeManager;
+
+import bisq.network.p2p.NodeAddress;
 
 import bisq.common.util.Tuple2;
 
@@ -38,11 +41,13 @@ import org.bitcoinj.core.InsufficientMoneyException;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BiConsumer;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.MockedStatic;
 
@@ -64,6 +69,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class BsqSwapTakeOfferModelValidationTest {
+    private static final String OFFER_ID = "swapOfferId";
+    private static final NodeAddress MAKER = new NodeAddress("maker.onion", 9999);
+
     private BtcWalletService btcWalletService;
     private BsqWalletService bsqWalletService;
     private FeeService feeService;
@@ -234,27 +242,73 @@ class BsqSwapTakeOfferModelValidationTest {
                 any(), any());
     }
 
-    @Test
-    void onTakeOfferRefusesWhileNewTradesArePaused() {
+    private enum Refusal {
+        BANNED_CURRENCY("offerbook.warning.bannedCurrency",
+                (policy, trades) -> when(policy.isCurrencyBanned(any())).thenReturn(true)),
+        BANNED_PAYMENT_METHOD("offerbook.warning.bannedPaymentMethod",
+                (policy, trades) -> when(policy.isPaymentMethodBanned(any())).thenReturn(true)),
+        BANNED_OFFER("offerbook.warning.offerBanned",
+                (policy, trades) -> when(policy.isOfferIdBanned(OFFER_ID)).thenReturn(true)),
+        BANNED_MAKER("offerbook.warning.traderBanned",
+                (policy, trades) -> when(policy.isNodeAddressBanned(MAKER)).thenReturn(true)),
+        BSQ_SWAPS_STOPPED("offerbook.warning.bsqSwapsStopped",
+                (policy, trades) -> when(policy.isBsqSwapDisabled()).thenReturn(true)),
+        UPDATE_REQUIRED("offerbook.warning.requireUpdateToNewVersion",
+                (policy, trades) -> when(policy.requireUpdateToNewVersionForTrading()).thenReturn(true)),
+        NEW_TRADES_PAUSED("offerbook.warning.newTradesPaused",
+                (policy, trades) -> when(policy.isNewTradePaused(TradeKind.BSQ_SWAP)).thenReturn(true)),
+        USED_OFFER("offerbook.warning.offerWasAlreadyUsedInTrade",
+                (policy, trades) -> when(trades.wasOfferAlreadyUsedInTrade(OFFER_ID)).thenReturn(true));
+
+        private final String key;
+        private final BiConsumer<FilterPolicyService, TradeManager> cause;
+
+        Refusal(String key, BiConsumer<FilterPolicyService, TradeManager> cause) {
+            this.key = key;
+            this.cause = cause;
+        }
+    }
+
+    // Each ban and each stop of new trades refuses the take with its own text, before the maker is asked
+    @ParameterizedTest
+    @EnumSource(Refusal.class)
+    void onTakeOfferRefusesABannedOrStoppedTakeWithTheReason(Refusal refusal) {
         Res.setup();
         Offer offer = swapOffer(OfferDirection.SELL, 1_000_000L, 2_000L);
         model.initWithData(offer);
         model.applyAmount(Coin.valueOf(1_000_000L));
-        when(filterPolicyService.isNewTradePaused(any())).thenReturn(true);
+        refusal.cause.accept(filterPolicyService, tradeManager);
         List<String> warnings = new ArrayList<>();
 
         model.onTakeOffer(trade -> {
         }, warnings::add, errorMessage -> {
         }, false);
 
-        assertEquals(List.of(Res.get("offerbook.warning.newTradesPaused")), warnings);
+        assertEquals(List.of(Res.get(refusal.key)), warnings);
         verify(tradeManager, never()).onTakeBsqSwapOffer(any(), any(), anyLong(), anyLong(), anyLong(), anyBoolean(),
+                any(), any());
+    }
+
+    @Test
+    void onTakeOfferStartsTheTakeWithoutABanOrStop() {
+        Offer offer = swapOffer(OfferDirection.SELL, 1_000_000L, 2_000L);
+        model.initWithData(offer);
+        model.applyAmount(Coin.valueOf(1_000_000L));
+        List<String> warnings = new ArrayList<>();
+
+        model.onTakeOffer(trade -> {
+        }, warnings::add, errorMessage -> {
+        }, false);
+
+        assertEquals(List.of(), warnings);
+        verify(tradeManager).onTakeBsqSwapOffer(any(), any(), anyLong(), anyLong(), anyLong(), anyBoolean(),
                 any(), any());
     }
 
     private static Offer swapOffer(OfferDirection direction, long amount, long price) {
         Offer offer = mock(Offer.class);
-        when(offer.getId()).thenReturn("swapOfferId");
+        when(offer.getId()).thenReturn(OFFER_ID);
+        when(offer.getMakerNodeAddress()).thenReturn(MAKER);
         when(offer.isBsqSwapOffer()).thenReturn(true);
         when(offer.getDirection()).thenReturn(direction);
         when(offer.isBuyOffer()).thenReturn(direction == OfferDirection.BUY);

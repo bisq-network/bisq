@@ -73,10 +73,8 @@ import javafx.collections.ObservableList;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
 
@@ -404,8 +402,6 @@ public abstract class Trade extends TradeModel {
     @Getter
     transient private boolean isInitialized;
     transient private boolean hasHeldStep;
-    @Nullable
-    transient private Set<NodeAddress> heldPeerNodeAddresses;
 
     // Added in v1.2.0
     @Nullable
@@ -859,12 +855,6 @@ public abstract class Trade extends TradeModel {
                 TradeHold.find(this, getProcessModel().getFilterPolicyService());
     }
 
-    public Optional<TradeHold> getHold(@Nullable NodeAddress peer) {
-        return getProcessModel().getProvider() == null ?
-                Optional.empty() :
-                TradeHold.find(this, getProcessModel().getFilterPolicyService(), peer);
-    }
-
     /**
      * @return why the node neither accepts the result of a mediation nor publishes its payout, or empty if it does
      */
@@ -907,10 +897,6 @@ public abstract class Trade extends TradeModel {
                 Optional.of(holdPeriods.get(holdPeriods.size() - 1)).filter(TradeHoldPeriod::isOngoing);
     }
 
-    public Set<NodeAddress> getHeldPeerNodeAddresses() {
-        return heldPeerNodeAddresses == null ? Set.of() : Collections.unmodifiableSet(heldPeerNodeAddresses);
-    }
-
     /**
      * To be called before a step which {@link #consumeEndOfHold()} lets run again.
      *
@@ -922,20 +908,6 @@ public abstract class Trade extends TradeModel {
         return isOnHold;
     }
 
-    public boolean holdStep(@Nullable NodeAddress peer) {
-        boolean isOnHold = getHold(peer).isPresent();
-        if (isOnHold) {
-            hasHeldStep = true;
-            if (peer != null) {
-                if (heldPeerNodeAddresses == null) {
-                    heldPeerNodeAddresses = new LinkedHashSet<>();
-                }
-                heldPeerNodeAddresses.add(peer);
-            }
-        }
-        return isOnHold;
-    }
-
     /**
      * @return true once after a hold with a held step has ended
      */
@@ -944,7 +916,6 @@ public abstract class Trade extends TradeModel {
             return false;
         }
         hasHeldStep = false;
-        heldPeerNodeAddresses = null;
         return true;
     }
 

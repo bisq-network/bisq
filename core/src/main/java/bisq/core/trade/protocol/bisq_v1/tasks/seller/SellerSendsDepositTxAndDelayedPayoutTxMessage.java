@@ -156,10 +156,19 @@ public class SellerSendsDepositTxAndDelayedPayoutTxMessage extends SendMailboxMe
         }
         if (listener != null) {
             processModel.getDepositTxMessageStateProperty().removeListener(listener);
+            listener = null;
         }
     }
 
     private void tryToSendAgainLater() {
+        if (completed) {
+            return;
+        }
+        // The buyer may have acknowledged a previous send while the retry was in flight.
+        if (processModel.getDepositTxMessageStateProperty().get() == MessageState.ACKNOWLEDGED) {
+            onMessageStateChange(MessageState.ACKNOWLEDGED);
+            return;
+        }
         if (resendCounter >= MAX_RESEND_ATTEMPTS) {
             cleanup();
             failed("We never received an ACK message when sending the msg to the peer. " +
@@ -173,11 +182,9 @@ public class SellerSendsDepositTxAndDelayedPayoutTxMessage extends SendMailboxMe
         }
         timer = UserThread.runAfter(this::sendAgainUnlessOnHold, delayInSec, TimeUnit.SECONDS);
 
-        if (resendCounter == 0) {
-            // We want to register listener only once
+        if (listener == null) {
             listener = (observable, oldValue, newValue) -> onMessageStateChange(newValue);
             processModel.getDepositTxMessageStateProperty().addListener(listener);
-            onMessageStateChange(processModel.getDepositTxMessageStateProperty().get());
         }
 
         delayInSec = delayInSec * 2;

@@ -378,6 +378,11 @@ public class NotificationCenter {
     }
 
     private void onDisputeStateChanged(Trade trade, Trade.DisputeState disputeState) {
+        if (disputeState != Trade.DisputeState.NO_DISPUTE) {
+            dismissPaymentNotification(trade.getId());
+            tradeIdsWithHeldPaymentRequest.remove(trade.getId());
+        }
+
         String message = null;
         if (refundManager.findOwnDispute(trade.getId()).isPresent()) {
             String disputeOrTicket = refundManager.findOwnDispute(trade.getId()).get().isSupportTicket() ?

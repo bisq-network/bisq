@@ -44,11 +44,12 @@ class NoticeSignerWindowTest {
                 Res.get("noticeSigner.format." + type.name()).startsWith("noticeSigner."), type.name()));
     }
 
-    // Without the exclamation mark GnuPG prefers a signing subkey, and nodes do not accept its signature
+    // Without the exclamation mark GnuPG prefers a signing subkey, and with the setting textmode in its configuration
+    // it signs a text document. Nodes accept neither signature.
     @Test
-    void theCommandSignsTheTextWithExactlyTheKey() {
+    void theCommandSignsTheTextAsBinaryDocumentWithExactlyTheKey() {
         assertEquals("printf '%s' 'bisq-notice-v1:ab12' | " +
-                        "gpg --digest-algo SHA256 --armor --detach-sign --local-user 'B8A5D214!'",
+                        "gpg --digest-algo SHA256 --no-textmode --armor --detach-sign --local-user 'B8A5D214!'",
                 NoticeSignerWindow.getPgpCommand("bisq-notice-v1:ab12", "B8A5D214"));
     }
 }

@@ -48,6 +48,10 @@ class DisplayStringsTest {
     private static final Pattern ARGUMENT = Pattern.compile("\\{(\\d+)[},]");
     // An odd number of apostrophes in a row, of which one starts a quoted part
     private static final Pattern SINGLE_APOSTROPHE = Pattern.compile("(?<!')'(?:'')*(?!')");
+    // The reasons which OpenOfferManager gives for a stop of new trades
+    private static final List<String> STOP_REASONS = List.of("popup.warning.mandatoryUpdate.trading",
+            "popup.warning.newTradesPaused",
+            "offerbook.warning.bsqSwapsStopped");
 
     // A text with an argument is formatted as a message format, in which a single apostrophe starts a quoted part:
     // the apostrophe is not shown, and an argument after it is shown as {0}. Such a text writes an apostrophe as ''.
@@ -102,6 +106,22 @@ class DisplayStringsTest {
         assertEquals(List.of(), textsWithOtherArguments, fileName);
     }
 
+    // The API passes on only the last line of a text which the node reports as an error. The reason of a stop has
+    // to reach the client whole, see docs/specifications/offer/new-trade-stops.md.
+    @Test
+    void theReasonOfAStopHasOneLine() throws Exception {
+        Properties english = load("displayStrings.properties");
+
+        STOP_REASONS.forEach(key -> assertNotNull(english.getProperty(key), key));
+        assertEquals(List.of(), reasonsOfSeveralLines(english));
+    }
+
+    @ParameterizedTest
+    @MethodSource("translations")
+    void theTranslatedReasonOfAStopHasOneLine(String fileName) throws Exception {
+        assertEquals(List.of(), reasonsOfSeveralLines(load(fileName)), fileName);
+    }
+
     // The translations next to the English texts, displayStrings_<language>.properties
     static Stream<String> translations() throws Exception {
         Path english = Paths.get(DisplayStringsTest.class.getResource("/i18n/displayStrings.properties").toURI());
@@ -121,6 +141,14 @@ class DisplayStringsTest {
                 .filter(key -> english.containsKey(key) && ARGUMENT.matcher(english.getProperty(key)).find())
                 .filter(key -> SINGLE_APOSTROPHE.matcher(texts.getProperty(key)).find())
                 .sorted()
+                .collect(Collectors.toList());
+    }
+
+    // The API splits a text the same way, so a line break at the end of a text does not count
+    private static List<String> reasonsOfSeveralLines(Properties texts) {
+        return STOP_REASONS.stream()
+                .filter(texts::containsKey)
+                .filter(key -> texts.getProperty(key).split("\\r?\\n").length != 1)
                 .collect(Collectors.toList());
     }
 

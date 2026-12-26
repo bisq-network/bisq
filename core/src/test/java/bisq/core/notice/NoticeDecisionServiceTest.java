@@ -282,7 +282,8 @@ public class NoticeDecisionServiceTest {
                 decisionService.getNoticesToInformAbout().stream().map(PendingNotice::entries).toList());
 
         clearInvocations(persistenceManager);
-        decisionService.onInformed(decisionService.getNoticesToInformAbout().get(0));
+        decisionService.onInformationOpened(decisionService.getNoticesToInformAbout().get(0));
+        decisionService.onInformationClosed();
         assertEquals(List.of(), decisionService.getNoticesToInformAbout());
         verify(persistenceManager).requestPersistence();
         assertEquals(List.of("b.onion:9999"), decisionService.getAppliedValues(NoticeEntry.Kind.TRADER));
@@ -291,6 +292,20 @@ public class NoticeDecisionServiceTest {
         receive(traders());
         receive(traders("b.onion:9999"));
         assertEquals(1, decisionService.getNoticesToInformAbout().size());
+    }
+
+    @Test
+    void closingAnOlderWindowOnlyCoversContinuouslyListedEntries() {
+        decisionService.setArrivalChoice(ArrivalChoice.ACCEPT);
+        receive(traders("a.onion:9999", "b.onion:9999"));
+        decisionService.onInformationOpened(decisionService.getNoticesToInformAbout().get(0));
+
+        receive(traders("a.onion:9999"));
+        receive(traders("a.onion:9999", "b.onion:9999"));
+        decisionService.onInformationClosed();
+
+        assertEquals(List.of(List.of(TRADER_B)),
+                decisionService.getNoticesToInformAbout().stream().map(PendingNotice::entries).toList());
     }
 
     @Test
@@ -471,7 +486,8 @@ public class NoticeDecisionServiceTest {
         NoticeEntry bsqSwap = new NoticeEntry(NoticeEntry.Kind.BSQ_SWAP, "");
         decisionService.setArrivalChoice(ArrivalChoice.REJECT);
         receive(new SoftwareNotice("99.0.0", "", false, true, false, false));
-        decisionService.onInformed(decisionService.getNoticesToInformAbout().get(0));
+        decisionService.onInformationOpened(decisionService.getNoticesToInformAbout().get(0));
+        decisionService.onInformationClosed();
         assertEquals(List.of(), decisionService.getNoticesToInformAbout());
 
         receive(new SoftwareNotice("99.0.0", "", false, true, false, false));
@@ -490,10 +506,10 @@ public class NoticeDecisionServiceTest {
             decisionService.onAllServicesInitialized();
             decisionService.setArrivalChoice(choice);
             receive(new SoftwareNotice("99.0.0", "", false, true, false, false));
-            PendingNotice olderNotice = decisionService.getNoticesToInformAbout().get(0);
+            decisionService.onInformationOpened(decisionService.getNoticesToInformAbout().get(0));
 
             receive(new SoftwareNotice("99.0.0", "", false, true, false, false));
-            decisionService.onInformed(olderNotice);
+            decisionService.onInformationClosed();
 
             assertEquals(List.of(List.of(bsqSwap)),
                     decisionService.getNoticesToInformAbout().stream().map(PendingNotice::entries).toList(),
@@ -778,7 +794,8 @@ public class NoticeDecisionServiceTest {
         decisionService.setArrivalChoice(ArrivalChoice.ACCEPT);
         decisionService.setBanListAccepted(false);
         decisionService.answer(List.of(TRADER_B), false);
-        decisionService.onInformed(decisionService.getNoticesToInformAbout().get(0));
+        decisionService.onInformationOpened(decisionService.getNoticesToInformAbout().get(0));
+        decisionService.onInformationClosed();
         decisionService.answer(List.of(TRADER_A), true);
 
         protobuf.NoticeChoices proto = noticeService.getChoices().toProtoMessage();

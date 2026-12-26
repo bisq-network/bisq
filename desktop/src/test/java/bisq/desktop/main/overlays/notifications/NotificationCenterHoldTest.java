@@ -332,6 +332,25 @@ class NotificationCenterHoldTest {
     }
 
     @Test
+    void openingADisputeDismissesThePaymentNotification() throws Exception {
+        try (MockedStatic<DevEnv> devEnv = mockStatic(DevEnv.class)) {
+            devEnv.when(DevEnv::isIgnorePopupsInDevMode).thenReturn(true);
+            SimpleObjectProperty<Trade.Phase> phase = new SimpleObjectProperty<>(Trade.Phase.DEPOSIT_PUBLISHED);
+            Trade trade = openBuyerTrade("trade-id", phase);
+            SimpleObjectProperty<Trade.DisputeState> dispute = new SimpleObjectProperty<>(Trade.DisputeState.NO_DISPUTE);
+            when(trade.disputeStateProperty()).thenReturn(dispute);
+            when(trade.getDisputeState()).thenAnswer(invocation -> dispute.get());
+            Map<String, ?> notifications = initializeCenter(trade, new ArrayList<>(), new HashSet<>());
+            phase.set(Trade.Phase.DEPOSIT_CONFIRMED);
+            assertTrue(notifications.containsKey("trade-id"));
+
+            dispute.set(Trade.DisputeState.MEDIATION_STARTED_BY_PEER);
+
+            assertFalse(notifications.containsKey("trade-id"));
+        }
+    }
+
+    @Test
     void theEndOfAHoldDoesNotAskForAPaymentInADispute() throws Exception {
         try (MockedStatic<DevEnv> devEnv = mockStatic(DevEnv.class)) {
             devEnv.when(DevEnv::isIgnorePopupsInDevMode).thenReturn(true);

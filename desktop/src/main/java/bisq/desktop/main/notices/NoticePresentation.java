@@ -178,7 +178,8 @@ public class NoticePresentation {
         NoticeWindow window = new NoticeWindow(notice,
                 noticeDecisionService.getStopsWhichGoOn(notice.entries()),
                 noticeDecisionService.getArrivalChoice().orElseThrow() == ArrivalChoice.ACCEPT);
-        window.onClose(() -> noticeDecisionService.onInformed(notice));
+        noticeDecisionService.onInformationOpened(notice);
+        window.onClose(noticeDecisionService::onInformationClosed);
         show(window);
     }
 

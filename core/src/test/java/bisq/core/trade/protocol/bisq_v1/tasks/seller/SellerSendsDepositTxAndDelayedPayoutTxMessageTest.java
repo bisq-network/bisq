@@ -58,6 +58,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.*;
 
 class SellerSendsDepositTxAndDelayedPayoutTxMessageTest {
@@ -157,12 +158,20 @@ class SellerSendsDepositTxAndDelayedPayoutTxMessageTest {
     }
 
     // A hold can end while the node has no connection. The send then fails before it returns.
-    @Test
-    void theMessageIsSentAgainAfterASendWhichFailedAtOnce() {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void acknowledgmentDuringOrAfterARetryStopsResendingAndRecordsDelivery(boolean duringSend) {
         UserThread.setTimerClass(ManualTimer.class);
+        var messageState = new SimpleObjectProperty<>(MessageState.UNDEFINED);
         MailboxMessageService mailboxMessageService = mock(MailboxMessageService.class);
         doAnswer(invocation -> {
             invocation.<SendMailboxMessageListener>getArgument(3).onFault("No connection");
+            return null;
+        }).doAnswer(invocation -> {
+            if (duringSend) {
+                messageState.set(MessageState.ACKNOWLEDGED);
+            }
+            invocation.<SendMailboxMessageListener>getArgument(3).onStoredInMailbox();
             return null;
         }).when(mailboxMessageService).sendEncryptedMailboxMessage(any(), any(), any(), any());
         P2PService p2PService = mock(P2PService.class);
@@ -170,17 +179,28 @@ class SellerSendsDepositTxAndDelayedPayoutTxMessageTest {
         ProcessModel processModel = mock(ProcessModel.class);
         when(processModel.getP2PService()).thenReturn(p2PService);
         when(processModel.getTradePeer()).thenReturn(mock(TradingPeer.class));
-        when(processModel.getDepositTxMessageStateProperty())
-                .thenReturn(new SimpleObjectProperty<>(MessageState.UNDEFINED));
+        when(processModel.getDepositTxMessageStateProperty()).thenReturn(messageState);
         mockSellerDepositTxService(processModel);
         Trade trade = mock(Trade.class);
         when(trade.getProcessModel()).thenReturn(processModel);
         when(trade.getOffer()).thenReturn(mock(Offer.class));
 
-        new TestTask(mockTaskRunner(), trade).start();
+        TestTask task = new TestTask(mockTaskRunner(), trade);
+        task.start();
         verify(mailboxMessageService, times(1)).sendEncryptedMailboxMessage(any(), any(), any(), any());
 
         ManualTimer.firePendingTimers();
+        verify(mailboxMessageService, times(2)).sendEncryptedMailboxMessage(any(), any(), any(), any());
+        if (!duringSend) {
+            verify(processModel, never()).setDepositTxAndDelayedPayoutTxMessageDelivered(true);
+            messageState.set(MessageState.ACKNOWLEDGED);
+        }
+        task.setStateFault();
+        ManualTimer.firePendingTimers();
+
+        assertTrue(task.isComplete());
+        verify(processModel).setDepositTxAndDelayedPayoutTxMessageDelivered(true);
+        verify(processModel.getTradeManager(), atLeastOnce()).requestPersistence();
         verify(mailboxMessageService, times(2)).sendEncryptedMailboxMessage(any(), any(), any(), any());
         verify(trade, never()).setErrorMessage(any());
     }
@@ -210,6 +230,10 @@ class SellerSendsDepositTxAndDelayedPayoutTxMessageTest {
 
         private void start() {
             run();
+        }
+
+        private boolean isComplete() {
+            return completed;
         }
 
         private void messageArrived() {

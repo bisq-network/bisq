@@ -64,15 +64,18 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The files are from GnuPG 2.4.7. The keys were created only for them: an RSA key as a release signer has it, an
- * Ed25519 key with and one without a signing subkey, an ECDSA key and an Ed448 key. The signatures were created with
- * <code>gpg --armor --detach-sign</code>. Each file name says which other key, text or option was used. The first
- * number of the signature with the short number starts with a zero byte, which GnuPG does not write.
+ * Ed25519 key with and one without a signing subkey, an Ed25519 key which only certifies its signing subkey, an ECDSA
+ * key and an Ed448 key. The signatures were created with <code>gpg --armor --detach-sign</code>. Each file name says
+ * which other key, text or option was used. The first number of the signature with the short number starts with a
+ * zero byte, which GnuPG does not write.
  */
 class PgpPublicKeyTest {
     private static final String FINGERPRINT = "D4463D5BEC46494831A7F4608C3ACB52C74C1E7B";
     private static final String PRIMARY_KEY_FINGERPRINT = "2E194543CD420B3F2BB95AFD136D991D3DEA924B";
     private static final String SUBKEY_FINGERPRINT = "144781D47076940DECF974AD501E79B5F1F0C99F";
     private static final String ED25519_FINGERPRINT = "1CF32F8C78DFDEA300E39628D49791EAEBB2EA1A";
+    private static final String CERTIFY_ONLY_KEY_FINGERPRINT = "A11BA4E5420C73E02A3C453CE9E8D96D1B872E67";
+    private static final String SUBKEY_OF_CERTIFY_ONLY_KEY_FINGERPRINT = "E4F466EC583CEB797641689BEF01B9E80EE68A4A";
     private static final BigInteger ED25519_ORDER = BigInteger.ONE.shiftLeft(252)
             .add(new BigInteger("27742317777372353535851937790883648493"));
     private static final byte[] TEXT = "The signed text of the test".getBytes(StandardCharsets.UTF_8);
@@ -298,6 +301,17 @@ class PgpPublicKeyTest {
                 () -> new PgpPublicKey(read("signer.asc"), PRIMARY_KEY_FINGERPRINT));
         assertThrows(IllegalArgumentException.class, () -> new PgpPublicKey(read("signature.asc"), FINGERPRINT));
         assertThrows(IllegalArgumentException.class, () -> new PgpPublicKey(new byte[0], FINGERPRINT));
+    }
+
+    // GnuPG refuses to sign a document with a primary key which only certifies its subkeys. A signer who lists such a
+    // key could sign no notice. The subkey for signing is the key to list.
+    @Test
+    void refusesAKeyWhichIsNotForSigning() {
+        byte[] publicKeys = read("certify-only-signer.asc");
+
+        assertThrows(IllegalArgumentException.class, () -> new PgpPublicKey(publicKeys, CERTIFY_ONLY_KEY_FINGERPRINT));
+        PgpPublicKey subkey = new PgpPublicKey(publicKeys, SUBKEY_OF_CERTIFY_ONLY_KEY_FINGERPRINT);
+        assertTrue(subkey.hasSigned(TEXT, readSignature("certify-only-signer-signature.asc")));
     }
 
     // Anyone can make a second valid signature from an ECDSA signature. Ed448 keys have the algorithm of Ed25519 keys.

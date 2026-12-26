@@ -26,11 +26,14 @@ import org.bouncycastle.bcpg.PublicKeyAlgorithmTags;
 import org.bouncycastle.bcpg.PublicKeyPacket;
 import org.bouncycastle.bcpg.SignaturePacket;
 import org.bouncycastle.bcpg.SignatureSubpacket;
+import org.bouncycastle.bcpg.SignatureSubpacketTags;
 import org.bouncycastle.bcpg.sig.IssuerKeyID;
+import org.bouncycastle.bcpg.sig.KeyFlags;
 import org.bouncycastle.openpgp.PGPException;
 import org.bouncycastle.openpgp.PGPPublicKey;
 import org.bouncycastle.openpgp.PGPPublicKeyRing;
 import org.bouncycastle.openpgp.PGPSignature;
+import org.bouncycastle.openpgp.PGPSignatureSubpacketVector;
 import org.bouncycastle.openpgp.operator.PGPDigestCalculator;
 import org.bouncycastle.openpgp.operator.bc.BcKeyFingerprintCalculator;
 import org.bouncycastle.openpgp.operator.bc.BcPGPContentVerifierBuilderProvider;
@@ -44,6 +47,7 @@ import java.io.InputStream;
 import java.io.OutputStream;
 
 import java.util.Arrays;
+import java.util.Iterator;
 import java.util.Locale;
 import java.util.Set;
 
@@ -74,6 +78,7 @@ public final class PgpPublicKey {
      * @param armoredPublicKey what <code>gpg --armor --export</code> writes for an RSA or Ed25519 key
      * @param fingerprint      the full fingerprint of the key which signs, the primary key or a subkey. A reviewer can
      *                         compare it, unlike the key.
+     * @throws IllegalArgumentException if there is no such key, or if it is none which signs documents
      */
     public PgpPublicKey(byte[] armoredPublicKey, String fingerprint) {
         try {
@@ -88,6 +93,26 @@ public final class PgpPublicKey {
         checkArgument(publicKey.getVersion() == PublicKeyPacket.VERSION_4 &&
                         KEY_ALGORITHMS.contains(publicKey.getAlgorithm()),
                 "The PGP key %s is not an RSA or Ed25519 key of version 4", fingerprint);
+        checkArgument(isForSigning(publicKey), "The PGP key %s is not for signing", fingerprint);
+    }
+
+    // The signatures of a key state its use. GnuPG does not sign documents with a key which is not for that, such as
+    // a primary key which only certifies its subkeys. A key counts as one for signing if one of its signatures states
+    // that use. A key without a stated use counts as well, as GnuPG signs with it. The signatures are read and not
+    // verified: this guards against listing a key by mistake.
+    private static boolean isForSigning(PGPPublicKey publicKey) {
+        boolean hasStatedUse = false;
+        Iterator<PGPSignature> signatures = publicKey.getSignatures();
+        while (signatures.hasNext()) {
+            PGPSignatureSubpacketVector subpackets = signatures.next().getHashedSubPackets();
+            if (subpackets != null && subpackets.hasSubpacket(SignatureSubpacketTags.KEY_FLAGS)) {
+                if ((subpackets.getKeyFlags() & KeyFlags.SIGN_DATA) != 0) {
+                    return true;
+                }
+                hasStatedUse = true;
+            }
+        }
+        return !hasStatedUse;
     }
 
     public String getFingerprint() {

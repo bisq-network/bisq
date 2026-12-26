@@ -319,12 +319,12 @@ public class NoticeSignerWindow extends Overlay<NoticeSignerWindow> {
         publishButton.setDisable(signerOfSignature.isEmpty());
     }
 
-    // The exclamation mark keeps GnuPG from using a subkey of the key, and the option from using SHA-1 if its
-    // configuration prefers that. Nodes would accept neither.
+    // The exclamation mark keeps GnuPG from using a subkey of the key. The options keep it from using SHA-1 and from
+    // signing the text as a text document if its configuration asks for that. Nodes would accept none of these.
     @VisibleForTesting
     static String getPgpCommand(String text, String fingerprint) {
         return "printf '%s' '" + text + "' | " +
-                "gpg --digest-algo SHA256 --armor --detach-sign --local-user '" + fingerprint + "!'";
+                "gpg --digest-algo SHA256 --no-textmode --armor --detach-sign --local-user '" + fingerprint + "!'";
     }
 
     private void signAndPublish() {

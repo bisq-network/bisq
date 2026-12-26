@@ -58,7 +58,10 @@ class GrpcErrorMessageHandlerTest {
             "takeOffer.failed.tradeTxFeeTooHigh",
             "takeOffer.failed.tradeTxFeeTooLow",
             "takeOffer.failed.disputeAgentNotAccepted",
-            "offerbook.warning.offerWasAlreadyUsedInTrade"
+            "offerbook.warning.offerWasAlreadyUsedInTrade",
+            "popup.warning.mandatoryUpdate.trading",
+            "popup.warning.newTradesPaused",
+            "offerbook.warning.bsqSwapsStopped"
     })
     void aRefusalOfTheTradeManagerIsNoAvailabilityResult(String key) {
         Res.setup();
@@ -73,6 +76,37 @@ class GrpcErrorMessageHandlerTest {
 
         verify(responseObserver, never()).onNext(any());
         verify(exceptionHandler).handleErrorMessage(log, errorMessage, responseObserver);
+    }
+
+    // The texts with which the trade manager refuses a take when the maker has answered. The exception handler passes
+    // on only the last line of a text, without a line break at its end. See
+    // docs/specifications/offer/take-offer-preconditions.md.
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "offerbook.warning.offerWasAlreadyUsedInTrade",
+            "takeOffer.failed.disputeAgentNotAccepted",
+            "popup.warning.mandatoryUpdate.trading",
+            "popup.warning.newTradesPaused",
+            "offerbook.warning.bsqSwapsStopped"
+    })
+    @SuppressWarnings("unchecked")
+    void aRefusalAfterTheAnswerOfTheMakerReachesTheClientWhole(String key) {
+        Res.setup();
+        String text = Res.get(key);
+        StreamObserver<TakeOfferReply> responseObserver = mock(StreamObserver.class);
+
+        new GrpcErrorMessageHandler(getTakeOfferByHashMethod().getFullMethodName(),
+                responseObserver,
+                new GrpcExceptionHandler(),
+                mock(Logger.class))
+                .handleErrorMessage(text);
+
+        ArgumentCaptor<StatusRuntimeException> error = ArgumentCaptor.forClass(StatusRuntimeException.class);
+        verify(responseObserver).onError(error.capture());
+        verify(responseObserver, never()).onNext(any());
+        assertEquals(Status.Code.UNKNOWN, error.getValue().getStatus().getCode());
+        assertEquals(text.replaceAll("(\\r?\\n)+$", "").toLowerCase(Locale.ROOT),
+                error.getValue().getStatus().getDescription());
     }
 
     // The availability protocol reports a refusal of the maker with the description of the result, and some

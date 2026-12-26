@@ -341,15 +341,15 @@ class NoticePresentationTest {
 
                 realPresentation.askNext();
                 assertEquals(1, shownInfos.size(), choice.name());
-                PendingNotice olderShown = shownInfos.get(0);
+                realDecisionService.onInformationOpened(shownInfos.get(0));
 
                 // Newer software notice arrives while the older information window is still open
                 ArgumentCaptor<HashMapChangedListener> mapListener = ArgumentCaptor.forClass(HashMapChangedListener.class);
                 verify(p2PService).addHashSetChangedListener(mapListener.capture());
                 mapListener.getValue().onAdded(List.of(secondEntry));
 
-                // Closing the older window calls onInformed(olderShown) and asks for the next window
-                realDecisionService.onInformed(olderShown);
+                // Closing the older window asks for the next window
+                realDecisionService.onInformationClosed();
                 open[0] = false;
                 realPresentation.askNext();
 

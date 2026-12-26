@@ -165,6 +165,24 @@ class CoreOffersServiceOfferBookTest {
         assertSame(myOpenOffer, coreOffersService.findMyOpenOffer(OFFER_ID).orElseThrow());
     }
 
+    // A node does not publish its offers while it starts no new trades, for example while a notice waits for an
+    // answer, so the offer book does not hold them then. The user still has to find and cancel them.
+    @Test
+    void theLookupsOfTheBsqSwapOffersOfTheUserReturnAnOfferWhichTheOfferBookDoesNotHold() {
+        Offer mySwapOffer = swapOffer(OFFER_ID, false);
+        when(mySwapOffer.isMyOffer(keyRing)).thenReturn(true);
+        Offer myOtherOffer = fiatOffer("fiat", false);
+        when(myOtherOffer.isMyOffer(keyRing)).thenReturn(true);
+        when(openOfferManager.getObservableList())
+                .thenReturn(FXCollections.observableArrayList(new OpenOffer(myOtherOffer), new OpenOffer(mySwapOffer)));
+        when(offerBookService.getOffers()).thenReturn(List.of());
+
+        assertSame(mySwapOffer, coreOffersService.getMyBsqSwapOffer(OFFER_ID));
+        assertEquals(List.of(mySwapOffer), coreOffersService.getMyBsqSwapOffers("BUY"));
+        assertEquals(List.of(), coreOffersService.getMyBsqSwapOffers("SELL"));
+        assertThrows(NotFoundException.class, () -> coreOffersService.getMyBsqSwapOffer("fiat"));
+    }
+
     // A take which has waited for the check of the maker fee transaction applies the rules of the lookup again to
     // the offer of its request. The offer book creates a new offer object for each lookup, so the offer of the
     // request is found by its payload.

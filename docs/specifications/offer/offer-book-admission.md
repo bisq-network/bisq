@@ -46,8 +46,11 @@ user can take a presented offer, for example with one of their payment accounts,
    and its payload hash gets that offer only if it passes, see
    [`offer-book-offer-id.md`](offer-book-offer-id.md). Which offers with the ID count for a request which
    names the offer by its ID only is defined there as well. The requests for the user's own offers, such
-   as `getmyoffers`, are not affected. `getbsqswapoffer` returns a BSQ swap offer only: for the ID of a
-   Bisq v1 offer which passes it answers with an error which says that the offer is no BSQ offer.
+   as `getmyoffers`, are not affected. They answer from the open offers of the user, also for a BSQ swap
+   offer, so they include an offer which the node does not publish at the moment, for example while it
+   starts no new trades, and they say whether the offer is activated. `getbsqswapoffer` returns a BSQ
+   swap offer only: for the ID of a Bisq v1 offer which passes it answers with an error which says that
+   the offer is no BSQ offer.
 
    For the ID of an offer of the user the answers differ, whether the offer passes or not:
    - `getoffer` without a payload hash returns an open offer of the user, also a deactivated one, as the

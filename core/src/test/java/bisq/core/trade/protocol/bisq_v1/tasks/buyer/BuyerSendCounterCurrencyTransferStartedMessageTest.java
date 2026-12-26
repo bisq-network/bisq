@@ -331,8 +331,7 @@ public class BuyerSendCounterCurrencyTransferStartedMessageTest {
         when(processModel.getOfferId()).thenReturn("offer-id");
         when(processModel.getMyNodeAddress()).thenReturn(new NodeAddress("me.onion:9999"));
         when(processModel.getPaymentAccountPayload(trade)).thenReturn(mock(PaymentAccountPayload.class));
-        when(processModel.getDepositTxMessageStateProperty())
-                .thenReturn(new SimpleObjectProperty<>(MessageState.UNDEFINED));
+        when(processModel.getBuyerPaymentAccountAckUidProperty()).thenReturn(new SimpleObjectProperty<>());
         doAnswer(invocation -> {
             invocation.<SendMailboxMessageListener>getArgument(3).onFault("no connections");
             return null;

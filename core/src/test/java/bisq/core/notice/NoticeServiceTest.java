@@ -22,11 +22,15 @@ import bisq.core.proto.persistable.CorePersistenceProtoResolver;
 import bisq.network.p2p.NetworkNotReadyException;
 import bisq.network.p2p.P2PService;
 import bisq.network.p2p.P2PServiceListener;
+import bisq.network.p2p.network.Connection;
+import bisq.network.p2p.network.NetworkNode;
 import bisq.network.p2p.storage.HashMapChangedListener;
 import bisq.network.p2p.storage.P2PDataStorage;
 import bisq.network.p2p.storage.payload.ProtectedStorageEntry;
 
 import bisq.common.UserThread;
+import bisq.common.app.Capabilities;
+import bisq.common.app.Capability;
 import bisq.common.config.Config;
 import bisq.common.crypto.KeyRing;
 import bisq.common.crypto.Sig;
@@ -50,6 +54,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Queue;
+import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
@@ -718,6 +723,36 @@ public class NoticeServiceTest {
         when(p2PService.addProtectedStorageEntry(any())).thenThrow(new NetworkNotReadyException());
 
         assertThrows(IllegalArgumentException.class, () -> publish(signedNotice(TRADE_NOTICE, NOW)));
+    }
+
+    // The node sends a notice once, and only to the peers which know notices. Peers of an earlier version and peers
+    // which have not told their capabilities yet get none.
+    @Test
+    void tellsTheSignerIfNoPeerWouldGetTheNotice() {
+        when(p2PService.isBootstrapped()).thenReturn(true);
+        Connection peerOfEarlierVersion = connection(new Capabilities(Capability.BSQ_SWAP_OFFER));
+        Connection peerWithoutKnownCapabilities = connection(new Capabilities());
+        NetworkNode networkNode = mock(NetworkNode.class);
+        when(p2PService.getNetworkNode()).thenReturn(networkNode);
+        when(networkNode.getConfirmedConnections())
+                .thenReturn(Set.of(peerOfEarlierVersion, peerWithoutKnownCapabilities));
+        SignedNotice signedNotice = signedNotice(TRADE_NOTICE, NOW);
+
+        IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
+                () -> publish(signedNotice));
+        assertTrue(exception.getMessage().startsWith("No peer of this node knows notices"), exception.getMessage());
+        verify(p2PService, never()).addProtectedStorageEntry(any());
+
+        Connection peer = connection(new Capabilities(Capability.BSQ_SWAP_OFFER, Capability.SIGNED_NOTICE));
+        when(networkNode.getConfirmedConnections()).thenReturn(Set.of(peerOfEarlierVersion, peer));
+        publish(signedNotice);
+        verify(p2PService).addProtectedStorageEntry(any());
+    }
+
+    private static Connection connection(Capabilities capabilities) {
+        Connection connection = mock(Connection.class);
+        when(connection.getCapabilities()).thenReturn(capabilities);
+        return connection;
     }
 
     // One oversized persisted entry must not cause the whole notice store to be discarded on startup

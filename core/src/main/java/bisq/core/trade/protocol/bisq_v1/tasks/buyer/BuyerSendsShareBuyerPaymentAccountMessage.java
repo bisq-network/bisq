@@ -34,7 +34,6 @@
 
 package bisq.core.trade.protocol.bisq_v1.tasks.buyer;
 
-import bisq.core.network.MessageState;
 import bisq.core.payment.payload.PaymentAccountPayload;
 import bisq.core.trade.model.bisq_v1.Trade;
 import bisq.core.trade.protocol.TradeMessage;
@@ -58,7 +57,7 @@ public class BuyerSendsShareBuyerPaymentAccountMessage extends SendMailboxMessag
     private int delayInSec = 4;
     private int resendCounter = 0;
     private ShareBuyerPaymentAccountMessage message;
-    private ChangeListener<MessageState> listener;
+    private ChangeListener<String> listener;
     private Timer timer;
 
     public BuyerSendsShareBuyerPaymentAccountMessage(TaskRunner<Trade> taskHandler, Trade trade) {
@@ -128,7 +127,8 @@ public class BuyerSendsShareBuyerPaymentAccountMessage extends SendMailboxMessag
             timer.stop();
         }
         if (listener != null) {
-            processModel.getDepositTxMessageStateProperty().removeListener(listener);
+            processModel.getBuyerPaymentAccountAckUidProperty().removeListener(listener);
+            listener = null;
         }
     }
 
@@ -148,6 +148,11 @@ public class BuyerSendsShareBuyerPaymentAccountMessage extends SendMailboxMessag
     }
 
     private void tryToSendAgainLater() {
+        if (message.getUid().equals(processModel.getBuyerPaymentAccountAckUidProperty().get())) {
+            cleanup();
+            complete();
+            return;
+        }
         if (resendCounter >= MAX_RESEND_ATTEMPTS) {
             cleanup();
             failed("We never received an ACK message when sending the msg to the peer. " +
@@ -161,23 +166,17 @@ public class BuyerSendsShareBuyerPaymentAccountMessage extends SendMailboxMessag
         }
         timer = UserThread.runAfter(this::run, delayInSec, TimeUnit.SECONDS);
 
-        if (resendCounter == 0) {
-            // We want to register listener only once
-            listener = (observable, oldValue, newValue) -> onMessageStateChange(newValue);
-            processModel.getDepositTxMessageStateProperty().addListener(listener);
-            onMessageStateChange(processModel.getDepositTxMessageStateProperty().get());
+        if (listener == null) {
+            listener = (observable, oldUid, uid) -> {
+                if (message.getUid().equals(uid)) {
+                    cleanup();
+                    complete();
+                }
+            };
+            processModel.getBuyerPaymentAccountAckUidProperty().addListener(listener);
         }
 
         delayInSec = delayInSec * 2;
         resendCounter++;
-    }
-
-    private void onMessageStateChange(MessageState newValue) {
-        // Once we receive an ACK from our msg we know the peer has received the msg and we stop.
-        if (newValue == MessageState.ACKNOWLEDGED) {
-            processModel.getTradeManager().requestPersistence();
-            cleanup();
-            complete();
-        }
     }
 }

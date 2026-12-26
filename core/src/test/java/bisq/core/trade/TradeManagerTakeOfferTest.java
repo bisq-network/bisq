@@ -29,6 +29,7 @@ import bisq.core.offer.Offer;
 import bisq.core.offer.OfferFilterService;
 import bisq.core.offer.OfferUtil;
 import bisq.core.offer.OpenOfferManager;
+import bisq.core.offer.TradeKind;
 import bisq.core.proto.persistable.CorePersistenceProtoResolver;
 import bisq.core.provider.fee.FeeService;
 import bisq.core.provider.price.PriceFeedService;
@@ -102,6 +103,7 @@ class TradeManagerTakeOfferTest {
     private ClosedTradableManager closedTradableManager;
     private BsqSwapTradeManager bsqSwapTradeManager;
     private FailedTradesManager failedTradesManager;
+    private OpenOfferManager openOfferManager;
     private TradeManager tradeManager;
     private User user;
     private BtcWalletService btcWalletService;
@@ -133,8 +135,9 @@ class TradeManagerTakeOfferTest {
         txFeeEstimationService = new TxFeeEstimationService(feeService, btcWalletService, bsqWalletService);
 
         user = mock(User.class);
+        openOfferManager = mock(OpenOfferManager.class);
         tradeManager = spy(new TradeManager(user, mock(KeyRing.class), btcWalletService,
-                bsqWalletService, mock(OpenOfferManager.class), mock(OfferFilterService.class),
+                bsqWalletService, openOfferManager, mock(OfferFilterService.class),
                 closedTradableManager,
                 bsqSwapTradeManager, failedTradesManager, mock(P2PService.class),
                 mock(PriceFeedService.class), mock(DelayedPayoutTxReceiverService.class),
@@ -346,6 +349,51 @@ class TradeManagerTakeOfferTest {
                 assertEquals(1, tradeManager.getObservableList().size());
             }
         }
+    }
+
+    // New trades can stop while the maker is asked, for example when a notice arrives. The first step of the trade
+    // would fail then, and the offer could not be taken again after the stop.
+    @Test
+    void aTakeCreatesNoTradeIfNewTradesHaveStoppedWhileTheMakerWasAsked() {
+        useTheRealCheckOfAUsedOffer();
+        stubWhatTheCreationOfABisqV1TradeReads();
+        BuyerAsTakerProtocol protocol = mock(BuyerAsTakerProtocol.class);
+
+        try (MockedStatic<TradeProtocolFactory> factory = mockStatic(TradeProtocolFactory.class)) {
+            factory.when(() -> TradeProtocolFactory.getNewTradeProtocol(any())).thenReturn(protocol);
+            takeOffer(Coin.valueOf(2_330));
+            when(openOfferManager.getNewTradeStopReason(TradeKind.OTHER)).thenReturn(Optional.of("stop reason"));
+            availabilityAnswers(1).get(0).handleResult();
+
+            assertTrue(tradeManager.getObservableList().isEmpty());
+            verify(tradeResultHandler, never()).handleResult(any());
+            verify(protocol, never()).onTakeOffer();
+            verify(errorMessageHandler).handleErrorMessage("stop reason");
+
+            when(openOfferManager.getNewTradeStopReason(TradeKind.OTHER)).thenReturn(Optional.empty());
+            takeOffer(Coin.valueOf(2_330));
+            availabilityAnswers(2).get(1).handleResult();
+            assertEquals(1, tradeManager.getObservableList().size());
+        }
+    }
+
+    @Test
+    void aBsqSwapTakeCreatesNoTradeIfBsqSwapsHaveStoppedWhileTheMakerWasAsked() {
+        useTheRealCheckOfAUsedOffer();
+        List<BsqSwapBuyerAsTakerProtocol> protocols;
+
+        try (MockedStatic<TradeProtocolFactory> factory = mockStatic(TradeProtocolFactory.class)) {
+            protocols = bsqSwapProtocols(factory);
+            takeBsqSwapOffer();
+            ResultHandler availabilityAnswer = availabilityAnswer();
+            when(openOfferManager.getNewTradeStopReason(TradeKind.BSQ_SWAP)).thenReturn(Optional.of("stop reason"));
+
+            availabilityAnswer.handleResult();
+        }
+
+        assertTrue(protocols.isEmpty());
+        verify(bsqSwapTradeResultHandler, never()).handleResult(any());
+        verify(errorMessageHandler).handleErrorMessage("stop reason");
     }
 
     // The trade of the first take has failed and is in no list any more when the maker answers the second take,

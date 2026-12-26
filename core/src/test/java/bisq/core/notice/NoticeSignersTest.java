@@ -200,9 +200,10 @@ public class NoticeSignersTest {
         assertEquals(Optional.of(toSigner(key)), SIGNERS.findSigner(signBytes(noticeBytes, key)));
     }
 
-    // The signatures are from GnuPG 2.4.7 with the developer key, with the command of the signer window:
+    // The signatures are from GnuPG 2.4.7 with the developer key, in a setup without options of its own:
     // gpg --import developer-secret-key.asc
     // printf '%s' 'bisq-notice-v1:...' | gpg --digest-algo SHA256 --armor --detach-sign --local-user '<fingerprint>!'
+    // The signer window adds --no-textmode to this command, which makes the same kind of signature in such a setup.
     // The other one is the same without the domain, over the hash.
     @Test
     void aPgpKeySignsTheTextOfTheNotice() {

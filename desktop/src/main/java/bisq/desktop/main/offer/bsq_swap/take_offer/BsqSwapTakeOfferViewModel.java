@@ -193,7 +193,14 @@ class BsqSwapTakeOfferViewModel extends BsqSwapOfferViewModel<BsqSwapTakeOfferDa
                     takeOfferRequested = false;
                     warningHandler.handleErrorMessage(warningMessage);
                 },
-                errorHandler);
+                errorMessage -> {
+                    // No swap was started: the maker has not confirmed the offer, or the node has refused the take
+                    // when the maker had answered. The handler can run after this method has returned, so it
+                    // updates the buttons itself.
+                    takeOfferRequested = false;
+                    updateButtonDisableState();
+                    errorHandler.handleErrorMessage(errorMessage);
+                });
 
         updateButtonDisableState();
     }

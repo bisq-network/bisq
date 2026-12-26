@@ -83,7 +83,9 @@ which entries of the notices their node follows.
 
     An entry with an automatic answer waits for none. The desktop application informs about it once,
     after the questions, in a window which says that the application follows the notice or does not
-    follow it because of the arrival choice, and which asks nothing.
+    follow it because of the arrival choice, and which asks nothing. If the signers withdraw an
+    entry and later add it again, the application informs the user again, even if the first window
+    was still open when the entry returned.
 
     The window of a node notice, also the one which only informs about an accepted notice, says that
     a restart is needed for a seed node or Bitcoin node which it names. So does the log of rule 17.
