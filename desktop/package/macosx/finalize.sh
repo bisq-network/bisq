@@ -3,7 +3,7 @@ set -e
 
 cd ../../../
 
-version="1.10.13"
+version="1.10.14"
 
 target_dir="desktop/releases/$version"
 
