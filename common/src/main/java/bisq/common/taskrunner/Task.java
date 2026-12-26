@@ -37,6 +37,13 @@ public abstract class Task<T extends Model> {
 
     protected abstract void run();
 
+    /**
+     * Called for the task which was started last when its runner is canceled. A task which goes on after its run, for
+     * example to wait for a message of the peer, ends its timers and listeners here.
+     */
+    protected void onCanceled() {
+    }
+
     protected void runInterceptHook() {
         if (getClass() == taskToIntercept)
             throw new InterceptTaskException("Task intercepted for testing purpose. Task = " + getClass().getSimpleName());

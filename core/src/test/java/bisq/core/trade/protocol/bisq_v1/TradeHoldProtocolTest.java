@@ -28,6 +28,7 @@ import bisq.core.payment.payload.PaymentAccountPayload;
 import bisq.core.payment.payload.PaymentMethod;
 import bisq.core.testutil.ManualTimer;
 import bisq.core.trade.TradeManager;
+import bisq.core.trade.bisq_v1.SellerDepositTxService;
 import bisq.core.trade.bisq_v1.TradeHold;
 import bisq.core.trade.model.TradeModel;
 import bisq.core.trade.model.bisq_v1.BuyerAsMakerTrade;
@@ -173,7 +174,9 @@ class TradeHoldProtocolTest {
         when(processModel.getP2PService()).thenReturn(p2PService);
         when(processModel.getProvider()).thenReturn(mock(Provider.class));
         when(processModel.getFilterPolicyService()).thenReturn(filterPolicyService);
-        when(processModel.getTradeManager()).thenReturn(mock(TradeManager.class));
+        TradeManager tradeManager = mock(TradeManager.class);
+        when(tradeManager.getSellerDepositTxService()).thenReturn(new SellerDepositTxService());
+        when(processModel.getTradeManager()).thenReturn(tradeManager);
         when(processModel.getTradePeer()).thenReturn(mock(TradingPeer.class));
         when(processModel.getOfferId()).thenReturn(TRADE_ID);
         when(offer.getCurrencyCode()).thenReturn("EUR");
@@ -296,16 +299,16 @@ class TradeHoldProtocolTest {
     void afterARestartTheCheckedAccountOfTheSellerStaysChecked(Role role) {
         createProtocol(role, Trade.State.DEPOSIT_CONFIRMED_IN_BLOCK_CHAIN);
         protocol.onInitialized();
-        verify(processModel, never()).setSellerPaymentAccountScreened(anyBoolean());
+        verify(trade, never()).setSellerPaymentAccountScreened(anyBoolean());
 
         when(processModel.getTradePeer().getPaymentAccountPayload()).thenReturn(mock(PaymentAccountPayload.class));
         when(trade.hasFailed()).thenReturn(true);
         protocol.onInitialized();
-        verify(processModel, never()).setSellerPaymentAccountScreened(anyBoolean());
+        verify(trade, never()).setSellerPaymentAccountScreened(anyBoolean());
 
         when(trade.hasFailed()).thenReturn(false);
         protocol.onInitialized();
-        verify(processModel).setSellerPaymentAccountScreened(true);
+        verify(trade).setSellerPaymentAccountScreened(true);
     }
 
     // The buyer has the deposit tx and can publish it on its own
@@ -350,7 +353,6 @@ class TradeHoldProtocolTest {
         when(processModel.getTradeWalletService()).thenReturn(mock(TradeWalletService.class));
         when(processModel.getDepositTx()).thenReturn(depositTx);
         when(processModel.getFinalizedDepositTx()).thenReturn(new byte[]{1});
-        when(processModel.tryStartDepositTxWatcher()).thenReturn(true);
         when(trade.getDelayedPayoutTxBytes()).thenReturn(new byte[]{1});
         return btcWalletService;
     }
@@ -442,6 +444,7 @@ class TradeHoldProtocolTest {
         setPaused(false);
         assertEquals(List.of(), executedTasks);
         onPaymentStarted();
+        lastTaskRunner.run();
         assertTrue(executedTasks.contains(BuyerSendCounterCurrencyTransferStartedMessage.class));
     }
 
@@ -1017,7 +1020,7 @@ class TradeHoldProtocolTest {
         lastTaskRunner.run();
 
         verify(trade).recordHold(anyLong());
-        verify(processModel).setSellerPaymentAccountScreened(true);
+        verify(trade).setSellerPaymentAccountScreened(true);
     }
 
     @Test
@@ -1036,7 +1039,7 @@ class TradeHoldProtocolTest {
 
         verify(trade).setErrorMessage(any());
         verify(trade).recordHold(anyLong());
-        verify(processModel, never()).setSellerPaymentAccountScreened(true);
+        verify(trade, never()).setSellerPaymentAccountScreened(true);
     }
 
     private FluentProtocol record(TradeProtocol tradeProtocol, FluentProtocol.Condition condition) {

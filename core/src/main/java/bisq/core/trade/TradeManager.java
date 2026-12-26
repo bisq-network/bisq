@@ -36,6 +36,7 @@ import bisq.core.provider.price.PriceFeedService;
 import bisq.core.support.dispute.mediation.mediator.MediatorManager;
 import bisq.core.trade.bisq_v1.DumpDelayedPayoutTx;
 import bisq.core.trade.bisq_v1.FailedTradesManager;
+import bisq.core.trade.bisq_v1.SellerDepositTxService;
 import bisq.core.trade.bisq_v1.TradeResultHandler;
 import bisq.core.trade.bisq_v1.TradeUtil;
 import bisq.core.trade.bsq_swap.BsqSwapTakeOfferRequestVerification;
@@ -61,7 +62,6 @@ import bisq.core.trade.protocol.bisq_v1.MakerProtocol;
 import bisq.core.trade.protocol.bisq_v1.TakerProtocol;
 import bisq.core.trade.protocol.bisq_v1.messages.InputsForDepositTxRequest;
 import bisq.core.trade.protocol.bisq_v1.model.ProcessModel;
-import bisq.core.trade.protocol.bisq_v1.tasks.seller.SellerPublishesDepositTx;
 import bisq.core.trade.protocol.bsq_swap.BsqSwapMakerProtocol;
 import bisq.core.trade.protocol.bsq_swap.messages.BsqSwapRequest;
 import bisq.core.trade.protocol.bsq_swap.messages.BuyersBsqSwapRequest;
@@ -190,6 +190,8 @@ public class TradeManager implements PersistedDataHost, DecryptedDirectMessageLi
     private final ReferralIdService referralIdService;
     private final CorePersistenceProtoResolver corePersistenceProtoResolver;
     private final DumpDelayedPayoutTx dumpDelayedPayoutTx;
+    @Getter
+    private final SellerDepositTxService sellerDepositTxService = new SellerDepositTxService();
     @Getter
     private final boolean allowFaultyDelayedTxs;
 
@@ -1008,7 +1010,7 @@ public class TradeManager implements PersistedDataHost, DecryptedDirectMessageLi
             Transaction depositTx = btcWalletService.getTransaction(processModel.getDepositTx().getTxId());
             boolean isPaidOut = depositTx != null && !depositTx.getOutput(0).isAvailableForSpending();
             if (!isPaidOut) {
-                SellerPublishesDepositTx.watchFinalizedDepositTx(trade);
+                sellerDepositTxService.watchFinalizedDepositTx(trade);
             }
         } catch (RuntimeException e) {
             log.error("Watching the deposit tx of a failed trade failed. tradeId={}", trade.getId(), e);

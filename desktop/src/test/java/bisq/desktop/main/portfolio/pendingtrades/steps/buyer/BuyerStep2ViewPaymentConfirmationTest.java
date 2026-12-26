@@ -112,7 +112,7 @@ class BuyerStep2ViewPaymentConfirmationTest {
         when(trade.isPaymentDue()).thenCallRealMethod();
         when(trade.getDisputeState()).thenReturn(Trade.DisputeState.NO_DISPUTE);
         when(processModel.getProvider()).thenReturn(mock(Provider.class));
-        when(processModel.isSellerPaymentAccountScreened()).thenReturn(true);
+        when(trade.isSellerPaymentAccountScreened()).thenReturn(true);
         dataModel = mock(PendingTradesDataModel.class);
         model = mock(PendingTradesViewModel.class);
         setField(model, "dataModel", dataModel);
@@ -301,12 +301,12 @@ class BuyerStep2ViewPaymentConfirmationTest {
         when(trade.getHold()).thenReturn(Optional.empty());
 
         // 1. Unscreened seller account
-        when(processModel.isSellerPaymentAccountScreened()).thenReturn(false);
+        when(trade.isSellerPaymentAccountScreened()).thenReturn(false);
         view.showPaymentPopupUnlessOnHold();
         verify(view, never()).showPopup();
 
         // 2. Trade fails while waiting (or hold ends while trade still has an error)
-        when(processModel.isSellerPaymentAccountScreened()).thenReturn(true);
+        when(trade.isSellerPaymentAccountScreened()).thenReturn(true);
         when(trade.hasFailed()).thenReturn(true);
         view.showPaymentPopupAfterHold();
         verify(view, never()).showPopup();

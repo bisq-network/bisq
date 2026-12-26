@@ -30,7 +30,6 @@ import bisq.core.trade.protocol.bisq_v1.tasks.TradeTask;
 import bisq.core.trade.protocol.bisq_v1.tasks.VerifyPeersAccountAgeWitness;
 import bisq.core.trade.protocol.bisq_v1.tasks.seller.SellerBroadcastPayoutTx;
 import bisq.core.trade.protocol.bisq_v1.tasks.seller.SellerProcessCounterCurrencyTransferStartedMessage;
-import bisq.core.trade.protocol.bisq_v1.tasks.seller.SellerPublishesDepositTx;
 import bisq.core.trade.protocol.bisq_v1.tasks.seller.SellerSendPayoutTxPublishedMessage;
 import bisq.core.trade.protocol.bisq_v1.tasks.seller.SellerSignAndFinalizePayoutTx;
 import bisq.core.trade.protocol.bisq_v1.tasks.seller.SellerVerifyBuyerPaymentAccount;
@@ -61,7 +60,7 @@ public abstract class SellerProtocol extends DisputeProtocol {
             if (isDepositReadyToPublish()) {
                 TradeHold.showAsError(trade);
             }
-            SellerPublishesDepositTx.watchFinalizedDepositTx(trade);
+            processModel.getTradeManager().getSellerDepositTxService().watchFinalizedDepositTx(trade);
         }
     }
 

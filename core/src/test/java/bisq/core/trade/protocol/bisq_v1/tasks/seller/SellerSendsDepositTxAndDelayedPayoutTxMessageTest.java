@@ -25,6 +25,7 @@ import bisq.core.network.MessageState;
 import bisq.core.offer.Offer;
 import bisq.core.testutil.ManualTimer;
 import bisq.core.trade.TradeManager;
+import bisq.core.trade.bisq_v1.SellerDepositTxService;
 import bisq.core.trade.bisq_v1.TradeHold;
 import bisq.core.trade.model.bisq_v1.Trade;
 import bisq.core.trade.protocol.bisq_v1.messages.DepositTxAndDelayedPayoutTxMessage;
@@ -105,8 +106,7 @@ class SellerSendsDepositTxAndDelayedPayoutTxMessageTest {
         when(processModel.getDepositTx()).thenReturn(depositTx);
         when(processModel.getBtcWalletService()).thenReturn(btcWalletService);
         when(processModel.getTradeWalletService()).thenReturn(tradeWalletService);
-        when(processModel.getTradeManager()).thenReturn(mock(TradeManager.class));
-        when(processModel.tryStartDepositTxWatcher()).thenReturn(true);
+        mockSellerDepositTxService(processModel);
         when(processModel.getDepositTxMessageStateProperty()).thenReturn(new SimpleObjectProperty<>(MessageState.SENT));
         Trade trade = mock(Trade.class);
         when(trade.getProcessModel()).thenReturn(processModel);
@@ -143,7 +143,7 @@ class SellerSendsDepositTxAndDelayedPayoutTxMessageTest {
         when(btcWalletService.getParams()).thenReturn(MainNetParams.get());
         when(processModel.getBtcWalletService()).thenReturn(btcWalletService);
         when(processModel.getTradeWalletService()).thenReturn(mock(TradeWalletService.class));
-        when(processModel.tryStartDepositTxWatcher()).thenReturn(true);
+        mockSellerDepositTxService(processModel);
         Offer offer = mock(Offer.class);
         when(offer.isFiatOffer()).thenReturn(isFiatOffer);
         Trade trade = mock(Trade.class);
@@ -172,6 +172,7 @@ class SellerSendsDepositTxAndDelayedPayoutTxMessageTest {
         when(processModel.getTradePeer()).thenReturn(mock(TradingPeer.class));
         when(processModel.getDepositTxMessageStateProperty())
                 .thenReturn(new SimpleObjectProperty<>(MessageState.UNDEFINED));
+        mockSellerDepositTxService(processModel);
         Trade trade = mock(Trade.class);
         when(trade.getProcessModel()).thenReturn(processModel);
         when(trade.getOffer()).thenReturn(mock(Offer.class));
@@ -182,6 +183,12 @@ class SellerSendsDepositTxAndDelayedPayoutTxMessageTest {
         ManualTimer.firePendingTimers();
         verify(mailboxMessageService, times(2)).sendEncryptedMailboxMessage(any(), any(), any(), any());
         verify(trade, never()).setErrorMessage(any());
+    }
+
+    private static void mockSellerDepositTxService(ProcessModel processModel) {
+        TradeManager tradeManager = mock(TradeManager.class);
+        when(tradeManager.getSellerDepositTxService()).thenReturn(new SellerDepositTxService());
+        when(processModel.getTradeManager()).thenReturn(tradeManager);
     }
 
     @SuppressWarnings("unchecked")

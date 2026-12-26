@@ -127,7 +127,7 @@ class BuyerProtocolPaymentStartedTest {
         return trade;
     }
 
-    // Records the tasks the protocol would run, without running them
+    // Records the tasks the protocol would run. Without tasks, their runner reports its success at once.
     private static final class TestBuyerProtocol extends BuyerAsTakerProtocol {
         private final List<Class<? extends Task<TradeModel>>> executedTasks = new ArrayList<>();
 
@@ -137,8 +137,17 @@ class BuyerProtocolPaymentStartedTest {
 
         @Override
         protected FluentProtocol expect(FluentProtocol.Condition condition) {
+            return record(condition);
+        }
+
+        @Override
+        protected FluentProtocol given(FluentProtocol.Condition condition) {
+            return record(condition);
+        }
+
+        private FluentProtocol record(FluentProtocol.Condition condition) {
             return new FluentProtocol(this) {
-                private Class<? extends Task<TradeModel>>[] tasks;
+                private Setup recordedSetup;
 
                 {
                     condition(condition);
@@ -146,13 +155,16 @@ class BuyerProtocolPaymentStartedTest {
 
                 @Override
                 public FluentProtocol setup(Setup setup) {
-                    tasks = setup.getTasks();
+                    recordedSetup = setup;
                     return this;
                 }
 
                 @Override
                 public FluentProtocol executeTasks() {
-                    return run(() -> executedTasks.addAll(List.of(tasks)));
+                    return run(() -> {
+                        executedTasks.addAll(List.of(recordedSetup.getTasks()));
+                        recordedSetup.getTaskRunner(condition.getMessage(), condition.getEvent()).run();
+                    });
                 }
             };
         }

@@ -29,7 +29,6 @@ import bisq.core.trade.TradeManager;
 import bisq.core.trade.bisq_v1.TradeHold;
 import bisq.core.trade.model.bisq_v1.BuyerAsTakerTrade;
 import bisq.core.trade.model.bisq_v1.Trade;
-import bisq.core.trade.protocol.bisq_v1.model.ProcessModel;
 import bisq.core.user.DontShowAgainLookup;
 import bisq.core.user.Preferences;
 
@@ -123,53 +122,47 @@ class NotificationCenterHoldTest {
             // Case 1: Deposit confirms first, then allowed seller account finishes screening
             Trade confirmFirst = mock(BuyerAsTakerTrade.class);
             useRealPaymentRule(confirmFirst);
-            ProcessModel pm1 = mock(ProcessModel.class);
             SimpleObjectProperty<Trade.Phase> phase1 = new SimpleObjectProperty<>(Trade.Phase.DEPOSIT_PUBLISHED);
             SimpleObjectProperty<Trade.DisputeState> dispute1 = new SimpleObjectProperty<>(Trade.DisputeState.NO_DISPUTE);
             SimpleBooleanProperty screened1 = new SimpleBooleanProperty(false);
             when(confirmFirst.getId()).thenReturn("buyer-confirm-first");
             when(confirmFirst.getShortId()).thenReturn("buyer-co");
-            when(confirmFirst.getProcessModel()).thenReturn(pm1);
             when(confirmFirst.statePhaseProperty()).thenReturn(phase1);
             when(confirmFirst.getTradePhase()).thenAnswer(invocation -> phase1.get());
             when(confirmFirst.disputeStateProperty()).thenReturn(dispute1);
             when(confirmFirst.getHold()).thenReturn(Optional.empty());
-            when(pm1.sellerPaymentAccountScreenedProperty()).thenReturn(screened1);
-            when(pm1.isSellerPaymentAccountScreened()).thenAnswer(invocation -> screened1.get());
+            when(confirmFirst.sellerPaymentAccountScreenedProperty()).thenReturn(screened1);
+            when(confirmFirst.isSellerPaymentAccountScreened()).thenAnswer(invocation -> screened1.get());
 
             // Case 2: Deposit confirms first, then banned seller account fails ApplyFilter
             Trade bannedAfterConfirm = mock(BuyerAsTakerTrade.class);
             useRealPaymentRule(bannedAfterConfirm);
-            ProcessModel pm2 = mock(ProcessModel.class);
             SimpleObjectProperty<Trade.Phase> phase2 = new SimpleObjectProperty<>(Trade.Phase.DEPOSIT_PUBLISHED);
             SimpleObjectProperty<Trade.DisputeState> dispute2 = new SimpleObjectProperty<>(Trade.DisputeState.NO_DISPUTE);
             SimpleBooleanProperty screened2 = new SimpleBooleanProperty(false);
             when(bannedAfterConfirm.getId()).thenReturn("buyer-banned-after-confirm");
             when(bannedAfterConfirm.getShortId()).thenReturn("buyer-ba");
-            when(bannedAfterConfirm.getProcessModel()).thenReturn(pm2);
             when(bannedAfterConfirm.statePhaseProperty()).thenReturn(phase2);
             when(bannedAfterConfirm.getTradePhase()).thenAnswer(invocation -> phase2.get());
             when(bannedAfterConfirm.disputeStateProperty()).thenReturn(dispute2);
             when(bannedAfterConfirm.getHold()).thenReturn(Optional.empty());
-            when(pm2.sellerPaymentAccountScreenedProperty()).thenReturn(screened2);
-            when(pm2.isSellerPaymentAccountScreened()).thenAnswer(invocation -> screened2.get());
+            when(bannedAfterConfirm.sellerPaymentAccountScreenedProperty()).thenReturn(screened2);
+            when(bannedAfterConfirm.isSellerPaymentAccountScreened()).thenAnswer(invocation -> screened2.get());
 
             // Case 3: Allowed seller account finishes screening first, then deposit confirms
             Trade screenFirst = mock(BuyerAsTakerTrade.class);
             useRealPaymentRule(screenFirst);
-            ProcessModel pm3 = mock(ProcessModel.class);
             SimpleObjectProperty<Trade.Phase> phase3 = new SimpleObjectProperty<>(Trade.Phase.DEPOSIT_PUBLISHED);
             SimpleObjectProperty<Trade.DisputeState> dispute3 = new SimpleObjectProperty<>(Trade.DisputeState.NO_DISPUTE);
             SimpleBooleanProperty screened3 = new SimpleBooleanProperty(false);
             when(screenFirst.getId()).thenReturn("buyer-screen-first");
             when(screenFirst.getShortId()).thenReturn("buyer-sc");
-            when(screenFirst.getProcessModel()).thenReturn(pm3);
             when(screenFirst.statePhaseProperty()).thenReturn(phase3);
             when(screenFirst.getTradePhase()).thenAnswer(invocation -> phase3.get());
             when(screenFirst.disputeStateProperty()).thenReturn(dispute3);
             when(screenFirst.getHold()).thenReturn(Optional.empty());
-            when(pm3.sellerPaymentAccountScreenedProperty()).thenReturn(screened3);
-            when(pm3.isSellerPaymentAccountScreened()).thenAnswer(invocation -> screened3.get());
+            when(screenFirst.sellerPaymentAccountScreenedProperty()).thenReturn(screened3);
+            when(screenFirst.isSellerPaymentAccountScreened()).thenAnswer(invocation -> screened3.get());
 
             TradeManager tradeManager = mock(TradeManager.class);
             when(tradeManager.getObservableList()).thenReturn(
@@ -222,22 +215,20 @@ class NotificationCenterHoldTest {
 
             Trade trade = mock(BuyerAsTakerTrade.class);
             useRealPaymentRule(trade);
-            ProcessModel pm = mock(ProcessModel.class);
             SimpleObjectProperty<Trade.Phase> phase = new SimpleObjectProperty<>(Trade.Phase.DEPOSIT_PUBLISHED);
             SimpleObjectProperty<Trade.DisputeState> dispute = new SimpleObjectProperty<>(Trade.DisputeState.NO_DISPUTE);
             SimpleBooleanProperty screened = new SimpleBooleanProperty(true);
             SimpleStringProperty errorProp = new SimpleStringProperty(null);
             when(trade.getId()).thenReturn("buyer-error-dismiss");
             when(trade.getShortId()).thenReturn("buyer-er");
-            when(trade.getProcessModel()).thenReturn(pm);
             when(trade.statePhaseProperty()).thenReturn(phase);
             when(trade.getTradePhase()).thenAnswer(invocation -> phase.get());
             when(trade.disputeStateProperty()).thenReturn(dispute);
             when(trade.errorMessageProperty()).thenReturn(errorProp);
             when(trade.hasFailed()).thenAnswer(invocation -> errorProp.get() != null);
             when(trade.getHold()).thenReturn(Optional.empty());
-            when(pm.sellerPaymentAccountScreenedProperty()).thenReturn(screened);
-            when(pm.isSellerPaymentAccountScreened()).thenAnswer(invocation -> screened.get());
+            when(trade.sellerPaymentAccountScreenedProperty()).thenReturn(screened);
+            when(trade.isSellerPaymentAccountScreened()).thenAnswer(invocation -> screened.get());
 
             ObservableList<Trade> trades = FXCollections.observableArrayList(trade);
             TradeManager tradeManager = mock(TradeManager.class);
@@ -462,9 +453,7 @@ class NotificationCenterHoldTest {
 
     private static Trade buyerTrade(boolean sellerAccountScreened, boolean failed, Optional<TradeHold> hold) {
         Trade trade = mock(BuyerAsTakerTrade.class);
-        ProcessModel processModel = mock(ProcessModel.class);
-        when(processModel.isSellerPaymentAccountScreened()).thenReturn(sellerAccountScreened);
-        when(trade.getProcessModel()).thenReturn(processModel);
+        when(trade.isSellerPaymentAccountScreened()).thenReturn(sellerAccountScreened);
         when(trade.hasFailed()).thenReturn(failed);
         when(trade.getHold()).thenReturn(hold);
         when(trade.getTradePhase()).thenReturn(Trade.Phase.DEPOSIT_CONFIRMED);

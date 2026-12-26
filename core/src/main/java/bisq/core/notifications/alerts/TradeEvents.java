@@ -109,14 +109,12 @@ public class TradeEvents {
                     sendTradeMessage(shortId, msg);
                 }
             });
-            if (trade.getProcessModel() != null &&
-                    trade.getProcessModel().sellerPaymentAccountScreenedProperty() != null) {
-                trade.getProcessModel().sellerPaymentAccountScreenedProperty()
-                        .addListener((observable, oldValue, newValue) -> {
-                            if (Boolean.TRUE.equals(newValue)) {
-                                maybeSendBuyerDepositConfirmedAlert(trade, buyerDepositConfirmedAlertSent);
-                            }
-                        });
+            if (trade.sellerPaymentAccountScreenedProperty() != null) {
+                trade.sellerPaymentAccountScreenedProperty().addListener((observable, oldValue, newValue) -> {
+                    if (Boolean.TRUE.equals(newValue)) {
+                        maybeSendBuyerDepositConfirmedAlert(trade, buyerDepositConfirmedAlertSent);
+                    }
+                });
             }
             // The hold can have kept back the alert before a restart
             if (trade.getHold().isPresent()) {
