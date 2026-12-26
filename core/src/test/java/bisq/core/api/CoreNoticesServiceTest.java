@@ -65,6 +65,7 @@ class CoreNoticesServiceTest {
         when(noticeDecisionService.getPendingNotices()).thenReturn(List.of(
                 new PendingNotice(NoticeType.TRADE, "trade-id", DATE + 1, SIGNER, List.of(TRADER)),
                 new PendingNotice(NoticeType.SOFTWARE, "software-id", DATE, SIGNER, List.of(TRADE_STOP))));
+        when(noticeDecisionService.answer(any(PendingNotice.class), anyBoolean())).thenReturn(true);
     }
 
     // A trade notice names no traders and accounts to the user, also not with the API
@@ -96,17 +97,26 @@ class CoreNoticesServiceTest {
     @Test
     void anAnswerAcceptsOrRejectsThePendingEntriesOfTheNoticeWithTheId() {
         service.answerNotice("software", "software-id", true);
-        verify(noticeDecisionService).answer(List.of(TRADE_STOP), true);
+        verify(noticeDecisionService).answer(
+                new PendingNotice(NoticeType.SOFTWARE, "software-id", DATE, SIGNER, List.of(TRADE_STOP)), true);
 
         service.answerNotice("TRADE", "trade-id", false);
-        verify(noticeDecisionService).answer(List.of(TRADER), false);
+        verify(noticeDecisionService).answer(
+                new PendingNotice(NoticeType.TRADE, "trade-id", DATE + 1, SIGNER, List.of(TRADER)), false);
     }
 
     // The operator has not seen a newer notice or other entries, so the answer must not apply to them
     @Test
     void anAnswerWithAnOlderIdIsRefused() {
         assertThrows(FailedPreconditionException.class, () -> service.answerNotice("SOFTWARE", "older-id", true));
-        verify(noticeDecisionService, never()).answer(any(), anyBoolean());
+        verify(noticeDecisionService, never()).answer(any(PendingNotice.class), anyBoolean());
+    }
+
+    @Test
+    void anAnswerRefusedAsStaleByTheDecisionServiceFailsWithPrecondition() {
+        when(noticeDecisionService.answer(any(PendingNotice.class), anyBoolean())).thenReturn(false);
+
+        assertThrows(FailedPreconditionException.class, () -> service.answerNotice("SOFTWARE", "software-id", true));
     }
 
     @Test
@@ -116,7 +126,7 @@ class CoreNoticesServiceTest {
         assertThrows(FailedPreconditionException.class, () -> service.answerNotice("SOFTWARE", "software-id", true));
         assertTrue(assertThrows(IllegalArgumentException.class, () -> service.answerNotice("OTHER", "id", true))
                 .getMessage().contains("SOFTWARE"));
-        verify(noticeDecisionService, never()).answer(any(), anyBoolean());
+        verify(noticeDecisionService, never()).answer(any(PendingNotice.class), anyBoolean());
     }
 
     @Test

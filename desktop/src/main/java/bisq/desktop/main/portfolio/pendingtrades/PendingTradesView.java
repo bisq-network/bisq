@@ -43,6 +43,7 @@ import bisq.core.support.dispute.mediation.MediationResultState;
 import bisq.core.support.messages.ChatMessage;
 import bisq.core.support.traderchat.TradeChatSession;
 import bisq.core.support.traderchat.TraderChatManager;
+import bisq.core.trade.model.bisq_v1.BuyerTrade;
 import bisq.core.trade.model.bisq_v1.Contract;
 import bisq.core.trade.model.bisq_v1.Trade;
 import bisq.core.user.Preferences;
@@ -58,6 +59,8 @@ import bisq.common.util.Utilities;
 
 import javax.inject.Inject;
 import javax.inject.Named;
+
+import com.google.common.annotations.VisibleForTesting;
 
 import de.jensd.fx.glyphs.materialdesignicons.MaterialDesignIcon;
 
@@ -391,7 +394,8 @@ public class PendingTradesView extends ActivatableViewAndModel<VBox, PendingTrad
                 model.isDepositTxProvenDead(trade);
     }
 
-    private void onMoveInvalidTradeToFailedTrades(Trade trade) {
+    @VisibleForTesting
+    void onMoveInvalidTradeToFailedTrades(Trade trade) {
         if (model.isDepositTxProvenDead(trade)) {
             // The verdict can be arbitrarily old by now; only a fresh unanimous not-found
             // answer from the explorers authorizes the move.
@@ -429,7 +433,15 @@ public class PendingTradesView extends ActivatableViewAndModel<VBox, PendingTrad
                         getInvalidTradeDetails(trade)) :
                 Res.get("portfolio.pending.failedTrade.txChainValid.moveToFailed",
                         getInvalidTradeDetails(trade));
-        showMoveInvalidTradeToFailedTradesPopup(trade, msg, () -> true);
+        showMoveInvalidTradeToFailedTradesPopup(trade, msg, keepsDepositState(trade));
+    }
+
+    // The deposit can be published while the popup is open. The popup does not tell then that bitcoin is locked, and
+    // the trade would not come back from the failed trades.
+    @VisibleForTesting
+    static BooleanSupplier keepsDepositState(Trade trade) {
+        boolean isDepositMissing = trade.getDepositTx() == null;
+        return () -> !isDepositMissing || trade.getDepositTx() == null;
     }
 
     private void showMoveInvalidTradeToFailedTradesPopup(Trade trade, String msg, BooleanSupplier stillApplies) {
@@ -454,7 +466,8 @@ public class PendingTradesView extends ActivatableViewAndModel<VBox, PendingTrad
                 .show();
     }
 
-    private String getInvalidTradeDetails(Trade trade) {
+    @VisibleForTesting
+    String getInvalidTradeDetails(Trade trade) {
         Contract contract = trade.getContract();
         if (contract == null) {
             return Res.get("portfolio.pending.failedTrade.missingContract");
@@ -470,12 +483,12 @@ public class PendingTradesView extends ActivatableViewAndModel<VBox, PendingTrad
                     Res.get("portfolio.pending.failedTrade.taker.missingTakerFeeTx");
         }
 
-        if (trade.getDepositTx() == null) {
-            return Res.get("portfolio.pending.failedTrade.missingDepositTx");
-        }
-
         if (model.isDepositTxProvenDead(trade)) {
             return Res.get("portfolio.pending.failedTrade.depositTxDead");
+        }
+
+        if (trade.getDepositTx() == null) {
+            return getMissingDepositTxDetails(trade);
         }
 
         if (trade.getDelayedPayoutTx() == null) {
@@ -489,6 +502,24 @@ public class PendingTradesView extends ActivatableViewAndModel<VBox, PendingTrad
         }
 
         return Res.get("shared.na");
+    }
+
+    @VisibleForTesting
+    static String getMissingDepositTxDetails(Trade trade) {
+        // After an SPV resync, the wallet has to find the deposit tx again
+        if (trade.isDepositPublished()) {
+            return Res.get("portfolio.pending.failedTrade.depositTxNotInWallet");
+        }
+        String error = trade.getErrorMessage() == null ? Res.get("shared.na") : trade.getErrorMessage();
+        // The buyer gets the complete deposit tx before the seller publishes it, and can publish it as well
+        if (trade.getProcessModel().getFinalizedDepositTx() != null) {
+            return Res.get("portfolio.pending.failedTrade.seller.unpublishedDepositTx", error);
+        }
+        // The signature of the buyer for the delayed payout tx is the last one which the seller needs
+        if (trade instanceof BuyerTrade && trade.getDelayedPayoutTxBytes() != null) {
+            return Res.get("portfolio.pending.failedTrade.buyer.unpublishedDepositTx", error);
+        }
+        return Res.get("portfolio.pending.failedTrade.missingDepositTx");
     }
 
 

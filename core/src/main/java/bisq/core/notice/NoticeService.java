@@ -185,6 +185,7 @@ public class NoticeService implements PersistedDataHost {
 
     // Nodes ignore a notice which is not newer than the one they hold, also if the clock of its signer was ahead
     public Notice newNotice(NoticeContent content) {
+        applyArrivedEntries();
         long heldNoticeDate = getNotice(content.getType()).map(Notice::getDate).orElse(0L);
         return new Notice(Config.baseCurrencyNetwork().name(), Math.max(clock.millis(), heldNoticeDate + 1), content);
     }
@@ -195,6 +196,7 @@ public class NoticeService implements PersistedDataHost {
      *                                  the notice of the type has changed since, or if the node cannot publish yet
      */
     public void publish(SignedNotice signedNotice, Optional<String> baseNoticeId) {
+        applyArrivedEntries();
         Notice notice = readNotice(signedNotice);
         // The notice replaces the current one with all its entries, so its signer must have seen the current one
         checkArgument(getNoticeId(notice.getType()).equals(baseNoticeId),
@@ -236,7 +238,7 @@ public class NoticeService implements PersistedDataHost {
         }
     }
 
-    private void applyArrivedEntries() {
+    void applyArrivedEntries() {
         if (arrivedEntries.isEmpty()) {
             return;
         }
@@ -372,7 +374,8 @@ public class NoticeService implements PersistedDataHost {
         return Arrays.compareUnsigned(candidate.getNoticeBytes(), existing.getNoticeBytes()) > 0;
     }
 
-    // New nodes need only the newest notice
+    // New nodes need only the newest notice which they can read. Those of an earlier version cannot read a later schema
+    // version, so the notices of an earlier one stay, for example the one which stops these nodes.
     private void removeMyOlderNotices(NoticePayload newPayload, Notice newNotice) {
         p2PService.getDataMap().values().stream()
                 .map(ProtectedStorageEntry::getProtectedStoragePayload)
@@ -383,6 +386,7 @@ public class NoticeService implements PersistedDataHost {
                     try {
                         Notice notice = payload.getSignedNotice().getNotice();
                         return notice.getType() == newNotice.getType() &&
+                                notice.getSchemaVersion() >= newNotice.getSchemaVersion() &&
                                 isNewer(newPayload.getSignedNotice(), newNotice, payload.getSignedNotice(), notice);
                     } catch (InvalidProtocolBufferException | IllegalArgumentException e) {
                         return false;

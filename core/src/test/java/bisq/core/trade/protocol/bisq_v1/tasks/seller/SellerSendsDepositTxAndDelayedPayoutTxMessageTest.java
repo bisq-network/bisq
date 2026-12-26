@@ -17,15 +17,45 @@
 
 package bisq.core.trade.protocol.bisq_v1.tasks.seller;
 
+import bisq.core.btc.listeners.AddressConfidenceListener;
+import bisq.core.btc.wallet.BtcWalletService;
+import bisq.core.btc.wallet.TradeWalletService;
+import bisq.core.locale.Res;
+import bisq.core.network.MessageState;
+import bisq.core.offer.Offer;
+import bisq.core.testutil.ManualTimer;
 import bisq.core.trade.TradeManager;
+import bisq.core.trade.bisq_v1.TradeHold;
 import bisq.core.trade.model.bisq_v1.Trade;
+import bisq.core.trade.protocol.bisq_v1.messages.DepositTxAndDelayedPayoutTxMessage;
+import bisq.core.trade.protocol.bisq_v1.messages.TradeMailboxMessage;
 import bisq.core.trade.protocol.bisq_v1.model.ProcessModel;
+import bisq.core.trade.protocol.bisq_v1.model.TradingPeer;
 
+import bisq.network.p2p.P2PService;
+import bisq.network.p2p.SendMailboxMessageListener;
+import bisq.network.p2p.mailbox.MailboxMessageService;
+
+import bisq.common.FrameRateTimer;
+import bisq.common.UserThread;
 import bisq.common.taskrunner.TaskRunner;
 
+import javafx.beans.property.SimpleObjectProperty;
+
+import org.bitcoinj.core.Coin;
+import org.bitcoinj.core.ECKey;
+import org.bitcoinj.core.Transaction;
+import org.bitcoinj.params.MainNetParams;
+import org.bitcoinj.script.ScriptBuilder;
+
+import java.lang.reflect.Method;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.mockito.Mockito.*;
 
@@ -53,14 +83,126 @@ class SellerSendsDepositTxAndDelayedPayoutTxMessageTest {
         verify(tradeManager, times(1)).requestPersistence();
     }
 
+    @AfterEach
+    void tearDown() {
+        UserThread.setTimerClass(FrameRateTimer.class);
+        ManualTimer.clear();
+    }
+
+    @Test
+    void resendDuringHoldStartsFinalizedFiatDepositWatcher() throws Exception {
+        Res.setup();
+        UserThread.setTimerClass(ManualTimer.class);
+        ProcessModel processModel = mock(ProcessModel.class);
+        BtcWalletService btcWalletService = mock(BtcWalletService.class);
+        TradeWalletService tradeWalletService = mock(TradeWalletService.class);
+        Offer offer = mock(Offer.class);
+        when(offer.isFiatOffer()).thenReturn(true);
+        Transaction depositTx = new Transaction(MainNetParams.get());
+        depositTx.addOutput(Coin.valueOf(10_000),
+                ScriptBuilder.createP2WPKHOutputScript(new ECKey().getPubKeyHash()));
+        when(btcWalletService.getParams()).thenReturn(MainNetParams.get());
+        when(processModel.getDepositTx()).thenReturn(depositTx);
+        when(processModel.getBtcWalletService()).thenReturn(btcWalletService);
+        when(processModel.getTradeWalletService()).thenReturn(tradeWalletService);
+        when(processModel.getTradeManager()).thenReturn(mock(TradeManager.class));
+        when(processModel.tryStartDepositTxWatcher()).thenReturn(true);
+        when(processModel.getDepositTxMessageStateProperty()).thenReturn(new SimpleObjectProperty<>(MessageState.SENT));
+        Trade trade = mock(Trade.class);
+        when(trade.getProcessModel()).thenReturn(processModel);
+        when(trade.getOffer()).thenReturn(offer);
+        when(trade.holdStep()).thenReturn(true);
+        when(trade.getHold()).thenReturn(Optional.of(TradeHold.NOTICE_WAITS));
+
+        TestTask task = new TestTask(mockTaskRunner(), trade);
+        Method tryToSendAgainLater = SellerSendsDepositTxAndDelayedPayoutTxMessage.class
+                .getDeclaredMethod("tryToSendAgainLater");
+        tryToSendAgainLater.setAccessible(true);
+        tryToSendAgainLater.invoke(task);
+
+        ManualTimer.latest().fire();
+
+        verify(btcWalletService).addAddressConfidenceListener(any(AddressConfidenceListener.class));
+        verify(trade).setHoldError(TradeHold.NOTICE_WAITS.getDescription(trade));
+    }
+
+    // The buyer can publish the deposit tx on its own once it has got the message, also from its mailbox
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void theSellerWatchesTheDepositTxWhichItSends(boolean isFiatOffer) {
+        ProcessModel processModel = mock(ProcessModel.class);
+        P2PService p2PService = mock(P2PService.class);
+        when(p2PService.getMailboxMessageService()).thenReturn(mock(MailboxMessageService.class));
+        when(processModel.getP2PService()).thenReturn(p2PService);
+        when(processModel.getTradePeer()).thenReturn(mock(TradingPeer.class));
+        Transaction depositTx = new Transaction(MainNetParams.get());
+        depositTx.addOutput(Coin.valueOf(10_000),
+                ScriptBuilder.createP2WPKHOutputScript(new ECKey().getPubKeyHash()));
+        when(processModel.getDepositTx()).thenReturn(depositTx);
+        BtcWalletService btcWalletService = mock(BtcWalletService.class);
+        when(btcWalletService.getParams()).thenReturn(MainNetParams.get());
+        when(processModel.getBtcWalletService()).thenReturn(btcWalletService);
+        when(processModel.getTradeWalletService()).thenReturn(mock(TradeWalletService.class));
+        when(processModel.tryStartDepositTxWatcher()).thenReturn(true);
+        Offer offer = mock(Offer.class);
+        when(offer.isFiatOffer()).thenReturn(isFiatOffer);
+        Trade trade = mock(Trade.class);
+        when(trade.getProcessModel()).thenReturn(processModel);
+        when(trade.getOffer()).thenReturn(offer);
+
+        new TestTask(mockTaskRunner(), trade).start();
+
+        verify(btcWalletService).addAddressConfidenceListener(any(AddressConfidenceListener.class));
+        verify(p2PService.getMailboxMessageService()).sendEncryptedMailboxMessage(any(), any(), any(), any());
+    }
+
+    // A hold can end while the node has no connection. The send then fails before it returns.
+    @Test
+    void theMessageIsSentAgainAfterASendWhichFailedAtOnce() {
+        UserThread.setTimerClass(ManualTimer.class);
+        MailboxMessageService mailboxMessageService = mock(MailboxMessageService.class);
+        doAnswer(invocation -> {
+            invocation.<SendMailboxMessageListener>getArgument(3).onFault("No connection");
+            return null;
+        }).when(mailboxMessageService).sendEncryptedMailboxMessage(any(), any(), any(), any());
+        P2PService p2PService = mock(P2PService.class);
+        when(p2PService.getMailboxMessageService()).thenReturn(mailboxMessageService);
+        ProcessModel processModel = mock(ProcessModel.class);
+        when(processModel.getP2PService()).thenReturn(p2PService);
+        when(processModel.getTradePeer()).thenReturn(mock(TradingPeer.class));
+        when(processModel.getDepositTxMessageStateProperty())
+                .thenReturn(new SimpleObjectProperty<>(MessageState.UNDEFINED));
+        Trade trade = mock(Trade.class);
+        when(trade.getProcessModel()).thenReturn(processModel);
+        when(trade.getOffer()).thenReturn(mock(Offer.class));
+
+        new TestTask(mockTaskRunner(), trade).start();
+        verify(mailboxMessageService, times(1)).sendEncryptedMailboxMessage(any(), any(), any(), any());
+
+        ManualTimer.firePendingTimers();
+        verify(mailboxMessageService, times(2)).sendEncryptedMailboxMessage(any(), any(), any(), any());
+        verify(trade, never()).setErrorMessage(any());
+    }
+
     @SuppressWarnings("unchecked")
     private static TaskRunner<Trade> mockTaskRunner() {
         return mock(TaskRunner.class);
     }
 
     private static final class TestTask extends SellerSendsDepositTxAndDelayedPayoutTxMessage {
+        private final DepositTxAndDelayedPayoutTxMessage message = mock(DepositTxAndDelayedPayoutTxMessage.class);
+
         private TestTask(TaskRunner<Trade> taskHandler, Trade trade) {
             super(taskHandler, trade);
+        }
+
+        @Override
+        protected TradeMailboxMessage getTradeMailboxMessage(String tradeId) {
+            return message;
+        }
+
+        private void start() {
+            run();
         }
 
         private void messageArrived() {

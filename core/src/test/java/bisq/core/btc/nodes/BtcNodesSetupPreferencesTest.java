@@ -40,6 +40,7 @@ import static bisq.core.btc.nodes.BtcNodes.BitcoinNodesOption.PUBLIC;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 public class BtcNodesSetupPreferencesTest {
@@ -87,6 +88,31 @@ public class BtcNodesSetupPreferencesTest {
         List<BtcNode> nodes = preferences.selectPreferredNodes(btcNodes);
 
         assertEquals(List.of(alice), nodes);
+    }
+
+    // The user has chosen custom nodes and named none
+    @Test
+    public void testSelectPreferredNodesAppliesBansWhenNoCustomNodeIsNamed() {
+        Preferences delegate = mock(Preferences.class);
+        when(delegate.getBitcoinNodesOptionOrdinal()).thenReturn(CUSTOM.ordinal());
+        when(delegate.getBitcoinNodes()).thenReturn("");
+
+        BtcNode alice = new BtcNode(null, "alice.onion", null, BtcNode.DEFAULT_PORT, "@alice");
+        BtcNode bob = new BtcNode(null, "bob.onion", null, BtcNode.DEFAULT_PORT, "@bob");
+        BtcNode dave = new BtcNode(null, "dave.onion", null, BtcNode.DEFAULT_PORT, "@dave");
+        BtcNodes btcNodes = mock(BtcNodes.class);
+        when(btcNodes.getProvidedBtcNodes()).thenReturn(List.of(alice, bob, dave));
+
+        Properties properties = new Properties();
+        properties.setProperty("bannedBtcNodes", "alice.onion:" + BtcNode.DEFAULT_PORT);
+
+        BtcNodesSetupPreferences preferences = new BtcNodesSetupPreferences(delegate,
+                Config.DEFAULT_NUM_CONNECTIONS_FOR_BTC_PUBLIC,
+                new Config("--bannedBtcNodes=bob.onion:" + BtcNode.DEFAULT_PORT),
+                DenyList.fromProperties(properties));
+
+        assertEquals(List.of(dave), preferences.selectPreferredNodes(btcNodes));
+        verify(delegate).setBitcoinNodesOptionOrdinal(PROVIDED.ordinal());
     }
 
     @Test

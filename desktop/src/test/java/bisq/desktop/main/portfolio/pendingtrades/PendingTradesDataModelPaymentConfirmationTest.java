@@ -65,6 +65,7 @@ class PendingTradesDataModelPaymentConfirmationTest {
             "The selected trade changed before the confirmation. Please select the trade again.";
 
     private final TradeManager tradeManager = mock(TradeManager.class);
+    private final NotificationCenter notificationCenter = mock(NotificationCenter.class);
     private final PendingTradesDataModel dataModel = new PendingTradesDataModel(tradeManager,
             mock(BtcWalletService.class),
             mock(PubKeyRing.class),
@@ -79,9 +80,19 @@ class PendingTradesDataModelPaymentConfirmationTest {
             mock(DaoFacade.class),
             mock(Navigation.class),
             mock(WalletPasswordWindow.class),
-            mock(NotificationCenter.class),
+            notificationCenter,
             mock(OfferUtil.class),
             mock(CoinFormatter.class));
+
+    @Test
+    void theNotificationCenterLearnsOfAPaymentPopupWhichAHoldHasClosed() {
+        BuyerAsTakerTrade trade = mock(BuyerAsTakerTrade.class);
+        when(trade.getId()).thenReturn("trade-id");
+
+        dataModel.onPaymentPopupHeld(trade);
+
+        verify(notificationCenter).onPaymentPopupHeld("trade-id");
+    }
 
     @Test
     void refusesToConfirmPaymentStartedForTradeWithError() {

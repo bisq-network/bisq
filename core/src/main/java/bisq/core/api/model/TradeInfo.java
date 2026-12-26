@@ -345,6 +345,7 @@ public class TradeInfo implements Payload {
                 .withClosingStatus(proto.getClosingStatus())
                 .withHasFailed(proto.getHasFailed())
                 .withErrorMessage(proto.getErrorMessage())
+                .withHold(proto.getHold())
                 .withAutoConfTxId(proto.getAutoConfTxId())
                 .withAutoConfTxKey(proto.getAutoConfTxKey())
                 .build();

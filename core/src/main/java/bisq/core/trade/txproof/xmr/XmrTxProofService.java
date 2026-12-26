@@ -189,6 +189,10 @@ public class XmrTxProofService implements AssetTxProofService {
                 servicesByTradeId.values().stream().map(XmrTxProofRequestsPerTrade::getTrade).forEach(trade ->
                         trade.setAssetTxProofResult(AssetTxProofResult.FEATURE_DISABLED
                                 .details(Res.get("portfolio.pending.autoConf.state.stopped"))));
+                tradesOnHold.stream()
+                        .filter(trade -> trade.getHold().isPresent())
+                        .forEach(trade -> trade.setAssetTxProofResult(AssetTxProofResult.FEATURE_DISABLED
+                                .details(Res.get("portfolio.pending.autoConf.state.stopped"))));
                 tradeManager.requestPersistence();
                 shutDown();
             }

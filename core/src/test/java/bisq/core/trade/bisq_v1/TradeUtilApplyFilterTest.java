@@ -45,7 +45,7 @@ public class TradeUtilApplyFilterTest {
     @Test
     void aBanOfThePeerTheOfferOrTheAccountStopsTheTrade() {
         PaymentAccountPayload account = mock(PaymentAccountPayload.class);
-        assertEquals(List.of(), apply(account));
+        assertEquals(List.of("complete"), apply(account));
 
         when(filterPolicyService.isNodeAddressBanned(PEER)).thenReturn(true);
         assertEquals(List.of("banned"), apply(account));
@@ -78,7 +78,7 @@ public class TradeUtilApplyFilterTest {
     void aBisqV1TradeContinuesWhileBsqSwapsAreStopped() {
         when(filterPolicyService.isBsqSwapDisabled()).thenReturn(true);
 
-        assertEquals(List.of(), apply(null));
+        assertEquals(List.of("complete"), apply(null));
     }
 
     private List<String> apply(PaymentAccountPayload account) {
@@ -86,8 +86,8 @@ public class TradeUtilApplyFilterTest {
         when(trade.getId()).thenReturn("trade-id");
         when(trade.getOffer()).thenReturn(offer);
         List<String> results = new ArrayList<>();
-        TradeUtil.applyFilter(trade, filterPolicyService, PEER, account, () -> {
-        }, errorMessage -> results.add("banned"));
+        TradeUtil.applyFilter(trade, filterPolicyService, PEER, account, () -> results.add("complete"),
+                errorMessage -> results.add("banned"));
         assertTrue(results.size() <= 1);
         return results;
     }

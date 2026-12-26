@@ -57,6 +57,7 @@ class GrpcErrorMessageHandlerTest {
     @ValueSource(strings = {
             "takeOffer.failed.tradeTxFeeTooHigh",
             "takeOffer.failed.tradeTxFeeTooLow",
+            "takeOffer.failed.disputeAgentNotAccepted",
             "offerbook.warning.offerWasAlreadyUsedInTrade"
     })
     void aRefusalOfTheTradeManagerIsNoAvailabilityResult(String key) {

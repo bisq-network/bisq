@@ -29,13 +29,15 @@ continues. What stops new trades is defined in
      the timeout they do not continue, and the trade fails without a deposit. The taker fee is then
      lost.
    - The seller of a fiat trade does not publish the deposit transaction. The trade shows the reason
-     as its error, so the user can move it to the failed trades. The error goes when the hold ends.
-     It does not replace another error of the trade.
+     as its error, so the user can move it to the failed trades. The error goes when the hold ends,
+     also if the language or the version of the application has changed meanwhile. It does not replace
+     another error of the trade.
    - The buyer cannot report the payment, also not again. The node does not repeat a report which
      the seller has not confirmed.
    - The seller does not repeat the message with the deposit transaction and its payment account, if
-     the buyer has not confirmed it. An altcoin trade then fails, as the deposit is not published
-     without that message.
+     the buyer has not confirmed it. An altcoin trade then fails, as the seller does not publish the
+     deposit without that confirmation. The buyer can still get the message from its mailbox and
+     publish the deposit, so the node of the seller goes on to watch it.
    - The seller cannot confirm the payment, so the payout is not published.
    - The auto-confirmation of a payment in XMR does not confirm it.
    - The steps which the node repeats after a restart wait: the publication of the deposit
@@ -47,7 +49,14 @@ continues. What stops new trades is defined in
    transaction with the payment account of the seller, the payment account of the buyer, the report
    of the payment and the payout. It answers these messages as usual, and the buyer sends the seller
    its payment account. The node goes on to watch the deposit transaction and the payout
-   transaction.
+   transaction. The node of the seller watches the deposit from the moment at which it sends it to
+   the buyer, also after the trade has failed, after a restart, and for a trade which the user has
+   moved to the failed trades. Until the deposit is in a block, it counts as published only with the
+   signatures which the seller has sent. Once the deposit is published, the node moves such a trade
+   back to the open trades, unless the wallet already knows its payout when the node starts. A trade
+   which the user has moved after the publication of its deposit stays there. The node of the buyer
+   moves no trade back, so the application tells a buyer who has signed for the deposit that the
+   other trader can still publish it.
 6. A dispute goes on during a hold: opening it, rejecting the result of a mediation, and the
    arbitration. The mediated payout waits if a ban of the peer, its payment account or the offer
    concerns the trade, or if a newer version is required:
@@ -60,8 +69,13 @@ continues. What stops new trades is defined in
      currency or payment method does not hold it either.
    - A payout which the peer publishes is processed, by rule 5.
 7. The trade shows the reason of the hold, and asks a buyer who has not reported the payment not to
-   send it. The API refuses to confirm a payment with this reason and names the hold in the data of
-   the trade.
+   send it. Before the deposit is published, the desktop application has no step of the trade to
+   show. The user then sees the hold in the details of the trade, and a seller whose deposit waits
+   sees the reason as the error of the trade. During the hold, neither the application nor a paired
+   phone notifies the buyer that the payment is due. If the deposit has confirmed meanwhile, or the
+   hold has closed an open notification or popup of the application, the buyer is notified once the
+   hold has ended, unless a dispute has been opened: the payout can then go another way. The API
+   refuses to confirm a payment with this reason and names the hold in the data of the trade.
 
 ### How a trade continues
 
@@ -82,7 +96,8 @@ continues. What stops new trades is defined in
 
 11. A ban fails the trade instead of putting it on hold at the steps before the taker fee is
     published, and when the buyer gets the payment account of the seller. In the second case the
-    buyer does not send its own payment account.
+    buyer does not send its own payment account, and does not add the deposit transaction to its
+    wallet, which would publish it at the next start.
 
 ### BSQ swaps
 
@@ -104,11 +119,16 @@ continues. What stops new trades is defined in
 - Rule 1: a security problem can also concern the later steps of a trade, and the payout is the step
   which cannot be undone.
 - Rule 3, take offer process: the peer waits for the answer only until its own timeout.
-- Rule 3, deposit: the buyer has got the complete deposit transaction before the seller publishes it
-  and can publish it on its own. The seller of a fiat trade waits for the payment account of the
-  buyer anyway, so holding the deposit back usually keeps the bitcoin of both traders free. The
-  seller of an altcoin trade publishes it right after sending it, without a step in between which
-  could wait.
+- Rule 3, deposit: the seller of a fiat trade waits for the payment account of the buyer anyway, so
+  it can also wait for the end of a hold. This keeps the bitcoin of both traders free only until the
+  buyer publishes the deposit, see rule 5. The seller of an altcoin trade publishes it right after
+  sending it, without a step in between which could wait.
+- Rule 5, deposit: the buyer has got the complete transaction before the seller publishes it. It can
+  publish it at any time, and its wallet does so at the next start. The bitcoin of the seller is
+  locked then, and the messages of the peer and a dispute need the trade among the open trades.
+- Rule 5, signatures: the ID of a transaction does not cover them, and an unconfirmed transaction is
+  only what a peer relayed, see [`payout-seen-in-network.md`](payout-seen-in-network.md). If the seller
+  took one which can never be mined for the deposit, it would not publish its own.
 - Rule 5: a message which has arrived is not sent again. If the node ignored it, the trade could not
   continue after the hold. The account of the buyer is sent as well, because the seller has all
   signatures of the buyer at that step.
@@ -121,7 +141,8 @@ continues. What stops new trades is defined in
   neither the currency nor the payment method, so the end of their support must not lock the bitcoin.
 - Rule 9: the end of a pause can be the acceptance of the stop of the auto-confirmation.
 - Rule 11: the buyer must not give its account data to a banned trader. The seller of a fiat trade
-  does not publish the deposit without them.
+  does not publish the deposit without them, so the bitcoin of both traders stay free if the buyer
+  does not publish it either. The seller of an altcoin trade can have published it already.
 - Rule 12: a swap times out after 40 seconds and locks no funds before its transaction is published, so
   failing it costs nothing, and the user can start another one. A hold would mostly end by the
   timeout, without a reason for the user.

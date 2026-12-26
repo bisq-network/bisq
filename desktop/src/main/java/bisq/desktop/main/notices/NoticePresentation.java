@@ -185,7 +185,7 @@ public class NoticePresentation {
     @VisibleForTesting
     void answer(PendingNotice notice, boolean accepted) {
         shownNotice = null;
-        noticeDecisionService.answer(notice.entries(), accepted);
+        noticeDecisionService.answer(notice, accepted);
     }
 
     @VisibleForTesting

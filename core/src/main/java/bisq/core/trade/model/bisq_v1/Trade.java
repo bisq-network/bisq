@@ -70,8 +70,10 @@ import javafx.collections.ObservableList;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Date;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.stream.Collectors;
 
@@ -375,6 +377,9 @@ public abstract class Trade extends TradeModel {
     @Getter
     private final ObservableList<ChatMessage> chatMessages = FXCollections.observableArrayList();
     private final List<TradeHoldPeriod> holdPeriods = new ArrayList<>();
+    // Whether the error is the reason of a hold. Its text cannot tell, as it changes with the language and the version.
+    @Getter
+    private boolean isHoldError;
 
     // Transient
     // Immutable
@@ -395,6 +400,8 @@ public abstract class Trade extends TradeModel {
     @Getter
     transient private boolean isInitialized;
     transient private boolean hasHeldStep;
+    @Nullable
+    transient private Set<NodeAddress> heldPeerNodeAddresses;
 
     // Added in v1.2.0
     @Nullable
@@ -544,6 +551,7 @@ public abstract class Trade extends TradeModel {
                 .addAllHoldPeriods(holdPeriods.stream()
                         .map(TradeHoldPeriod::toProtoMessage)
                         .collect(Collectors.toList()))
+                .setIsHoldError(isHoldError)
                 .addAllChatMessage(chatMessages.stream()
                         .map(msg -> msg.toProtoNetworkEnvelope().getChatMessage())
                         .collect(Collectors.toList()))
@@ -594,7 +602,7 @@ public abstract class Trade extends TradeModel {
         trade.setMediatorNodeAddress(proto.hasMediatorNodeAddress() ? NodeAddress.fromProto(proto.getMediatorNodeAddress()) : null);
         trade.setRefundAgentNodeAddress(proto.hasRefundAgentNodeAddress() ? NodeAddress.fromProto(proto.getRefundAgentNodeAddress()) : null);
         trade.setTakerPaymentAccountId(ProtoUtil.stringOrNullFromProto(proto.getTakerPaymentAccountId()));
-        trade.setErrorMessage(ProtoUtil.stringOrNullFromProto(proto.getErrorMessage()));
+        trade.setErrorMessage(ProtoUtil.stringOrNullFromProto(proto.getErrorMessage()), proto.getIsHoldError());
         trade.setMediatorPubKeyRing(proto.hasMediatorPubKeyRing() ? PubKeyRing.fromProto(proto.getMediatorPubKeyRing()) : null);
         trade.setRefundAgentPubKeyRing(proto.hasRefundAgentPubKeyRing() ? PubKeyRing.fromProto(proto.getRefundAgentPubKeyRing()) : null);
         trade.setCounterCurrencyTxId(proto.getCounterCurrencyTxId().isEmpty() ? null : proto.getCounterCurrencyTxId());
@@ -841,7 +849,7 @@ public abstract class Trade extends TradeModel {
      * @return why the node takes no own step of this trade, or empty if it takes them
      */
     public Optional<TradeHold> getHold() {
-        // A closed or failed trade is not initialized
+        // The node does not initialize a trade which it does not follow, such as a closed one
         return getProcessModel().getProvider() == null ?
                 Optional.empty() :
                 TradeHold.find(this, getProcessModel().getFilterPolicyService());
@@ -895,6 +903,10 @@ public abstract class Trade extends TradeModel {
                 Optional.of(holdPeriods.get(holdPeriods.size() - 1)).filter(TradeHoldPeriod::isOngoing);
     }
 
+    public Set<NodeAddress> getHeldPeerNodeAddresses() {
+        return heldPeerNodeAddresses == null ? Set.of() : Collections.unmodifiableSet(heldPeerNodeAddresses);
+    }
+
     /**
      * To be called before a step which {@link #consumeEndOfHold()} lets run again.
      *
@@ -908,7 +920,15 @@ public abstract class Trade extends TradeModel {
 
     public boolean holdStep(@Nullable NodeAddress peer) {
         boolean isOnHold = getHold(peer).isPresent();
-        hasHeldStep |= isOnHold;
+        if (isOnHold) {
+            hasHeldStep = true;
+            if (peer != null) {
+                if (heldPeerNodeAddresses == null) {
+                    heldPeerNodeAddresses = new LinkedHashSet<>();
+                }
+                heldPeerNodeAddresses.add(peer);
+            }
+        }
         return isOnHold;
     }
 
@@ -920,6 +940,7 @@ public abstract class Trade extends TradeModel {
             return false;
         }
         hasHeldStep = false;
+        heldPeerNodeAddresses = null;
         return true;
     }
 
@@ -964,6 +985,23 @@ public abstract class Trade extends TradeModel {
     public void setMediationResultState(MediationResultState mediationResultState) {
         this.mediationResultState = mediationResultState;
         mediationResultStateProperty.set(mediationResultState);
+    }
+
+    @Override
+    public void setErrorMessage(String errorMessage) {
+        setErrorMessage(errorMessage, false);
+    }
+
+    /**
+     * @param description the reason of the hold, or null if the hold has ended
+     */
+    public void setHoldError(@Nullable String description) {
+        setErrorMessage(description, description != null);
+    }
+
+    private void setErrorMessage(@Nullable String errorMessage, boolean isHoldError) {
+        this.isHoldError = isHoldError;
+        super.setErrorMessage(errorMessage);
     }
 
     public void setRefundResultState(RefundResultState refundResultState) {
@@ -1102,6 +1140,19 @@ public abstract class Trade extends TradeModel {
 
     public boolean isPayoutPublished() {
         return getTradePhase().ordinal() >= Phase.PAYOUT_PUBLISHED.ordinal() || isWithdrawn();
+    }
+
+    /**
+     * @return whether the application can ask the buyer to send the payment. After a dispute has been opened, the
+     * payout can go another way, and the buyer must not lose a payment for it.
+     */
+    public boolean isPaymentDue() {
+        return isDepositConfirmed() &&
+                !isFiatSent() &&
+                getProcessModel().isSellerPaymentAccountScreened() &&
+                !hasFailed() &&
+                getDisputeState().isNotDisputed() &&
+                getHold().isEmpty();
     }
 
     // Trades loaded from disk can contain details received before the buyer checked the payload type.

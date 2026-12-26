@@ -6,6 +6,11 @@ import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.UncheckedIOException;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.nio.file.attribute.PosixFileAttributes;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -94,33 +99,95 @@ public class ConfigFileEditor {
         write(lines, newLines);
     }
 
-    // The file is emptied before it is written again, so it is left alone if nothing changes
+    // A failed write must not lose the options of the file, so a complete temporary file replaces it. A file which
+    // cannot be replaced, such as a mounted one or one in a directory of another user, is overwritten instead.
     private void write(List<String> lines, List<String> newLines) {
         if (newLines.equals(lines))
             return;
 
-        PrintWriter writer;
         try {
-            writer = newWriter();
-        } catch (FileNotFoundException ex) {
+            // The file to which a symbolic link points
+            Path target = file.toPath().toRealPath();
+            Path directory = target.getParent();
+            // The write to a read-only file fails. The user does not want it to be changed.
+            if (!Files.isWritable(target) || !Files.isWritable(directory)) {
+                overwrite(target, lines, newLines);
+                return;
+            }
+
+            Path tempFile = Files.createTempFile(directory, target.getFileName() + ".", ".tmp");
+            try {
+                writeLines(tempFile, newLines);
+                try {
+                    copyPermissions(target, tempFile);
+                    move(tempFile, target);
+                } catch (IOException ex) {
+                    log.warn("Config file '{}' cannot be replaced. It is overwritten. {}", target, ex.toString());
+                    overwrite(target, lines, newLines);
+                }
+            } finally {
+                deleteTempFile(tempFile);
+            }
+        } catch (IOException ex) {
             throw new UncheckedIOException(ex);
         }
+    }
+
+    private void overwrite(Path target, List<String> lines, List<String> newLines) throws IOException {
+        try {
+            writeLines(target, newLines);
+        } catch (IOException ex) {
+            // The failed write can have emptied the file
+            writeLines(target, lines);
+            throw ex;
+        }
+    }
+
+    private void writeLines(Path path, List<String> lines) throws IOException {
+        PrintWriter writer = newWriter(path.toFile());
         try (writer) {
-            newLines.forEach(writer::println);
+            lines.forEach(writer::println);
         }
         // After the close, as a file system can report a failed write only then
         checkWritten(writer);
     }
 
+    // Only the user can read a temporary file, but the config file can be shared, for example with a group
     @VisibleForTesting
-    PrintWriter newWriter() throws FileNotFoundException {
-        return new PrintWriter(file);
+    void copyPermissions(Path source, Path target) throws IOException {
+        if (!source.getFileSystem().supportedFileAttributeViews().contains("posix")) {
+            return;
+        }
+        PosixFileAttributes attributes = Files.readAttributes(source, PosixFileAttributes.class);
+        PosixFileAttributes newAttributes = Files.readAttributes(target, PosixFileAttributes.class);
+        if (!attributes.owner().equals(newAttributes.owner()) || !attributes.group().equals(newAttributes.group())) {
+            throw new IOException("A new file would belong to another user or group");
+        }
+        Files.setPosixFilePermissions(target, attributes.permissions());
+    }
+
+    private static void deleteTempFile(Path tempFile) {
+        try {
+            Files.deleteIfExists(tempFile);
+        } catch (IOException ex) {
+            log.warn("Could not remove temporary config file '{}'", tempFile, ex);
+        }
+    }
+
+    @VisibleForTesting
+    PrintWriter newWriter(File target) throws FileNotFoundException {
+        return new PrintWriter(target);
+    }
+
+    @VisibleForTesting
+    void move(Path source, Path target) throws IOException {
+        Files.move(source, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
     }
 
     // A PrintWriter does not throw if a write fails, for example on a full disk
-    private void checkWritten(PrintWriter writer) {
+    private void checkWritten(PrintWriter writer) throws IOException {
         if (writer.checkError()) {
-            throw new UncheckedIOException(new IOException("Config file " + file + " could not be written"));
+            throw new IOException("Config file " + file + " could not be written");
         }
     }
 

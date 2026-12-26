@@ -21,13 +21,10 @@ import bisq.core.filter.FilterPolicyService;
 import bisq.core.locale.Res;
 import bisq.core.offer.TradeKind;
 import bisq.core.trade.model.bisq_v1.BuyerTrade;
-import bisq.core.trade.model.bisq_v1.Contract;
 import bisq.core.trade.model.bisq_v1.Trade;
-import bisq.core.trade.protocol.bisq_v1.model.ProcessModel;
 
 import bisq.network.p2p.NodeAddress;
 
-import java.util.Arrays;
 import java.util.Optional;
 
 import javax.annotation.Nullable;
@@ -88,17 +85,10 @@ public enum TradeHold {
     private static boolean isPeerOrOfferBanned(Trade trade,
                                                FilterPolicyService filterPolicyService,
                                                @Nullable NodeAddress peer) {
-        ProcessModel processModel = trade.getProcessModel();
-        // The peer can change its address during the trade, so each address which the node knows counts
-        Contract contract = trade.getContract();
-        return (peer != null && filterPolicyService.isNodeAddressBanned(peer)) ||
-                contract != null && filterPolicyService.isNodeAddressBanned(
-                        contract.getPeersNodeAddress(processModel.getPubKeyRing())) ||
-                filterPolicyService.isNodeAddressBanned(trade.getTradingPeerNodeAddress()) ||
-                TradeUtil.findBanOfPeerOrOffer(trade.getId(),
-                        filterPolicyService,
-                        processModel.getTempTradingPeerNodeAddress(),
-                        processModel.getTradePeer().getPaymentAccountPayload()).isPresent();
+        return TradeUtil.findBanOfPeerOrOffer(trade,
+                filterPolicyService,
+                peer,
+                trade.getProcessModel().getTradePeer().getPaymentAccountPayload()).isPresent();
     }
 
     /**
@@ -107,7 +97,7 @@ public enum TradeHold {
      * end of the hold does not solve it.
      */
     public static void showAsError(Trade trade) {
-        if (trade.getErrorMessage() == null || isHoldError(trade)) {
+        if (trade.getErrorMessage() == null || trade.isHoldError()) {
             trade.getHold().ifPresent(hold -> setError(trade, hold.getDescription(trade)));
         }
     }
@@ -116,17 +106,13 @@ public enum TradeHold {
      * The hold which the error shows can have ended, or another reason holds the trade now. Another error stays.
      */
     public static void updateError(Trade trade) {
-        if (isHoldError(trade)) {
+        if (trade.isHoldError()) {
             setError(trade, trade.getHold().map(hold -> hold.getDescription(trade)).orElse(null));
         }
     }
 
-    private static boolean isHoldError(Trade trade) {
-        return Arrays.stream(values()).anyMatch(hold -> hold.getDescription(trade).equals(trade.getErrorMessage()));
-    }
-
     private static void setError(Trade trade, @Nullable String error) {
-        trade.setErrorMessage(error);
+        trade.setHoldError(error);
         trade.getProcessModel().getTradeManager().requestPersistence();
     }
 

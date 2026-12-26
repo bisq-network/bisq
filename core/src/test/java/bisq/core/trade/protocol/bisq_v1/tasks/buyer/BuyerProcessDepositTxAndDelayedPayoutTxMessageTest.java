@@ -17,19 +17,24 @@
 
 package bisq.core.trade.protocol.bisq_v1.tasks.buyer;
 
+import bisq.core.btc.model.AddressEntry;
 import bisq.core.btc.wallet.BtcWalletService;
 import bisq.core.btc.wallet.WalletService;
+import bisq.core.filter.FilterPolicyService;
+import bisq.core.locale.Res;
 import bisq.core.offer.Offer;
 import bisq.core.payment.payload.CustomPaymentMethodAccountPayload;
 import bisq.core.payment.payload.PaymentAccountPayload;
 import bisq.core.payment.payload.PaymentMethod;
 import bisq.core.trade.TradeManager;
+import bisq.core.trade.model.TradeModel;
 import bisq.core.trade.model.bisq_v1.BuyerAsMakerTrade;
 import bisq.core.trade.model.bisq_v1.Contract;
 import bisq.core.trade.model.bisq_v1.Trade;
 import bisq.core.trade.protocol.bisq_v1.messages.DepositTxAndDelayedPayoutTxMessage;
 import bisq.core.trade.protocol.bisq_v1.model.ProcessModel;
 import bisq.core.trade.protocol.bisq_v1.model.TradingPeer;
+import bisq.core.trade.protocol.bisq_v1.tasks.ApplyFilter;
 import bisq.core.trade.protocol.bisq_v1.tasks.SepaInstantTakerContractFixture;
 
 import bisq.network.p2p.NodeAddress;
@@ -82,12 +87,34 @@ class BuyerProcessDepositTxAndDelayedPayoutTxMessageTest {
             walletService.when(() -> WalletService.maybeAddSelfTxToWallet(any(Transaction.class), same(wallet)))
                     .thenReturn(depositTx);
 
-            new BuyerProcessDepositTxAndDelayedPayoutTxMessage(taskRunner(), trade).run();
+            runTasks(trade);
 
             walletService.verify(() -> WalletService.maybeAddSelfTxToWallet(any(Transaction.class), same(wallet)));
             verify(trade).applyDepositTx(depositTx);
             verify(trade).applyDelayedPayoutTxBytes(delayedPayoutTx.bitcoinSerialize());
         }
+    }
+
+    // The wallet can see the deposit tx before the message arrives
+    @Test
+    void runKeepsTheStateOfADepositTxWhichWasSeenInTheNetwork() {
+        Transaction depositTx = depositTx(0);
+        Transaction delayedPayoutTx = delayedPayoutTx(depositTx, 144);
+        Wallet wallet = mock(Wallet.class);
+        Trade trade = trade(depositTx, delayedPayoutTx.bitcoinSerialize(), wallet);
+        when(trade.getTradeState()).thenReturn(Trade.State.BUYER_SAW_DEPOSIT_TX_IN_NETWORK);
+
+        try (MockedStatic<WalletService> walletService = mockStatic(WalletService.class)) {
+            walletService.when(() -> WalletService.maybeAddSelfTxToWallet(any(Transaction.class), same(wallet)))
+                    .thenReturn(depositTx);
+
+            runTasks(trade);
+        }
+
+        verify(trade).applyDepositTx(depositTx);
+        verify(trade, never()).setState(any());
+        verify(trade.getProcessModel().getBtcWalletService()).swapTradeEntryToAvailableEntry("trade-id",
+                AddressEntry.Context.RESERVED_FOR_TRADE);
     }
 
     @Test
@@ -101,7 +128,7 @@ class BuyerProcessDepositTxAndDelayedPayoutTxMessageTest {
             walletService.when(() -> WalletService.maybeAddSelfTxToWallet(any(Transaction.class), same(wallet)))
                     .thenReturn(preparedDepositTx);
 
-            new BuyerProcessDepositTxAndDelayedPayoutTxMessage(taskRunner(), trade).run();
+            runTasks(trade);
 
             walletService.verify(() -> WalletService.maybeAddSelfTxToWallet(any(Transaction.class), same(wallet)));
             verify(trade).applyDepositTx(preparedDepositTx);
@@ -121,7 +148,7 @@ class BuyerProcessDepositTxAndDelayedPayoutTxMessageTest {
                 wallet);
 
         try (MockedStatic<WalletService> walletService = mockStatic(WalletService.class)) {
-            new BuyerProcessDepositTxAndDelayedPayoutTxMessage(taskRunner(), trade).run();
+            runTasks(trade);
 
             walletService.verifyNoInteractions();
             verify(trade, never()).applyDepositTx(any(Transaction.class));
@@ -146,7 +173,7 @@ class BuyerProcessDepositTxAndDelayedPayoutTxMessageTest {
                 wallet);
 
         try (MockedStatic<WalletService> walletService = mockStatic(WalletService.class)) {
-            new BuyerProcessDepositTxAndDelayedPayoutTxMessage(taskRunner(), trade).run();
+            runTasks(trade);
 
             walletService.verifyNoInteractions();
             verify(trade, never()).applyDepositTx(any(Transaction.class));
@@ -170,7 +197,7 @@ class BuyerProcessDepositTxAndDelayedPayoutTxMessageTest {
                 wallet);
 
         try (MockedStatic<WalletService> walletService = mockStatic(WalletService.class)) {
-            new BuyerProcessDepositTxAndDelayedPayoutTxMessage(taskRunner(), trade).run();
+            runTasks(trade);
 
             walletService.verifyNoInteractions();
             verify(trade, never()).applyDepositTx(any(Transaction.class));
@@ -191,7 +218,7 @@ class BuyerProcessDepositTxAndDelayedPayoutTxMessageTest {
             walletService.when(() -> WalletService.maybeAddSelfTxToWallet(any(Transaction.class), same(wallet)))
                     .thenReturn(depositTx);
 
-            new BuyerProcessDepositTxAndDelayedPayoutTxMessage(taskRunner(), trade).run();
+            runTasks(trade);
 
             walletService.verifyNoInteractions();
             verify(trade, never()).applyDepositTx(any(Transaction.class));
@@ -220,7 +247,7 @@ class BuyerProcessDepositTxAndDelayedPayoutTxMessageTest {
         when(trade.getOffer()).thenReturn(offer);
 
         try (MockedStatic<WalletService> walletService = mockStatic(WalletService.class)) {
-            new BuyerProcessDepositTxAndDelayedPayoutTxMessage(taskRunner(), trade).run();
+            runTasks(trade);
 
             walletService.verifyNoInteractions();
             verify(trade, never()).applyDepositTx(any(Transaction.class));
@@ -235,11 +262,54 @@ class BuyerProcessDepositTxAndDelayedPayoutTxMessageTest {
     @Test
     void runTakesSellerAccountOfTheCustomPaymentMethodOfTheOffer() {
         Transaction depositTx = depositTx(0);
-        Transaction delayedPayoutTx = delayedPayoutTx(depositTx, 144);
         Wallet wallet = mock(Wallet.class);
+        CustomPaymentMethodAccountPayload sellerPaymentAccountPayload = customPayload("m pesa");
+        Trade trade = tradeWithCustomSellerAccount(depositTx, wallet, sellerPaymentAccountPayload);
+
+        try (MockedStatic<WalletService> walletService = mockStatic(WalletService.class)) {
+            walletService.when(() -> WalletService.maybeAddSelfTxToWallet(any(Transaction.class), same(wallet)))
+                    .thenReturn(depositTx);
+
+            runTasks(trade);
+
+            verify(trade, never()).setErrorMessage(any());
+            assertSame(sellerPaymentAccountPayload, trade.getProcessModel().getTradePeer().getPaymentAccountPayload());
+            verify(trade).setContractAsJson(any());
+            verify(trade).setContractHash(any());
+        }
+    }
+
+    // The wallet publishes the deposit tx at its next start, which locks the bitcoin of the buyer with a banned seller
+    @Test
+    void runDoesNotBringTheDepositTxOfABannedSellerIntoTheWallet() {
+        Res.setup();
+        Wallet wallet = mock(Wallet.class);
+        CustomPaymentMethodAccountPayload sellerPaymentAccountPayload = customPayload("m pesa");
+        Trade trade = tradeWithCustomSellerAccount(depositTx(0), wallet, sellerPaymentAccountPayload);
+        ProcessModel processModel = trade.getProcessModel();
+        when(processModel.getFilterPolicyService().arePeersPaymentAccountDataBanned(sellerPaymentAccountPayload))
+                .thenReturn(true);
+
+        try (MockedStatic<WalletService> walletService = mockStatic(WalletService.class)) {
+            runTasks(trade);
+
+            walletService.verifyNoInteractions();
+        }
+
+        verify(trade).setErrorMessage(contains("Other trader is banned by their trading account data"));
+        verify(trade, never()).applyDepositTx(any(Transaction.class));
+        verify(trade, never()).setState(any());
+        // With the account, the trade is on hold if the seller publishes the deposit tx
+        assertSame(sellerPaymentAccountPayload, processModel.getTradePeer().getPaymentAccountPayload());
+    }
+
+    private static Trade tradeWithCustomSellerAccount(Transaction depositTx,
+                                                      Wallet wallet,
+                                                      CustomPaymentMethodAccountPayload sellerPaymentAccountPayload) {
+        Transaction delayedPayoutTx = delayedPayoutTx(depositTx, 144);
         Trade trade = trade(depositTx, delayedPayoutTx.bitcoinSerialize(), wallet);
         ProcessModel processModel = trade.getProcessModel();
-        CustomPaymentMethodAccountPayload sellerPaymentAccountPayload = customPayload("m pesa");
+        when(processModel.getTradePeer()).thenReturn(new TradingPeer());
         when(processModel.getTradeMessage()).thenReturn(new DepositTxAndDelayedPayoutTxMessage("uid",
                 "trade-id",
                 NODE_ADDRESS,
@@ -259,18 +329,7 @@ class BuyerProcessDepositTxAndDelayedPayoutTxMessageTest {
         KeyRing keyRing = mock(KeyRing.class);
         when(keyRing.getSignatureKeyPair()).thenReturn(Sig.generateKeyPair());
         when(processModel.getKeyRing()).thenReturn(keyRing);
-
-        try (MockedStatic<WalletService> walletService = mockStatic(WalletService.class)) {
-            walletService.when(() -> WalletService.maybeAddSelfTxToWallet(any(Transaction.class), same(wallet)))
-                    .thenReturn(depositTx);
-
-            new BuyerProcessDepositTxAndDelayedPayoutTxMessage(taskRunner(), trade).run();
-
-            verify(trade, never()).setErrorMessage(any());
-            verify(processModel.getTradePeer()).setPaymentAccountPayload(sellerPaymentAccountPayload);
-            verify(trade).setContractAsJson(any());
-            verify(trade).setContractHash(any());
-        }
+        return trade;
     }
 
     private static Offer offer(String paymentMethodId) {
@@ -313,7 +372,7 @@ class BuyerProcessDepositTxAndDelayedPayoutTxMessageTest {
             walletService.when(() -> WalletService.maybeAddSelfTxToWallet(any(Transaction.class), same(wallet)))
                     .thenReturn(preparedDepositTx);
 
-            new BuyerProcessDepositTxAndDelayedPayoutTxMessage(taskRunner(), trade).run();
+            runTasks(trade);
         }
 
         verify(trade, never()).setErrorMessage(any());
@@ -325,8 +384,7 @@ class BuyerProcessDepositTxAndDelayedPayoutTxMessageTest {
     }
 
     // The seller has committed the hash of the revealed account in the contract, but has agreed there to another
-    // payment method than the one of that account. The check comes after the deposit tx was applied, as the check
-    // of the hash does, so the buyer keeps the deposit tx but does not take the account for the payment.
+    // payment method than the one of that account.
     @ParameterizedTest
     @CsvSource({
             "REVOLUT, SEPA, peersPaymentMethodId mismatch",
@@ -359,13 +417,12 @@ class BuyerProcessDepositTxAndDelayedPayoutTxMessageTest {
         when(contract.getPeersPaymentMethodId(processModel.getPubKeyRing())).thenReturn(expectedId);
 
         try (MockedStatic<WalletService> walletService = mockStatic(WalletService.class)) {
-            walletService.when(() -> WalletService.maybeAddSelfTxToWallet(any(Transaction.class), same(wallet)))
-                    .thenReturn(depositTx);
+            runTasks(trade);
 
-            new BuyerProcessDepositTxAndDelayedPayoutTxMessage(taskRunner(), trade).run();
+            walletService.verifyNoInteractions();
         }
 
-        verify(trade).applyDepositTx(depositTx);
+        verify(trade, never()).applyDepositTx(any(Transaction.class));
         verify(processModel.getTradePeer(), never()).setPaymentAccountPayload(any());
         verify(contract, never()).setPaymentAccountPayloads(any(), any(), any());
         verify(trade, never()).setContractAsJson(any());
@@ -414,9 +471,19 @@ class BuyerProcessDepositTxAndDelayedPayoutTxMessageTest {
         return trade;
     }
 
-    @SuppressWarnings("unchecked")
-    private static TaskRunner<Trade> taskRunner() {
-        return mock(TaskRunner.class);
+    // The tasks in the order of the BuyerProtocol, up to the one which adds the deposit tx to the wallet
+    private static void runTasks(Trade trade) {
+        @SuppressWarnings("unchecked")
+        TaskRunner<TradeModel> taskRunner = new TaskRunner<>(trade,
+                (Class<TradeModel>) (Class<?>) Trade.class,
+                () -> {
+                },
+                errorMessage -> {
+                });
+        taskRunner.addTasks(BuyerProcessDepositTxAndDelayedPayoutTxMessage.class,
+                ApplyFilter.class,
+                BuyerAddsDepositTxToWallet.class);
+        taskRunner.run();
     }
 
     private static Trade trade(Transaction depositTx,
@@ -461,6 +528,7 @@ class BuyerProcessDepositTxAndDelayedPayoutTxMessageTest {
         when(processModel.getDepositTx()).thenReturn(myDepositTx);
         when(processModel.getPreparedDepositTx()).thenReturn(preparedDepositTx);
         when(processModel.getTradeManager()).thenReturn(tradeManager);
+        when(processModel.getFilterPolicyService()).thenReturn(mock(FilterPolicyService.class));
         when(processModel.getTempTradingPeerNodeAddress()).thenReturn(NODE_ADDRESS);
         when(btcWalletService.getParams()).thenReturn(PARAMS);
         when(btcWalletService.getWallet()).thenReturn(wallet);

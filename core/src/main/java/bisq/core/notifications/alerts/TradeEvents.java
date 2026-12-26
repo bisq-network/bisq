@@ -17,6 +17,7 @@
 
 package bisq.core.notifications.alerts;
 
+import bisq.core.filter.FilterPolicyService;
 import bisq.core.locale.Res;
 import bisq.core.notifications.MobileMessage;
 import bisq.core.notifications.MobileMessageType;
@@ -33,8 +34,11 @@ import javax.inject.Singleton;
 import javafx.collections.ListChangeListener;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -44,27 +48,37 @@ public class TradeEvents {
     private final PubKeyRing pubKeyRing;
     private final TradeManager tradeManager;
     private final MobileNotificationService mobileNotificationService;
+    private final FilterPolicyService filterPolicyService;
+    // Not by the ID, as an earlier attempt to take the same offer has the same one
+    private final Map<Trade, Runnable> heldAlertByTrade = new HashMap<>();
 
     @Inject
-    public TradeEvents(TradeManager tradeManager, KeyRing keyRing, MobileNotificationService mobileNotificationService) {
+    public TradeEvents(TradeManager tradeManager,
+                       KeyRing keyRing,
+                       MobileNotificationService mobileNotificationService,
+                       FilterPolicyService filterPolicyService) {
         this.tradeManager = tradeManager;
         this.mobileNotificationService = mobileNotificationService;
+        this.filterPolicyService = filterPolicyService;
         this.pubKeyRing = keyRing.getPubKeyRing();
     }
 
     public void onAllServicesInitialized() {
         tradeManager.getObservableList().addListener((ListChangeListener<Trade>) c -> {
             c.next();
+            c.getRemoved().forEach(heldAlertByTrade::remove);
             if (c.wasAdded()) {
                 c.getAddedSubList().forEach(this::setTradePhaseListener);
             }
         });
         tradeManager.getObservableList().forEach(this::setTradePhaseListener);
+        filterPolicyService.addListener(this::sendHeldAlerts);
     }
 
     private void setTradePhaseListener(Trade trade) {
         log.info("We got a new trade. id={}", trade.getId());
         if (!trade.isPayoutPublished()) {
+            AtomicBoolean buyerDepositConfirmedAlertSent = new AtomicBoolean();
             trade.statePhaseProperty().addListener((observable, oldValue, newValue) -> {
                 String msg = null;
                 String shortId = trade.getShortId();
@@ -74,8 +88,7 @@ public class TradeEvents {
                     case DEPOSIT_PUBLISHED:
                         break;
                     case DEPOSIT_CONFIRMED:
-                        if (trade.getContract() != null && pubKeyRing.equals(trade.getContract().getBuyerPubKeyRing()))
-                            msg = Res.get("account.notifications.trade.message.msg.conf", shortId);
+                        maybeSendBuyerDepositConfirmedAlert(trade, buyerDepositConfirmedAlertSent);
                         break;
                     case FIAT_SENT:
                         // We only notify the seller
@@ -93,18 +106,57 @@ public class TradeEvents {
                         break;
                 }
                 if (msg != null) {
-                    MobileMessage message = new MobileMessage(Res.get("account.notifications.trade.message.title"),
-                            msg,
-                            shortId,
-                            MobileMessageType.TRADE);
-                    try {
-                        mobileNotificationService.sendMessage(message);
-                    } catch (Exception e) {
-                        log.error(e.toString());
-                        e.printStackTrace();
-                    }
+                    sendTradeMessage(shortId, msg);
                 }
             });
+            if (trade.getProcessModel() != null &&
+                    trade.getProcessModel().sellerPaymentAccountScreenedProperty() != null) {
+                trade.getProcessModel().sellerPaymentAccountScreenedProperty()
+                        .addListener((observable, oldValue, newValue) -> {
+                            if (Boolean.TRUE.equals(newValue)) {
+                                maybeSendBuyerDepositConfirmedAlert(trade, buyerDepositConfirmedAlertSent);
+                            }
+                        });
+            }
+            // The hold can have kept back the alert before a restart
+            if (trade.getHold().isPresent()) {
+                maybeSendBuyerDepositConfirmedAlert(trade, buyerDepositConfirmedAlertSent);
+            }
+        }
+    }
+
+    private void maybeSendBuyerDepositConfirmedAlert(Trade trade, AtomicBoolean alreadySent) {
+        if (alreadySent.get() ||
+                trade.getContract() == null ||
+                !pubKeyRing.equals(trade.getContract().getBuyerPubKeyRing())) {
+            return;
+        }
+        if (trade.getHold().isPresent()) {
+            heldAlertByTrade.put(trade, () -> maybeSendBuyerDepositConfirmedAlert(trade, alreadySent));
+        } else if (trade.isPaymentDue()) {
+            alreadySent.set(true);
+            sendTradeMessage(trade.getShortId(),
+                    Res.get("account.notifications.trade.message.msg.conf", trade.getShortId()));
+        }
+    }
+
+    // An alert whose hold goes on is held again
+    private void sendHeldAlerts() {
+        List<Runnable> heldAlerts = List.copyOf(heldAlertByTrade.values());
+        heldAlertByTrade.clear();
+        heldAlerts.forEach(Runnable::run);
+    }
+
+    private void sendTradeMessage(String shortId, String msg) {
+        MobileMessage message = new MobileMessage(Res.get("account.notifications.trade.message.title"),
+                msg,
+                shortId,
+                MobileMessageType.TRADE);
+        try {
+            mobileNotificationService.sendMessage(message);
+        } catch (Exception e) {
+            log.error(e.toString());
+            e.printStackTrace();
         }
     }
 

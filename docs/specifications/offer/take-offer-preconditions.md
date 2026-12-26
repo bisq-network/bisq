@@ -30,8 +30,8 @@ The desktop application and the API refuse the same takes by the rules of this d
 application tells the user the reason in the take offer screen or in a popup. The API answers every take
 request whose client waits for the answer: with the trade or with an error. The error of a refusal by a
 rule of this document names the reason. A refused take starts nothing: the wallet reserves no address for
-it, no trade is created and the maker is not asked. One refusal comes after the maker was asked: the
-second check of rule 1 of the offer and the wallet, which the node makes when the maker has answered.
+it, no trade is created and the maker is not asked. Two refusals come after the maker was asked, when it
+has answered: the second check of rule 1 and the check of rule 6 of the offer and the wallet.
 
 The API looks the offer up before it checks anything else, by the ID and the payload hash of the
 request, see [`offer-book-offer-id.md`](offer-book-offer-id.md). It answers a request for an offer which
@@ -119,9 +119,12 @@ know the offer yet.
      transaction does not spend them, see
      [`../dao/btc-inputs-of-bsq-transactions.md`](../dao/btc-inputs-of-bsq-transactions.md).
 5. The API answers rule 1 with the status `FAILED_PRECONDITION`. It answers rules 2 to 4 with the status
-   `UNAVAILABLE`, as the client can try again later. The node reports the second check of rule 1 as a
-   text, to the desktop application and to the API alike: the API answers it with the status `UNKNOWN`
-   and the text which the desktop application shows for rule 1.
+   `UNAVAILABLE`, as the client can try again later. The node reports the second check of rule 1 and the
+   check of rule 6 as a text, to the desktop application and to the API alike: the API answers with the
+   status `UNKNOWN` and the text which the desktop application shows.
+6. When the maker has answered that a Bisq v1 offer is available, the node refuses the take if it does not
+   accept the mediator or the refund agent which the maker has selected for the trade. The user can take
+   the offer again, as the maker selects both anew for each take.
 
 ## Trade fee of the taker
 
@@ -236,6 +239,10 @@ know the offer yet.
   fee in BSQ. A take which needed them passed the check, the maker was asked and the trade was created.
   The fee transaction of the trade then failed for lack of BTC which it may spend, the trade stayed
   with an error, and the node could not take the offer again.
+- Offer and wallet, rule 6: each user decides which bans of a notice apply, so the two nodes can ban other
+  mediators and refund agents, and the maker does not know which ones the taker accepts. The first step
+  of the trade checks the selected ones. It failed after the node had created the trade, which stayed with
+  an error, and by rule 1 the node could not take the offer again.
 - An answer to every request: the API did not answer the take of a BSQ swap offer which the node had used
   in a trade before. The client waited until its own timeout.
 - Trade fee of the taker: the fee in BTC is another amount than the fee in BSQ, and the user chose BSQ. The

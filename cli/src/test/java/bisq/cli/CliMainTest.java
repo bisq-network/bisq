@@ -17,12 +17,24 @@
 
 package bisq.cli;
 
+import bisq.proto.grpc.GetTradeReply;
+import bisq.proto.grpc.GetTradeRequest;
+import bisq.proto.grpc.TradeInfo;
+import bisq.proto.grpc.TradesGrpc;
+
+import io.grpc.Server;
+import io.grpc.netty.shaded.io.grpc.netty.NettyServerBuilder;
+import io.grpc.stub.StreamObserver;
+
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
 
 import org.junit.jupiter.api.Test;
 
 import static java.nio.charset.StandardCharsets.UTF_8;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CliMainTest {
@@ -43,5 +55,50 @@ class CliMainTest {
         // The help text wraps long descriptions
         String helpText = help.toString(UTF_8).replaceAll("\\s+", " ");
         assertTrue(helpText.contains("rpc server hostname or ip (default: 127.0.0.1)"), helpText);
+    }
+
+    @Test
+    void getTradeShowContractKeepsStdoutValidJsonAndPrintsHoldToStderr() throws Exception {
+        String contractJson = "{\"tradeId\":\"trade-1\"}";
+        String holdText = "This trade is on hold until you have answered the open notice.";
+        Server server = NettyServerBuilder.forAddress(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0))
+                .addService(new TradesGrpc.TradesImplBase() {
+                    @Override
+                    public void getTrade(GetTradeRequest request, StreamObserver<GetTradeReply> observer) {
+                        observer.onNext(GetTradeReply.newBuilder()
+                                .setTrade(TradeInfo.newBuilder()
+                                        .setTradeId(request.getTradeId())
+                                        .setContractAsJson(contractJson)
+                                        .setHold(holdText)
+                                        .build())
+                                .build());
+                        observer.onCompleted();
+                    }
+                })
+                .build()
+                .start();
+        PrintStream stdout = System.out;
+        PrintStream stderr = System.err;
+        ByteArrayOutputStream outBuf = new ByteArrayOutputStream();
+        ByteArrayOutputStream errBuf = new ByteArrayOutputStream();
+        System.setOut(new PrintStream(outBuf, true, UTF_8));
+        System.setErr(new PrintStream(errBuf, true, UTF_8));
+        try {
+            CliMain.run(new String[]{
+                    "--password=secret",
+                    "--port=" + server.getPort(),
+                    "gettrade",
+                    "--trade-id=trade-1",
+                    "--show-contract=true"
+            });
+        } finally {
+            System.setOut(stdout);
+            System.setErr(stderr);
+            server.shutdownNow();
+        }
+
+        assertEquals(contractJson, outBuf.toString(UTF_8).trim());
+        String errText = errBuf.toString(UTF_8);
+        assertTrue(errText.contains(holdText), errText);
     }
 }

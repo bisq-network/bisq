@@ -617,7 +617,9 @@ class CoreTradesService {
                     format("cannot change failed trade to open because no trade addresses found for '%s'",
                             failedTrade.getId()));
 
-        if (!failedTradesManager.hasDepositTx(failedTrade))
+        // The complete deposit tx of the seller can still be published, for example after a hold
+        boolean isDepositTxComplete = failedTrade.getProcessModel().getFinalizedDepositTx() != null;
+        if (!isDepositTxComplete && !failedTradesManager.hasDepositTx(failedTrade))
             throw new IllegalStateException(
                     format("cannot change failed trade to open, no deposit tx found for '%s'",
                             failedTrade.getId()));

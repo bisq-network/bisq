@@ -15,7 +15,8 @@ This is a possible way to unlock funds stuck in a failed trade.
 
 The operation could fail for any of the following reasons:
 
-    The trade's deposit transaction is missing (null).
+    The trade's deposit transaction is missing (null), and you are not a seller
+    whose node has the complete transaction.
     The trade's delayed payout transaction is missing (null).
     The trade is using wallet addresses also being used one or more other trades.
 

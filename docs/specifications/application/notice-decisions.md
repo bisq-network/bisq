@@ -68,8 +68,8 @@ which entries of the notices their node follows.
     set.
 12. No answer is preselected for a choice or a notice which the user has not answered yet, and the
     user can save only when every question in the window is answered. The user cannot postpone the
-    choices. If they stop the application instead, the defaults of rules 6 and 8 apply and the next
-    start asks again.
+    choices, but the window offers to shut down the application instead. Then the defaults of
+    rules 6 and 8 apply and the next start asks again.
 13. The desktop application shows the newest notice, by its date, which has pending entries, in one
     window at a time. The window has a fixed text for the type of the notice, names the date of the
     notice and the public key which has signed it, and lists the addresses of a node notice. It says

@@ -72,6 +72,7 @@ import static bisq.core.notice.NoticeFixtures.signBytes;
 import static bisq.core.notice.NoticeFixtures.signedNotice;
 import static bisq.core.notice.NoticeFixtures.signerKey;
 import static bisq.core.notice.NoticeFixtures.toSigner;
+import static bisq.core.notice.NoticeFixtures.withOtherSignatureEncoding;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -154,6 +155,28 @@ public class NoticeServiceTest {
     }
 
     @Test
+    void publishDrainsPendingArrivalsBeforeCheckingBaseNoticeId() {
+        Queue<Runnable> queued = new ArrayDeque<>();
+        UserThread.setExecutor(queued::add);
+        start();
+
+        SignedNotice first = signedNotice(new TradeNotice(List.of("a.onion:9999"), List.of()), NOW - 20);
+        receive(first);
+        queued.remove().run();
+        Optional<String> baseId = noticeService.getNoticeId(NoticeType.TRADE);
+
+        // A newer notice arrives, with its admission still queued behind publish
+        SignedNotice concurrent = signedNotice(new TradeNotice(List.of("b.onion:9999"), List.of()), NOW - 10);
+        receive(concurrent);
+
+        SignedNotice draft = signedNotice(new TradeNotice(List.of("c.onion:9999"), List.of()), NOW - 5);
+        assertThrows(IllegalArgumentException.class, () -> noticeService.publish(draft, baseId));
+        verify(p2PService, never()).addProtectedStorageEntry(any());
+        assertEquals(Optional.of(notice(new TradeNotice(List.of("b.onion:9999"), List.of()), NOW - 10)),
+                noticeService.getNotice(NoticeType.TRADE));
+    }
+
+    @Test
     void choosesTheSameOfTwoNoticesWithTheSameDateInAnyOrder() throws Exception {
         SignedNotice first = signedNotice(software("1.0.0"), NOW);
         SignedNotice second = signedNotice(software("2.0.0"), NOW);
@@ -196,6 +219,7 @@ public class NoticeServiceTest {
 
         receive(signedNotice(TRADE_NOTICE, NOW, PgpTestKey.generate()));
         receive(signedNotice(TRADE_NOTICE, NOW, signerKey(NoticeType.NODE)));
+        receive(withOtherSignatureEncoding(signedNotice(TRADE_NOTICE, NOW)));
         String otherNetwork = Config.baseCurrencyNetwork().isMainnet() ? "BTC_REGTEST" : "BTC_MAINNET";
         receive(sign(new Notice(otherNetwork, NOW, TRADE_NOTICE), signerKey(NoticeType.TRADE)));
         receive(signedNotice(new TradeNotice(List.of("Trader.onion:9999"), List.of()), NOW));
@@ -431,6 +455,38 @@ public class NoticeServiceTest {
         verify(p2PService).removeData(myOld);
         verify(p2PService, never()).removeData(myOther);
         verify(p2PService, never()).removeData(ofOtherNode);
+    }
+
+    // The nodes of an earlier version cannot read the new one
+    @Test
+    void keepsMyOlderNoticeOfAnEarlierSchemaVersionWhenPublishing() throws Exception {
+        NoticePayload myOlder = myOlderNoticeOfSchemaVersion(Notice.SCHEMA_VERSION - 1);
+
+        publish(signedNotice(SOFTWARE_NOTICE, NOW));
+
+        verify(p2PService, never()).removeData(myOlder);
+    }
+
+    @Test
+    void removesMyOlderNoticeOfALaterSchemaVersionWhenPublishing() throws Exception {
+        NoticePayload myOlder = myOlderNoticeOfSchemaVersion(Notice.SCHEMA_VERSION + 1);
+
+        publish(signedNotice(SOFTWARE_NOTICE, NOW));
+
+        verify(p2PService).removeData(myOlder);
+    }
+
+    // There is no second schema version yet
+    private NoticePayload myOlderNoticeOfSchemaVersion(int schemaVersion) throws Exception {
+        Notice notice = mock(Notice.class);
+        when(notice.getSchemaVersion()).thenReturn(schemaVersion);
+        when(notice.getType()).thenReturn(NoticeType.SOFTWARE);
+        when(notice.getDate()).thenReturn(NOW - 1);
+        SignedNotice signedNotice = mock(SignedNotice.class);
+        when(signedNotice.getNotice()).thenReturn(notice);
+        NoticePayload payload = new NoticePayload(signedNotice, MY_KEY_PAIR.getPublic());
+        add(payload);
+        return payload;
     }
 
     @Test

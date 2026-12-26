@@ -812,8 +812,8 @@ message SignedNotice {
     // the notice only if the result is these bytes, so that nothing but the values which it checks can be in them.
     // Nodes which cannot read a notice still store and relay these bytes.
     bytes notice_bytes = 1;
-    // One binary PGP signature packet of a key which can sign notices of this type. Nodes find the key with the
-    // signature.
+    // One binary PGP signature packet of a key which can sign notices of this type, in the only encoding which nodes
+    // accept. Nodes find the key with the signature.
     bytes signature = 2;
 }
 
@@ -1871,6 +1871,7 @@ message Trade {
     string uid = 39;
     int64 sellerConfirmedPaymentReceiptDate = 40;
     repeated TradeHoldPeriod hold_periods = 41;
+    bool is_hold_error = 42; // error_message is the reason of a hold, which goes when the hold ends
 }
 
 message BuyerAsMakerTrade {

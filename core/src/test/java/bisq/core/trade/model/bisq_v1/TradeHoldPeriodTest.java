@@ -113,7 +113,7 @@ class TradeHoldPeriodTest {
                 restored.getHoldPeriods());
     }
 
-    private static Trade newTrade() {
+    static Trade newTrade() {
         ProcessModel processModel = new ProcessModel("offer-id", "account-id",
                 new PubKeyRing(Sig.generateKeyPair().getPublic(), Encryption.generateKeyPair().getPublic()));
         Offer offer = spy(make(a(OfferMaker.Offer)));

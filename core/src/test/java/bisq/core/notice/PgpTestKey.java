@@ -22,7 +22,9 @@ import bisq.common.util.Hex;
 
 import org.bouncycastle.bcpg.ArmoredInputStream;
 import org.bouncycastle.bcpg.ArmoredOutputStream;
+import org.bouncycastle.bcpg.BCPGOutputStream;
 import org.bouncycastle.bcpg.HashAlgorithmTags;
+import org.bouncycastle.bcpg.PacketFormat;
 import org.bouncycastle.bcpg.PublicKeyAlgorithmTags;
 import org.bouncycastle.bcpg.PublicKeyPacket;
 import org.bouncycastle.crypto.generators.Ed25519KeyPairGenerator;
@@ -108,7 +110,9 @@ public final class PgpTestKey {
                     new BcPGPContentSignerBuilder(publicKey.getAlgorithm(), HashAlgorithmTags.SHA256), publicKey);
             generator.init(PGPSignature.BINARY_DOCUMENT, privateKey);
             generator.update(text.getBytes(StandardCharsets.UTF_8));
-            return generator.generate().getEncoded();
+            ByteArrayOutputStream outputStream = new ByteArrayOutputStream();
+            generator.generate().encode(new BCPGOutputStream(outputStream, PacketFormat.LEGACY));
+            return outputStream.toByteArray();
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         } catch (PGPException e) {

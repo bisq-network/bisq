@@ -95,4 +95,11 @@ public class NoticeFixtures {
         return new SignedNotice(noticeBytes,
                 key.sign("bisq-notice-v" + schemaVersion + ":" + Hex.encode(Hash.getSha256Hash(noticeBytes))));
     }
+
+    // The same signature with the header of the new packet format of OpenPGP
+    static SignedNotice withOtherSignatureEncoding(SignedNotice signedNotice) {
+        byte[] signature = signedNotice.getSignature();
+        signature[0] = (byte) 0xC2;
+        return new SignedNotice(signedNotice.getNoticeBytes(), signature);
+    }
 }

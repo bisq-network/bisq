@@ -40,7 +40,9 @@ import bisq.core.provider.mempool.FeeValidationStatus;
 import bisq.core.provider.mempool.MempoolService;
 import bisq.core.provider.mempool.TxValidator;
 import bisq.core.provider.price.PriceFeedService;
+import bisq.core.support.dispute.mediation.mediator.Mediator;
 import bisq.core.support.dispute.mediation.mediator.MediatorManager;
+import bisq.core.support.dispute.refund.refundagent.RefundAgent;
 import bisq.core.support.dispute.refund.refundagent.RefundAgentManager;
 import bisq.core.trade.ClosedTradableFormatter;
 import bisq.core.trade.ClosedTradableManager;
@@ -121,7 +123,7 @@ class CoreTradesServiceTakeOfferStartTest {
         MediatorManager mediatorManager = mock(MediatorManager.class);
         when(mediatorManager.getDisputeAgentByNodeAddress(any())).thenReturn(Optional.empty());
         RefundAgentManager refundAgentManager = mock(RefundAgentManager.class);
-        when(refundAgentManager.getDisputeAgentByNodeAddress(any())).thenReturn(Optional.empty());
+        when(refundAgentManager.getDisputeAgentByNodeAddress(any())).thenReturn(Optional.of(mock(RefundAgent.class)));
         Provider provider = mock(Provider.class);
         when(provider.getFeeService()).thenReturn(feeService);
         when(provider.getUser()).thenReturn(mock(User.class));
@@ -139,7 +141,12 @@ class CoreTradesServiceTakeOfferStartTest {
         P2PService p2PService = mock(P2PService.class);
         when(p2PService.isBootstrapped()).thenReturn(true);
         when(p2PService.getNumConnectedPeers()).thenReturn(new SimpleIntegerProperty(1));
-        tradeManager = new TradeManager(mock(User.class), mock(KeyRing.class), btcWalletService,
+        User user = mock(User.class);
+        when(user.getAcceptedMediatorByAddress(any())).thenReturn(mock(Mediator.class));
+        when(user.hasAcceptedRefundAgents()).thenReturn(true);
+        when(user.hasAcceptedMediators()).thenReturn(true);
+        when(user.getPaymentAccount(ACCOUNT_ID)).thenReturn(new MoneyBeamAccount());
+        tradeManager = new TradeManager(user, mock(KeyRing.class), btcWalletService,
                 mock(BsqWalletService.class), mock(OpenOfferManager.class), mock(OfferFilterService.class),
                 closedTradableManager, bsqSwapTradeManager, failedTradesManager, p2PService,
                 mock(PriceFeedService.class), mock(DelayedPayoutTxReceiverService.class),
@@ -150,10 +157,6 @@ class CoreTradesServiceTakeOfferStartTest {
 
         DaoFacade daoFacade = mock(DaoFacade.class);
         when(daoFacade.isDaoStateReadyAndInSync()).thenReturn(true);
-        User user = mock(User.class);
-        when(user.hasAcceptedRefundAgents()).thenReturn(true);
-        when(user.hasAcceptedMediators()).thenReturn(true);
-        when(user.getPaymentAccount(ACCOUNT_ID)).thenReturn(new MoneyBeamAccount());
         TakeOfferModel takeOfferModel = mock(TakeOfferModel.class);
         when(takeOfferModel.isBtcWalletFunded()).thenReturn(true);
         when(takeOfferModel.getAmount()).thenReturn(Coin.valueOf(AMOUNT));

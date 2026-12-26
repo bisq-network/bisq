@@ -28,6 +28,7 @@ import bisq.core.trade.protocol.bisq_v1.messages.PayoutTxPublishedMessage;
 import bisq.core.trade.protocol.bisq_v1.tasks.ApplyFilter;
 import bisq.core.trade.protocol.bisq_v1.tasks.TradeTask;
 import bisq.core.trade.protocol.bisq_v1.tasks.VerifyPeersAccountAgeWitness;
+import bisq.core.trade.protocol.bisq_v1.tasks.buyer.BuyerAddsDepositTxToWallet;
 import bisq.core.trade.protocol.bisq_v1.tasks.buyer.BuyerProcessDepositTxAndDelayedPayoutTxMessage;
 import bisq.core.trade.protocol.bisq_v1.tasks.buyer.BuyerProcessPayoutTxPublishedMessage;
 import bisq.core.trade.protocol.bisq_v1.tasks.buyer.BuyerSendCounterCurrencyTransferStartedMessage;
@@ -96,6 +97,14 @@ public abstract class BuyerProtocol extends DisputeProtocol {
     @Override
     protected void onInitialized() {
         super.onInitialized();
+        // Restored trades that already received and verified the seller's payment account without failing
+        // already passed ApplyFilter in a previous session
+        if (!trade.hasFailed() &&
+                ((processModel.getTradePeer() != null &&
+                        processModel.getTradePeer().getPaymentAccountPayload() != null) ||
+                        trade.getTradeState() == Trade.State.BUYER_RECEIVED_DEPOSIT_TX_PUBLISHED_MSG)) {
+            processModel.setSellerPaymentAccountScreened(true);
+        }
         // We get called the constructor with any possible state and phase. As we don't want to log an error for such
         // cases we use the alternative 'given' method instead of 'expect'.
         given(phase(Trade.Phase.TAKER_FEE_PUBLISHED)
@@ -158,6 +167,7 @@ public abstract class BuyerProtocol extends DisputeProtocol {
                 .setup(tasks(BuyerProcessDepositTxAndDelayedPayoutTxMessage.class,
                         ApplyFilter.class,
                         VerifyPeersAccountAgeWitness.class,
+                        BuyerAddsDepositTxToWallet.class,
                         BuyerSendsShareBuyerPaymentAccountMessage.class,
                         BuyerVerifiesFinalDelayedPayoutTx.class)
                         .using(new TradeTaskRunner(trade,
@@ -172,8 +182,12 @@ public abstract class BuyerProtocol extends DisputeProtocol {
                                         processModel.getTradeManager().requestPersistence();
                                     }
                                     handleTaskRunnerSuccess(message);
+                                    processModel.setSellerPaymentAccountScreened(true);
                                 },
-                                errorMessage -> handleTaskRunnerFault(message, errorMessage))))
+                                errorMessage -> {
+                                    handleTaskRunnerFault(message, errorMessage);
+                                    updateHold();
+                                })))
                 .executeTasks();
     }
 

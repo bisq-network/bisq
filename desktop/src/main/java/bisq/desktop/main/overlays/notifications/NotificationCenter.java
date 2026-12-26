@@ -26,6 +26,7 @@ import bisq.desktop.main.support.dispute.client.DisputeClientView;
 import bisq.desktop.main.support.dispute.client.mediation.MediationClientView;
 import bisq.desktop.main.support.dispute.client.refund.RefundClientView;
 
+import bisq.core.filter.FilterPolicyService;
 import bisq.core.locale.Res;
 import bisq.core.support.dispute.mediation.MediationManager;
 import bisq.core.support.dispute.refund.RefundManager;
@@ -39,6 +40,7 @@ import bisq.core.user.Preferences;
 
 import bisq.common.UserThread;
 
+import com.google.common.annotations.VisibleForTesting;
 import com.google.inject.Inject;
 
 import javax.inject.Singleton;
@@ -46,13 +48,17 @@ import javax.inject.Singleton;
 import org.fxmisc.easybind.EasyBind;
 import org.fxmisc.easybind.Subscription;
 
+import javafx.beans.value.ChangeListener;
 import javafx.collections.ListChangeListener;
 import javafx.collections.ObservableList;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 import lombok.extern.slf4j.Slf4j;
@@ -85,9 +91,15 @@ public class NotificationCenter {
     private final MediationManager mediationManager;
     private final RefundManager refundManager;
     private final Navigation navigation;
+    private final FilterPolicyService filterPolicyService;
 
     private final Map<String, Subscription> disputeStateSubscriptionsMap = new HashMap<>();
     private final Map<String, Subscription> tradePhaseSubscriptionsMap = new HashMap<>();
+    private final Map<String, Subscription> sellerAccountScreenedSubscriptionsMap = new HashMap<>();
+    private final Map<String, Subscription> errorMessageSubscriptionsMap = new HashMap<>();
+    private final Map<String, PaymentNotification> paymentNotificationsByTradeId = new HashMap<>();
+    // The trades for which a hold has suppressed or dismissed the request to pay
+    private final Set<String> tradeIdsWithHeldPaymentRequest = new HashSet<>();
     @Nullable
     private String selectedTradeId;
 
@@ -100,21 +112,27 @@ public class NotificationCenter {
                               MediationManager mediationManager,
                               RefundManager refundManager,
                               Preferences preferences,
-                              Navigation navigation) {
+                              Navigation navigation,
+                              FilterPolicyService filterPolicyService) {
         this.tradeManager = tradeManager;
         this.mediationManager = mediationManager;
         this.refundManager = refundManager;
         this.navigation = navigation;
+        this.filterPolicyService = filterPolicyService;
 
         EasyBind.subscribe(preferences.getUseAnimationsProperty(), useAnimations -> NotificationCenter.useAnimations = useAnimations);
     }
 
     public void onAllServicesAndViewsInitialized() {
+        filterPolicyService.addListener(this::updatePaymentNotifications);
+
         tradeManager.getObservableList().addListener((ListChangeListener<Trade>) change -> {
             change.next();
             if (change.wasRemoved()) {
                 change.getRemoved().forEach(trade -> {
                     String tradeId = trade.getId();
+                    dismissPaymentNotification(tradeId);
+                    tradeIdsWithHeldPaymentRequest.remove(tradeId);
                     if (disputeStateSubscriptionsMap.containsKey(tradeId)) {
                         disputeStateSubscriptionsMap.get(tradeId).unsubscribe();
                         disputeStateSubscriptionsMap.remove(tradeId);
@@ -124,45 +142,74 @@ public class NotificationCenter {
                         tradePhaseSubscriptionsMap.get(tradeId).unsubscribe();
                         tradePhaseSubscriptionsMap.remove(tradeId);
                     }
+
+                    if (sellerAccountScreenedSubscriptionsMap.containsKey(tradeId)) {
+                        sellerAccountScreenedSubscriptionsMap.get(tradeId).unsubscribe();
+                        sellerAccountScreenedSubscriptionsMap.remove(tradeId);
+                    }
+
+                    if (errorMessageSubscriptionsMap.containsKey(tradeId)) {
+                        errorMessageSubscriptionsMap.get(tradeId).unsubscribe();
+                        errorMessageSubscriptionsMap.remove(tradeId);
+                    }
                 });
             }
             if (change.wasAdded()) {
-                change.getAddedSubList().forEach(trade -> {
-                    String tradeId = trade.getId();
-                    if (disputeStateSubscriptionsMap.containsKey(tradeId)) {
-                        log.debug("We have already an entry in disputeStateSubscriptionsMap.");
-                    } else {
-                        Subscription disputeStateSubscription = EasyBind.subscribe(trade.disputeStateProperty(),
-                                disputeState -> onDisputeStateChanged(trade, disputeState));
-                        disputeStateSubscriptionsMap.put(tradeId, disputeStateSubscription);
-                    }
-
-                    if (tradePhaseSubscriptionsMap.containsKey(tradeId)) {
-                        log.debug("We have already an entry in tradePhaseSubscriptionsMap.");
-                    } else {
-                        Subscription tradePhaseSubscription = EasyBind.subscribe(trade.statePhaseProperty(),
-                                phase -> onTradePhaseChanged(trade, phase));
-                        tradePhaseSubscriptionsMap.put(tradeId, tradePhaseSubscription);
-                    }
-                });
+                change.getAddedSubList().forEach(this::subscribeToTrade);
             }
         });
 
-        tradeManager.getObservableList().forEach(trade -> {
-                    String tradeId = trade.getId();
-                    Subscription disputeStateSubscription = EasyBind.subscribe(trade.disputeStateProperty(),
-                            disputeState -> onDisputeStateChanged(trade, disputeState));
-                    disputeStateSubscriptionsMap.put(tradeId, disputeStateSubscription);
-
-                    Subscription tradePhaseSubscription = EasyBind.subscribe(trade.statePhaseProperty(),
-                            phase -> onTradePhaseChanged(trade, phase));
-                    tradePhaseSubscriptionsMap.put(tradeId, tradePhaseSubscription);
-                }
-        );
+        tradeManager.getObservableList().forEach(this::subscribeToTrade);
 
         observeRefusedPeerDisputes(mediationManager.getTradeIdsOfRefusedPeerDisputes(),
                 Res.get("shared.mediationCase"));
         observeRefusedPeerDisputes(refundManager.getTradeIdsOfRefusedPeerDisputes(), Res.get("shared.dispute"));
+    }
+
+    private void subscribeToTrade(Trade trade) {
+        String tradeId = trade.getId();
+        if (disputeStateSubscriptionsMap.containsKey(tradeId)) {
+            log.debug("We have already an entry in disputeStateSubscriptionsMap.");
+        } else {
+            Subscription disputeStateSubscription = EasyBind.subscribe(trade.disputeStateProperty(),
+                    disputeState -> onDisputeStateChanged(trade, disputeState));
+            disputeStateSubscriptionsMap.put(tradeId, disputeStateSubscription);
+        }
+
+        if (tradePhaseSubscriptionsMap.containsKey(tradeId)) {
+            log.debug("We have already an entry in tradePhaseSubscriptionsMap.");
+        } else {
+            Subscription tradePhaseSubscription = EasyBind.subscribe(trade.statePhaseProperty(),
+                    phase -> onTradePhaseChanged(trade, phase));
+            tradePhaseSubscriptionsMap.put(tradeId, tradePhaseSubscription);
+        }
+
+        if (!sellerAccountScreenedSubscriptionsMap.containsKey(tradeId) &&
+                trade instanceof BuyerTrade &&
+                trade.getProcessModel() != null &&
+                trade.getProcessModel().sellerPaymentAccountScreenedProperty() != null) {
+            ChangeListener<Boolean> listener = (observable, oldValue, newValue) -> {
+                if (Boolean.TRUE.equals(newValue) && trade.getTradePhase() == Trade.Phase.DEPOSIT_CONFIRMED) {
+                    onTradePhaseChanged(trade, Trade.Phase.DEPOSIT_CONFIRMED);
+                }
+            };
+            trade.getProcessModel().sellerPaymentAccountScreenedProperty().addListener(listener);
+            sellerAccountScreenedSubscriptionsMap.put(tradeId,
+                    () -> trade.getProcessModel().sellerPaymentAccountScreenedProperty().removeListener(listener));
+        }
+
+        if (!errorMessageSubscriptionsMap.containsKey(tradeId) &&
+                trade instanceof BuyerTrade &&
+                trade.errorMessageProperty() != null) {
+            ChangeListener<String> errorListener = (observable, oldValue, newValue) -> {
+                if (newValue != null) {
+                    dismissPaymentNotification(tradeId);
+                }
+            };
+            trade.errorMessageProperty().addListener(errorListener);
+            errorMessageSubscriptionsMap.put(tradeId,
+                    () -> trade.errorMessageProperty().removeListener(errorListener));
+        }
     }
 
     ///////////////////////////////////////////////////////////////////////////////////////////
@@ -182,31 +229,49 @@ public class NotificationCenter {
         this.selectItemByTradeIdConsumer = selectItemByTradeIdConsumer;
     }
 
+    // The payment step of the selected trade asks with its own popup. If a hold closes the popup, the user can have left
+    // the step when the hold ends.
+    public void onPaymentPopupHeld(String tradeId) {
+        tradeIdsWithHeldPaymentRequest.add(tradeId);
+    }
+
     ///////////////////////////////////////////////////////////////////////////////////////////
     // Private
     ///////////////////////////////////////////////////////////////////////////////////////////
 
     private void onTradePhaseChanged(Trade trade, Trade.Phase phase) {
-        String message = null;
-        if (trade.isPayoutPublished() && !trade.isWithdrawn()) {
-            message = Res.get("notification.trade.completed");
-        } else {
-            if (trade instanceof MakerTrade &&
-                    phase.ordinal() == Trade.Phase.DEPOSIT_PUBLISHED.ordinal()) {
-                final String role = trade instanceof BuyerTrade ? Res.get("shared.seller") : Res.get("shared.buyer");
-                message = Res.get("notification.trade.accepted", role);
+        if (trade instanceof BuyerTrade) {
+            if (phase != Trade.Phase.DEPOSIT_CONFIRMED) {
+                dismissPaymentNotification(trade.getId());
+            } else if (trade.getHold().isPresent()) {
+                tradeIdsWithHeldPaymentRequest.add(trade.getId());
             }
-
-            if (trade instanceof BuyerTrade && phase.ordinal() == Trade.Phase.DEPOSIT_CONFIRMED.ordinal())
-                message = Res.get("notification.trade.confirmed");
-            else if (trade instanceof SellerTrade && phase.ordinal() == Trade.Phase.FIAT_SENT.ordinal())
-                message = Res.get("notification.trade.paymentStarted");
         }
+        String message = getTradePhaseMessage(trade, phase);
 
         if (message != null) {
             String key = "NotificationCenter_" + phase.name() + trade.getId();
             if (DontShowAgainLookup.showAgain(key)) {
-                Notification notification = new Notification().tradeHeadLine(trade.getShortId()).message(message);
+                boolean isBuyerPaymentPrompt = trade instanceof BuyerTrade &&
+                        phase == Trade.Phase.DEPOSIT_CONFIRMED;
+                Notification notification;
+                if (isBuyerPaymentPrompt) {
+                    if (paymentNotificationsByTradeId.containsKey(trade.getId())) {
+                        return;
+                    }
+                    PaymentNotification paymentNotification = new PaymentNotification(
+                            () -> trade.isPaymentDue() && tradeManager.getObservableList().contains(trade),
+                            finished -> {
+                                if (paymentNotificationsByTradeId.get(trade.getId()) == finished) {
+                                    paymentNotificationsByTradeId.remove(trade.getId());
+                                }
+                            });
+                    paymentNotificationsByTradeId.put(trade.getId(), paymentNotification);
+                    notification = paymentNotification;
+                } else {
+                    notification = new Notification();
+                }
+                notification.tradeHeadLine(trade.getShortId()).message(message);
                 if (navigation.getCurrentPath() != null && !navigation.getCurrentPath().contains(PendingTradesView.class)) {
                     notification.actionButtonTextWithGoTo("navigation.portfolio.pending")
                             .onAction(() -> {
@@ -226,9 +291,91 @@ public class NotificationCenter {
                             })
                             .onClose(() -> DontShowAgainLookup.dontShowAgain(key, true))
                             .show();
+                } else if (isBuyerPaymentPrompt) {
+                    paymentNotificationsByTradeId.remove(trade.getId(), notification);
                 }
             }
         }
+    }
+
+    // As the user has not closed a request which a hold has kept back, the buyer gets it once the hold has ended
+    private void updatePaymentNotifications() {
+        for (Trade trade : tradeManager.getObservableList()) {
+            String tradeId = trade.getId();
+            if (trade.getHold().isPresent()) {
+                if (paymentNotificationsByTradeId.containsKey(tradeId)) {
+                    dismissPaymentNotification(tradeId);
+                    tradeIdsWithHeldPaymentRequest.add(tradeId);
+                }
+            } else if (tradeIdsWithHeldPaymentRequest.remove(tradeId) && trade.isPaymentDue()) {
+                onTradePhaseChanged(trade, Trade.Phase.DEPOSIT_CONFIRMED);
+            }
+        }
+    }
+
+    private void dismissPaymentNotification(String tradeId) {
+        PaymentNotification notification = paymentNotificationsByTradeId.remove(tradeId);
+        if (notification != null) {
+            notification.discard();
+        }
+    }
+
+    @VisibleForTesting
+    static class PaymentNotification extends Notification {
+        private final BooleanSupplier canDisplay;
+        private final Consumer<PaymentNotification> onFinished;
+        private boolean isDiscarded;
+
+        PaymentNotification(BooleanSupplier canDisplay, Consumer<PaymentNotification> onFinished) {
+            this.canDisplay = canDisplay;
+            this.onFinished = onFinished;
+        }
+
+        void discard() {
+            isDiscarded = true;
+            if (stage != null) {
+                hide();
+            }
+        }
+
+        @Override
+        void onReadyForDisplay() {
+            if (isDiscarded || !canDisplay.getAsBoolean()) {
+                onHidden();
+                isHiddenProperty.set(true);
+            } else {
+                super.onReadyForDisplay();
+            }
+        }
+
+        @Override
+        protected void onHidden() {
+            super.onHidden();
+            onFinished.accept(this);
+        }
+    }
+
+    @VisibleForTesting
+    @Nullable
+    static String getTradePhaseMessage(Trade trade, Trade.Phase phase) {
+        if (trade.isPayoutPublished() && !trade.isWithdrawn()) {
+            return Res.get("notification.trade.completed");
+        }
+        String message = null;
+        if (trade instanceof MakerTrade &&
+                phase.ordinal() == Trade.Phase.DEPOSIT_PUBLISHED.ordinal()) {
+            final String role = trade instanceof BuyerTrade ? Res.get("shared.seller") : Res.get("shared.buyer");
+            message = Res.get("notification.trade.accepted", role);
+        }
+
+        if (trade instanceof BuyerTrade && phase.ordinal() == Trade.Phase.DEPOSIT_CONFIRMED.ordinal()) {
+            if (trade.isPaymentDue()) {
+                message = Res.get("notification.trade.confirmed");
+            }
+        } else if (trade instanceof SellerTrade && phase.ordinal() == Trade.Phase.FIAT_SENT.ordinal()) {
+            message = Res.get("notification.trade.paymentStarted");
+        }
+        return message;
     }
 
     private void onDisputeStateChanged(Trade trade, Trade.DisputeState disputeState) {

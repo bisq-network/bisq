@@ -51,6 +51,7 @@ import bisq.network.p2p.AckMessage;
 import bisq.network.p2p.NodeAddress;
 import bisq.network.p2p.P2PService;
 
+import bisq.common.Timer;
 import bisq.common.crypto.KeyRing;
 import bisq.common.crypto.PubKeyRing;
 import bisq.common.proto.ProtoUtil;
@@ -60,8 +61,11 @@ import com.google.protobuf.ByteString;
 import org.bitcoinj.core.Coin;
 import org.bitcoinj.core.Transaction;
 
+import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.ObjectProperty;
+import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.property.SimpleObjectProperty;
+import javafx.beans.value.ChangeListener;
 
 import java.util.List;
 import java.util.Optional;
@@ -121,6 +125,18 @@ public class ProcessModel implements ProtocolModel<TradingPeer> {
     // single-flight until the callback ran. The flag is transient so a restart can retry publication.
     @Getter(AccessLevel.NONE)
     transient private boolean depositTxBroadcastPending;
+    @Getter(AccessLevel.NONE)
+    transient private boolean depositTxWatcherRegistered;
+    @Getter(AccessLevel.NONE)
+    transient private int paymentStartedAttemptId;
+    @Nullable
+    @Getter(AccessLevel.NONE)
+    transient private Timer paymentStartedResendTimer;
+    @Nullable
+    @Getter(AccessLevel.NONE)
+    transient private ChangeListener<MessageState> paymentStartedAckListener;
+    @Getter(AccessLevel.NONE)
+    transient private final BooleanProperty sellerPaymentAccountScreenedProperty = new SimpleBooleanProperty();
 
     // Persistable Immutable
     private final String offerId;
@@ -338,6 +354,92 @@ public class ProcessModel implements ProtocolModel<TradingPeer> {
 
     public synchronized void finishDepositTxBroadcast() {
         depositTxBroadcastPending = false;
+    }
+
+    public synchronized boolean isDepositTxBroadcastPending() {
+        return depositTxBroadcastPending;
+    }
+
+    public synchronized boolean tryStartDepositTxWatcher() {
+        if (depositTxWatcherRegistered) {
+            return false;
+        }
+        depositTxWatcherRegistered = true;
+        return true;
+    }
+
+    public synchronized void finishDepositTxWatcher() {
+        depositTxWatcherRegistered = false;
+    }
+
+    public synchronized int startPaymentStartedAttempt() {
+        stopPaymentStartedResendTimer();
+        removePaymentStartedAckListener();
+        return ++paymentStartedAttemptId;
+    }
+
+    public synchronized boolean isCurrentPaymentStartedAttempt(int attemptId) {
+        return attemptId != 0 && attemptId == paymentStartedAttemptId;
+    }
+
+    public synchronized void setPaymentStartedResendTimer(int attemptId, Timer newTimer) {
+        if (!isCurrentPaymentStartedAttempt(attemptId)) {
+            newTimer.stop();
+            return;
+        }
+        stopPaymentStartedResendTimer();
+        paymentStartedResendTimer = newTimer;
+    }
+
+    public synchronized void stopPaymentStartedResendTimer(int attemptId) {
+        if (isCurrentPaymentStartedAttempt(attemptId)) {
+            stopPaymentStartedResendTimer();
+        }
+    }
+
+    public synchronized void replacePaymentStartedAckListener(int attemptId,
+                                                              @Nullable ChangeListener<MessageState> newListener) {
+        if (!isCurrentPaymentStartedAttempt(attemptId)) {
+            return;
+        }
+        removePaymentStartedAckListener();
+        paymentStartedAckListener = newListener;
+        if (newListener != null) {
+            paymentStartedMessageStateProperty.addListener(newListener);
+        }
+    }
+
+    public synchronized void clearPaymentStartedAttempt(int attemptId) {
+        if (isCurrentPaymentStartedAttempt(attemptId)) {
+            stopPaymentStartedResendTimer();
+            removePaymentStartedAckListener();
+        }
+    }
+
+    private void stopPaymentStartedResendTimer() {
+        if (paymentStartedResendTimer != null) {
+            paymentStartedResendTimer.stop();
+            paymentStartedResendTimer = null;
+        }
+    }
+
+    private void removePaymentStartedAckListener() {
+        if (paymentStartedAckListener != null) {
+            paymentStartedMessageStateProperty.removeListener(paymentStartedAckListener);
+            paymentStartedAckListener = null;
+        }
+    }
+
+    public BooleanProperty sellerPaymentAccountScreenedProperty() {
+        return sellerPaymentAccountScreenedProperty;
+    }
+
+    public boolean isSellerPaymentAccountScreened() {
+        return sellerPaymentAccountScreenedProperty.get();
+    }
+
+    public void setSellerPaymentAccountScreened(boolean screened) {
+        sellerPaymentAccountScreenedProperty.set(screened);
     }
 
     @Nullable

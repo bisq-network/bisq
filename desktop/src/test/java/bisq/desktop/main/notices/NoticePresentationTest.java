@@ -256,7 +256,7 @@ class NoticePresentationTest {
         // Start held by the accepted release ban while the trade notice entry is rejected
         realDecisionService.setBanListAccepted(true);
         realDecisionService.setArrivalChoice(ArrivalChoice.PAUSE);
-        realDecisionService.answer(realDecisionService.getEntries(NoticeType.TRADE), false);
+        assertTrue(realDecisionService.answer(realDecisionService.getPendingNotices().get(0), false));
         assertTrue(policyService.isNodeAddressBanned(new NodeAddress(trader)));
         assertFalse(policyService.isNewTradePaused(TradeKind.OTHER));
 
@@ -393,7 +393,7 @@ class NoticePresentationTest {
         // The service tells the listeners about the answer while the window is still closing
         setPending(SOFTWARE_NOTICE);
         presentation.answer(TRADE_NOTICE, true);
-        verify(service).answer(List.of(TRADER), true);
+        verify(service).answer(TRADE_NOTICE, true);
         presentation.askNext();
         assertEquals(List.of(TRADE_NOTICE), shownWindows);
 
@@ -402,7 +402,7 @@ class NoticePresentationTest {
         assertEquals(0, discardedWindows);
 
         presentation.answer(SOFTWARE_NOTICE, false);
-        verify(service).answer(SOFTWARE_NOTICE.entries(), false);
+        verify(service).answer(SOFTWARE_NOTICE, false);
     }
 
     @Test

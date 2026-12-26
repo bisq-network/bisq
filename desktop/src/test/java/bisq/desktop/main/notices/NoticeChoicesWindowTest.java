@@ -17,6 +17,8 @@
 
 package bisq.desktop.main.notices;
 
+import bisq.desktop.app.BisqApp;
+
 import bisq.core.locale.Res;
 import bisq.core.notice.NoticeDecisionService;
 
@@ -24,12 +26,17 @@ import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 
 import java.util.EnumSet;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import org.mockito.MockedStatic;
 
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 
 class NoticeChoicesWindowTest {
     private int closed;
@@ -39,28 +46,59 @@ class NoticeChoicesWindowTest {
         Res.setup();
     }
 
-    // The first start asks until the user has answered. The escape key closes only what a button can close.
+    // The first start asks until the user has answered. Its window blocks the main window, so it offers to stop the
+    // application instead.
+    @Test
+    void aWindowWhichCannotBeCanceledShutsDownTheApplicationWhenItIsClosed() {
+        AtomicInteger shutDowns = new AtomicInteger();
+        try (MockedStatic<BisqApp> bisqApp = mockStatic(BisqApp.class)) {
+            bisqApp.when(BisqApp::getShutDownHandler).thenReturn((Runnable) shutDowns::incrementAndGet);
+
+            TestWindow window = new TestWindow(false);
+            assertEquals(Optional.of(Res.get("shared.shutDown")), window.getCloseButtonText());
+            window.close();
+            assertEquals(1, shutDowns.get());
+
+            window = new TestWindow(true);
+            assertEquals(Optional.of(Res.get("shared.cancel")), window.getCloseButtonText());
+            window.close();
+            assertEquals(1, shutDowns.get());
+        }
+    }
+
+    // The escape key would shut down the application
     @Test
     void theEscapeKeyClosesOnlyAWindowWhichCanBeCanceled() {
         KeyEvent escape = new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.ESCAPE, false, false, false, false);
 
-        window(false).onKeyPressed(escape);
+        new TestWindow(false).onKeyPressed(escape);
         assertEquals(0, closed);
 
-        window(true).onKeyPressed(escape);
+        new TestWindow(true).onKeyPressed(escape);
         assertEquals(1, closed);
     }
 
-    private NoticeChoicesWindow window(boolean isCancelable) {
-        return new NoticeChoicesWindow(EnumSet.allOf(NoticePresentation.Choice.class),
-                mock(NoticeDecisionService.class),
-                isCancelable,
-                (banListAccepted, arrivalChoice, askAgain) -> {
-                }) {
-            @Override
-            protected void doClose() {
-                closed++;
-            }
-        };
+    private class TestWindow extends NoticeChoicesWindow {
+        private TestWindow(boolean isCancelable) {
+            super(EnumSet.allOf(NoticePresentation.Choice.class),
+                    mock(NoticeDecisionService.class),
+                    isCancelable,
+                    (banListAccepted, arrivalChoice, askAgain) -> {
+                    });
+        }
+
+        // The text of the button, if the window has one
+        private Optional<String> getCloseButtonText() {
+            return hideCloseButton ? Optional.empty() : Optional.of(closeButtonText);
+        }
+
+        private void close() {
+            super.doClose();
+        }
+
+        @Override
+        protected void doClose() {
+            closed++;
+        }
     }
 }

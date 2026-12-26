@@ -73,6 +73,7 @@ public class PriceFeedService {
     private static final long PERIOD_SEC = 60;
 
     private final Map<String, MarketPrice> cache = new HashMap<>();
+    @Nullable
     private PriceProvider priceProvider;
     @Nullable
     private Consumer<Double> priceConsumer;
@@ -111,8 +112,12 @@ public class PriceFeedService {
         this.preferences = preferences;
         this.feeService = feeService;
 
-        // Do not use Guice for PriceProvider as we might create multiple instances
-        this.priceProvider = new PriceProvider(httpClient, priceFeedNodeAddressProvider.getBaseUrl());
+        // Do not use Guice for PriceProvider as we might create multiple instances.
+        // Never construct a provider with an empty URL so startup succeeds even if all providers are excluded.
+        String initialBaseUrl = priceFeedNodeAddressProvider.getBaseUrl();
+        this.priceProvider = (initialBaseUrl == null || initialBaseUrl.isEmpty()) ?
+                null :
+                new PriceProvider(httpClient, initialBaseUrl);
     }
 
 
@@ -169,8 +174,17 @@ public class PriceFeedService {
         // A ban of price relay nodes selects another node. A pending request still needs its provider, as its failure
         // starts a retry only if the provider is the current one.
         String baseUrl = priceFeedNodeAddressProvider.getBaseUrl();
-        if (!httpClient.hasPendingRequest() && !baseUrl.isEmpty() && !baseUrl.equals(priceProvider.getBaseUrl()))
+        if (!httpClient.hasPendingRequest() && baseUrl != null && !baseUrl.isEmpty() &&
+                (priceProvider == null || !baseUrl.equals(priceProvider.getBaseUrl())))
             priceProvider = new PriceProvider(httpClient, baseUrl);
+
+        if (priceProvider == null) {
+            log.warn("No price feed provider available, deferring price requests.");
+            if (repeatRequests) {
+                scheduleNextRequest();
+            }
+            return;
+        }
 
         if (requestTs == 0)
             log.debug("request from provider {}",
@@ -210,7 +224,7 @@ public class PriceFeedService {
         }, (errorMessage, throwable) -> {
             if (throwable instanceof PriceRequestException) {
                 String baseUrlOfFaultyRequest = ((PriceRequestException) throwable).priceProviderBaseUrl;
-                String baseUrlOfCurrentRequest = priceProvider.getBaseUrl();
+                String baseUrlOfCurrentRequest = priceProvider != null ? priceProvider.getBaseUrl() : "";
                 if (baseUrlOfCurrentRequest.equals(baseUrlOfFaultyRequest)) {
                     log.warn("We received an error: baseUrlOfCurrentRequest={}, baseUrlOfFaultyRequest={}, error={}",
                             baseUrlOfCurrentRequest, baseUrlOfFaultyRequest, throwable.toString());
@@ -230,21 +244,26 @@ public class PriceFeedService {
         });
 
         if (repeatRequests) {
-            if (requestTimer != null)
-                requestTimer.stop();
-
-            long delay = PERIOD_SEC + new Random().nextInt(5);
-            requestTimer = UserThread.runAfter(() -> {
-                // If we have not received a result from the last request. We try a new provider.
-                if (baseUrlOfRespondingProvider == null) {
-                    final String oldBaseUrl = priceProvider.getBaseUrl();
-                    setNewPriceProvider();
-                    log.warn("We did not received a response from provider {}. " +
-                            "We select the new provider {} and use that for a new request.", oldBaseUrl, priceProvider.getBaseUrl());
-                }
-                request(true);
-            }, delay);
+            scheduleNextRequest();
         }
+    }
+
+    private void scheduleNextRequest() {
+        if (requestTimer != null)
+            requestTimer.stop();
+
+        long delay = PERIOD_SEC + new Random().nextInt(5);
+        requestTimer = UserThread.runAfter(() -> {
+            // If we have not received a result from the last request. We try a new provider.
+            if (baseUrlOfRespondingProvider == null) {
+                final String oldBaseUrl = priceProvider != null ? priceProvider.getBaseUrl() : "";
+                setNewPriceProvider();
+                String newBaseUrl = priceProvider != null ? priceProvider.getBaseUrl() : "";
+                log.warn("We did not received a response from provider {}. " +
+                        "We select the new provider {} and use that for a new request.", oldBaseUrl, newBaseUrl);
+            }
+            request(true);
+        }, delay);
     }
 
     private void retryWithNewProvider() {
@@ -258,10 +277,11 @@ public class PriceFeedService {
         retryWithNewProviderTime = UserThread.runAfter(() -> {
             retryDelay = Math.min(retryDelay + 5, PERIOD_SEC);
 
-            String oldBaseUrl = priceProvider.getBaseUrl();
+            String oldBaseUrl = priceProvider != null ? priceProvider.getBaseUrl() : "";
             setNewPriceProvider();
+            String newBaseUrl = priceProvider != null ? priceProvider.getBaseUrl() : "";
             log.warn("We received an error at the request from provider {}. " +
-                    "We select the new provider {} and use that for a new request. retryDelay was {} sec.", oldBaseUrl, priceProvider.getBaseUrl(), retryDelay);
+                    "We select the new provider {} and use that for a new request. retryDelay was {} sec.", oldBaseUrl, newBaseUrl, retryDelay);
 
             request(true);
             retryWithNewProviderTime = null;
@@ -270,8 +290,9 @@ public class PriceFeedService {
 
     private void setNewPriceProvider() {
         priceFeedNodeAddressProvider.selectNextProviderBaseUrl();
-        if (!priceFeedNodeAddressProvider.getBaseUrl().isEmpty())
-            priceProvider = new PriceProvider(httpClient, priceFeedNodeAddressProvider.getBaseUrl());
+        String nextBaseUrl = priceFeedNodeAddressProvider.getBaseUrl();
+        if (nextBaseUrl != null && !nextBaseUrl.isEmpty())
+            priceProvider = new PriceProvider(httpClient, nextBaseUrl);
         else
             log.warn("We cannot create a new priceProvider because new base url is empty.");
     }
@@ -361,7 +382,7 @@ public class PriceFeedService {
         boolean result = false;
         String errorMessage = null;
         if (currencyCode != null) {
-            String baseUrl = priceProvider.getBaseUrl();
+            String baseUrl = priceProvider != null ? priceProvider.getBaseUrl() : "";
             if (cache.containsKey(currencyCode)) {
                 try {
                     MarketPrice marketPrice = cache.get(currencyCode);

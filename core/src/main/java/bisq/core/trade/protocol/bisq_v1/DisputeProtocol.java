@@ -110,6 +110,12 @@ public class DisputeProtocol extends TradeProtocol {
     }
 
     @Override
+    protected void handleTaskRunnerSuccess(TradeMessage message) {
+        super.handleTaskRunnerSuccess(message);
+        updateHold();
+    }
+
+    @Override
     protected void onInitialized() {
         super.onInitialized();
         updateHold();
@@ -156,8 +162,12 @@ public class DisputeProtocol extends TradeProtocol {
     // Also called when the node learns something about the peer which a ban can concern
     protected void updateHold() {
         TradeHold.updateError(trade);
-        if (trade.recordHold(System.currentTimeMillis())) {
-            processModel.getTradeManager().requestPersistence();
+        var tradeManager = processModel.getTradeManager();
+        var openTrades = tradeManager != null ? tradeManager.getObservableList() : null;
+        if ((openTrades == null || openTrades.contains(trade)) &&
+                trade.recordHold(System.currentTimeMillis()) &&
+                tradeManager != null) {
+            tradeManager.requestPersistence();
         }
     }
 
@@ -201,6 +211,7 @@ public class DisputeProtocol extends TradeProtocol {
             log.warn("The trade is on hold, so the {} waits. tradeId={}",
                     message.getClass().getSimpleName(), trade.getId());
             heldMessageHandler = () -> onDirectTradeMessage(message, peer);
+            updateHold();
             return;
         }
         super.onDirectTradeMessage(message, peer);

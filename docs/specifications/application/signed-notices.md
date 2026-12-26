@@ -29,9 +29,10 @@ accepts and holds, and how a notice is published.
 ### Signers
 
 4. The release contains a separate list of PGP public keys for each type of notice. Only PGP keys
-   sign notices. A list can contain several keys, and a key can be in several lists. For now, each
-   of the three lists contains the PGP keys with which the releases are signed. The maintainers can
-   add or replace the keys of one type without a change for the others.
+   sign notices, and only RSA and Ed25519 keys of version 4, as GnuPG creates them. A list can
+   contain several keys, and a key can be in several lists. For now, each of the three lists
+   contains the PGP keys with which the releases are signed. The maintainers can add or replace the
+   keys of one type without a change for the others.
 
    These lists count on every network, so that the signers can practise on a test network.
 5. On the networks without real bitcoin, which are testnet and regtest, also those of the DAO, a
@@ -47,16 +48,20 @@ accepts and holds, and how a notice is published.
 7. A node accepts a notice from the P2P network only if all of the following hold:
    - its bytes are exactly the encoding of its values in a schema version which the node knows
      (rule 10),
-   - it is valid by rule 6,
+   - it is valid by rule 6, and its signature has the only encoding which counts (see the signed
+     format),
    - it is signed for the Bitcoin network of the node,
    - its date is not more than 2 hours ahead of the clock of the node and not older than 180 days,
-   - its values are well-formed: versions have the format `major.minor.patch`; traders, mediators,
-     refund agents, seed nodes and Bitcoin nodes are addresses in the form `host:port` in
-     lowercase; price relay nodes are written without protocol, slashes and `.onion`, as the node
-     compares them; a payment account is named by the ID of its payment method, which consists of 1
-     to 100 of the characters A to Z, 0 to 9 and underscore, by the method which returns one of its
-     fields and by the hash of the data of that field, in lowercase, as the node keeps the answers
-     by the text of an entry, and never by the data; and no list has more than 2000 entries,
+   - its values are well-formed (schema version 1 limits): versions have the format
+     `major.minor.patch` with 1 to 3 ASCII digits per component; traders, mediators, refund agents,
+     seed nodes and Bitcoin nodes are addresses in the form `host:port` in lowercase where `host`
+     consists of 1 to 100 of `[a-z0-9.-]` and `port` is an integer from 1 to 65535 without leading
+     zeros; price relay nodes consist of 1 to 100 of `[a-z0-9.:-]` written without protocol,
+     slashes and `.onion`, as the node compares them; a payment account is named by the ID of its
+     payment method, which consists of 1 to 100 of the characters A to Z, 0 to 9 and underscore, by
+     the getter method matching `get[A-Z][A-Za-z0-9]{0,60}` which returns one of its fields, and by
+     the hash of the data of that field, in lowercase, as the node keeps the answers by the text of
+     an entry, and never by the data; and no list has more than 2000 entries,
    - it is newer than the notice of the same type which the node holds. Of two notices with the same
      date, the one whose bytes are last in unsigned order is the newer one.
 8. The node holds the newest notice of each type until a newer one replaces it, also after a restart.
@@ -82,7 +87,8 @@ accepts and holds, and how a notice is published.
 
 11. Any node can publish a notice, as only the signature counts. It refuses a notice which other
     nodes would not accept by rule 7. When it publishes a notice, it removes its own older notices of
-    the same type from the P2P network.
+    the same type from the P2P network, except for those of an earlier schema version than the new
+    one.
 12. A notice leaves the P2P network 180 days after it was published. Nodes which start after that do
     not receive it. Before a notice is 180 days old, the signers sign its content again with a new
     date and publish it. This also holds for a notice without entries which has lifted another one,
@@ -107,6 +113,13 @@ accepts and holds, and how a notice is published.
     current notice. The window asks the signer to confirm if the node holds no notice of the type. If
     the publication fails for another reason, for example because the node is not connected yet, the
     signer can repeat it without a new signature.
+17. A notice with a field of a later schema version does not reach the earlier versions (rule 10).
+    Before the signers use such a field, they usually require the release which adds it for trading
+    and for the DAO, with a software notice which the earlier versions can read. If the earlier
+    versions need a notice of the same type next to the one with the field, the signers publish it
+    with a version which does not know the field. It needs an earlier date than the one with the
+    field, and they publish it only after that one has spread. A node which can read both then keeps
+    the one with the field (rule 7).
 
 ## Signed format
 
@@ -123,11 +136,22 @@ bytes, encodes them again and verifies the signature over the result. It accepts
 the result is the bytes which it has received.
 
 The PGP key signs the text as a binary document in a detached signature, as `gpg --detach-sign` does.
-The notice carries this one signature packet without armor. The signature must use SHA-256, SHA-384
-or SHA-512.
+The signature must use SHA-256, SHA-384 or SHA-512. The notice carries this one signature packet
+without armor and in only one encoding, the one which GnuPG writes:
 
-The signed notice does not name its key. A node finds it by verifying the signature with the keys of
-the list for the type. A notice has at most 150 KiB and its signature at most 10,000 bytes.
+- The header has the old packet format and the shortest length, and the packet has version 4.
+- The ID of the key is the only subpacket which the signature does not cover.
+- The two bytes before the numbers of the signature are the first two bytes of the signed hash.
+- The numbers have no leading zeros and their exact count of bits, and nothing follows them. The
+  number of an RSA signature is smaller than the modulus of the key. The two numbers of an Ed25519
+  signature have at most 256 bits each, and the second one is in the range which RFC 8032 requires.
+
+A node reads the signature, writes it again in this encoding and accepts the notice only if the
+result is the bytes which it has received. The PGP program of a signer can use another encoding. The
+window of the signer writes the signature in this one.
+
+The signed notice has no field for its key. A node finds it by verifying the signature with the keys
+of the list for the type. A notice has at most 150 KiB and its signature at most 10,000 bytes.
 
 ## Reasons
 
@@ -146,6 +170,8 @@ the list for the type. A notice has at most 150 KiB and its signature at most 10
 - Rule 4, PGP keys: users trust these keys already when they install a release, and their owners keep
   the private keys outside of Bisq. With PGP keys only, Bisq never gets a private key, and nodes
   verify one kind of signature.
+- Rule 4, kinds of keys: with some other kinds, such as ECDSA, anyone can make a second valid
+  signature from the signature of the key.
 - Rule 5: anyone can sign with the developer key, as its secret key is in the source code, so no
   network with real bitcoin accepts it.
 - Rule 6, expiry: a node knows only the expiry date from the time of its release, and it has no way
@@ -176,6 +202,9 @@ the list for the type. A notice has at most 150 KiB and its signature at most 10
   notice replaces the held one whatever its schema version, so that the signers of every version
   can lift a notice, also one which was signed with a stolen key: a notice without entries needs no
   later schema version.
+- Rule 11: the nodes of an earlier version cannot read a notice of a later schema version. If such a
+  node starts without a notice, it still needs the one of the earlier schema version, for example
+  the one which requires a later release.
 - Rule 13: an earlier version does not have the ban list of the later release. Once the later release
   is required for trading, the earlier version no longer trades.
 - Rule 14: nodes ignore a notice which is not newer than the one they hold (rule 7).
@@ -188,9 +217,21 @@ the list for the type. A notice has at most 150 KiB and its signature at most 10
   typing error.
 - Signed format, key: a node must verify the signature with the listed keys anyway. A key which the
   notice named would only be another value which can be wrong.
+- Signed format, encoding of the signature: OpenPGP allows several encodings of one signature, and
+  anyone can write a signature in another one. If a node accepted them, it could hold a copy of a
+  notice with other bytes than its signer has published. With one encoding and the kinds of keys of
+  rule 4, only the signer can create another signature of a notice.
 - Rule 16: a notice which another signer published meanwhile would otherwise end without the signer
   seeing it. A node which holds no notice of the type may have missed one, for example if no seed
   node answered.
+- Rule 17: an earlier version which neither trades nor uses the DAO is not at risk there if it
+  misses a notice. A node which can read both notices follows the newest one. With a later date, the
+  notice for the earlier versions would therefore end the entries which only the one with the field
+  contains. If it arrives first, it ends those of the former notice with the field until the new one
+  arrives. In both cases the node drops the answers about these entries and asks again once they
+  return ([`notice-decisions.md`](notice-decisions.md), rule 4). A node which knows the field
+  refuses to publish a notice which is older than the one it holds (rule 11), while a node which
+  does not know the field has not taken that one.
 - Signed format, bytes: the notice travels as its bytes, so that an earlier version can store and
   relay a notice of a later schema version unchanged. The key of the entry in the P2P network covers
   these bytes, so a copy with other bytes is another entry and cannot take the place of the
@@ -242,20 +283,20 @@ the first notice is published.
   key, the signers therefore publish every current notice of that key again with another key, see
   the guide for signers.
 - A peer that is the only source of a node can withhold a notice. The node then keeps the older one.
-- OpenPGP allows several encodings of one signature, and a node accepts many of them. Anyone can
-  therefore create a copy of a notice with other bytes of the signature. The copy is another entry in
-  the P2P network with the same notice bytes, so it has the values, the ID and the decisions of the
-  notice. A node holds the copy which it receives first, with up to 10,000 bytes of the signature.
-  The maintainers have not decided whether nodes accept only one encoding of a signature.
-- A notice which needs a later schema version does not reach the earlier versions, as they cannot
-  check the fields which it adds. They keep the notice of its type which they hold (rule 8), and a
-  node of such a version which holds none gets none once the older notices of the type have left
-  the P2P network. The signers therefore use the fields of a later schema version in trade and node
-  notices only once the release which adds them is required for trading, as the earlier versions
-  no longer trade then (rule 13). A software notice has to reach the versions which it stops, also
-  a node of such a version which starts without a notice, so the signers use no field of a later
-  schema version in it. The maintainers have not decided how a later release can add a field to
-  software notices which the signers can use.
+- An earlier version cannot check a field of a later schema version, so its nodes miss the notices
+  with such a field and keep the last notice of the type which they can read (rule 8). The software
+  notice which requires the later release (rule 17) does not stop every such node. One whose user
+  has rejected the stops still trades and uses the DAO, as does one which started after that notice
+  had left the P2P network (rule 12). Until a user has answered, the trades pause, but the DAO goes
+  on. A node which no longer trades still connects to a Bitcoin node which only a missed notice
+  names.
+- Of two notices of a type which it can read, a node follows the one with the later date, also if
+  only the other one has a field of a later schema version. A signer who gives the notice for the
+  earlier versions the later date by mistake therefore ends the entries which only the one with the
+  field contains (rule 17), and the window does not warn about it. The guide for signers asks to
+  check this afterwards. The maintainers have not decided whether the nodes of the release which
+  adds the first such field keep a notice of a later schema version whatever the dates are. This
+  would also change rule 10, as a notice which lifts such a field has the earlier schema version.
 - A node does not tell its user that it has received a notice of a schema version which it does not
   know.
 - The entry of a notice in the P2P network carries the public key of the node which published it, as
@@ -266,5 +307,6 @@ the first notice is published.
 - The node of a signer which has not received the newest notice of a type, or whose version does
   not know its schema version, starts from an older one. Rule 16 cannot detect this, as the node
   does not hold the newer notice. The window shows the date of the current notice. The guide for
-  signers asks to sign with the latest release. The maintainers have not decided whether the window
-  warns about a notice of a later schema version.
+  signers asks to sign with the latest release, and says how to publish a notice for the earlier
+  versions with an earlier one (rule 17). The maintainers have not decided whether the window warns
+  about a notice of a later schema version.

@@ -26,13 +26,15 @@ Before the seller records that reveal as validated, the seller must verify all o
 1. the revealed payload hashes to the buyer payload commitment in the contract;
 2. the revealed payload is of the payment method the buyer stated in the contract (see
    [`revealed-payment-account-payment-method.md`](revealed-payment-account-payment-method.md));
-3. the peer and revealed payment-account data pass the current trade filters;
-4. the account-age witness is derived from the revealed payload and the buyer's trade public key;
-5. the buyer's signature over the trade challenge is valid; and
-6. the witness-derived trade limit at trade time is at least the negotiated trade amount.
+3. the account-age witness is derived from the revealed payload and the buyer's trade public key;
+4. the buyer's signature over the trade challenge is valid; and
+5. the witness-derived trade limit at trade time is at least the negotiated trade amount.
 
 Successful validation is persisted. Merely receiving or persisting a payment-account payload is not
-equivalent to successful validation because a later filter or witness check may fail.
+equivalent to successful validation because the later witness check may fail.
+
+A ban of the buyer or of the revealed account is not a part of the validation. It puts the trade on
+hold instead, see [`trade-holds.md`](trade-holds.md).
 
 ## Deposit publication
 
@@ -48,15 +50,16 @@ publication, but publication must remain blocked until both are persisted as com
 messages and retries must not cause a second logical publication.
 
 Deferred publication belongs to fiat trades only. A crypto deposit is published as soon as the
-delayed-payout signature has been processed, so a buyer account reveal must not trigger publication
-for a crypto trade.
+delayed-payout signature has been processed and the buyer has received the message with the deposit,
+so a buyer account reveal must not trigger publication for a crypto trade.
 
 Publication is single-flight per trade. The persisted trade phase advances only when the wallet
-reports the broadcast result, so it cannot express that a broadcast is still pending. A second
-publication attempt that starts before that result arrived must complete without broadcasting again,
-and the first attempt stays responsible for recording the transaction on the trade. Requesting a
-second broadcast of a transaction that is already being broadcast must never disturb the pending
-broadcast; otherwise the transaction can reach the blockchain while the trade keeps no record of it.
+reports the broadcast result or has seen the deposit in the network, so it cannot express that a
+broadcast is still pending. A second publication attempt that starts before that result arrived must
+complete without broadcasting again, and the first attempt stays responsible for recording the
+transaction on the trade. Requesting a second broadcast of a transaction that is already being
+broadcast must never disturb the pending broadcast; otherwise the transaction can reach the
+blockchain while the trade keeps no record of it.
 
 The seller must persist the finalized deposit transaction before publication can be deferred. If the
 seller restarts while either prerequisite is still pending, it must restore the exact transaction,
@@ -65,13 +68,15 @@ idempotently re-evaluate publication. A stored buyer-account reveal must be proc
 same validation path as a directly delivered reveal. Restart recovery must not depend on the buyer
 resending a reveal that the seller already received.
 
-The buyer receives a fully signed deposit transaction as part of this exchange. A modified client can
-broadcast it at any time. An unmodified client broadcasts it too: the buyer adds it to its wallet as a
-pending transaction when it processes the message, and the wallet broadcasts its pending transactions
-when it connects at the next start of the application. A seller which refuses the buyer's account
-therefore does not keep the deposit from being published (`trade-buyer-pending-deposit-rebroadcast`).
-The seller therefore must also enforce the validation state at settlement; delayed seller
-publication alone is defense in depth, not the complete authorization boundary.
+The buyer receives a fully signed deposit transaction as part of this exchange. A modified client
+can broadcast it at any time. An unmodified client broadcasts it too: the buyer adds it to its
+wallet as a pending transaction when it accepts the message, and the wallet broadcasts its pending
+transactions when it connects at the next start of the application. A seller which refuses the
+buyer's account therefore does not keep the deposit from being published
+(`trade-buyer-pending-deposit-rebroadcast`). Its node watches for that, see rule 5 of
+[`trade-holds.md`](trade-holds.md). The seller therefore must also enforce the validation state at
+settlement; delayed seller publication alone is defense in depth, not the complete authorization
+boundary.
 
 ## Settlement gates
 
@@ -87,9 +92,8 @@ evidence. Reconstruction must perform the same payload-to-witness binding, signa
 checks. The absence of the newly introduced marker alone must not block an in-progress trade after an
 upgrade. A missing reveal or invalid evidence remains a hard failure.
 
-Current filters are still applied independently at the later protocol boundary. This allows an
-account or peer banned after the initial reveal to be rejected without changing the historical
-account-age calculation.
+A ban does not change the result of the validation, also if it comes after the reveal. While it
+applies, the hold keeps the seller from publishing the deposit and from confirming the payment.
 
 ## Security rationale
 

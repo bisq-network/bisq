@@ -164,6 +164,19 @@ class XmrTxProofServiceHoldTest {
         verify(trade).setAssetTxProofResult(AssetTxProofResult.FEATURE_DISABLED);
     }
 
+    @Test
+    void aParkedTradeReportsFeatureDisabledImmediatelyWhileAnotherHoldRemains() {
+        when(trade.getHold()).thenReturn(Optional.of(TradeHold.BANNED));
+        resultHandlers.get(0).accept(AssetTxProofResult.COMPLETED);
+
+        when(filterPolicyService.isAutoConfDisabled()).thenReturn(true);
+        policyListener.run();
+
+        assertEquals(1, resultHandlers.size());
+        verify(sellerProtocol, never()).onPaymentReceived(any(), any());
+        verify(trade).setAssetTxProofResult(AssetTxProofResult.FEATURE_DISABLED);
+    }
+
     // The seller has confirmed the payment, or a dispute has changed the state
     @Test
     void aTradeWhichHasMovedOnIsNotConfirmedAfterAHold() {

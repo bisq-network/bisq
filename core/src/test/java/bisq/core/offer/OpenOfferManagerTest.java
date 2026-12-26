@@ -60,6 +60,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.*;
 
 public class OpenOfferManagerTest {
@@ -1062,6 +1063,33 @@ public class OpenOfferManagerTest {
 
         assertTrue(restored.get());
         assertEquals(OpenOffer.State.AVAILABLE, edited.getState());
+    }
+
+    // The offer was available before the edit, so the end of the pause publishes it with the edited terms
+    @Test
+    public void testAnOfferWhichIsEditedWhilePausedIsPublishedWhenThePauseEnds() {
+        OfferBookService offerBookService = mock(OfferBookService.class);
+        OpenOfferManager manager = newManagerForStart(offerBookService);
+        when(filterPolicyService.isNewTradePaused(any())).thenReturn(true);
+        manager.onAllServicesInitialized();
+        startEdit(manager, offerBookService, new OpenOffer(make(btcUsdOffer)));
+        Offer editedOffer = make(btcUsdOffer);
+
+        AtomicBoolean edited = new AtomicBoolean();
+        manager.editOpenOfferPublish(editedOffer, 0, OpenOffer.State.AVAILABLE, () -> edited.set(true),
+                errorMessage -> fail(errorMessage));
+
+        assertTrue(edited.get());
+        assertEquals(OpenOffer.State.AVAILABLE,
+                manager.getOpenOfferById(editedOffer.getId()).orElseThrow().getState());
+        verify(offerBookService, never()).addOffer(any(Offer.class), any(ResultHandler.class),
+                any(ErrorMessageHandler.class));
+
+        when(filterPolicyService.isNewTradePaused(any())).thenReturn(false);
+        manager.onPolicyChanged();
+
+        verify(offerBookService).addOffer(same(editedOffer), any(ResultHandler.class),
+                any(ErrorMessageHandler.class));
     }
 
     private static Offer cloneOffer(String id) {
