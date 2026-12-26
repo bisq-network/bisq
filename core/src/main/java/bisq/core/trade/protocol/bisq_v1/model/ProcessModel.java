@@ -110,6 +110,9 @@ public class ProcessModel implements ProtocolModel<TradingPeer> {
     @Setter
     transient private ObjectProperty<MessageState> depositTxMessageStateProperty = new SimpleObjectProperty<>(MessageState.UNDEFINED);
 
+    // Retries of the buyer's account message use the same UID. Its acknowledgment is needed only by the running task.
+    transient private final ObjectProperty<String> buyerPaymentAccountAckUidProperty = new SimpleObjectProperty<>();
+
     // depositTx is not set for maker as buyer. A finalized seller deposit can be restored from
     // finalizedDepositTx while fiat publication is deferred.
     @Nullable

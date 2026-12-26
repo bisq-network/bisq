@@ -69,7 +69,8 @@ seller restarts while either prerequisite is still pending, it must restore the 
 resume delivery of the deposit and delayed-payout transaction message when necessary, and
 idempotently re-evaluate publication. A stored buyer-account reveal must be processed through the
 same validation path as a directly delivered reveal. Restart recovery must not depend on the buyer
-resending a reveal that the seller already received.
+resending a reveal that the seller already received. A successful acknowledgment from the seller
+for that reveal ends the buyer's retries. An acknowledgment of another message cannot end them.
 
 The buyer receives a fully signed deposit transaction as part of this exchange. A modified client
 can broadcast it at any time. An unmodified client broadcasts it too: the buyer adds it to its
