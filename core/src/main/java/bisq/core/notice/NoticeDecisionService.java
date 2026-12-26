@@ -36,6 +36,7 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -64,6 +65,8 @@ public class NoticeDecisionService implements NoticePolicy {
     @Nullable
     private final ArrivalChoice arrivalChoiceOfOption;
     private final List<Runnable> listeners = new CopyOnWriteArrayList<>();
+    // The desktop shows one information window at a time. Only entries still listed when it closes count.
+    private final Set<String> entriesBeingShown = new HashSet<>();
     private boolean initialized;
 
     @Inject
@@ -202,18 +205,15 @@ public class NoticeDecisionService implements NoticePolicy {
                 .toList());
     }
 
-    public void onInformed(PendingNotice notice) {
+    public void onInformationOpened(PendingNotice notice) {
+        entriesBeingShown.clear();
+        notice.entries().stream().map(NoticeEntry::getKey).forEach(entriesBeingShown::add);
+    }
+
+    public void onInformationClosed() {
         noticeService.applyArrivedEntries();
-        boolean isCurrentNotice = noticeService.getNoticeId(notice.type())
-                .map(noticeId -> getId(noticeId, notice.entries()).equals(notice.id()))
-                .orElse(false);
-        // A newer notice clears informedEntries for unversioned stops so the user learns about the new stop.
-        // Closing an older information window must not mark those stops informed for the newer notice.
-        notice.entries().stream()
-                .filter(entry -> isCurrentNotice || !entry.isStopWithoutVersion())
-                .map(NoticeEntry::getKey)
-                .forEach(choices.getInformedEntries()::add);
-        dropAnswersOfWithdrawnEntries();
+        choices.getInformedEntries().addAll(entriesBeingShown);
+        entriesBeingShown.clear();
         noticeService.requestPersistence();
     }
 
@@ -367,10 +367,7 @@ public class NoticeDecisionService implements NoticePolicy {
 
     // Changes with the notice, and also if the user withdraws the answers about other entries of the same notice
     private String getId(NoticeType type, List<NoticeEntry> entries) {
-        return getId(noticeService.getNoticeId(type).orElseThrow(), entries);
-    }
-
-    private static String getId(String noticeId, List<NoticeEntry> entries) {
+        String noticeId = noticeService.getNoticeId(type).orElseThrow();
         String keys = entries.stream().map(NoticeEntry::getKey).collect(Collectors.joining("\n"));
         return Hex.encode(Hash.getSha256Hash(noticeId + "\n" + keys));
     }
@@ -391,6 +388,7 @@ public class NoticeDecisionService implements NoticePolicy {
         choices.getAnswerByEntry().entrySet()
                 .removeIf(answer -> !answer.getValue() && keys.contains(answer.getKey()));
         choices.getInformedEntries().removeAll(keys);
+        entriesBeingShown.removeAll(keys);
     }
 
     // An entry which the signers withdraw and add again later is asked again
@@ -402,6 +400,7 @@ public class NoticeDecisionService implements NoticePolicy {
         boolean dropped = choices.getAnswerByEntry().entrySet().removeIf(answer ->
                 !currentKeys.contains(answer.getKey()) && !isHeldOver(answer, pendingEntries));
         dropped |= choices.getInformedEntries().retainAll(currentKeys);
+        entriesBeingShown.retainAll(currentKeys);
         if (dropped) {
             noticeService.requestPersistence();
         }
