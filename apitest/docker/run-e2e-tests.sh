@@ -25,7 +25,8 @@
 #   POLICY_DENY_LIST_RESOURCE  classpath fixture for policy phases
 #   BITCOIND_RPC_HOST_PORT  host port published for bitcoind RPC (default: 18443)
 #   BITCOIND_P2P_HOST_PORT  host port published for bitcoind P2P (default: 18444)
-#   SEED_BLIND_VOTE_HOST_PORT  loopback port for the seed's blind-vote counts (default: 5124)
+#   SEED_BLIND_VOTE_HOST_PORT  loopback port for the seed's HTTP server, which shows its
+#                  blind-vote counts and publishes a signed notice of a test (default: 5124)
 
 set -euo pipefail
 

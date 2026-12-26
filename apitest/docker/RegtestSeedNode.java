@@ -21,6 +21,8 @@ import bisq.core.dao.governance.blindvote.BlindVoteListService;
 import bisq.core.dao.state.DaoStateService;
 import bisq.core.dao.state.model.blockchain.TxType;
 import bisq.core.dao.state.model.governance.DaoPhase;
+import bisq.core.notice.NoticeService;
+import bisq.core.notice.SignedNotice;
 
 import bisq.common.UserThread;
 
@@ -33,7 +35,10 @@ import java.nio.charset.StandardCharsets;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 
-/** Read-only view of the Docker test seed's blind votes, taken on its DAO parsing thread. */
+/**
+ * The seed node of the Docker test stack. It shows its blind votes, taken on its DAO parsing thread, and publishes a
+ * signed notice which a test sends, as the desktop application of a signer does.
+ */
 public class RegtestSeedNode extends SeedNodeMain {
     public static void main(String[] args) {
         new RegtestSeedNode().execute(args);
@@ -59,9 +64,32 @@ public class RegtestSeedNode extends SeedNodeMain {
                     exchange.getResponseBody().write(body);
                 }
             });
+            server.createContext("/publish-notice", exchange -> {
+                try (exchange) {
+                    byte[] request = exchange.getRequestBody().readAllBytes();
+                    String error = CompletableFuture.supplyAsync(() -> publish(request), UserThread::execute)
+                            .completeOnTimeout("The seed node did not publish the notice in time", 10, TimeUnit.SECONDS)
+                            .join();
+                    byte[] body = error.getBytes(StandardCharsets.UTF_8);
+                    exchange.sendResponseHeaders(error.isEmpty() ? 200 : 500, body.length == 0 ? -1 : body.length);
+                    exchange.getResponseBody().write(body);
+                }
+            });
             server.start();
         } catch (IOException e) {
-            throw new UncheckedIOException("Could not start the test seed's blind-vote probe", e);
+            throw new UncheckedIOException("Could not start the HTTP server of the test seed", e);
+        }
+    }
+
+    // Returns the reason why the notice was not published, or an empty text
+    private String publish(byte[] serializedSignedNotice) {
+        try {
+            SignedNotice signedNotice = SignedNotice.fromProto(protobuf.SignedNotice.parseFrom(serializedSignedNotice));
+            NoticeService noticeService = injector.getInstance(NoticeService.class);
+            noticeService.publish(signedNotice, noticeService.getNoticeId(signedNotice.getNotice().getType()));
+            return "";
+        } catch (Exception e) {
+            return e.toString();
         }
     }
 

@@ -254,7 +254,8 @@ twice when a run is retried or an issue is converted to a pull request.
    - `bisq-daemon:ci` from [`Dockerfile.bisq`](../apitest/docker/Dockerfile.bisq): a pinned Amazon Corretto 21
      image. It holds the install distributions of seed node, daemon and CLI, the Linux JavaFX jars downloaded from
      Maven Central, and the app data directories of Alice and Bob. The seed node starts through
-     `RegtestSeedNode.java`.
+     `RegtestSeedNode.java`, which adds an HTTP server for the tests: it shows the blind votes of the seed node
+     and publishes a signed notice which a test sends.
 7. Runs `apitest/docker/run-e2e-tests.sh --skip-build --skip-docker-build` with `RUN_LONG_RUNNING_TESTS` set from
    the input. On a pull request the input is empty and the script uses `false`. See below.
 8. Always uploads `apitest/docker/logs` as `e2e-tests-logs` and `apitest/build/reports/tests` as
@@ -264,7 +265,7 @@ twice when a run is retried or an issue is converted to a pull request.
 In CI it:
 
 1. Checks for Docker and the Compose v2 plugin. It fails if a port it needs is in use by something other than an
-   old stack: bitcoind RPC `18443`, bitcoind P2P `18444`, seed node blind-vote counts `5124`, and gRPC
+   old stack: bitcoind RPC `18443`, bitcoind P2P `18444`, the HTTP server of the seed node `5124`, and gRPC
    `9997`-`9999`.
 2. Removes containers and volumes of an earlier stack and checks that both images exist.
 3. Starts five containers with [`dao-compose.yml`](../apitest/docker/dao-compose.yml): `bitcoind`, `seednode`, `arb`
