@@ -164,6 +164,11 @@ payloads, so the classes which wait for blind votes on both peers
 (`DaoTestUtils.awaitBlindVotePropagation`) time out with `RELEASE_PEER=bob`. This is the
 expected effect of the hard fork, not a compatibility defect.
 
+The notice classes (`bisq.apitest.method.notice`) sign a notice with the developer key
+and let the seed node publish it. A notice stays in the P2P network of a stack, so each
+of them needs a fresh stack. Against a bob from before the notices they check what such
+a peer meets: a maker which has not answered a notice refuses its take without a trade.
+
 ## Diagnostics
 
 Logs always collected to `apitest/docker/logs/{bitcoind,seednode,arb,alice,bob}.log`.
