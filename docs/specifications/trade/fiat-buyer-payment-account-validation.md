@@ -45,6 +45,9 @@ completed:
 - the buyer has received the deposit and delayed-payout transaction message, so the buyer retains the
   recovery transaction before funds are locked.
 
+The buyer's acknowledgment counts as delivery even if it arrives during or after a retry.
+Storage in the mailbox alone does not count as delivery.
+
 The prerequisites may complete in either order. Completing either one must re-evaluate deposit
 publication, but publication must remain blocked until both are persisted as complete. Repeated
 messages and retries must not cause a second logical publication.
