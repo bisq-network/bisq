@@ -30,10 +30,11 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
 /**
- * Runs the daemon binary of Alice's image in a throw-away container without network and
- * without the stack's entrypoint, which itself sets the options a start requires. A daemon
- * that starts anyway does not exit, so the run has a time limit and the container is
- * removed in any case.
+ * Runs the daemon binary of Alice in a throw-away container without network and without
+ * the stack's entrypoint, which itself sets the options a start requires. The container
+ * has the image and the read-only volumes of Alice, so it runs her binary also where the
+ * stack mounts it over the image. A daemon that starts anyway does not exit, so the run
+ * has a time limit and the container is removed in any case.
  */
 @Slf4j
 final class RefusedDaemonStart {
@@ -46,10 +47,11 @@ final class RefusedDaemonStart {
      * @return what the daemon printed before it exited with a failure
      */
     static String run(String label, List<String> extraArgs) {
-        String alicesImage = DaoTestUtils.runDocker(List.of("inspect", "--format", "{{.Config.Image}}",
-                System.getProperty("aliceContainer", "alice"))).trim();
+        String alice = System.getProperty("aliceContainer", "alice");
+        String alicesImage = DaoTestUtils.runDocker(List.of("inspect", "--format", "{{.Config.Image}}", alice)).trim();
         String container = "apitest-" + label + "-" + System.nanoTime();
         List<String> args = new ArrayList<>(List.of("run", "--name", container, "--network", "none",
+                "--volumes-from", alice + ":ro",
                 "--entrypoint", "/bisq/daemon/bin/daemon", alicesImage,
                 "--baseCurrencyNetwork=BTC_REGTEST",
                 "--appName=bisq-BTC_REGTEST_" + label,
