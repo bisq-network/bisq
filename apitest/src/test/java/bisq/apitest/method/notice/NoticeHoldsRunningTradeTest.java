@@ -46,11 +46,11 @@ public class NoticeHoldsRunningTradeTest extends NoticeScenario {
 
         if (bobKnowsNotices) {
             awaitCond(() -> isOnHold(bobClient, tradeId), "bob holds the trade");
-            assertRefusedByHold(() -> bobClient.confirmPaymentStarted(tradeId));
+            assertRefusedByHold(bobClient, tradeId, () -> bobClient.confirmPaymentStarted(tradeId));
 
             restart(BOB_CONTAINER, bobClient);
             awaitCond(() -> isOnHold(bobClient, tradeId), "bob holds the trade after the restart");
-            assertRefusedByHold(() -> bobClient.confirmPaymentStarted(tradeId));
+            assertRefusedByHold(bobClient, tradeId, () -> bobClient.confirmPaymentStarted(tradeId));
 
             answerNotice(bobClient, "bob", true);
             awaitCond(() -> !isOnHold(bobClient, tradeId), "the hold of bob has ended");
@@ -63,7 +63,7 @@ public class NoticeHoldsRunningTradeTest extends NoticeScenario {
         // Alice takes the message of Bob during her hold, but she does not pay out
         awaitCond(() -> aliceClient.getTrade(tradeId).getIsPaymentStartedMessageSent(),
                 "alice sees payment-started during her hold");
-        assertRefusedByHold(() -> aliceClient.confirmPaymentReceived(tradeId));
+        assertRefusedByHold(aliceClient, tradeId, () -> aliceClient.confirmPaymentReceived(tradeId));
         assertEquals("", aliceClient.getTrade(tradeId).getPayoutTxId());
 
         answerNotice(aliceClient, "alice", false);

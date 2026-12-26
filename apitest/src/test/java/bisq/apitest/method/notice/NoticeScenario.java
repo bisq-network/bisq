@@ -120,9 +120,11 @@ abstract class NoticeScenario extends DockerTradeTest {
         return String.valueOf(assertThrows(RuntimeException.class, call).getMessage());
     }
 
-    // The buyer must not pay during a hold, so the node reports neither a payment nor its receipt
-    protected static void assertRefusedByHold(Executable call) {
+    // The buyer must not pay during a hold, so the node reports neither a payment nor its receipt. It refuses with
+    // the same status for other reasons, so the refusal has to give the hold which the trade names.
+    protected static void assertRefusedByHold(GrpcClient client, String tradeId, Executable call) {
         StatusRuntimeException exception = assertThrows(StatusRuntimeException.class, call);
         assertEquals(Status.Code.FAILED_PRECONDITION, exception.getStatus().getCode(), exception.getMessage());
+        assertEquals(client.getTrade(tradeId).getHold(), exception.getStatus().getDescription());
     }
 }
