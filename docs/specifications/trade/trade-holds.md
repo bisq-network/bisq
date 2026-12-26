@@ -11,9 +11,11 @@ continues. What stops new trades is defined in
 ### When a trade is on hold
 
 1. A trade is on hold while at least one of these reasons applies:
-   - a ban concerns it: of the peer by its address in the contract, in the trade or in the last
-     message, of the payment account of the peer, of the offer, the currency or the payment method. Which bans count
-     is defined in [`../application/notice-effects.md`](../application/notice-effects.md),
+   - a ban concerns it: of the peer by its address in the contract, of the payment account of the
+     peer, of the offer, the currency or the payment method. Until the trade has its contract, the
+     address of the maker in the offer and the addresses of the messages of the peer which the node
+     has accepted count as its address. Which bans count is defined in
+     [`../application/notice-effects.md`](../application/notice-effects.md),
    - the network filter or an accepted software notice requires a newer version for trading than the
      one of the node, until the update,
    - an entry of a notice waits for an answer and pauses the trades of its kind, see rule 18 of
@@ -52,7 +54,8 @@ continues. What stops new trades is defined in
    transaction. The node of the seller watches the deposit from the moment at which it sends it to
    the buyer, also after the trade has failed, after a restart, and for a trade which the user has
    moved to the failed trades. Until the deposit is in a block, it counts as published only with the
-   signatures which the seller has sent. Once the deposit is published, the node moves such a trade
+   signatures which the seller has sent. Once the deposit is published, the node of the seller
+   publishes the trade statistics, as after its own publication, and it moves such a trade
    back to the open trades, unless the wallet already knows its payout when the node starts. A trade
    which the user has moved after the publication of its deposit stays there. The node of the buyer
    moves no trade back, so the application tells a buyer who has signed for the deposit that the
@@ -72,10 +75,14 @@ continues. What stops new trades is defined in
    send it. Before the deposit is published, the desktop application has no step of the trade to
    show. The user then sees the hold in the details of the trade, and a seller whose deposit waits
    sees the reason as the error of the trade. During the hold, neither the application nor a paired
-   phone notifies the buyer that the payment is due. If the deposit has confirmed meanwhile, or the
-   hold has closed an open notification or popup of the application, the buyer is notified once the
-   hold has ended, unless a dispute has been opened: the payout can then go another way. The API
-   refuses to confirm a payment with this reason and names the hold in the data of the trade.
+   phone notifies the buyer that the payment is due. A notification or popup of the application
+   which asks for the payment and is open when the hold begins is closed, also if the application
+   shows another trade at that time. If the deposit has confirmed meanwhile, or the hold has closed
+   an open notification or popup of the application, the buyer is notified once the hold has ended
+   only if the trade is still open and no dispute has been opened. The opening of a dispute also
+   closes a notification or popup which asks for the payment, whichever trade the application shows
+   at that time, as the payout can then go another way. During a hold the API refuses to confirm a
+   payment, gives the reason and names the hold in the data of the trade.
 
 ### How a trade continues
 
@@ -118,6 +125,9 @@ continues. What stops new trades is defined in
   failed trade behind.
 - Rule 1: a security problem can also concern the later steps of a trade, and the payout is the step
   which cannot be undone.
+- Rule 1, address of the peer: the node writes the address of the peer into the contract when it
+  creates the contract. Once the trade has its contract, the address of a message does not count,
+  so it neither begins nor ends a hold.
 - Rule 3, take offer process: the peer waits for the answer only until its own timeout.
 - Rule 3, deposit: the seller of a fiat trade waits for the payment account of the buyer anyway, so
   it can also wait for the end of a hold. This keeps the bitcoin of both traders free only until the

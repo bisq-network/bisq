@@ -21,6 +21,7 @@ import bisq.desktop.main.overlays.popups.Popup;
 import bisq.desktop.main.portfolio.pendingtrades.PendingTradesDataModel;
 import bisq.desktop.main.portfolio.pendingtrades.PendingTradesViewModel;
 
+import bisq.core.filter.FilterPolicyService;
 import bisq.core.locale.Res;
 import bisq.core.offer.Offer;
 import bisq.core.payment.payload.PaymentAccountPayload;
@@ -36,6 +37,11 @@ import bisq.common.Timer;
 import bisq.common.UserThread;
 import bisq.common.handlers.ErrorMessageHandler;
 
+import javafx.beans.property.ObjectProperty;
+import javafx.beans.property.SimpleObjectProperty;
+import javafx.beans.property.SimpleStringProperty;
+import javafx.beans.value.ChangeListener;
+
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 
@@ -44,6 +50,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 
 import org.mockito.MockedConstruction;
 import org.mockito.MockedStatic;
@@ -80,6 +87,13 @@ class BuyerStep2ViewPaymentConfirmationTest {
     private MockedConstruction<Popup> popups;
     private final List<Runnable> timeouts = new ArrayList<>();
     private final List<Timer> timers = new ArrayList<>();
+    private final List<Runnable> policyListeners = new ArrayList<>();
+    private final ErrorMessage errorMessage = new ErrorMessage();
+    private final ObjectProperty<Trade.DisputeState> disputeState =
+            new SimpleObjectProperty<>(Trade.DisputeState.NO_DISPUTE);
+    private Preferences preferences;
+    private Runnable onPopupDisplayed;
+    private Consumer<BuyerStep2View.PaymentPopup> onPopupFinished;
     private BuyerStep2View view;
     private Trade trade;
     private ProcessModel processModel;
@@ -231,6 +245,20 @@ class BuyerStep2ViewPaymentConfirmationTest {
         verify(view, never()).showPopup();
     }
 
+    @Test
+    void openingADisputeClosesThePaymentPopupWithoutRequeuingIt() throws Exception {
+        when(trade.isDepositConfirmed()).thenReturn(true);
+        BuyerStep2View.PaymentPopup popup = mock(BuyerStep2View.PaymentPopup.class);
+        when(popup.wasDisplayed()).thenReturn(true);
+        setField(view, "paymentPopup", popup);
+
+        when(trade.getDisputeState()).thenReturn(Trade.DisputeState.MEDIATION_STARTED_BY_PEER);
+        view.applyOnDisputeOpened();
+
+        verify(popup).discard();
+        verify(dataModel, never()).onPaymentPopupHeld(any());
+    }
+
     // The form of a view which was created before the account of the seller arrived has no payment details
     @Test
     void aViewWithoutTheAccountOfTheSellerIsReplacedWhenTheAccountIsScreened() throws Exception {
@@ -373,6 +401,119 @@ class BuyerStep2ViewPaymentConfirmationTest {
         verify(dataModel, never()).onPaymentPopupHeld(any());
     }
 
+    // Each change of the list of open trades replaces the view of the step, and the next view can show another trade
+    @Test
+    void aHoldClosesADisplayedPaymentPopupWhoseViewWasReplaced() throws Exception {
+        BuyerStep2View.PaymentPopup popup = displayPaymentPopup();
+        BuyerStep2View nextView = mock(BuyerStep2View.class, CALLS_REAL_METHODS);
+        setField(nextView, "model", model);
+        setField(nextView, "trade", trade);
+        doNothing().when(nextView).showPopup();
+
+        // A change of the policy which does not hold the trade
+        runPolicyListeners();
+        verify(popup, never()).discard();
+
+        when(trade.getHold()).thenReturn(Optional.of(TradeHold.NOTICE_WAITS));
+        runPolicyListeners();
+        // The popup hides with an animation and keeps its listeners until then
+        runPolicyListeners();
+        nextView.discardPaymentPopupForHold();
+
+        verify(popup).discard();
+        verify(preferences).dontShowAgain("startPaymenttrade-1", false);
+        verify(dataModel).onPaymentPopupHeld(trade);
+
+        when(trade.getHold()).thenReturn(Optional.empty());
+        nextView.showPaymentPopupAfterHold();
+        verify(nextView).showPopup();
+    }
+
+    // An error closes the popup of an active view in the same way
+    @Test
+    void anErrorClosesADisplayedPaymentPopupWhoseViewWasReplaced() throws Exception {
+        BuyerStep2View.PaymentPopup popup = displayPaymentPopup();
+
+        errorMessage.set("error");
+
+        verify(popup).discard();
+        verify(preferences).dontShowAgain("startPaymenttrade-1", false);
+        verify(dataModel).onPaymentPopupHeld(trade);
+    }
+
+    // The payout can go another way once a dispute is open, so the request is not recorded for a later time
+    @Test
+    void aDisputeClosesADisplayedPaymentPopupWhoseViewWasReplaced() throws Exception {
+        BuyerStep2View.PaymentPopup popup = displayPaymentPopup();
+
+        when(trade.getDisputeState()).thenReturn(Trade.DisputeState.MEDIATION_STARTED_BY_PEER);
+        disputeState.set(Trade.DisputeState.MEDIATION_STARTED_BY_PEER);
+
+        verify(popup).discard();
+        verify(preferences, never()).dontShowAgain("startPaymenttrade-1", false);
+        verify(dataModel, never()).onPaymentPopupHeld(any());
+    }
+
+    // The user can have paid after closing the popup. A replaced view must not stay in memory for a closed popup.
+    @Test
+    void aPaymentPopupWhichTheUserHasClosedIsNotClosedAgain() throws Exception {
+        BuyerStep2View.PaymentPopup popup = displayPaymentPopup();
+        assertEquals(1, policyListeners.size());
+        assertEquals(1, errorMessage.listeners.size());
+
+        onPopupFinished.accept(popup);
+
+        assertTrue(policyListeners.isEmpty());
+        assertTrue(errorMessage.listeners.isEmpty());
+        when(trade.getHold()).thenReturn(Optional.of(TradeHold.NOTICE_WAITS));
+        runPolicyListeners();
+        errorMessage.set("error");
+        // With the popup set again, a listener which was left would close it
+        when(trade.getDisputeState()).thenReturn(Trade.DisputeState.MEDIATION_STARTED_BY_PEER);
+        setField(view, "paymentPopup", popup);
+        disputeState.set(Trade.DisputeState.MEDIATION_STARTED_BY_PEER);
+        setField(view, "paymentPopup", null);
+        view.discardPaymentPopupForHold();
+        verify(popup, never()).discard();
+        verify(dataModel, never()).onPaymentPopupHeld(any());
+    }
+
+    // The popup is a mock, so the tests run what the real popup runs at its display and after it has closed
+    private BuyerStep2View.PaymentPopup displayPaymentPopup() throws Exception {
+        preferences = mock(Preferences.class);
+        when(preferences.showAgain(anyString())).thenReturn(true);
+        DontShowAgainLookup.setPreferences(preferences);
+        FilterPolicyService filterPolicyService = mock(FilterPolicyService.class);
+        doAnswer(call -> policyListeners.add(call.getArgument(0))).when(filterPolicyService).addListener(any());
+        doAnswer(call -> policyListeners.remove(call.<Runnable>getArgument(0)))
+                .when(filterPolicyService).removeListener(any());
+        setField(dataModel, "filterPolicyService", filterPolicyService);
+        when(dataModel.getSellersPaymentAccountPayload()).thenReturn(mock(PaymentAccountPayload.class));
+        when(trade.getId()).thenReturn("trade-1");
+        when(trade.isDepositConfirmed()).thenReturn(true);
+        when(trade.getHold()).thenReturn(Optional.empty());
+        when(trade.errorMessageProperty()).thenReturn(errorMessage);
+        when(trade.disputeStateProperty()).thenReturn(disputeState);
+        BuyerStep2View.PaymentPopup popup = mock(BuyerStep2View.PaymentPopup.class,
+                withSettings().defaultAnswer(RETURNS_SELF));
+        doAnswer(call -> {
+            onPopupDisplayed = call.getArgument(1);
+            onPopupFinished = call.getArgument(3);
+            return popup;
+        }).when(view).createPaymentPopup(any(), any(), any(), any());
+
+        view.showPopup();
+
+        verify(popup).show();
+        onPopupDisplayed.run();
+        when(popup.wasDisplayed()).thenReturn(true);
+        return popup;
+    }
+
+    private void runPolicyListeners() {
+        List.copyOf(policyListeners).forEach(Runnable::run);
+    }
+
     private void confirmPaymentStarted() throws Exception {
         Method method = BuyerStep2View.class.getDeclaredMethod("confirmPaymentStarted");
         method.setAccessible(true);
@@ -391,5 +532,22 @@ class BuyerStep2ViewPaymentConfirmationTest {
             }
         }
         throw new NoSuchFieldException(name);
+    }
+
+    // Tells which listeners were added and not removed
+    private static final class ErrorMessage extends SimpleStringProperty {
+        private final List<ChangeListener<? super String>> listeners = new ArrayList<>();
+
+        @Override
+        public void addListener(ChangeListener<? super String> listener) {
+            listeners.add(listener);
+            super.addListener(listener);
+        }
+
+        @Override
+        public void removeListener(ChangeListener<? super String> listener) {
+            listeners.remove(listener);
+            super.removeListener(listener);
+        }
     }
 }

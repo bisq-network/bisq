@@ -26,6 +26,7 @@ import bisq.core.btc.wallet.TxBroadcaster;
 import bisq.core.trade.model.bisq_v1.Trade;
 import bisq.core.trade.protocol.bisq_v1.model.ProcessModel;
 import bisq.core.trade.protocol.bisq_v1.tasks.seller.SellerPublishesDepositTx;
+import bisq.core.trade.protocol.bisq_v1.tasks.seller.SellerPublishesTradeStatistics;
 import bisq.core.trade.protocol.bisq_v1.tasks.seller.SellerSendsDepositTxAndDelayedPayoutTxMessage;
 
 import bisq.common.UserThread;
@@ -216,6 +217,13 @@ public class SellerDepositTxService {
                                                TransactionConfidence confidence) {
         Transaction walletTx = processModel.getTradeWalletService().getWalletTx(confidence.getTransactionHash());
         applyPublishedDepositTx(trade, processModel, walletTx != null ? walletTx : depositTx);
+        // After our own broadcast the next task publishes the trade statistics. An observed deposit can be applied
+        // outside of a task run, so they are published here.
+        try {
+            SellerPublishesTradeStatistics.publish(trade);
+        } catch (RuntimeException e) {
+            log.warn("The trade statistics could not be published. tradeId={}", trade.getId(), e);
+        }
     }
 
     private static void applyPublishedDepositTx(Trade trade, ProcessModel processModel, Transaction depositTx) {

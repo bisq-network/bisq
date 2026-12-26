@@ -158,9 +158,12 @@ class GrpcOffersService extends OffersImplBase {
     public void getMyBsqSwapOffer(GetMyOfferRequest req,
                                   StreamObserver<GetMyBsqSwapOfferReply> responseObserver) {
         try {
+            // As in the list of the own BSQ swap offers, the answer says that the offer is one of the user and
+            // whether it is activated
             Offer offer = coreApi.getMyBsqSwapOffer(req.getId());
+            OpenOffer openOffer = coreApi.getMyOpenBsqSwapOffer(offer.getId());
             var reply = GetMyBsqSwapOfferReply.newBuilder()
-                    .setBsqSwapOffer(toOfferInfo(offer /* TODO support triggerPrice */).toProtoMessage())
+                    .setBsqSwapOffer(OfferInfo.toMyOfferInfo(openOffer).toProtoMessage())
                     .build();
             responseObserver.onNext(reply);
             responseObserver.onCompleted();

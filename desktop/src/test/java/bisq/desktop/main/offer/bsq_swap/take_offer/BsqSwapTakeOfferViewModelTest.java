@@ -25,6 +25,8 @@ import bisq.common.handlers.ErrorMessageHandler;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.mockito.ArgumentCaptor;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -35,6 +37,7 @@ import static org.junit.jupiter.api.Assertions.fail;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class BsqSwapTakeOfferViewModelTest {
@@ -73,6 +76,27 @@ class BsqSwapTakeOfferViewModelTest {
         assertEquals(List.of(), warnings);
         assertTrue(model.isTakeOfferButtonDisabled.get());
         assertTrue(model.cancelButtonDisabled.get());
+    }
+
+    // The node asks the maker and gets the answer after the take has returned. It can refuse the take then, for
+    // example if the offer was used in a trade meanwhile. No swap is started, so the screen must not stay with
+    // buttons which the user cannot press.
+    @Test
+    void userCanTryAgainOrLeaveAfterARefusalWhenTheMakerHasAnswered() {
+        ArgumentCaptor<ErrorMessageHandler> refusal = ArgumentCaptor.forClass(ErrorMessageHandler.class);
+        List<String> errors = new ArrayList<>();
+
+        model.onTakeOffer(() -> fail("the offer was taken"), warnings::add, errors::add);
+        verify(dataModel).onTakeOffer(any(), any(), refusal.capture());
+        assertTrue(model.isTakeOfferButtonDisabled.get());
+        assertTrue(model.cancelButtonDisabled.get());
+
+        refusal.getValue().handleErrorMessage("refused");
+
+        assertEquals(List.of("refused"), errors);
+        assertEquals(List.of(), warnings);
+        assertFalse(model.isTakeOfferButtonDisabled.get());
+        assertFalse(model.cancelButtonDisabled.get());
     }
 
     private void takeOffer() {

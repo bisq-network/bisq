@@ -43,6 +43,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
@@ -184,6 +185,35 @@ class TradeEventsHoldTest {
         setHold(Optional.empty());
 
         verify(mobileNotificationService, never()).sendMessage(any());
+    }
+
+    @Test
+    void aDepositConfirmedAfterRemovalDoesNotQueueAnAlert() throws Exception {
+        sellerAccountScreened.set(true);
+        setHold(Optional.of(TradeHold.NOTICE_WAITS));
+        openTrades.remove(trade);
+
+        phaseProperty.set(Trade.Phase.DEPOSIT_CONFIRMED);
+        setHold(Optional.empty());
+
+        verify(mobileNotificationService, never()).sendMessage(any());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void aRestoredTradeSendsOnlyOneAlert(boolean screenedFirst) throws Exception {
+        openTrades.remove(trade);
+        openTrades.add(trade);
+
+        if (screenedFirst) {
+            sellerAccountScreened.set(true);
+            phaseProperty.set(Trade.Phase.DEPOSIT_CONFIRMED);
+        } else {
+            phaseProperty.set(Trade.Phase.DEPOSIT_CONFIRMED);
+            sellerAccountScreened.set(true);
+        }
+
+        verify(mobileNotificationService, times(1)).sendMessage(any());
     }
 
     @Test

@@ -30,8 +30,8 @@ The desktop application and the API refuse the same takes by the rules of this d
 application tells the user the reason in the take offer screen or in a popup. The API answers every take
 request whose client waits for the answer: with the trade or with an error. The error of a refusal by a
 rule of this document names the reason. A refused take starts nothing: the wallet reserves no address for
-it, no trade is created and the maker is not asked. Two refusals come after the maker was asked, when it
-has answered: the second check of rule 1 and the check of rule 6 of the offer and the wallet.
+it, no trade is created and the maker is not asked. Three refusals come after the maker was asked, when
+it has answered: the second check of rule 1 and the checks of rules 6 and 7 of the offer and the wallet.
 
 The API looks the offer up before it checks anything else, by the ID and the payload hash of the
 request, see [`offer-book-offer-id.md`](offer-book-offer-id.md). It answers a request for an offer which
@@ -49,8 +49,9 @@ know the offer yet.
      has failed, no seed node has reported a conflicting DAO state hash, and the chain of DAO state hashes
      of the node has no gap. See
      [`../dao/dao-state-resync-warning.md`](../dao/dao-state-resync-warning.md).
-   - For a Bisq v1 offer: the node knows at least one mediator and at least one refund agent. A BSQ swap
-     has no dispute.
+   - For a Bisq v1 offer: the node knows at least one mediator and at least one refund agent. An older
+     maker may omit the mediator from its answer, in which case the taker selects one locally. A BSQ
+     swap has no dispute, so the taker needs no mediator even when the maker answers without one.
 2. The API answers a take which fails rule 1 with the status `UNAVAILABLE` and names the condition, as the
    client can try again later.
 
@@ -119,12 +120,15 @@ know the offer yet.
      transaction does not spend them, see
      [`../dao/btc-inputs-of-bsq-transactions.md`](../dao/btc-inputs-of-bsq-transactions.md).
 5. The API answers rule 1 with the status `FAILED_PRECONDITION`. It answers rules 2 to 4 with the status
-   `UNAVAILABLE`, as the client can try again later. The node reports the second check of rule 1 and the
-   check of rule 6 as a text, to the desktop application and to the API alike: the API answers with the
-   status `UNKNOWN` and the text which the desktop application shows.
+   `UNAVAILABLE`, as the client can try again later. The node reports the second check of rule 1, the
+   check of rule 6 and the check of rule 7 as a text, to the desktop application and to the API alike: the
+   API answers with the status `UNKNOWN` and the text which the desktop application shows, in lower case.
 6. When the maker has answered that a Bisq v1 offer is available, the node refuses the take if it does not
    accept the mediator or the refund agent which the maker has selected for the trade. The user can take
    the offer again, as the maker selects both anew for each take.
+7. When the maker has answered that the offer is available, the node refuses the take if it does not start
+   new trades of this kind any more, see [`new-trade-stops.md`](new-trade-stops.md). The user can take the
+   offer again after the stop.
 
 ## Trade fee of the taker
 

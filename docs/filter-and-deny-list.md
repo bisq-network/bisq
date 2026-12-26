@@ -144,7 +144,10 @@ own list of keys in `NoticeSigners`, and one signature of one of them is enough.
 * For now, every type of notice is signed with one of the PGP keys of the releases. Choose the key in the window, copy
   the command, run it where the private key is, and paste its output into the window. Bisq never needs the private key.
   The command changes with the entries, so complete them first. Use the window of your own
-  Bisq application for this, as the signed text contains only a hash of the entries.
+  Bisq application for this, as the signed text contains only a hash of the entries. The command sets the hash and
+  the kind of signature which the nodes require, also if the configuration of GnuPG sets others. A `local-user`
+  setting in `gpg.conf` still adds the signature of a second key, and the window refuses the output then: run the
+  command without that setting.
 * Sign with the latest release. A later release can add a schema version of notices. Its window creates a notice in
   that schema version only if the notice needs it, and earlier versions refuse such a notice. Before you use its fields,
   require that release for trading and for the DAO with a software notice without these fields, signed with a key which
@@ -166,13 +169,16 @@ own list of keys in `NoticeSigners`, and one signature of one of them is enough.
 
   Do the same whenever you publish the one for the earlier versions again. Until then, the last one stays in the P2P
   network for its 180 days.
-* To add a PGP key for a type, save the public key as `<last 8 digits of the fingerprint>.asc` in the directory of the
-  type below `core/src/main/resources/keys/notices/` (`software`, `trade` or `node`) and add the full fingerprint to the
-  list of the type in `NoticeSigners`. Update the expected signers in `NoticeSignersTest`, which names every key of each
+* To add a PGP key for a type, take the fingerprint of the key which signs: the primary key if it is made for
+  signing, or else the subkey for signing. The command of the window signs with exactly the listed key. GnuPG refuses
+  it for a key which is not made for signing, and Bisq refuses to list such a key, so `NoticeSignersTest` fails for
+  it. Save the public key as `<last 8 digits of this fingerprint>.asc` in the directory of the type below
+  `core/src/main/resources/keys/notices/` (`software`, `trade` or `node`) and add the full fingerprint to the list of
+  the type in `NoticeSigners`. Update the expected signers in `NoticeSignersTest`, which names every key of each
   type. Only PGP keys sign notices, and only RSA and Ed25519 keys of version 4, as GnuPG creates them. Use a new key
   for each type, and none of the network filter. The files directly in `core/src/main/resources/keys/` verify the in-app
   update and sign no notices.
-* On testnet and regtest, also those of the DAO, a node which runs with `--useDevPrivilegeKeys` also accepts the
+* On testnet and regtest, also those of the DAO, a node which runs with `--useDevPrivilegeKeys=true` also accepts the
   developer key `5559F1C2EB08B1B9F22CF7A4B682233DAB2E96D7` for every type, and the window chooses it. Anyone can sign
   with it, so mainnet and the DAO beta network, which uses real bitcoin, never accept it. Its secret key has no
   passphrase: keep it out of the GnuPG home with your own keys. Import it into a separate one with
@@ -198,6 +204,11 @@ own list of keys in `NoticeSigners`, and one signature of one of them is enough.
   a second node which holds it, and enter them. Publish also in that case, as the refused notice has the later date
   and replaces the other one at the next start of each node. After publishing, check on a second node that it holds
   the new notice.
+* Your node sends a notice once, to its peers which know notices. It refuses to publish while it has no such peer,
+  for example while most nodes still run an earlier release. Keep the window open and publish again some minutes
+  later, with the same signature. The node looks at its peers at the moment when you publish and does not learn
+  whether one of them has received the notice, so check on a second node after each publication that it holds the
+  new notice.
 * Every newer software notice, also one with the same entries, asks the users again who have rejected a stop without a
   version. The trades which such a stop concerns pause until they answer, unless they have chosen to accept or
   reject notices automatically.

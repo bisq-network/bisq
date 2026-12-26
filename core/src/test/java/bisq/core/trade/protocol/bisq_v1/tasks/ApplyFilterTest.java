@@ -38,24 +38,31 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class ApplyFilterTest {
+    // Without an address of a message in the process model, the task takes the stored address of the peer
     @Test
-    void persistedPeerAddressIsUsedAfterRestart() {
+    void theTaskRunsWithoutAnAddressOfAMessage() {
         ProcessModel processModel = mock(ProcessModel.class);
         FilterPolicyService filterPolicyService = mock(FilterPolicyService.class);
         TradeManager tradeManager = mock(TradeManager.class);
         NodeAddress persistedPeerAddress = mock(NodeAddress.class);
+        // A trade in this state has its contract, with the address of the peer
+        Contract contract = mock(Contract.class);
+        when(contract.getPeersNodeAddress(any())).thenReturn(persistedPeerAddress);
         when(processModel.getTradePeer()).thenReturn(new TradingPeer());
         when(processModel.getFilterPolicyService()).thenReturn(filterPolicyService);
         when(processModel.getTradeManager()).thenReturn(tradeManager);
         Trade trade = mock(Trade.class);
         when(trade.getProcessModel()).thenReturn(processModel);
         when(trade.getTradeState()).thenReturn(Trade.State.MAKER_SAW_ARRIVED_PUBLISH_DEPOSIT_TX_REQUEST);
+        when(trade.getContract()).thenReturn(contract);
         when(trade.getTradingPeerNodeAddress()).thenReturn(persistedPeerAddress);
         when(trade.getOffer()).thenReturn(mock(Offer.class));
         AtomicBoolean completed = new AtomicBoolean();
@@ -107,6 +114,44 @@ class ApplyFilterTest {
 
         assertFalse(completed.get());
         assertNotNull(error.get());
+        verify(filterPolicyService).isNodeAddressBanned(contractPeerAddress);
+    }
+
+    // The task runs with the address of the message which the node handles. Once the trade has its contract, a ban
+    // counts by the address of the contract only, see trade-holds.md.
+    @Test
+    void aBanOfAnAddressOfAMessageDoesNotStopATradeWithAContract() {
+        ProcessModel processModel = mock(ProcessModel.class);
+        FilterPolicyService filterPolicyService = mock(FilterPolicyService.class);
+        PubKeyRing myPubKeyRing = mock(PubKeyRing.class);
+        Contract contract = mock(Contract.class);
+        NodeAddress contractPeerAddress = new NodeAddress("contract.onion:9999");
+        NodeAddress messageAddress = new NodeAddress("banned.onion:9999");
+        when(contract.getPeersNodeAddress(myPubKeyRing)).thenReturn(contractPeerAddress);
+        when(filterPolicyService.isNodeAddressBanned(messageAddress)).thenReturn(true);
+        when(processModel.getTradePeer()).thenReturn(new TradingPeer());
+        when(processModel.getFilterPolicyService()).thenReturn(filterPolicyService);
+        when(processModel.getTradeManager()).thenReturn(mock(TradeManager.class));
+        when(processModel.getPubKeyRing()).thenReturn(myPubKeyRing);
+        when(processModel.getTempTradingPeerNodeAddress()).thenReturn(messageAddress);
+        Trade trade = mock(Trade.class);
+        when(trade.getProcessModel()).thenReturn(processModel);
+        when(trade.getContract()).thenReturn(contract);
+        when(trade.getTradingPeerNodeAddress()).thenReturn(messageAddress);
+        when(trade.getOffer()).thenReturn(mock(Offer.class));
+        AtomicBoolean completed = new AtomicBoolean();
+        AtomicReference<String> error = new AtomicReference<>();
+        @SuppressWarnings("unchecked")
+        TaskRunner<TradeModel> taskRunner = new TaskRunner<>(trade,
+                (Class<TradeModel>) (Class<?>) Trade.class,
+                () -> completed.set(true),
+                error::set);
+
+        taskRunner.addTasks(ApplyFilter.class);
+        taskRunner.run();
+
+        assertNull(error.get());
+        assertTrue(completed.get());
         verify(filterPolicyService).isNodeAddressBanned(contractPeerAddress);
     }
 }

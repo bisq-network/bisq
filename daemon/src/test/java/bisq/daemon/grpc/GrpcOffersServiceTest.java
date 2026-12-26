@@ -26,6 +26,8 @@ import bisq.core.offer.Offer;
 import bisq.core.offer.OpenOffer;
 
 import bisq.proto.grpc.GetBsqSwapOfferReply;
+import bisq.proto.grpc.GetMyBsqSwapOfferReply;
+import bisq.proto.grpc.GetMyOfferRequest;
 import bisq.proto.grpc.GetOfferCategoryReply;
 import bisq.proto.grpc.GetOfferCategoryReply.OfferCategory;
 import bisq.proto.grpc.GetOfferCategoryRequest;
@@ -263,6 +265,37 @@ class GrpcOffersServiceTest {
         verify(responseObserver).onNext(GetBsqSwapOfferReply.newBuilder().setBsqSwapOffer(answer).build());
         verify(responseObserver).onCompleted();
         verify(coreApi, never()).getBsqSwapOffer(anyString());
+    }
+
+    // The request for an own BSQ swap offer also returns an offer which the node does not publish, so its answer has
+    // to say whether the offer is activated, as the list of the own BSQ swap offers does
+    @Test
+    void theLookupOfAnOwnBsqSwapOfferAnswersWithTheStateOfTheOpenOffer() {
+        CoreApi coreApi = mock(CoreApi.class);
+        Offer offer = mock(Offer.class);
+        when(offer.getId()).thenReturn("offerId");
+        OpenOffer myOpenOffer = mock(OpenOffer.class);
+        when(coreApi.getMyBsqSwapOffer("offerId")).thenReturn(offer);
+        when(coreApi.getMyOpenBsqSwapOffer("offerId")).thenReturn(myOpenOffer);
+        bisq.proto.grpc.OfferInfo answer = bisq.proto.grpc.OfferInfo.newBuilder()
+                .setId("offerId")
+                .setIsBsqSwapOffer(true)
+                .setIsMyOffer(true)
+                .build();
+        OfferInfo myOfferInfo = mock(OfferInfo.class);
+        when(myOfferInfo.toProtoMessage()).thenReturn(answer);
+        @SuppressWarnings("unchecked")
+        StreamObserver<GetMyBsqSwapOfferReply> responseObserver = mock(StreamObserver.class);
+        GrpcOffersService service = new GrpcOffersService(coreApi, new GrpcExceptionHandler());
+
+        try (MockedStatic<OfferInfo> offerInfo = mockStatic(OfferInfo.class)) {
+            offerInfo.when(() -> OfferInfo.toMyOfferInfo(myOpenOffer)).thenReturn(myOfferInfo);
+
+            service.getMyBsqSwapOffer(GetMyOfferRequest.newBuilder().setId("offerId").build(), responseObserver);
+        }
+
+        verify(responseObserver).onNext(GetMyBsqSwapOfferReply.newBuilder().setBsqSwapOffer(answer).build());
+        verify(responseObserver).onCompleted();
     }
 
     // getoffercategory classifies the offer which the lookup for a take finds, or an open offer of the user

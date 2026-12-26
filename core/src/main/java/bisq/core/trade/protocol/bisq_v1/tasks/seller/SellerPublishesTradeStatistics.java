@@ -18,6 +18,7 @@
 package bisq.core.trade.protocol.bisq_v1.tasks.seller;
 
 import bisq.core.trade.model.bisq_v1.Trade;
+import bisq.core.trade.protocol.bisq_v1.model.ProcessModel;
 import bisq.core.trade.protocol.bisq_v1.tasks.TradeTask;
 import bisq.core.trade.statistics.TradeStatistics3;
 
@@ -44,22 +45,27 @@ public class SellerPublishesTradeStatistics extends TradeTask {
                 complete();
                 return;
             }
-            checkNotNull(trade.getDepositTx());
-
-            // Only the seller publishes the trade statistics. The buyer does not publish them since release 1.4.0.
-            String referralId = processModel.getReferralIdService().getOptionalReferralId().orElse(null);
-            boolean isTorNetworkNode = processModel.getP2PService().getNetworkNode() instanceof TorNetworkNode;
-            TradeStatistics3 tradeStatistics = TradeStatistics3.from(trade, referralId, isTorNetworkNode);
-            if (tradeStatistics.isValid()) {
-                log.info("Publishing trade statistics");
-                processModel.getP2PService().addPersistableNetworkPayload(tradeStatistics, true);
-            } else {
-                log.warn("Trade statistics are invalid. We do not publish. {}", tradeStatistics);
-            }
+            publish(trade);
 
             complete();
         } catch (Throwable t) {
             failed(t);
+        }
+    }
+
+    // Only the seller publishes the trade statistics. The buyer does not publish them since release 1.4.0.
+    public static void publish(Trade trade) {
+        checkNotNull(trade.getDepositTx());
+
+        ProcessModel processModel = trade.getProcessModel();
+        String referralId = processModel.getReferralIdService().getOptionalReferralId().orElse(null);
+        boolean isTorNetworkNode = processModel.getP2PService().getNetworkNode() instanceof TorNetworkNode;
+        TradeStatistics3 tradeStatistics = TradeStatistics3.from(trade, referralId, isTorNetworkNode);
+        if (tradeStatistics.isValid()) {
+            log.info("Publishing trade statistics");
+            processModel.getP2PService().addPersistableNetworkPayload(tradeStatistics, true);
+        } else {
+            log.warn("Trade statistics are invalid. We do not publish. {}", tradeStatistics);
         }
     }
 }

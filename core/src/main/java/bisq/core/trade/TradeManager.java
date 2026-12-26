@@ -28,6 +28,7 @@ import bisq.core.offer.OfferDirection;
 import bisq.core.offer.OfferFilterService;
 import bisq.core.offer.OpenOffer;
 import bisq.core.offer.OpenOfferManager;
+import bisq.core.offer.TradeKind;
 import bisq.core.offer.availability.OfferAvailabilityModel;
 import bisq.core.payment.PaymentAccount;
 import bisq.core.proto.persistable.CorePersistenceProtoResolver;
@@ -769,6 +770,17 @@ public class TradeManager implements PersistedDataHost, DecryptedDirectMessageLi
                                         "refund agent {}, and this node does not accept both.",
                                 offer.getId(), model.getSelectedMediator(), model.getSelectedRefundAgent());
                         errorMessageHandler.handleErrorMessage(Res.get("takeOffer.failed.disputeAgentNotAccepted"));
+                        return;
+                    }
+
+                    // The callers checked before the maker was asked that new trades are not stopped. A stop can
+                    // have begun since. The first step of the trade would fail, and a Bisq v1 offer could not be
+                    // taken again.
+                    Optional<String> stopReason = openOfferManager.getNewTradeStopReason(TradeKind.of(offer));
+                    if (stopReason.isPresent()) {
+                        log.warn("No trade is created for offer {}. New trades have stopped while the maker was asked.",
+                                offer.getId());
+                        errorMessageHandler.handleErrorMessage(stopReason.get());
                         return;
                     }
 

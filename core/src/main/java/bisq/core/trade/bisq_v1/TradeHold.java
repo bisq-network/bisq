@@ -23,8 +23,6 @@ import bisq.core.offer.TradeKind;
 import bisq.core.trade.model.bisq_v1.BuyerTrade;
 import bisq.core.trade.model.bisq_v1.Trade;
 
-import bisq.network.p2p.NodeAddress;
-
 import java.util.Optional;
 
 import javax.annotation.Nullable;
@@ -40,16 +38,10 @@ public enum TradeHold {
     NOTICE_WAITS;
 
     public static Optional<TradeHold> find(Trade trade, FilterPolicyService filterPolicyService) {
-        return find(trade, filterPolicyService, null);
-    }
-
-    public static Optional<TradeHold> find(Trade trade,
-                                           FilterPolicyService filterPolicyService,
-                                           @Nullable NodeAddress peer) {
         if (trade.isPayoutPublished()) {
             return Optional.empty();
         }
-        if (isBanned(trade, filterPolicyService, peer)) {
+        if (isBanned(trade, filterPolicyService)) {
             return Optional.of(BANNED);
         }
         if (filterPolicyService.requireUpdateToNewVersionForTrading()) {
@@ -69,7 +61,7 @@ public enum TradeHold {
         if (trade.isPayoutPublished()) {
             return Optional.empty();
         }
-        if (isPeerOrOfferBanned(trade, filterPolicyService, null)) {
+        if (isPeerOrOfferBanned(trade, filterPolicyService)) {
             return Optional.of(BANNED);
         }
         return filterPolicyService.requireUpdateToNewVersionForTrading() ?
@@ -77,17 +69,15 @@ public enum TradeHold {
                 Optional.empty();
     }
 
-    private static boolean isBanned(Trade trade, FilterPolicyService filterPolicyService, @Nullable NodeAddress peer) {
-        return isPeerOrOfferBanned(trade, filterPolicyService, peer) ||
+    private static boolean isBanned(Trade trade, FilterPolicyService filterPolicyService) {
+        return isPeerOrOfferBanned(trade, filterPolicyService) ||
                 TradeUtil.findBanOfMarket(checkNotNull(trade.getOffer()), filterPolicyService).isPresent();
     }
 
-    private static boolean isPeerOrOfferBanned(Trade trade,
-                                               FilterPolicyService filterPolicyService,
-                                               @Nullable NodeAddress peer) {
+    private static boolean isPeerOrOfferBanned(Trade trade, FilterPolicyService filterPolicyService) {
         return TradeUtil.findBanOfPeerOrOffer(trade,
                 filterPolicyService,
-                peer,
+                null,
                 trade.getProcessModel().getTradePeer().getPaymentAccountPayload()).isPresent();
     }
 

@@ -32,6 +32,7 @@ import javax.inject.Inject;
 import javax.inject.Singleton;
 
 import javafx.collections.ListChangeListener;
+import javafx.util.Subscription;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -51,6 +52,7 @@ public class TradeEvents {
     private final FilterPolicyService filterPolicyService;
     // Not by the ID, as an earlier attempt to take the same offer has the same one
     private final Map<Trade, Runnable> heldAlertByTrade = new HashMap<>();
+    private final Map<Trade, Subscription> subscriptions = new HashMap<>();
 
     @Inject
     public TradeEvents(TradeManager tradeManager,
@@ -65,9 +67,14 @@ public class TradeEvents {
 
     public void onAllServicesInitialized() {
         tradeManager.getObservableList().addListener((ListChangeListener<Trade>) c -> {
-            c.next();
-            c.getRemoved().forEach(heldAlertByTrade::remove);
-            if (c.wasAdded()) {
+            while (c.next()) {
+                c.getRemoved().forEach(trade -> {
+                    heldAlertByTrade.remove(trade);
+                    Subscription subscription = subscriptions.remove(trade);
+                    if (subscription != null) {
+                        subscription.unsubscribe();
+                    }
+                });
                 c.getAddedSubList().forEach(this::setTradePhaseListener);
             }
         });
@@ -79,7 +86,7 @@ public class TradeEvents {
         log.info("We got a new trade. id={}", trade.getId());
         if (!trade.isPayoutPublished()) {
             AtomicBoolean buyerDepositConfirmedAlertSent = new AtomicBoolean();
-            trade.statePhaseProperty().addListener((observable, oldValue, newValue) -> {
+            Subscription subscription = trade.statePhaseProperty().subscribe((oldValue, newValue) -> {
                 String msg = null;
                 String shortId = trade.getShortId();
                 switch (newValue) {
@@ -110,12 +117,14 @@ public class TradeEvents {
                 }
             });
             if (trade.sellerPaymentAccountScreenedProperty() != null) {
-                trade.sellerPaymentAccountScreenedProperty().addListener((observable, oldValue, newValue) -> {
-                    if (Boolean.TRUE.equals(newValue)) {
-                        maybeSendBuyerDepositConfirmedAlert(trade, buyerDepositConfirmedAlertSent);
-                    }
-                });
+                subscription = subscription.and(trade.sellerPaymentAccountScreenedProperty()
+                        .subscribe((oldValue, newValue) -> {
+                            if (Boolean.TRUE.equals(newValue)) {
+                                maybeSendBuyerDepositConfirmedAlert(trade, buyerDepositConfirmedAlertSent);
+                            }
+                        }));
             }
+            subscriptions.put(trade, subscription);
             // The hold can have kept back the alert before a restart
             if (trade.getHold().isPresent()) {
                 maybeSendBuyerDepositConfirmedAlert(trade, buyerDepositConfirmedAlertSent);

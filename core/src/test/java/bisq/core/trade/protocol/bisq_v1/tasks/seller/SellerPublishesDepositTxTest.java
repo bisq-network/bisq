@@ -31,6 +31,10 @@ import bisq.core.trade.bisq_v1.TradeHold;
 import bisq.core.trade.model.TradeModel;
 import bisq.core.trade.model.bisq_v1.Trade;
 import bisq.core.trade.protocol.bisq_v1.model.ProcessModel;
+import bisq.core.trade.statistics.ReferralIdService;
+import bisq.core.trade.statistics.TradeStatistics3;
+
+import bisq.network.p2p.P2PService;
 
 import bisq.common.taskrunner.TaskRunner;
 
@@ -53,6 +57,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.MockedStatic;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -64,6 +69,7 @@ import static org.mockito.ArgumentMatchers.same;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -657,6 +663,45 @@ class SellerPublishesDepositTxTest {
         unrelatedCallback.getValue().onSuccess(depositTx);
 
         verify(unrelatedTrade, never()).setErrorMessage(null);
+    }
+
+    // After the broadcast of the seller the next task publishes the trade statistics. A deposit which the buyer has
+    // published while the seller waited can be applied outside of a task run.
+    @Test
+    void aDepositWhichTheBuyerHasPublishedGetsItsTradeStatistics() {
+        ProcessModel processModel = processModel(false, true);
+        Transaction depositTx = depositTxWithOutput();
+        BtcWalletService btcWalletService = mock(BtcWalletService.class);
+        TradeWalletService tradeWalletService = mock(TradeWalletService.class);
+        when(btcWalletService.getParams()).thenReturn(MainNetParams.get());
+        when(tradeWalletService.getWalletTx(depositTx.getTxId())).thenReturn(depositTx);
+        when(processModel.getDepositTx()).thenReturn(depositTx);
+        when(processModel.getBtcWalletService()).thenReturn(btcWalletService);
+        when(processModel.getTradeWalletService()).thenReturn(tradeWalletService);
+        P2PService p2PService = mock(P2PService.class);
+        when(processModel.getP2PService()).thenReturn(p2PService);
+        ReferralIdService referralIdService = mock(ReferralIdService.class);
+        when(referralIdService.getOptionalReferralId()).thenReturn(Optional.empty());
+        when(processModel.getReferralIdService()).thenReturn(referralIdService);
+        Trade trade = trade(processModel, true);
+        doAnswer(invocation -> when(trade.getDepositTx()).thenReturn(depositTx)).when(trade).applyDepositTx(depositTx);
+        runTask(trade);
+        ArgumentCaptor<AddressConfidenceListener> listenerCaptor =
+                ArgumentCaptor.forClass(AddressConfidenceListener.class);
+        verify(btcWalletService).addAddressConfidenceListener(listenerCaptor.capture());
+        TransactionConfidence confidence = new TransactionConfidence(depositTx.getTxId());
+        confidence.setConfidenceType(TransactionConfidence.ConfidenceType.PENDING);
+        confidence.setSource(TransactionConfidence.Source.NETWORK);
+        TradeStatistics3 tradeStatistics = mock(TradeStatistics3.class);
+        when(tradeStatistics.isValid()).thenReturn(true);
+
+        try (MockedStatic<TradeStatistics3> statistics = mockStatic(TradeStatistics3.class)) {
+            statistics.when(() -> TradeStatistics3.from(trade, null, false)).thenReturn(tradeStatistics);
+            listenerCaptor.getValue().onTransactionConfidenceChanged(confidence);
+        }
+
+        verify(trade).applyDepositTx(same(depositTx));
+        verify(p2PService).addPersistableNetworkPayload(tradeStatistics, true);
     }
 
     private static Transaction depositTxWithOutput() {

@@ -296,8 +296,15 @@ public class TradeUtil {
         return Optional.empty();
     }
 
-    // The peer can change its address during the trade, so each address which the node knows counts
+    // The node writes the address of the peer into the contract when it creates the contract. Until the contract
+    // exists, each address which the node knows counts.
     private static Set<NodeAddress> getKnownPeerAddresses(TradeModel tradeModel, @Nullable NodeAddress peer) {
+        if (tradeModel instanceof Trade trade) {
+            Optional<NodeAddress> contractPeer = findPeerAddressOfContract(trade);
+            if (contractPeer.isPresent()) {
+                return Set.of(contractPeer.get());
+            }
+        }
         Set<NodeAddress> addresses = new LinkedHashSet<>();
         if (peer != null) {
             addresses.add(peer);
@@ -307,23 +314,23 @@ public class TradeUtil {
         }
         if (tradeModel instanceof Trade trade) {
             ProcessModel processModel = trade.getProcessModel();
-            Contract contract = trade.getContract();
-            if (contract != null && processModel != null) {
-                NodeAddress contractPeer = contract.getPeersNodeAddress(processModel.getPubKeyRing());
-                if (contractPeer != null) {
-                    addresses.add(contractPeer);
-                }
-            }
             if (processModel != null && processModel.getTempTradingPeerNodeAddress() != null) {
                 addresses.add(processModel.getTempTradingPeerNodeAddress());
             }
-            addresses.addAll(trade.getHeldPeerNodeAddresses());
         } else if (tradeModel instanceof BsqSwapTrade bsqSwapTrade &&
                 bsqSwapTrade.getBsqSwapProtocolModel() != null &&
                 bsqSwapTrade.getBsqSwapProtocolModel().getTempTradingPeerNodeAddress() != null) {
             addresses.add(bsqSwapTrade.getBsqSwapProtocolModel().getTempTradingPeerNodeAddress());
         }
         return addresses;
+    }
+
+    private static Optional<NodeAddress> findPeerAddressOfContract(Trade trade) {
+        ProcessModel processModel = trade.getProcessModel();
+        Contract contract = trade.getContract();
+        return contract != null && processModel != null ?
+                Optional.ofNullable(contract.getPeersNodeAddress(processModel.getPubKeyRing())) :
+                Optional.empty();
     }
 
     static Optional<String> findBanOfMarket(Offer offer, FilterPolicyService filterPolicyService) {

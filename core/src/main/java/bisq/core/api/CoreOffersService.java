@@ -58,6 +58,7 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -269,11 +270,18 @@ class CoreOffersService {
     }
 
     Optional<Offer> findMyBsqSwapOffer(String id) {
-        return offerBookService.getOffers().stream()
+        return getMyOpenBsqSwapOffers()
                 .filter(o -> o.getId().equals(id))
-                .filter(o -> o.isMyOffer(keyRing))
-                .filter(Offer::isBsqSwapOffer)
                 .findAny();
+    }
+
+    // The offer book lacks the offers which the node does not publish at the moment, for example while it starts no
+    // new trades
+    private Stream<Offer> getMyOpenBsqSwapOffers() {
+        return openOfferManager.getObservableList().stream()
+                .map(OpenOffer::getOffer)
+                .filter(o -> o.isMyOffer(keyRing))
+                .filter(Offer::isBsqSwapOffer);
     }
 
     List<Offer> getBsqSwapOffers(String direction) {
@@ -341,10 +349,8 @@ class CoreOffersService {
     }
 
     List<Offer> getMyBsqSwapOffers(String direction) {
-        return offerBookService.getOffers().stream()
-                .filter(o -> o.isMyOffer(keyRing))
+        return getMyOpenBsqSwapOffers()
                 .filter(o -> o.getDirection().name().equalsIgnoreCase(direction))
-                .filter(Offer::isBsqSwapOffer)
                 .sorted(priceComparator(direction, false))
                 .collect(Collectors.toList());
     }
