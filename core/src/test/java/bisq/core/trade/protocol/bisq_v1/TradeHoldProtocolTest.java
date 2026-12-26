@@ -581,6 +581,18 @@ class TradeHoldProtocolTest {
         assertEquals(List.of(Res.get("trade.hold.UPDATE_REQUIRED"), Res.get("trade.hold.UPDATE_REQUIRED")), errors);
     }
 
+    // Nothing is left to hold
+    @Test
+    void aPublishedPayoutEndsTheHoldOfTheMediatedPayout() {
+        createProtocol(Role.SELLER_AS_MAKER, Trade.State.DEPOSIT_CONFIRMED_IN_BLOCK_CHAIN);
+        setBanned(Ban.OFFER, setUpBannableTrade(), true);
+        assertEquals(java.util.Optional.of(TradeHold.BANNED), trade.getHoldOfMediatedPayout());
+
+        when(trade.isPayoutPublished()).thenReturn(true);
+
+        assertEquals(java.util.Optional.empty(), trade.getHoldOfMediatedPayout());
+    }
+
     // Each ban also counts after the deposit, and its end lets the trade continue
     @ParameterizedTest
     @EnumSource(Ban.class)
