@@ -24,7 +24,6 @@ import bisq.core.trade.TradeManager;
 import bisq.core.trade.bisq_v1.TradeHold;
 import bisq.core.trade.model.bisq_v1.Contract;
 import bisq.core.trade.model.bisq_v1.Trade;
-import bisq.core.trade.protocol.bisq_v1.model.ProcessModel;
 
 import bisq.common.crypto.Encryption;
 import bisq.common.crypto.KeyRing;
@@ -58,7 +57,6 @@ class TradeEventsHoldTest {
     private KeyRing keyRing;
     private MobileNotificationService mobileNotificationService;
     private Trade trade;
-    private ProcessModel processModel;
     private SimpleObjectProperty<Trade.Phase> phaseProperty;
     private SimpleBooleanProperty sellerAccountScreened;
     private ObservableList<Trade> openTrades;
@@ -72,18 +70,16 @@ class TradeEventsHoldTest {
         when(keyRing.getPubKeyRing()).thenReturn(buyerPubKeyRing);
         mobileNotificationService = mock(MobileNotificationService.class);
         trade = mock(Trade.class);
-        processModel = mock(ProcessModel.class);
         phaseProperty = new SimpleObjectProperty<>(Trade.Phase.DEPOSIT_PUBLISHED);
         sellerAccountScreened = new SimpleBooleanProperty(false);
         Contract contract = mock(Contract.class);
         when(contract.getBuyerPubKeyRing()).thenReturn(buyerPubKeyRing);
         when(trade.getContract()).thenReturn(contract);
         when(trade.getShortId()).thenReturn("12345678");
-        when(trade.getProcessModel()).thenReturn(processModel);
         when(trade.statePhaseProperty()).thenReturn(phaseProperty);
         when(trade.getTradePhase()).thenAnswer(invocation -> phaseProperty.get());
-        when(processModel.sellerPaymentAccountScreenedProperty()).thenReturn(sellerAccountScreened);
-        when(processModel.isSellerPaymentAccountScreened()).thenAnswer(invocation -> sellerAccountScreened.get());
+        when(trade.sellerPaymentAccountScreenedProperty()).thenReturn(sellerAccountScreened);
+        when(trade.isSellerPaymentAccountScreened()).thenAnswer(invocation -> sellerAccountScreened.get());
         when(trade.isPaymentDue()).thenCallRealMethod();
         when(trade.isDepositConfirmed()).thenCallRealMethod();
         when(trade.isFiatSent()).thenCallRealMethod();

@@ -103,7 +103,7 @@ public abstract class BuyerProtocol extends DisputeProtocol {
                 ((processModel.getTradePeer() != null &&
                         processModel.getTradePeer().getPaymentAccountPayload() != null) ||
                         trade.getTradeState() == Trade.State.BUYER_RECEIVED_DEPOSIT_TX_PUBLISHED_MSG)) {
-            processModel.setSellerPaymentAccountScreened(true);
+            trade.setSellerPaymentAccountScreened(true);
         }
         // We get called the constructor with any possible state and phase. As we don't want to log an error for such
         // cases we use the alternative 'given' method instead of 'expect'.
@@ -182,7 +182,7 @@ public abstract class BuyerProtocol extends DisputeProtocol {
                                         processModel.getTradeManager().requestPersistence();
                                     }
                                     handleTaskRunnerSuccess(message);
-                                    processModel.setSellerPaymentAccountScreened(true);
+                                    trade.setSellerPaymentAccountScreened(true);
                                 },
                                 errorMessage -> {
                                     handleTaskRunnerFault(message, errorMessage);

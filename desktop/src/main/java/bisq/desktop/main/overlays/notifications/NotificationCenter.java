@@ -186,16 +186,15 @@ public class NotificationCenter {
 
         if (!sellerAccountScreenedSubscriptionsMap.containsKey(tradeId) &&
                 trade instanceof BuyerTrade &&
-                trade.getProcessModel() != null &&
-                trade.getProcessModel().sellerPaymentAccountScreenedProperty() != null) {
+                trade.sellerPaymentAccountScreenedProperty() != null) {
             ChangeListener<Boolean> listener = (observable, oldValue, newValue) -> {
                 if (Boolean.TRUE.equals(newValue) && trade.getTradePhase() == Trade.Phase.DEPOSIT_CONFIRMED) {
                     onTradePhaseChanged(trade, Trade.Phase.DEPOSIT_CONFIRMED);
                 }
             };
-            trade.getProcessModel().sellerPaymentAccountScreenedProperty().addListener(listener);
+            trade.sellerPaymentAccountScreenedProperty().addListener(listener);
             sellerAccountScreenedSubscriptionsMap.put(tradeId,
-                    () -> trade.getProcessModel().sellerPaymentAccountScreenedProperty().removeListener(listener));
+                    () -> trade.sellerPaymentAccountScreenedProperty().removeListener(listener));
         }
 
         if (!errorMessageSubscriptionsMap.containsKey(tradeId) &&

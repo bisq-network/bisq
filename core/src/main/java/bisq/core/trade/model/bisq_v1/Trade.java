@@ -58,9 +58,12 @@ import com.google.common.util.concurrent.Futures;
 import com.google.common.util.concurrent.ListenableFuture;
 import com.google.common.util.concurrent.MoreExecutors;
 
+import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.IntegerProperty;
 import javafx.beans.property.ObjectProperty;
+import javafx.beans.property.ReadOnlyBooleanProperty;
 import javafx.beans.property.ReadOnlyObjectProperty;
+import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.property.SimpleIntegerProperty;
 import javafx.beans.property.SimpleObjectProperty;
 
@@ -393,6 +396,7 @@ public abstract class Trade extends TradeModel {
     transient final private ObjectProperty<Phase> statePhaseProperty = new SimpleObjectProperty<>(state.phase);
     transient final private ObjectProperty<DisputeState> disputeStateProperty = new SimpleObjectProperty<>(disputeState);
     transient final private ObjectProperty<TradePeriodState> tradePeriodStateProperty = new SimpleObjectProperty<>(tradePeriodState);
+    transient final private BooleanProperty sellerPaymentAccountScreenedProperty = new SimpleBooleanProperty();
 
     //  Mutable
     @Nullable
@@ -1014,6 +1018,10 @@ public abstract class Trade extends TradeModel {
         tradePeriodStateProperty.set(tradePeriodState);
     }
 
+    public void setSellerPaymentAccountScreened(boolean screened) {
+        sellerPaymentAccountScreenedProperty.set(screened);
+    }
+
     public void setAmount(Coin amount) {
         this.amount = amount;
         amountAsLong = amount.value;
@@ -1149,7 +1157,7 @@ public abstract class Trade extends TradeModel {
     public boolean isPaymentDue() {
         return isDepositConfirmed() &&
                 !isFiatSent() &&
-                getProcessModel().isSellerPaymentAccountScreened() &&
+                isSellerPaymentAccountScreened() &&
                 !hasFailed() &&
                 getDisputeState().isNotDisputed() &&
                 getHold().isEmpty();
@@ -1201,6 +1209,14 @@ public abstract class Trade extends TradeModel {
 
     public ReadOnlyObjectProperty<TradePeriodState> tradePeriodStateProperty() {
         return tradePeriodStateProperty;
+    }
+
+    public ReadOnlyBooleanProperty sellerPaymentAccountScreenedProperty() {
+        return sellerPaymentAccountScreenedProperty;
+    }
+
+    public boolean isSellerPaymentAccountScreened() {
+        return sellerPaymentAccountScreenedProperty.get();
     }
 
     public ReadOnlyObjectProperty<Coin> amountProperty() {

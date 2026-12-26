@@ -296,16 +296,16 @@ class TradeHoldProtocolTest {
     void afterARestartTheCheckedAccountOfTheSellerStaysChecked(Role role) {
         createProtocol(role, Trade.State.DEPOSIT_CONFIRMED_IN_BLOCK_CHAIN);
         protocol.onInitialized();
-        verify(processModel, never()).setSellerPaymentAccountScreened(anyBoolean());
+        verify(trade, never()).setSellerPaymentAccountScreened(anyBoolean());
 
         when(processModel.getTradePeer().getPaymentAccountPayload()).thenReturn(mock(PaymentAccountPayload.class));
         when(trade.hasFailed()).thenReturn(true);
         protocol.onInitialized();
-        verify(processModel, never()).setSellerPaymentAccountScreened(anyBoolean());
+        verify(trade, never()).setSellerPaymentAccountScreened(anyBoolean());
 
         when(trade.hasFailed()).thenReturn(false);
         protocol.onInitialized();
-        verify(processModel).setSellerPaymentAccountScreened(true);
+        verify(trade).setSellerPaymentAccountScreened(true);
     }
 
     // The buyer has the deposit tx and can publish it on its own
@@ -1017,7 +1017,7 @@ class TradeHoldProtocolTest {
         lastTaskRunner.run();
 
         verify(trade).recordHold(anyLong());
-        verify(processModel).setSellerPaymentAccountScreened(true);
+        verify(trade).setSellerPaymentAccountScreened(true);
     }
 
     @Test
@@ -1036,7 +1036,7 @@ class TradeHoldProtocolTest {
 
         verify(trade).setErrorMessage(any());
         verify(trade).recordHold(anyLong());
-        verify(processModel, never()).setSellerPaymentAccountScreened(true);
+        verify(trade, never()).setSellerPaymentAccountScreened(true);
     }
 
     private FluentProtocol record(TradeProtocol tradeProtocol, FluentProtocol.Condition condition) {

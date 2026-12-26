@@ -234,15 +234,12 @@ public class BuyerStep2View extends TradeStepView {
                 }
             });
         }
-        if (sellerAccountScreenedSubscription == null &&
-                trade.getProcessModel() != null &&
-                trade.getProcessModel().sellerPaymentAccountScreenedProperty() != null) {
-            sellerAccountScreenedSubscription = EasyBind.subscribe(
-                    trade.getProcessModel().sellerPaymentAccountScreenedProperty(), screened -> {
-                        if (Boolean.TRUE.equals(screened)) {
-                            onSellersAccountScreened();
-                        }
-                    });
+        if (sellerAccountScreenedSubscription == null && trade.sellerPaymentAccountScreenedProperty() != null) {
+            sellerAccountScreenedSubscription = EasyBind.subscribe(trade.sellerPaymentAccountScreenedProperty(), screened -> {
+                if (Boolean.TRUE.equals(screened)) {
+                    onSellersAccountScreened();
+                }
+            });
         }
     }
 

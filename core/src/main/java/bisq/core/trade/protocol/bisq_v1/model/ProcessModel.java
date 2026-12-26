@@ -61,9 +61,7 @@ import com.google.protobuf.ByteString;
 import org.bitcoinj.core.Coin;
 import org.bitcoinj.core.Transaction;
 
-import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.ObjectProperty;
-import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.property.SimpleObjectProperty;
 import javafx.beans.value.ChangeListener;
 
@@ -135,8 +133,6 @@ public class ProcessModel implements ProtocolModel<TradingPeer> {
     @Nullable
     @Getter(AccessLevel.NONE)
     transient private ChangeListener<MessageState> paymentStartedAckListener;
-    @Getter(AccessLevel.NONE)
-    transient private final BooleanProperty sellerPaymentAccountScreenedProperty = new SimpleBooleanProperty();
 
     // Persistable Immutable
     private final String offerId;
@@ -428,18 +424,6 @@ public class ProcessModel implements ProtocolModel<TradingPeer> {
             paymentStartedMessageStateProperty.removeListener(paymentStartedAckListener);
             paymentStartedAckListener = null;
         }
-    }
-
-    public BooleanProperty sellerPaymentAccountScreenedProperty() {
-        return sellerPaymentAccountScreenedProperty;
-    }
-
-    public boolean isSellerPaymentAccountScreened() {
-        return sellerPaymentAccountScreenedProperty.get();
-    }
-
-    public void setSellerPaymentAccountScreened(boolean screened) {
-        sellerPaymentAccountScreenedProperty.set(screened);
     }
 
     @Nullable
