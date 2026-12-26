@@ -317,7 +317,6 @@ public class TradeUtil {
             if (processModel != null && processModel.getTempTradingPeerNodeAddress() != null) {
                 addresses.add(processModel.getTempTradingPeerNodeAddress());
             }
-            addresses.addAll(trade.getHeldPeerNodeAddresses());
         } else if (tradeModel instanceof BsqSwapTrade bsqSwapTrade &&
                 bsqSwapTrade.getBsqSwapProtocolModel() != null &&
                 bsqSwapTrade.getBsqSwapProtocolModel().getTempTradingPeerNodeAddress() != null) {

@@ -13,8 +13,8 @@ continues. What stops new trades is defined in
 1. A trade is on hold while at least one of these reasons applies:
    - a ban concerns it: of the peer by its address in the contract, of the payment account of the
      peer, of the offer, the currency or the payment method. Until the trade has its contract, the
-     address of the maker in the offer and the addresses of the messages of the peer count as its
-     address. Which bans count is defined in
+     address of the maker in the offer and the addresses of the messages of the peer which the node
+     has accepted count as its address. Which bans count is defined in
      [`../application/notice-effects.md`](../application/notice-effects.md),
    - the network filter or an accepted software notice requires a newer version for trading than the
      one of the node, until the update,

@@ -207,7 +207,7 @@ public class DisputeProtocol extends TradeProtocol {
 
     @Override
     protected void onDirectTradeMessage(TradeMessage message, NodeAddress peer) {
-        if (isHeldDuringHold(message) && trade.holdStep(peer)) {
+        if (isHeldDuringHold(message) && trade.holdStep()) {
             log.warn("The trade is on hold, so the {} waits. tradeId={}",
                     message.getClass().getSimpleName(), trade.getId());
             heldMessageHandler = () -> onDirectTradeMessage(message, peer);

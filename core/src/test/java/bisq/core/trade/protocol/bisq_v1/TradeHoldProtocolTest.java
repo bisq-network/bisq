@@ -959,11 +959,8 @@ class TradeHoldProtocolTest {
         when(mockedTrade.getDisputeState()).thenReturn(Trade.DisputeState.NO_DISPUTE);
         when(mockedTrade.confirmPermitted()).thenReturn(true);
         when(mockedTrade.getHold()).thenCallRealMethod();
-        when(mockedTrade.getHold(any())).thenCallRealMethod();
-        when(mockedTrade.getHeldPeerNodeAddresses()).thenCallRealMethod();
         when(mockedTrade.getHoldOfMediatedPayout()).thenCallRealMethod();
         when(mockedTrade.holdStep()).thenCallRealMethod();
-        when(mockedTrade.holdStep(any())).thenCallRealMethod();
         when(mockedTrade.consumeEndOfHold()).thenCallRealMethod();
         trade = mockedTrade;
         return mockedTrade;
