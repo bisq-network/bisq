@@ -197,9 +197,17 @@ public class OfferFilterService {
         if (filterPolicyService.isNewTradePaused(TradeKind.of(offer))) {
             return Result.NEW_TRADES_PAUSED;
         }
-        // A ban, a required update or a pause does not depend on what the maker decides, so it comes before the
-        // ignore of the maker. The trade limits come after it, as no other payment account helps while the maker
-        // ignores us.
+        return checkMakerAndTradeLimits(offer);
+    }
+
+    // A pause takes precedence in the refusal shown to the user, but leaves the account filter unchanged.
+    public boolean matchesMyAccounts(Offer offer) {
+        Result result = canTakeOffer(offer, false);
+        return result == Result.NEW_TRADES_PAUSED ? checkMakerAndTradeLimits(offer).isValid() : result.isValid();
+    }
+
+    private Result checkMakerAndTradeLimits(Offer offer) {
+        // No other payment account helps while the maker ignores us.
         if (isIgnoredByMaker(offer)) {
             return Result.IS_IGNORED_BY_MAKER;
         }

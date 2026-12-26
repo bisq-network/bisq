@@ -21,12 +21,14 @@ import bisq.desktop.maker.OfferMaker;
 import bisq.desktop.maker.PreferenceMakers;
 
 import bisq.core.dao.state.DaoStateService;
+import bisq.core.filter.FilterPolicyService;
 import bisq.core.locale.GlobalSettings;
 import bisq.core.locale.Res;
 import bisq.core.offer.OfferDirection;
 import bisq.core.offer.OfferFilterService;
 import bisq.core.offer.OpenOfferManager;
 import bisq.core.offer.TradeKind;
+import bisq.core.offer.availability.AvailabilityResult;
 import bisq.core.payment.PaymentAccount;
 import bisq.core.payment.payload.PaymentMethod;
 import bisq.core.provider.price.PriceFeedService;
@@ -67,8 +69,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -241,9 +244,8 @@ public class BsqOfferBookViewModelTest {
         preferences.setShowOffersMatchingMyAccounts(true);
         User user = mock(User.class);
         when(user.getPaymentAccounts()).thenReturn(Set.of(mock(PaymentAccount.class)));
-        OfferFilterService offerFilterService = mock(OfferFilterService.class);
-        when(offerFilterService.canTakeOffer(any(), eq(false)))
-                .thenReturn(OfferFilterService.Result.HAS_NO_PAYMENT_ACCOUNT_VALID_FOR_OFFER);
+        OfferFilterService offerFilterService = offerFilter(mock(FilterPolicyService.class));
+        doReturn(false).when(offerFilterService).isAnyPaymentAccountValidForOffer(any());
 
         BsqOfferBookViewModel model = activatedModel(bsqStatisticAt(AVERAGE_PRICE), user, offerFilterService);
 
@@ -259,15 +261,15 @@ public class BsqOfferBookViewModelTest {
         preferences.setShowOffersMatchingMyAccounts(true);
         User user = mock(User.class);
         when(user.getPaymentAccounts()).thenReturn(Set.of(mock(PaymentAccount.class)));
-        OfferFilterService offerFilterService = mock(OfferFilterService.class);
-        when(offerFilterService.canTakeOffer(any(), eq(false)))
-                .thenReturn(OfferFilterService.Result.REQUIRE_UPDATE_TO_NEW_VERSION);
+        FilterPolicyService policy = mock(FilterPolicyService.class);
+        when(policy.requireUpdateToNewVersionForTrading()).thenReturn(true);
+        OfferFilterService offerFilterService = offerFilter(policy);
         BsqOfferBookViewModel model = activatedModel(bsqStatisticAt(AVERAGE_PRICE), user, offerFilterService);
         assertEquals(List.of(), shownOfferIds(model));
         ArgumentCaptor<Runnable> policyListener = ArgumentCaptor.forClass(Runnable.class);
         verify(offerFilterService).addPolicyListener(policyListener.capture());
 
-        when(offerFilterService.canTakeOffer(any(), eq(false))).thenReturn(OfferFilterService.Result.VALID);
+        when(policy.requireUpdateToNewVersionForTrading()).thenReturn(false);
         policyListener.getValue().run();
 
         assertEquals(List.of("offer"), shownOfferIds(model));
@@ -276,19 +278,42 @@ public class BsqOfferBookViewModelTest {
         verify(offerFilterService).removePolicyListener(policyListener.getValue());
     }
 
-    // A pause hides no offer, as the offer book would look empty and no row would tell the reason
+    // A pause leaves matching offers visible without bringing back those hidden for other reasons.
     @Test
     public void offersStayInTheListWhileNewTradesArePaused() {
-        offerBookListItems.add(item("offer", AVERAGE_PRICE));
+        OfferBookListItem ignored = item("ignored", AVERAGE_PRICE);
+        OfferBookListItem makerLimit = item("maker-limit", AVERAGE_PRICE);
+        OfferBookListItem takerLimit = item("taker-limit", AVERAGE_PRICE);
+        offerBookListItems.addAll(item("offer", AVERAGE_PRICE), ignored, makerLimit, takerLimit);
         preferences.setShowOffersMatchingMyAccounts(true);
         User user = mock(User.class);
         when(user.getPaymentAccounts()).thenReturn(Set.of(mock(PaymentAccount.class)));
-        OfferFilterService offerFilterService = mock(OfferFilterService.class);
-        when(offerFilterService.canTakeOffer(any(), eq(false))).thenReturn(OfferFilterService.Result.NEW_TRADES_PAUSED);
+        FilterPolicyService policy = mock(FilterPolicyService.class);
+        OfferFilterService offerFilterService = offerFilter(policy);
+        offerFilterService.onAvailabilityAnswer(ignored.getOffer(), AvailabilityResult.USER_IGNORED);
+        doReturn(true).when(offerFilterService).isInsufficientCounterpartyTradeLimit(makerLimit.getOffer());
+        doReturn(true).when(offerFilterService).isMyInsufficientTradeLimit(takerLimit.getOffer());
 
         BsqOfferBookViewModel model = activatedModel(bsqStatisticAt(AVERAGE_PRICE), user, offerFilterService);
-
         assertEquals(List.of("offer"), shownOfferIds(model));
+        ArgumentCaptor<Runnable> policyListener = ArgumentCaptor.forClass(Runnable.class);
+        verify(offerFilterService).addPolicyListener(policyListener.capture());
+
+        when(policy.isNewTradePaused(any())).thenReturn(true);
+        policyListener.getValue().run();
+
+        assertEquals(OfferFilterService.Result.NEW_TRADES_PAUSED, offerFilterService.canTakeOffer(ignored.getOffer(), false));
+        assertEquals(List.of("offer"), shownOfferIds(model));
+    }
+
+    private OfferFilterService offerFilter(FilterPolicyService policy) {
+        OfferFilterService service = spy(new OfferFilterService(null, preferences, policy, null));
+        doReturn(true).when(service).isAnyPaymentAccountValidForOffer(any());
+        doReturn(true).when(service).hasSameProtocolVersion(any());
+        doReturn(false).when(service).hasInsufficientSecurityDeposit(any());
+        doReturn(false).when(service).isInsufficientCounterpartyTradeLimit(any());
+        doReturn(false).when(service).isMyInsufficientTradeLimit(any());
+        return service;
     }
 
     private BsqOfferBookViewModel activatedModel(TradeStatistics3 statistic) {

@@ -28,8 +28,9 @@ which trades continue.
      offer, so that it stays deactivated and the client receives the refusal as an error,
    - does not take offers. It checks this before it asks the maker, and again when the maker has
      answered that the offer is available, before it creates the trade. The desktop application
-     names the reason at the offer. A pause hides no offer of its offer book, also not with the
-     setting to show only the offers which match the accounts of the user,
+     names the reason at the offer. A pause neither hides nor reveals an offer of its offer book.
+     With the setting to show only the offers which match the accounts of the user, an offer stays
+     hidden if the maker ignores the user or a trade limit is too low,
    - answers the availability requests of takers that it starts no new trades,
    - fails a new trade at the first step of the trade protocol, as maker and as taker, and as taker
      again before it publishes its fee.
