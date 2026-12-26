@@ -306,6 +306,9 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
         if (filterPolicyService.requireUpdateToNewVersionForTrading()) {
             return Optional.of("popup.warning.mandatoryUpdate.trading");
         }
+        if (filterPolicyService.isNewTradePaused(tradeKind)) {
+            return Optional.of("popup.warning.newTradesPaused");
+        }
         if (tradeKind == TradeKind.BSQ_SWAP && filterPolicyService.isBsqSwapDisabled()) {
             return Optional.of("offerbook.warning.bsqSwapsStopped");
         }
@@ -1085,6 +1088,7 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
         if (isNewTradeStopped(offer)) {
             return new AvailabilityCheckResult(AvailabilityResult.NEW_TRADES_STOPPED, null, null);
         }
+
         if (preferences.getIgnoreTradersList().stream().anyMatch(fullAddress -> fullAddress.equals(peer.getFullAddress()))) {
             return new AvailabilityCheckResult(AvailabilityResult.USER_IGNORED, null, null);
         }

@@ -16,6 +16,8 @@ import org.slf4j.LoggerFactory;
 
 import ch.qos.logback.classic.Logger;
 
+import static java.util.stream.Collectors.toList;
+
 public class ConfigFileEditor {
 
     private static final Logger log = (Logger) LoggerFactory.getLogger(ConfigFileEditor.class);
@@ -26,6 +28,22 @@ public class ConfigFileEditor {
     public ConfigFileEditor(File file) {
         this.file = file;
         this.reader = new ConfigFileReader(file);
+    }
+
+    /**
+     * @return the arguments which the file gives the option, one for each line which sets it. The options of a run
+     * do not tell this, as the command line can set them as well.
+     */
+    public List<String> getOptionArgs(String name) {
+        if (!file.exists())
+            return List.of();
+
+        return reader.getOptionLines().stream()
+                .map(ConfigFileOption::parse)
+                .filter(option -> option.name.equals(name))
+                .map(option -> option.arg)
+                .filter(Objects::nonNull)
+                .collect(toList());
     }
 
     public void setOption(String name) {

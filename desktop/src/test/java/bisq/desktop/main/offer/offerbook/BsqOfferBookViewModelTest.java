@@ -276,6 +276,21 @@ public class BsqOfferBookViewModelTest {
         verify(offerFilterService).removePolicyListener(policyListener.getValue());
     }
 
+    // A pause hides no offer, as the offer book would look empty and no row would tell the reason
+    @Test
+    public void offersStayInTheListWhileNewTradesArePaused() {
+        offerBookListItems.add(item("offer", AVERAGE_PRICE));
+        preferences.setShowOffersMatchingMyAccounts(true);
+        User user = mock(User.class);
+        when(user.getPaymentAccounts()).thenReturn(Set.of(mock(PaymentAccount.class)));
+        OfferFilterService offerFilterService = mock(OfferFilterService.class);
+        when(offerFilterService.canTakeOffer(any(), eq(false))).thenReturn(OfferFilterService.Result.NEW_TRADES_PAUSED);
+
+        BsqOfferBookViewModel model = activatedModel(bsqStatisticAt(AVERAGE_PRICE), user, offerFilterService);
+
+        assertEquals(List.of("offer"), shownOfferIds(model));
+    }
+
     private BsqOfferBookViewModel activatedModel(TradeStatistics3 statistic) {
         return activatedModel(statistic, OfferDirection.BUY);
     }

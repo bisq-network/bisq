@@ -17,7 +17,7 @@
 
 package bisq.core.support.dispute.arbitration.arbitrator;
 
-import bisq.core.filter.FilterManager;
+import bisq.core.filter.FilterPolicyService;
 import bisq.core.support.dispute.agent.DisputeAgentManager;
 import bisq.core.user.User;
 
@@ -47,9 +47,9 @@ public class ArbitratorManager extends DisputeAgentManager<Arbitrator> {
     public ArbitratorManager(KeyRing keyRing,
                              ArbitratorService arbitratorService,
                              User user,
-                             FilterManager filterManager,
+                             FilterPolicyService filterPolicyService,
                              @Named(Config.USE_DEV_PRIVILEGE_KEYS) boolean useDevPrivilegeKeys) {
-        super(keyRing, arbitratorService, user, filterManager, useDevPrivilegeKeys);
+        super(keyRing, arbitratorService, user, filterPolicyService, useDevPrivilegeKeys);
     }
 
     @Override

@@ -23,6 +23,7 @@ import bisq.core.btc.wallet.BsqWalletService;
 import bisq.core.btc.wallet.BtcWalletService;
 import bisq.core.dao.DaoFacade;
 import bisq.core.filter.FilterPolicyService;
+import bisq.core.locale.Res;
 import bisq.core.monetary.Price;
 import bisq.core.offer.Offer;
 import bisq.core.offer.OfferDirection;
@@ -69,6 +70,7 @@ class BsqSwapTakeOfferModelValidationTest {
     private BsqSwapTakeOfferModel model;
     private TradeManager tradeManager;
     private MockedStatic<FeeService> mockedFeeService;
+    private final FilterPolicyService filterPolicyService = mock(FilterPolicyService.class);
 
     @BeforeEach
     void setUp() throws InsufficientBsqException, InsufficientMoneyException {
@@ -92,7 +94,7 @@ class BsqSwapTakeOfferModelValidationTest {
                 mock(DaoFacade.class),
                 feeService,
                 tradeManager,
-                mock(FilterPolicyService.class));
+                filterPolicyService);
     }
 
     @AfterEach
@@ -228,6 +230,24 @@ class BsqSwapTakeOfferModelValidationTest {
 
         assertEquals(1, warnings.size());
         assertTrue(warnings.get(0).contains("buyer btc payout below the minimum non-dust amount"), warnings.get(0));
+        verify(tradeManager, never()).onTakeBsqSwapOffer(any(), any(), anyLong(), anyLong(), anyLong(), anyBoolean(),
+                any(), any());
+    }
+
+    @Test
+    void onTakeOfferRefusesWhileNewTradesArePaused() {
+        Res.setup();
+        Offer offer = swapOffer(OfferDirection.SELL, 1_000_000L, 2_000L);
+        model.initWithData(offer);
+        model.applyAmount(Coin.valueOf(1_000_000L));
+        when(filterPolicyService.isNewTradePaused(any())).thenReturn(true);
+        List<String> warnings = new ArrayList<>();
+
+        model.onTakeOffer(trade -> {
+        }, warnings::add, errorMessage -> {
+        }, false);
+
+        assertEquals(List.of(Res.get("offerbook.warning.newTradesPaused")), warnings);
         verify(tradeManager, never()).onTakeBsqSwapOffer(any(), any(), anyLong(), anyLong(), anyLong(), anyBoolean(),
                 any(), any());
     }

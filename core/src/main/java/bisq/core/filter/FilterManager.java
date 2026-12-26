@@ -22,7 +22,6 @@ import bisq.core.locale.Res;
 import bisq.core.offer.Offer;
 import bisq.core.offer.OfferValidation;
 import bisq.core.payment.payload.PaymentAccountPayload;
-import bisq.core.provider.PriceFeedNodeAddressProvider;
 import bisq.core.provider.price.PriceFeedService;
 import bisq.core.user.User;
 
@@ -79,9 +78,7 @@ import static org.bitcoinj.core.Utils.HEX;
 @Slf4j
 public class FilterManager {
     private static final long MAX_FILTER_DATE_DRIFT = TimeUnit.HOURS.toMillis(2);
-    private static final String BANNED_PRICE_RELAY_NODES = "bannedPriceRelayNodes";
-    private static final String BANNED_SEED_NODES = "bannedSeedNodes";
-    private static final String BANNED_BTC_NODES = "bannedBtcNodes";
+
     private static final String FILTER_PROVIDED_SEED_NODES = "filterProvidedSeedNodes";
     private static final String FILTER_PROVIDED_BTC_NODES = "filterProvidedBtcNodes";
 
@@ -98,7 +95,7 @@ public class FilterManager {
     private final User user;
     private final DenyList denyList;
     private final ConfigFileEditor configFileEditor;
-    private final PriceFeedNodeAddressProvider priceFeedNodeAddressProvider;
+    private final NodeBanService nodeBanService;
     private final PriceFeedService priceFeedService;
     private final boolean ignoreNetworkFilter;
     private final ObjectProperty<Filter> filterProperty = new SimpleObjectProperty<>();
@@ -120,7 +117,7 @@ public class FilterManager {
                          User user,
                          DenyList denyList,
                          Config config,
-                         PriceFeedNodeAddressProvider priceFeedNodeAddressProvider,
+                         NodeBanService nodeBanService,
                          BanFilter banFilter,
                          PriceFeedService priceFeedService,
                          @Named(Config.IGNORE_NETWORK_FILTER) boolean ignoreNetworkFilter,
@@ -130,7 +127,7 @@ public class FilterManager {
         this.user = user;
         this.denyList = denyList;
         this.configFileEditor = new ConfigFileEditor(config.getConfigFile());
-        this.priceFeedNodeAddressProvider = priceFeedNodeAddressProvider;
+        this.nodeBanService = nodeBanService;
         this.priceFeedService = priceFeedService;
         this.ignoreNetworkFilter = ignoreNetworkFilter;
 
@@ -548,18 +545,11 @@ public class FilterManager {
         // from multiple devs or if same dev publishes new filter from different app without the persisted devFilter.
         filterProperty.set(filterFromNetwork);
 
-        // Seed nodes are requested at startup before we get the filter so we only apply the banned
-        // nodes at the next startup and don't update the list in the P2P network domain.
-        // We persist it to the property file which is read before any other initialisation.
-        saveBannedNodes(BANNED_SEED_NODES, filterFromNetwork.getSeedNodes());
-        saveBannedNodes(BANNED_BTC_NODES, filterFromNetwork.getBtcNodes());
-
-        // Banned price relay nodes we can apply at runtime
-        List<String> priceRelayNodes = filterFromNetwork.getPriceRelayNodes();
-        saveBannedNodes(BANNED_PRICE_RELAY_NODES, priceRelayNodes);
-
-        //TODO should be moved to client with listening on onFilterAdded
-        priceFeedNodeAddressProvider.applyBannedNodes(priceRelayNodes);
+        // Seed and Bitcoin nodes are requested at startup before we get the filter, so their bans apply at the next
+        // start. Price relay nodes are banned at once.
+        nodeBanService.setFilterBans(filterFromNetwork.getSeedNodes(),
+                filterFromNetwork.getBtcNodes(),
+                filterFromNetwork.getPriceRelayNodes());
 
         listeners.forEach(e -> e.onFilterAdded(filterFromNetwork));
     }
@@ -604,31 +594,17 @@ public class FilterManager {
         }
     }
 
-    // Clears options files from banned nodes
     private void clearBannedNodes() {
-        saveBannedNodes(BANNED_BTC_NODES, null);
-        saveBannedNodes(BANNED_SEED_NODES, null);
-        saveBannedNodes(BANNED_PRICE_RELAY_NODES, null);
-
-        if (priceFeedNodeAddressProvider.getBannedNodes() != null) {
-            priceFeedNodeAddressProvider.applyBannedNodes(null);
-        }
-    }
-
-    private void saveBannedNodes(String optionName, List<String> bannedNodes) {
-        if (bannedNodes != null)
-            configFileEditor.setOption(optionName, String.join(",", bannedNodes));
-        else
-            configFileEditor.clearOption(optionName);
+        nodeBanService.clearFilterBans();
     }
 
     private boolean arePersistedNodeListsValid(Filter filter) {
         // Older versions persist the added nodes as well, so this version still rejects the same filters
-        return isValidNodeAddressList(BANNED_SEED_NODES, filter.getSeedNodes()) &&
-                isValidNodeAddressList(BANNED_BTC_NODES, filter.getBtcNodes()) &&
+        return isValidNodeAddressList(NodeBanService.BANNED_SEED_NODES, filter.getSeedNodes()) &&
+                isValidNodeAddressList(NodeBanService.BANNED_BTC_NODES, filter.getBtcNodes()) &&
                 isValidNodeAddressList(FILTER_PROVIDED_BTC_NODES, filter.getAddedBtcNodes()) &&
                 isValidNodeAddressList(FILTER_PROVIDED_SEED_NODES, filter.getAddedSeedNodes()) &&
-                isSafeConfigValueList(BANNED_PRICE_RELAY_NODES, filter.getPriceRelayNodes());
+                isSafeConfigValueList(NodeBanService.BANNED_PRICE_RELAY_NODES, filter.getPriceRelayNodes());
     }
 
     private boolean isValidNodeAddressList(String optionName, List<String> values) {

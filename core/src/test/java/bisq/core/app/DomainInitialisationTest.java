@@ -18,6 +18,8 @@
 package bisq.core.app;
 
 import bisq.core.filter.FilterManager;
+import bisq.core.filter.NodeBanService;
+import bisq.core.notice.NoticeDecisionService;
 import bisq.core.notice.NoticeService;
 import bisq.core.offer.OpenOfferManager;
 import bisq.core.offer.bsq_swap.OpenBsqSwapOfferService;
@@ -62,6 +64,9 @@ class DomainInitialisationTest {
         }
 
         NoticeService noticeService = (NoticeService) services.get(NoticeService.class);
+        NoticeDecisionService noticeDecisionService =
+                (NoticeDecisionService) services.get(NoticeDecisionService.class);
+        NodeBanService nodeBanService = (NodeBanService) services.get(NodeBanService.class);
         FilterManager filterManager = (FilterManager) services.get(FilterManager.class);
         TradeManager tradeManager = (TradeManager) services.get(TradeManager.class);
         MediationManager mediationManager = (MediationManager) services.get(MediationManager.class);
@@ -69,9 +74,11 @@ class DomainInitialisationTest {
         OpenOfferManager openOfferManager = (OpenOfferManager) services.get(OpenOfferManager.class);
         OpenBsqSwapOfferService openBsqSwapOfferService =
                 (OpenBsqSwapOfferService) services.get(OpenBsqSwapOfferService.class);
-        InOrder order = inOrder(noticeService, filterManager, tradeManager, mediationManager, xmrTxProofService,
-                openOfferManager, openBsqSwapOfferService);
+        InOrder order = inOrder(noticeService, noticeDecisionService, nodeBanService, filterManager, tradeManager,
+                mediationManager, xmrTxProofService, openOfferManager, openBsqSwapOfferService);
         order.verify(noticeService).onAllServicesInitialized();
+        order.verify(noticeDecisionService).onAllServicesInitialized();
+        order.verify(nodeBanService).onAllServicesInitialized();
         order.verify(filterManager).onAllServicesInitialized();
         order.verify(tradeManager).onAllServicesInitialized();
         order.verify(mediationManager).onAllServicesInitialized();

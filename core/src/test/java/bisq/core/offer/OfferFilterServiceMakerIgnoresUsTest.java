@@ -162,7 +162,7 @@ public class OfferFilterServiceMakerIgnoresUsTest {
     // A ban or a required update applies to every user, so it is shown instead of the maker's ignore
     @ParameterizedTest
     @EnumSource(value = OfferFilterService.Result.class, names = {"IS_OFFER_BANNED", "IS_CURRENCY_BANNED",
-            "IS_PAYMENT_METHOD_BANNED", "IS_NODE_ADDRESS_BANNED", "REQUIRE_UPDATE_TO_NEW_VERSION"})
+            "IS_PAYMENT_METHOD_BANNED", "IS_NODE_ADDRESS_BANNED", "REQUIRE_UPDATE_TO_NEW_VERSION", "NEW_TRADES_PAUSED"})
     public void aBanOrARequiredUpdateComesBeforeTheIgnoreOfTheMaker(OfferFilterService.Result reason) {
         service.onAvailabilityAnswer(offerOfMaker, AvailabilityResult.USER_IGNORED);
         switch (reason) {
@@ -170,6 +170,7 @@ public class OfferFilterServiceMakerIgnoresUsTest {
             case IS_CURRENCY_BANNED -> when(filterPolicyService.isCurrencyBanned(any())).thenReturn(true);
             case IS_PAYMENT_METHOD_BANNED -> when(filterPolicyService.isPaymentMethodBanned(any())).thenReturn(true);
             case IS_NODE_ADDRESS_BANNED -> when(filterPolicyService.isNodeAddressBanned(any())).thenReturn(true);
+            case NEW_TRADES_PAUSED -> when(filterPolicyService.isNewTradePaused(any())).thenReturn(true);
             default -> when(filterPolicyService.requireUpdateToNewVersionForTrading()).thenReturn(true);
         }
 

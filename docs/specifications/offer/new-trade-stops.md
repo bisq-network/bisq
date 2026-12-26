@@ -7,8 +7,11 @@ which trades continue.
 
 ## Rules
 
-1. A node stops new trades while the network filter requires a newer version for trading than its
-   own.
+1. A node stops new trades while:
+   - the network filter or an accepted software notice requires a newer version for trading than its
+     own, see [`../application/notice-effects.md`](../application/notice-effects.md), or
+   - entries of a notice wait for an answer. Then it stops only the trades which these entries
+     pause, for example only BSQ swaps, see [`../application/notice-decisions.md`](../application/notice-decisions.md).
 2. While new trades are stopped, the node:
    - neither publishes its offers nor extends their lifetime, so they leave the offer book of other
      nodes when their lifetime ends,
@@ -22,14 +25,17 @@ which trades continue.
    - applies an edit of an available offer, which stays available without being published,
    - applies an edit through the API which enables a deactivated offer, but refuses to activate the
      offer, so that it stays deactivated and the client receives the refusal as an error,
-   - does not take offers. The desktop application names the reason at the offer,
+   - does not take offers. The desktop application names the reason at the offer. A pause hides no
+     offer of its offer book, also not with the setting to show only the offers which match the
+     accounts of the user,
    - answers the availability requests of takers that it starts no new trades,
    - fails a new trade at the first step of the trade protocol, as maker and as taker.
 3. A trade which has passed the first step of the trade protocol continues.
-4. When the stop ends, the node publishes its open offers again at once. At the start, it takes the
-   network filter which it holds into account before it publishes its offers.
-5. While the network filter stops BSQ swaps, rules 2 to 4 apply to the BSQ swap offers and BSQ swaps
-   of the node, as maker and as taker.
+4. When a stop or pause ends for a kind of trades, the node publishes its open offers of this kind
+   again at once. At the start, it takes the notices and the network filter which it holds into
+   account before it publishes its offers.
+5. While the network filter or an accepted software notice stops BSQ swaps, rules 2 to 4 apply to
+   the BSQ swap offers and BSQ swaps of the node, as maker and as taker.
 
 ## Reasons
 
@@ -52,5 +58,6 @@ which trades continue.
   repeating the edit.
 - Rule 3: a stop must not take the steps which complete a running trade from its funds.
 - Rule 4: the offers have expired at the other nodes during the stop.
-- Rule 5: earlier versions stopped BSQ swaps only as taker, so the BSQ swap offers of a maker stayed
-  in the offer book and could be taken by nodes which did not stop them.
+- Rule 5: each user decides about a stop of a notice, and the trade fails if the decisions of the
+  traders differ. Earlier versions stopped BSQ swaps only as taker, so the BSQ swap offers of a
+  maker stayed in the offer book and could be taken by nodes which did not stop them.

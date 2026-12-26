@@ -102,6 +102,7 @@ public class OfferFilterService {
         IS_PAYMENT_METHOD_BANNED,
         IS_NODE_ADDRESS_BANNED,
         REQUIRE_UPDATE_TO_NEW_VERSION,
+        NEW_TRADES_PAUSED,
         IS_INSUFFICIENT_COUNTERPARTY_TRADE_LIMIT,
         IS_MY_INSUFFICIENT_TRADE_LIMIT,
         IS_BSQ_SWAP_DISABLED,
@@ -119,7 +120,7 @@ public class OfferFilterService {
         }
     }
 
-    // Called when stops or bans have changed, which the results of isAdmittableToOfferBook and canTakeOffer
+    // Called when stops, pauses or bans have changed, which the results of isAdmittableToOfferBook and canTakeOffer
     // depend on
     public void addPolicyListener(Runnable listener) {
         filterPolicyService.addListener(listener);
@@ -193,8 +194,12 @@ public class OfferFilterService {
         if (requireUpdateToNewVersion()) {
             return Result.REQUIRE_UPDATE_TO_NEW_VERSION;
         }
-        // A ban or a required update applies to every user, so it comes before the ignore of the maker. The trade
-        // limits come after it, as no other payment account helps while the maker ignores us.
+        if (filterPolicyService.isNewTradePaused(TradeKind.of(offer))) {
+            return Result.NEW_TRADES_PAUSED;
+        }
+        // A ban, a required update or a pause does not depend on what the maker decides, so it comes before the
+        // ignore of the maker. The trade limits come after it, as no other payment account helps while the maker
+        // ignores us.
         if (isIgnoredByMaker(offer)) {
             return Result.IS_IGNORED_BY_MAKER;
         }

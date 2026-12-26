@@ -17,6 +17,8 @@
 
 package bisq.core.filter;
 
+import bisq.core.notice.NoticeEntry;
+import bisq.core.notice.NoticePolicy;
 import bisq.core.provider.PriceFeedNodeAddressProvider;
 import bisq.core.provider.price.PriceFeedService;
 import bisq.core.user.User;
@@ -118,7 +120,7 @@ public class FilterManagerAddFilterToNetworkTests {
                 user,
                 DenyList.empty(),
                 config,
-                mock(PriceFeedNodeAddressProvider.class),
+                new NodeBanService(config, mock(PriceFeedNodeAddressProvider.class), NoticePolicy.NONE),
                 mock(BanFilter.class),
                 mock(PriceFeedService.class),
                 false,
@@ -279,6 +281,30 @@ public class FilterManagerAddFilterToNetworkTests {
                 addedSeedNodes);
         assertFalse(filterManager.addDevFilter(filterWithoutSig, DevEnv.getDEV_PRIVILEGE_PRIV_KEY()));
         verify(p2PService, never()).addProtectedStorageEntry(any(Filter.class));
+    }
+
+    @Test
+    void ignoringTheNetworkFilterKeepsTheAcceptedNodeBans() throws IOException {
+        Files.writeString(configFile, "bannedSeedNodes=seed1.onion:8001\notherOption=keep\n");
+        Config config = mock(Config.class);
+        doReturn(configFile.toFile()).when(config).getConfigFile();
+        TestNoticePolicy noticePolicy = new TestNoticePolicy();
+        noticePolicy.apply(NoticeEntry.Kind.SEED_NODE, "notice-seed.onion:8000");
+        FilterManager filterManagerIgnoringFilter = new FilterManager(p2PService,
+                mock(KeyRing.class),
+                user,
+                DenyList.empty(),
+                config,
+                new NodeBanService(config, mock(PriceFeedNodeAddressProvider.class), noticePolicy),
+                mock(BanFilter.class),
+                mock(PriceFeedService.class),
+                true,
+                true);
+
+        filterManagerIgnoringFilter.onAllServicesInitialized();
+
+        assertEquals(List.of("bannedSeedNodes=notice-seed.onion:8000", "otherOption=keep"),
+                Files.readString(configFile).lines().toList());
     }
 
     // The first two lines are what an older version has written

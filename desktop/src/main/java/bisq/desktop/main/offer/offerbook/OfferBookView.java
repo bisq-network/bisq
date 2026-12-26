@@ -714,6 +714,9 @@ abstract public class OfferBookView<R extends GridPane, M extends OfferBookViewM
             case REQUIRE_UPDATE_TO_NEW_VERSION:
                 new Popup().warning(Res.get("offerbook.warning.requireUpdateToNewVersion")).show();
                 break;
+            case NEW_TRADES_PAUSED:
+                new Popup().warning(Res.get("offerbook.warning.newTradesPaused")).show();
+                break;
             case IS_INSUFFICIENT_COUNTERPARTY_TRADE_LIMIT:
                 new Popup().warning(Res.get("offerbook.warning.counterpartyTradeRestrictions")).show();
                 break;
