@@ -35,7 +35,7 @@ public record TradeNotice(List<String> nodeAddressesBannedFromTrading,
     // As the IDs of all payment methods are written. Another ID would match no account.
     private static final Pattern PAYMENT_METHOD_ID = Pattern.compile("[A-Z0-9_]{1,100}");
     private static final Pattern GETTER = Pattern.compile("get[A-Z][A-Za-z0-9]{0,60}");
-    // The fields which identify an account or its holder, see docs/specifications/application/signed-notices.md
+    // The fields which identify an account or its holder, see docs/specifications/application/notice-decisions.md
     private static final Set<String> IDENTIFYING_GETTERS = Set.of(
             "getAccountData", "getAccountHolderId", "getAccountHolderName", "getAccountId", "getAccountNr",
             "getAccountOwner", "getAddress", "getBankAccountName", "getBankAccountNumber", "getBeneficiaryAccountNr",

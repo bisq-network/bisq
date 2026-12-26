@@ -182,7 +182,7 @@ the list for the type. A notice has at most 150 KiB and its signature at most 10
 - Rule 15: a notice replaces the previous one entirely (rule 3), so an entry which the signer leaves
   out ends a protection. One entry which nodes refuse makes them refuse the whole notice. An account
   with an unknown payment method or method name matches no account, and one which its field does not
-  identify is ignored as an entry. Nodes still accept
+  identify is no entry ([`notice-decisions.md`](notice-decisions.md), rule 1). Nodes still accept
   both, as a later version can know the payment method or the field. A signer of an earlier version
   can therefore keep such an account of the current notice, while an added one is more likely a
   typing error.

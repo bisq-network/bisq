@@ -2165,6 +2165,16 @@ message BurningManAccountingStore {
 
 message NoticeStore {
     repeated SignedNotice signed_notices = 1; // The newest valid notice of each type
+    NoticeChoices choices = 2;
+}
+
+// What the user has decided about notices. An empty choice is not made yet.
+message NoticeChoices {
+    string arrival_choice = 1; // PAUSE, ACCEPT or REJECT
+    string ban_list_choice = 2; // ACCEPT or REJECT
+    repeated string accepted_entries = 3;
+    repeated string rejected_entries = 4;
+    repeated string informed_entries = 5; // Answered automatically, and the user knows it
 }
 
 message GetAccountingBlocksRequest {
