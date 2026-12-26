@@ -103,6 +103,10 @@ abstract class NoticeScenario extends DockerTradeTest {
         }
     }
 
+    protected static boolean isOnHold(GrpcClient client, String tradeId) {
+        return !client.getTrade(tradeId).getHold().isEmpty();
+    }
+
     protected static void restart(String container, GrpcClient client) {
         DaoTestUtils.stopContainer(container);
         DaoTestUtils.startContainer(container);
@@ -114,5 +118,11 @@ abstract class NoticeScenario extends DockerTradeTest {
      */
     protected static String assertRefused(Executable call) {
         return String.valueOf(assertThrows(RuntimeException.class, call).getMessage());
+    }
+
+    // The buyer must not pay during a hold, so the node reports neither a payment nor its receipt
+    protected static void assertRefusedByHold(Executable call) {
+        StatusRuntimeException exception = assertThrows(StatusRuntimeException.class, call);
+        assertEquals(Status.Code.FAILED_PRECONDITION, exception.getStatus().getCode(), exception.getMessage());
     }
 }
