@@ -220,11 +220,16 @@ public class DaoTestUtils {
     record SeedBlindVotes(int height, int expected, int received) {}
 
     private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
-    private static final HttpRequest SEED_BLIND_VOTES = HttpRequest.newBuilder(URI.create("http://"
-            + System.getProperty("apiHost.seed", "127.0.0.1") + ":"
-            + Optional.ofNullable(System.getenv("SEED_BLIND_VOTE_HOST_PORT"))
-                    .filter(port -> !port.isEmpty()).orElse("5124") + "/blind-votes"))
+    private static final HttpRequest SEED_BLIND_VOTES = HttpRequest.newBuilder(seedUri("/blind-votes"))
             .timeout(Duration.ofSeconds(2)).build();
+
+    /** The address of {@code path} at the HTTP server of the test seed node, see RegtestSeedNode. */
+    public static URI seedUri(String path) {
+        return URI.create("http://"
+                + System.getProperty("apiHost.seed", "127.0.0.1") + ":"
+                + Optional.ofNullable(System.getenv("SEED_BLIND_VOTE_HOST_PORT"))
+                        .filter(port -> !port.isEmpty()).orElse("5124") + path);
+    }
 
     SeedBlindVotes readSeedBlindVotes() {
         try {
