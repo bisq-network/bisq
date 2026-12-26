@@ -26,6 +26,8 @@ import java.util.concurrent.LinkedBlockingQueue;
 
 import lombok.extern.slf4j.Slf4j;
 
+import javax.annotation.Nullable;
+
 @Slf4j
 public class TaskRunner<T extends Model> {
     private final Queue<Class<? extends Task<T>>> tasks = new LinkedBlockingQueue<>();
@@ -37,6 +39,8 @@ public class TaskRunner<T extends Model> {
     private boolean isCanceled;
 
     private Class<? extends Task<T>> currentTask;
+    @Nullable
+    private Task<T> currentTaskInstance;
 
 
     @SuppressWarnings("unchecked")
@@ -66,7 +70,9 @@ public class TaskRunner<T extends Model> {
                 try {
                     currentTask = tasks.poll();
                     log.info("Run task: " + currentTask.getSimpleName());
-                    currentTask.getDeclaredConstructor(TaskRunner.class, sharedModelClass).newInstance(this, sharedModel).run();
+                    // Set before the run, as a task which completes in its run starts the next task from there
+                    currentTaskInstance = currentTask.getDeclaredConstructor(TaskRunner.class, sharedModelClass).newInstance(this, sharedModel);
+                    currentTaskInstance.run();
                 } catch (Throwable throwable) {
                     throwable.printStackTrace();
                     handleErrorMessage("Error at taskRunner: " + throwable.getMessage());
@@ -79,6 +85,9 @@ public class TaskRunner<T extends Model> {
 
     public void cancel() {
         isCanceled = true;
+        if (currentTaskInstance != null) {
+            currentTaskInstance.onCanceled();
+        }
     }
 
     void handleComplete() {
