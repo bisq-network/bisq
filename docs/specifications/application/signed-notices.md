@@ -29,10 +29,11 @@ accepts and holds, and how a notice is published.
 ### Signers
 
 4. The release contains a separate list of PGP public keys for each type of notice. Only PGP keys
-   sign notices, and only RSA and Ed25519 keys of version 4, as GnuPG creates them. A list can
-   contain several keys, and a key can be in several lists. For now, each of the three lists
-   contains the PGP keys with which the releases are signed. The maintainers can add or replace the
-   keys of one type without a change for the others.
+   sign notices, and only RSA and Ed25519 keys of version 4, as GnuPG creates them. A list names
+   the key which signs: a primary key or a subkey which its owner has made for signing, or which
+   states no use. A list can contain several keys, and a key can be in several lists. For now, each
+   of the three lists contains the PGP keys with which the releases are signed. The maintainers can
+   add or replace the keys of one type without a change for the others.
 
    These lists count on every network, so that the signers can practise on a test network.
 5. On the networks without real bitcoin, which are testnet and regtest, also those of the DAO, a
@@ -172,6 +173,10 @@ of the list for the type. A notice has at most 150 KiB and its signature at most
   verify one kind of signature.
 - Rule 4, kinds of keys: with some other kinds, such as ECDSA, anyone can make a second valid
   signature from the signature of the key.
+- Rule 4, key which signs: GnuPG does not sign a document with a key which is not made for
+  signing, such as a primary key which only certifies its subkeys. With such a key in a list its
+  owner could sign no notice of the type before the next release. The application refuses the
+  list, so the tests of a release find it.
 - Rule 5: anyone can sign with the developer key, as its secret key is in the source code, so no
   network with real bitcoin accepts it.
 - Rule 6, expiry: a node knows only the expiry date from the time of its release, and it has no way

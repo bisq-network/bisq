@@ -169,9 +169,12 @@ own list of keys in `NoticeSigners`, and one signature of one of them is enough.
 
   Do the same whenever you publish the one for the earlier versions again. Until then, the last one stays in the P2P
   network for its 180 days.
-* To add a PGP key for a type, save the public key as `<last 8 digits of the fingerprint>.asc` in the directory of the
-  type below `core/src/main/resources/keys/notices/` (`software`, `trade` or `node`) and add the full fingerprint to the
-  list of the type in `NoticeSigners`. Update the expected signers in `NoticeSignersTest`, which names every key of each
+* To add a PGP key for a type, take the fingerprint of the key which signs: the primary key if it is made for
+  signing, or else the subkey for signing. The command of the window signs with exactly the listed key. GnuPG refuses
+  it for a key which is not made for signing, and Bisq refuses to list such a key, so `NoticeSignersTest` fails for
+  it. Save the public key as `<last 8 digits of this fingerprint>.asc` in the directory of the type below
+  `core/src/main/resources/keys/notices/` (`software`, `trade` or `node`) and add the full fingerprint to the list of
+  the type in `NoticeSigners`. Update the expected signers in `NoticeSignersTest`, which names every key of each
   type. Only PGP keys sign notices, and only RSA and Ed25519 keys of version 4, as GnuPG creates them. Use a new key
   for each type, and none of the network filter. The files directly in `core/src/main/resources/keys/` verify the in-app
   update and sign no notices.
