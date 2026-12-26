@@ -40,6 +40,9 @@ which trades continue.
    account before it publishes its offers.
 5. While the network filter or an accepted software notice stops BSQ swaps, rules 2 to 4 apply to
    the BSQ swap offers and BSQ swaps of the node, as maker and as taker.
+6. When the node refuses a request of the API because of a stop of rule 1 or rule 5, the answer names
+   the stop. For that, each reason of a stop which the node reports as a text has one line, in every
+   language.
 
 ## Reasons
 
@@ -65,3 +68,5 @@ which trades continue.
 - Rule 5: each user decides about a stop of a notice, and the trade fails if the decisions of the
   traders differ. Earlier versions stopped BSQ swaps only as taker, so the BSQ swap offers of a
   maker stayed in the offer book and could be taken by nodes which did not stop them.
+- Rule 6: the API passes on only the last line of a text which the node reports as an error. A reason
+  of several lines would reach the client without the line which names the stop.
