@@ -49,8 +49,9 @@ know the offer yet.
      has failed, no seed node has reported a conflicting DAO state hash, and the chain of DAO state hashes
      of the node has no gap. See
      [`../dao/dao-state-resync-warning.md`](../dao/dao-state-resync-warning.md).
-   - For a Bisq v1 offer: the node knows at least one mediator and at least one refund agent. A BSQ swap
-     has no dispute.
+   - For a Bisq v1 offer: the node knows at least one mediator and at least one refund agent. An older
+     maker may omit the mediator from its answer, in which case the taker selects one locally. A BSQ
+     swap has no dispute, so the taker needs no mediator even when the maker answers without one.
 2. The API answers a take which fails rule 1 with the status `UNAVAILABLE` and names the condition, as the
    client can try again later.
 

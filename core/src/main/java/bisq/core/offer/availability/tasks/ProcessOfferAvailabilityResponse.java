@@ -67,8 +67,8 @@ public class ProcessOfferAvailabilityResponse extends Task<OfferAvailabilityMode
             model.setSelectedArbitrator(offerAvailabilityResponse.getArbitrator());
 
             NodeAddress mediator = offerAvailabilityResponse.getMediator();
-            if (mediator == null) {
-                // We do not get a mediator from old clients so we need to handle the null case.
+            if (mediator == null && !offer.isBsqSwapOffer()) {
+                // Older Bisq v1 makers omit the mediator. BSQ swaps never need one.
                 mediator = DisputeAgentSelection.getRandomMediator(model.getMediatorManager()).getNodeAddress();
             }
             model.setSelectedMediator(mediator);
