@@ -217,7 +217,7 @@ public class Scaffold {
             if (!new File(daoSetupDir).exists())
                 throw new FileNotFoundException(
                         format("Dao setup dir '%s' not found.  Run gradle :apitest:installDaoSetup"
-                                        + " to download dao-setup.zip and extract contents to resources folder",
+                                        + " to extract docs/dao-setup.zip into the resources folder",
                                 daoSetupDir));
 
             BashCommand copyBitcoinRegtestDir = new BashCommand(
