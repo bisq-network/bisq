@@ -24,6 +24,9 @@ import bisq.proto.grpc.OfferInfo;
 import bisq.proto.grpc.PendingNotice;
 import bisq.proto.grpc.PendingNoticeEntry;
 
+import io.grpc.Status;
+import io.grpc.StatusRuntimeException;
+
 import java.util.List;
 
 import org.junit.jupiter.api.MethodOrderer;
@@ -36,6 +39,7 @@ import static bisq.apitest.config.ApiTestConfig.BTC;
 import static bisq.apitest.config.ApiTestConfig.USD;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -70,6 +74,14 @@ public class NoticePausesNewTradesTest extends NoticeScenario {
         assertEquals("PAUSE", alicesNotices.getArrivalChoice());
         assertEquals(List.of("BSQ_SWAP", "XMR", "OTHER"), alicesNotices.getPausedTradesList());
         assertOfferRefusedByPause();
+
+        // An answer is for the entries which the operator has read, so it names them. The node refuses an answer
+        // which names another state of the notice, and the entries wait on.
+        StatusRuntimeException staleAnswer = assertThrows(StatusRuntimeException.class,
+                () -> aliceClient.answerNotice(alicesNotice.getType(), "0".repeat(64), false));
+        assertEquals(Status.Code.FAILED_PRECONDITION, staleAnswer.getStatus().getCode(), staleAnswer.getMessage());
+        assertEquals(noticeId, awaitPendingNotice(aliceClient, "alice").getId());
+        assertEquals(List.of("BSQ_SWAP", "XMR", "OTHER"), aliceClient.getNotices().getPausedTradesList());
 
         if (bobKnowsNotices) {
             assertEquals(noticeId, awaitPendingNotice(bobClient, "bob").getId());
