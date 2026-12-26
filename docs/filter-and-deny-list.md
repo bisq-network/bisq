@@ -144,7 +144,10 @@ own list of keys in `NoticeSigners`, and one signature of one of them is enough.
 * For now, every type of notice is signed with one of the PGP keys of the releases. Choose the key in the window, copy
   the command, run it where the private key is, and paste its output into the window. Bisq never needs the private key.
   The command changes with the entries, so complete them first. Use the window of your own
-  Bisq application for this, as the signed text contains only a hash of the entries.
+  Bisq application for this, as the signed text contains only a hash of the entries. The command sets the hash and
+  the kind of signature which the nodes require, also if the configuration of GnuPG sets others. A `local-user`
+  setting in `gpg.conf` still adds the signature of a second key, and the window refuses the output then: run the
+  command without that setting.
 * Sign with the latest release. A later release can add a schema version of notices. Its window creates a notice in
   that schema version only if the notice needs it, and earlier versions refuse such a notice. Before you use its fields,
   require that release for trading and for the DAO with a software notice without these fields, signed with a key which
