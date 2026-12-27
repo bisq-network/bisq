@@ -79,6 +79,8 @@ import javax.inject.Named;
 
 import org.apache.commons.lang3.StringUtils;
 
+import javafx.fxml.FXML;
+
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
@@ -138,8 +140,10 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
             notifyOnPreReleaseToggle, isDaoFullNodeToggleButton,
             fullModeDaoMonitorToggleButton, useBitcoinUrisToggle, tradeLimitToggle, processBurningManAccountingDataToggleButton,
             isFullBMAccountingDataNodeToggleButton, useBisqWalletForFundingToggle;
+    @FXML
+    private GridPane leftGridPane, rightGridPane;
     private int gridRow = 0;
-    private int displayCurrenciesGridRowIndex = 0;
+    private int rightGridRow = 0;
     private InputTextField transactionFeeInputTextField, ignoreTradersListInputTextField, ignoreDustThresholdInputTextField,
             autoConfRequiredConfirmationsTf, autoConfServiceAddressTf, autoConfTradeLimitTf, clearDataAfterDaysInputTextField,
             coldStorageReminderThresholdInputTextField, rpcUserTextField, blockNotifyPortTextField, tradeLimitTf;
@@ -297,25 +301,25 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
 
     private void initializeGeneralOptions() {
         int titledGroupBgRowSpan = displayStandbyModeFeature ? 13 : 12;
-        TitledGroupBg titledGroupBg = addTitledGroupBg(root, gridRow, titledGroupBgRowSpan, Res.get("setting.preferences.general"));
+        TitledGroupBg titledGroupBg = addTitledGroupBg(leftGridPane, gridRow, titledGroupBgRowSpan, Res.get("setting.preferences.general"));
         GridPane.setColumnSpan(titledGroupBg, 1);
 
-        userLanguageComboBox = addComboBox(root, gridRow,
+        userLanguageComboBox = addComboBox(leftGridPane, gridRow,
                 Res.get("shared.language"), Layout.FIRST_ROW_DISTANCE);
-        userCountryComboBox = addComboBox(root, ++gridRow,
+        userCountryComboBox = addComboBox(leftGridPane, ++gridRow,
                 Res.get("shared.country"));
         userCountryComboBox.setButtonCell(GUIUtil.getComboBoxButtonCell(Res.get("shared.country"), userCountryComboBox,
                 false));
 
-        Tuple2<TextField, Button> btcExp = addTextFieldWithEditButton(root, ++gridRow, Res.get("setting.preferences.explorer"));
+        Tuple2<TextField, Button> btcExp = addTextFieldWithEditButton(leftGridPane, ++gridRow, Res.get("setting.preferences.explorer"));
         btcExplorerTextField = btcExp.first;
         editCustomBtcExplorer = btcExp.second;
 
-        Tuple2<TextField, Button> bsqExp = addTextFieldWithEditButton(root, ++gridRow, Res.get("setting.preferences.explorer.bsq"));
+        Tuple2<TextField, Button> bsqExp = addTextFieldWithEditButton(leftGridPane, ++gridRow, Res.get("setting.preferences.explorer.bsq"));
         bsqExplorerTextField = bsqExp.first;
         editCustomBsqExplorer = bsqExp.second;
 
-        Tuple3<Label, InputTextField, ToggleButton> tuple = addTopLabelInputTextFieldSlideToggleButton(root, ++gridRow,
+        Tuple3<Label, InputTextField, ToggleButton> tuple = addTopLabelInputTextFieldSlideToggleButton(leftGridPane, ++gridRow,
                 Res.get("setting.preferences.txFee"), Res.get("setting.preferences.useCustomValue"));
         transactionFeeInputTextField = tuple.second;
         useCustomFee = tuple.third;
@@ -366,7 +370,7 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
         transactionFeeChangeListener = (observable, oldValue, newValue) -> transactionFeeInputTextField.setText(String.valueOf(feeService.getTxFeePerVbyte().value));
 
         // deviation
-        deviationInputTextField = addInputTextField(root, ++gridRow,
+        deviationInputTextField = addInputTextField(leftGridPane, ++gridRow,
                 Res.get("setting.preferences.deviation"));
         deviationListener = (observable, oldValue, newValue) -> {
             try {
@@ -389,7 +393,7 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
         };
 
         // ignoreTraders
-        ignoreTradersListInputTextField = addInputTextField(root, ++gridRow,
+        ignoreTradersListInputTextField = addInputTextField(leftGridPane, ++gridRow,
                 Res.get("setting.preferences.ignorePeers"));
         RegexValidator regexValidator = RegexValidatorFactory.addressRegexValidator();
         ignoreTradersListInputTextField.setValidator(regexValidator);
@@ -409,7 +413,7 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
 
 
         // ignoreDustThreshold
-        ignoreDustThresholdInputTextField = addInputTextField(root, ++gridRow, Res.get("setting.preferences.ignoreDustThreshold"));
+        ignoreDustThresholdInputTextField = addInputTextField(leftGridPane, ++gridRow, Res.get("setting.preferences.ignoreDustThreshold"));
         IntegerValidator validator = new IntegerValidator();
         validator.setMinValue((int) Restrictions.getMinNonDustOutput().value);
         validator.setMaxValue(2000);
@@ -429,7 +433,7 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
         };
 
         // clearDataAfterDays
-        clearDataAfterDaysInputTextField = addInputTextField(root, ++gridRow, Res.get("setting.preferences.clearDataAfterDays"));
+        clearDataAfterDaysInputTextField = addInputTextField(leftGridPane, ++gridRow, Res.get("setting.preferences.clearDataAfterDays"));
         IntegerValidator clearDataAfterDaysValidator = new IntegerValidator();
         clearDataAfterDaysValidator.setMinValue(1);
         clearDataAfterDaysValidator.setMaxValue(Preferences.CLEAR_DATA_AFTER_DAYS_INITIAL);
@@ -444,7 +448,7 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
             }
         };
 
-        coldStorageReminderThresholdInputTextField = addInputTextField(root, ++gridRow,
+        coldStorageReminderThresholdInputTextField = addInputTextField(leftGridPane, ++gridRow,
                 Res.get("setting.preferences.coldStorageReminderThreshold"));
         BtcValidator coldStorageReminderThresholdValidator = new BtcValidator(formatter);
         coldStorageReminderThresholdValidator.setMaxValue(Coin.valueOf(Preferences.MAX_COLD_STORAGE_REMINDER_THRESHOLD));
@@ -459,12 +463,12 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
 
         if (displayStandbyModeFeature) {
             // AvoidStandbyModeService feature works only on OSX & Windows
-            avoidStandbyMode = addSlideToggleButton(root, ++gridRow,
+            avoidStandbyMode = addSlideToggleButton(leftGridPane, ++gridRow,
                     Res.get("setting.preferences.avoidStandbyMode"));
         }
 
         {
-            useBitcoinUrisToggle = addSlideToggleButton(root, ++gridRow, Res.get("setting.preferences.useBitcoinUris"));
+            useBitcoinUrisToggle = addSlideToggleButton(leftGridPane, ++gridRow, Res.get("setting.preferences.useBitcoinUris"));
             Tooltip tooltip = new Tooltip(Res.get("setting.preferences.useBitcoinUris.tooltip"));
             tooltip.setShowDuration(Duration.millis(8000));
             tooltip.setShowDelay(Duration.millis(300));
@@ -473,7 +477,7 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
         }
 
         {
-            useBisqWalletForFundingToggle = addSlideToggleButton(root, ++gridRow, Res.get("setting.preferences.useBisqWalletForFunding"));
+            useBisqWalletForFundingToggle = addSlideToggleButton(leftGridPane, ++gridRow, Res.get("setting.preferences.useBisqWalletForFunding"));
             Tooltip tooltip = new Tooltip(Res.get("setting.preferences.useBisqWalletForFunding.tooltip"));
             tooltip.setShowDuration(Duration.millis(8000));
             tooltip.setShowDelay(Duration.millis(300));
@@ -497,15 +501,15 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
     }
 
     private void initializeDisplayCurrencies() {
-        TitledGroupBg titledGroupBg = addTitledGroupBg(root, displayCurrenciesGridRowIndex, 8,
-                Res.get("setting.preferences.currenciesInList"));
-        GridPane.setColumnIndex(titledGroupBg, 2);
+        TitledGroupBg titledGroupBg = addTitledGroupBg(rightGridPane, rightGridRow, 3,
+                Res.get("setting.preferences.currenciesInList"), Layout.GROUP_DISTANCE);
+        GridPane.setColumnIndex(titledGroupBg, 0);
         GridPane.setColumnSpan(titledGroupBg, 2);
 
-        preferredTradeCurrencyComboBox = addComboBox(root, displayCurrenciesGridRowIndex++,
+        preferredTradeCurrencyComboBox = addComboBox(rightGridPane, rightGridRow++,
                 Res.get("setting.preferences.prefCurrency"),
-                Layout.FIRST_ROW_DISTANCE);
-        GridPane.setColumnIndex(preferredTradeCurrencyComboBox, 2);
+                Layout.FIRST_ROW_AND_GROUP_DISTANCE);
+        GridPane.setColumnIndex(preferredTradeCurrencyComboBox, 0);
 
         preferredTradeCurrencyComboBox.setConverter(new StringConverter<>() {
             @Override
@@ -524,12 +528,10 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
         preferredTradeCurrencyComboBox.setCellFactory(GUIUtil.getTradeCurrencyCellFactory("", "",
                 FXCollections.emptyObservableMap()));
 
-        Tuple3<Label, ListView<FiatCurrency>, VBox> fiatTuple = addTopLabelListView(root, displayCurrenciesGridRowIndex,
+        Tuple3<Label, ListView<FiatCurrency>, VBox> fiatTuple = addTopLabelListView(rightGridPane, rightGridRow,
                 Res.get("setting.preferences.displayFiat"));
 
-        int listRowSpan = 6;
-        GridPane.setColumnIndex(fiatTuple.third, 2);
-        GridPane.setRowSpan(fiatTuple.third, listRowSpan);
+        GridPane.setColumnIndex(fiatTuple.third, 0);
 
         GridPane.setValignment(fiatTuple.third, VPos.TOP);
         GridPane.setMargin(fiatTuple.third, new Insets(10, 0, 0, 0));
@@ -580,11 +582,10 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
             }
         });
 
-        Tuple3<Label, ListView<CryptoCurrency>, VBox> cryptoCurrenciesTuple = addTopLabelListView(root,
-                displayCurrenciesGridRowIndex, Res.get("setting.preferences.displayAltcoins"));
+        Tuple3<Label, ListView<CryptoCurrency>, VBox> cryptoCurrenciesTuple = addTopLabelListView(rightGridPane,
+                rightGridRow, Res.get("setting.preferences.displayAltcoins"));
 
-        GridPane.setColumnIndex(cryptoCurrenciesTuple.third, 3);
-        GridPane.setRowSpan(cryptoCurrenciesTuple.third, listRowSpan);
+        GridPane.setColumnIndex(cryptoCurrenciesTuple.third, 1);
 
         GridPane.setValignment(cryptoCurrenciesTuple.third, VPos.TOP);
         GridPane.setMargin(cryptoCurrenciesTuple.third, new Insets(0, 0, 0, 20));
@@ -637,8 +638,8 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
             }
         });
 
-        fiatCurrenciesComboBox = addComboBox(root, displayCurrenciesGridRowIndex + listRowSpan);
-        GridPane.setColumnIndex(fiatCurrenciesComboBox, 2);
+        fiatCurrenciesComboBox = addComboBox(rightGridPane, ++rightGridRow);
+        GridPane.setColumnIndex(fiatCurrenciesComboBox, 0);
         GridPane.setValignment(fiatCurrenciesComboBox, VPos.TOP);
         fiatCurrenciesComboBox.setPromptText(Res.get("setting.preferences.addFiat"));
         fiatCurrenciesComboBox.setButtonCell(new ListCell<>() {
@@ -666,8 +667,8 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
             }
         });
 
-        cryptoCurrenciesComboBox = addComboBox(root, displayCurrenciesGridRowIndex + listRowSpan);
-        GridPane.setColumnIndex(cryptoCurrenciesComboBox, 3);
+        cryptoCurrenciesComboBox = addComboBox(rightGridPane, rightGridRow);
+        GridPane.setColumnIndex(cryptoCurrenciesComboBox, 1);
         GridPane.setValignment(cryptoCurrenciesComboBox, VPos.TOP);
         GridPane.setMargin(cryptoCurrenciesComboBox, new Insets(Layout.FLOATING_LABEL_DISTANCE,
                 0, 0, 20));
@@ -697,28 +698,26 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
                 return null;
             }
         });
-
-        displayCurrenciesGridRowIndex += listRowSpan;
     }
 
     private void initializeDisplayOptions() {
-        TitledGroupBg titledGroupBg = addTitledGroupBg(root, ++gridRow, 9,
+        TitledGroupBg titledGroupBg = addTitledGroupBg(leftGridPane, ++gridRow, 9,
                 Res.get("setting.preferences.displayOptions"), Layout.GROUP_DISTANCE);
         GridPane.setColumnSpan(titledGroupBg, 1);
 
-        showOwnOffersInOfferBook = addSlideToggleButton(root, gridRow, Res.get("setting.preferences.showOwnOffers"), Layout.FIRST_ROW_AND_GROUP_DISTANCE);
-        useAnimations = addSlideToggleButton(root, ++gridRow, Res.get("setting.preferences.useAnimations"));
-        useDarkMode = addSlideToggleButton(root, ++gridRow, Res.get("setting.preferences.useDarkMode"));
-        sortMarketCurrenciesNumerically = addSlideToggleButton(root, ++gridRow, Res.get("setting.preferences.sortWithNumOffers"));
-        hideNonAccountPaymentMethodsToggle = addSlideToggleButton(root, ++gridRow, Res.get("setting.preferences.onlyShowPaymentMethodsFromAccount"));
-        denyApiTakerToggle = addSlideToggleButton(root, ++gridRow, Res.get("setting.preferences.denyApiTaker"));
-        notifyOnPreReleaseToggle = addSlideToggleButton(root, ++gridRow, Res.get("setting.preferences.notifyOnPreRelease"));
-        resetDontShowAgainButton = addButton(root, ++gridRow, Res.get("setting.preferences.resetAllFlags"), 0);
+        showOwnOffersInOfferBook = addSlideToggleButton(leftGridPane, gridRow, Res.get("setting.preferences.showOwnOffers"), Layout.FIRST_ROW_AND_GROUP_DISTANCE);
+        useAnimations = addSlideToggleButton(leftGridPane, ++gridRow, Res.get("setting.preferences.useAnimations"));
+        useDarkMode = addSlideToggleButton(leftGridPane, ++gridRow, Res.get("setting.preferences.useDarkMode"));
+        sortMarketCurrenciesNumerically = addSlideToggleButton(leftGridPane, ++gridRow, Res.get("setting.preferences.sortWithNumOffers"));
+        hideNonAccountPaymentMethodsToggle = addSlideToggleButton(leftGridPane, ++gridRow, Res.get("setting.preferences.onlyShowPaymentMethodsFromAccount"));
+        denyApiTakerToggle = addSlideToggleButton(leftGridPane, ++gridRow, Res.get("setting.preferences.denyApiTaker"));
+        notifyOnPreReleaseToggle = addSlideToggleButton(leftGridPane, ++gridRow, Res.get("setting.preferences.notifyOnPreRelease"));
+        resetDontShowAgainButton = addButton(leftGridPane, ++gridRow, Res.get("setting.preferences.resetAllFlags"), 0);
         resetDontShowAgainButton.getStyleClass().add("compact-button");
         resetDontShowAgainButton.setMaxWidth(Double.MAX_VALUE);
         GridPane.setHgrow(resetDontShowAgainButton, Priority.ALWAYS);
         GridPane.setColumnIndex(resetDontShowAgainButton, 0);
-        noticesButton = addButton(root, ++gridRow, Res.get("setting.preferences.notices"), 0);
+        noticesButton = addButton(leftGridPane, ++gridRow, Res.get("setting.preferences.notices"), 0);
         noticesButton.getStyleClass().add("compact-button");
         noticesButton.setMaxWidth(Double.MAX_VALUE);
         GridPane.setHgrow(noticesButton, Priority.ALWAYS);
@@ -726,39 +725,40 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
     }
 
     private void initializeDaoOptions() {
-        daoOptionsTitledGroupBg = addTitledGroupBg(root, ++gridRow, 9,
+        daoOptionsTitledGroupBg = addTitledGroupBg(leftGridPane, ++gridRow, 9,
                 Res.get("setting.preferences.daoOptions"), Layout.GROUP_DISTANCE);
+        GridPane.setColumnSpan(daoOptionsTitledGroupBg, 1);
 
-        processBurningManAccountingDataToggleButton = addSlideToggleButton(root, gridRow, Res.get("setting.preferences.dao.processBurningManAccountingData"), Layout.FIRST_ROW_AND_GROUP_DISTANCE);
+        processBurningManAccountingDataToggleButton = addSlideToggleButton(leftGridPane, gridRow, Res.get("setting.preferences.dao.processBurningManAccountingData"), Layout.FIRST_ROW_AND_GROUP_DISTANCE);
 
-        isFullBMAccountingDataNodeToggleButton = addSlideToggleButton(root, ++gridRow, Res.get("setting.preferences.dao.isFullBMAccountingNode"));
+        isFullBMAccountingDataNodeToggleButton = addSlideToggleButton(leftGridPane, ++gridRow, Res.get("setting.preferences.dao.isFullBMAccountingNode"));
         isFullBMAccountingDataNodeToggleButton.setManaged(preferences.isProcessBurningManAccountingData());
         isFullBMAccountingDataNodeToggleButton.setVisible(preferences.isProcessBurningManAccountingData());
 
-        resyncBMAccFromScratchButton = addButton(root, ++gridRow, Res.get("setting.preferences.dao.resyncBMAccFromScratch"));
+        resyncBMAccFromScratchButton = addButton(leftGridPane, ++gridRow, Res.get("setting.preferences.dao.resyncBMAccFromScratch"));
         resyncBMAccFromScratchButton.setMaxWidth(Double.MAX_VALUE);
         GridPane.setHgrow(resyncBMAccFromScratchButton, Priority.ALWAYS);
         resyncBMAccFromScratchButton.setManaged(preferences.isProcessBurningManAccountingData());
         resyncBMAccFromScratchButton.setVisible(preferences.isProcessBurningManAccountingData());
 
-        resyncBMAccFromResourcesButton = addButton(root, ++gridRow, Res.get("setting.preferences.dao.resyncBMAccFromResources"));
+        resyncBMAccFromResourcesButton = addButton(leftGridPane, ++gridRow, Res.get("setting.preferences.dao.resyncBMAccFromResources"));
         resyncBMAccFromResourcesButton.setMaxWidth(Double.MAX_VALUE);
         GridPane.setHgrow(resyncBMAccFromResourcesButton, Priority.ALWAYS);
         resyncBMAccFromResourcesButton.setManaged(preferences.isProcessBurningManAccountingData());
         resyncBMAccFromResourcesButton.setVisible(preferences.isProcessBurningManAccountingData());
 
-        fullModeDaoMonitorToggleButton = addSlideToggleButton(root, ++gridRow,
+        fullModeDaoMonitorToggleButton = addSlideToggleButton(leftGridPane, ++gridRow,
                 Res.get("setting.preferences.dao.fullModeDaoMonitor"));
 
-        resyncDaoFromResourcesButton = addButton(root, ++gridRow, Res.get("setting.preferences.dao.resyncFromResources.label"));
+        resyncDaoFromResourcesButton = addButton(leftGridPane, ++gridRow, Res.get("setting.preferences.dao.resyncFromResources.label"));
         resyncDaoFromResourcesButton.setMaxWidth(Double.MAX_VALUE);
         GridPane.setHgrow(resyncDaoFromResourcesButton, Priority.ALWAYS);
 
-        resyncDaoFromGenesisButton = addButton(root, ++gridRow, Res.get("setting.preferences.dao.resyncFromGenesis.label"));
+        resyncDaoFromGenesisButton = addButton(leftGridPane, ++gridRow, Res.get("setting.preferences.dao.resyncFromGenesis.label"));
         resyncDaoFromGenesisButton.setMaxWidth(Double.MAX_VALUE);
         GridPane.setHgrow(resyncDaoFromGenesisButton, Priority.ALWAYS);
 
-        bsqAverageTrimThresholdTextField = addInputTextField(root, ++gridRow,
+        bsqAverageTrimThresholdTextField = addInputTextField(leftGridPane, ++gridRow,
                 Res.get("setting.preferences.bsqAverageTrimThreshold"));
         bsqAverageTrimThresholdTextField.setText(FormattingUtils.formatToPercentWithSymbol(preferences.getBsqAverageTrimThreshold()));
 
@@ -787,7 +787,7 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
                         preferences.getBsqAverageTrimThreshold())), 100, TimeUnit.MILLISECONDS);
         };
 
-        bsqOfferPriceRangeFactorTextField = addInputTextField(root, ++gridRow,
+        bsqOfferPriceRangeFactorTextField = addInputTextField(leftGridPane, ++gridRow,
                 Res.get("setting.preferences.bsqOfferPriceRangeFactor"));
         bsqOfferPriceRangeFactorTextField.setValidator(new InputValidator() {
             @Override
@@ -826,11 +826,11 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
         };
 
 
-        isDaoFullNodeToggleButton = addSlideToggleButton(root, ++gridRow, Res.get("setting.preferences.dao.isDaoFullNode"));
-        rpcUserTextField = addInputTextField(root, ++gridRow, Res.get("setting.preferences.dao.rpcUser"));
+        isDaoFullNodeToggleButton = addSlideToggleButton(leftGridPane, ++gridRow, Res.get("setting.preferences.dao.isDaoFullNode"));
+        rpcUserTextField = addInputTextField(leftGridPane, ++gridRow, Res.get("setting.preferences.dao.rpcUser"));
         rpcUserTextField.setVisible(false);
         rpcUserTextField.setManaged(false);
-        rpcPwTextField = addPasswordTextField(root, ++gridRow, Res.get("setting.preferences.dao.rpcPw"));
+        rpcPwTextField = addPasswordTextField(leftGridPane, ++gridRow, Res.get("setting.preferences.dao.rpcPw"));
         rpcPwTextField.setVisible(false);
         rpcPwTextField.setManaged(false);
 
@@ -838,7 +838,7 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
         GridPane.setColumnSpan(rpcPwTextField, 1);
         GridPane.setMargin(rpcPwTextField, new Insets(20, 0, 0, 0));
 
-        blockNotifyPortTextField = addInputTextField(root, ++gridRow, Res.get("setting.preferences.dao.blockNotifyPort"));
+        blockNotifyPortTextField = addInputTextField(leftGridPane, ++gridRow, Res.get("setting.preferences.dao.blockNotifyPort"));
         blockNotifyPortTextField.setVisible(false);
         blockNotifyPortTextField.setManaged(false);
 
@@ -857,7 +857,7 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
     private void initializeAutoConfirmOptions() {
         GridPane autoConfirmGridPane = new GridPane();
         GridPane.setHgrow(autoConfirmGridPane, Priority.ALWAYS);
-        root.add(autoConfirmGridPane, 2, displayCurrenciesGridRowIndex, 2, 10);
+        rightGridPane.add(autoConfirmGridPane, 0, rightGridRow++, 2, 1);
         addTitledGroupBg(autoConfirmGridPane, 0, 4, Res.get("setting.preferences.autoConfirmXMR"), 0);
         int localRowIndex = 0;
         autoConfirmXmrToggle = addSlideToggleButton(autoConfirmGridPane, localRowIndex, Res.get("setting.preferences.autoConfirmEnabled"), Layout.FIRST_ROW_DISTANCE);
@@ -872,7 +872,6 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
 
         autoConfServiceAddressTf = addInputTextField(autoConfirmGridPane, ++localRowIndex, Res.get("setting.preferences.autoConfirmServiceAddresses"));
         GridPane.setHgrow(autoConfServiceAddressTf, Priority.ALWAYS);
-        displayCurrenciesGridRowIndex += 4;
 
         autoConfServiceAddressListener = (observable, oldValue, newValue) -> {
             if (!newValue.equals(oldValue)) {
@@ -962,8 +961,9 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
     private void initializeTradeLimitOptions() {
         GridPane tradeLimitGridPane = new GridPane();
         GridPane.setHgrow(tradeLimitGridPane, Priority.ALWAYS);
-        root.add(tradeLimitGridPane, 2, displayCurrenciesGridRowIndex, 2, 4);
-        addTitledGroupBg(tradeLimitGridPane, 0, 4, Res.get("setting.preferences.tradeLimits"), 0);
+        rightGridPane.add(tradeLimitGridPane, 0, rightGridRow++, 2, 1);
+        GridPane.setMargin(tradeLimitGridPane, new Insets(Layout.GROUP_DISTANCE, 0, 0, 0));
+        addTitledGroupBg(tradeLimitGridPane, 0, 1, Res.get("setting.preferences.tradeLimits"), 0);
 
         tradeLimitToggle = new AutoTooltipSlideToggleButton();
         tradeLimitToggle.setText(Res.get("setting.preferences.tradeLimitsEnabled"));
@@ -983,7 +983,6 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
         checkNotNull(tradeLimits, "tradeLimits must not be null");
         btcValidator.setMaxValue(tradeLimits.getMaxTradeLimitFromDaoParam());
         tradeLimitTf.setValidator(btcValidator);
-        displayCurrenciesGridRowIndex++;
 
         userDefinedTradeLimitListener = (observable, oldValue, newValue) -> {
             if (!newValue.equals(oldValue) && tradeLimitTf.getValidator().validate(newValue).isValid) {

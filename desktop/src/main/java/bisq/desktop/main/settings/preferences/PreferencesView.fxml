@@ -33,7 +33,23 @@
     <columnConstraints>
         <ColumnConstraints hgrow="SOMETIMES" halignment="LEFT" minWidth="310.0" maxWidth="310.0"/>
         <ColumnConstraints hgrow="SOMETIMES" minWidth="30.0"/>
-        <ColumnConstraints hgrow="ALWAYS" minWidth="300.0"/>
-        <ColumnConstraints hgrow="ALWAYS" minWidth="300.0"/>
+        <ColumnConstraints hgrow="ALWAYS" minWidth="605.0"/>
     </columnConstraints>
+
+    <GridPane fx:id="leftGridPane" hgap="5.0" vgap="5.0"
+              GridPane.columnIndex="0" GridPane.rowIndex="0"
+              GridPane.valignment="TOP" GridPane.fillHeight="false">
+        <columnConstraints>
+            <ColumnConstraints hgrow="ALWAYS" halignment="LEFT" minWidth="310.0" maxWidth="310.0"/>
+        </columnConstraints>
+    </GridPane>
+
+    <GridPane fx:id="rightGridPane" hgap="5.0" vgap="5.0"
+              GridPane.columnIndex="2" GridPane.rowIndex="0"
+              GridPane.hgrow="ALWAYS" GridPane.valignment="TOP" GridPane.fillHeight="false">
+        <columnConstraints>
+            <ColumnConstraints hgrow="ALWAYS" minWidth="300.0" percentWidth="50.0"/>
+            <ColumnConstraints hgrow="ALWAYS" minWidth="300.0" percentWidth="50.0"/>
+        </columnConstraints>
+    </GridPane>
 </GridPane>
