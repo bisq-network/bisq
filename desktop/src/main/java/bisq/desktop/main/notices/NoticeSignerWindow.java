@@ -113,6 +113,7 @@ public class NoticeSignerWindow extends Overlay<NoticeSignerWindow> {
         width = 1000;
         headLine = Res.get("noticeSigner.headline");
         createGridPane();
+        gridPane.setPadding(new Insets(32, 64, 32, 64));
         gridPane.getColumnConstraints().remove(1);
         gridPane.getColumnConstraints().get(0).setHalignment(HPos.LEFT);
 
@@ -120,7 +121,7 @@ public class NoticeSignerWindow extends Overlay<NoticeSignerWindow> {
         scrollPane.setContent(gridPane);
         scrollPane.setFitToWidth(true);
         scrollPane.setFitToHeight(true);
-        scrollPane.setMaxHeight(700);
+        scrollPane.setMaxHeight(Layout.MIN_WINDOW_HEIGHT - 3 * Layout.PADDING_WINDOW);
         scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
 
         addHeadLine();

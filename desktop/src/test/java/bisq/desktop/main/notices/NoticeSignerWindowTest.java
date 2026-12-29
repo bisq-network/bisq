@@ -18,17 +18,39 @@
 
 package bisq.desktop.main.notices;
 
+import bisq.desktop.util.Layout;
+
 import bisq.core.locale.Res;
+import bisq.core.notice.Notice;
 import bisq.core.notice.NoticeEntry;
+import bisq.core.notice.NoticeService;
+import bisq.core.notice.NoticeSigners;
 import bisq.core.notice.NoticeType;
 
+import bisq.common.config.Config;
+import bisq.common.util.Utilities;
+
+import javafx.application.Platform;
+
+import javafx.scene.control.ScrollPane;
+import javafx.scene.layout.GridPane;
+
+import javafx.geometry.Insets;
+
 import java.util.Arrays;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
 
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 class NoticeSignerWindowTest {
     @BeforeAll
@@ -42,6 +64,41 @@ class NoticeSignerWindowTest {
                 Res.get("noticeSigner.field." + kind.name()).startsWith("noticeSigner."), kind.name()));
         Arrays.stream(NoticeType.values()).forEach(type -> assertFalse(
                 Res.get("noticeSigner.format." + type.name()).startsWith("noticeSigner."), type.name()));
+    }
+
+    @Test
+    void publisherFitsTheMinimumWindowWithCompactVerticalPadding() throws Exception {
+        onFxThread(() -> {
+            NoticeSignerWindow window = createPublisher();
+            window.show();
+
+            ScrollPane scrollPane = (ScrollPane) window.getRootContainer();
+            GridPane grid = (GridPane) scrollPane.getContent();
+            assertTrue(scrollPane.maxHeight(-1) <= Layout.MIN_WINDOW_HEIGHT);
+            assertEquals(new Insets(32, 64, 32, 64), grid.getPadding());
+        });
+    }
+
+    private static NoticeSignerWindow createPublisher() {
+        NoticeService service = mock(NoticeService.class);
+        when(service.newNotice(any())).thenAnswer(invocation -> new Notice("BTC_REGTEST", 1, invocation.getArgument(0)));
+        return new NoticeSignerWindow(service, new NoticeSigners(new Config()), false) {
+            @Override
+            public void display() {
+                // Build the real controls without opening a modal stage.
+            }
+        };
+    }
+
+    private static void onFxThread(Runnable check) throws Exception {
+        assumeFalse(Utilities.isLinux() && System.getenv("DISPLAY") == null, "JavaFX needs a display server");
+        FutureTask<Void> task = new FutureTask<>(check, null);
+        try {
+            Platform.startup(task);
+        } catch (IllegalStateException alreadyStarted) {
+            Platform.runLater(task);
+        }
+        task.get(10, TimeUnit.SECONDS);
     }
 
     // Without the exclamation mark GnuPG prefers a signing subkey, and with the setting textmode in its configuration
