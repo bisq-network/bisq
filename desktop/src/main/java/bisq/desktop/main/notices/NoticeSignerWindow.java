@@ -64,6 +64,7 @@ import javafx.scene.layout.VBox;
 
 import javafx.geometry.HPos;
 import javafx.geometry.Insets;
+import javafx.geometry.Pos;
 
 import javafx.util.StringConverter;
 
@@ -185,8 +186,10 @@ public class NoticeSignerWindow extends Overlay<NoticeSignerWindow> {
     private void addSigning() {
         Tuple3<VBox, Label, ComboBox<NoticeSigner>> signerTuple =
                 FormBuilder.addTopLabelComboBox(Res.get("noticeSigner.signer"), "");
-        signerBox = signerTuple.first;
         signerComboBox = signerTuple.third;
+        HBox signerRow = new HBox(10, signerTuple.first, FingerprintCopy.button(signerComboBox::getValue));
+        signerRow.setAlignment(Pos.BOTTOM_LEFT);
+        signerBox = signerRow;
         signerComboBox.setConverter(toStringConverter(NoticeTexts::getName));
         signerComboBox.getSelectionModel().selectedItemProperty()
                 .addListener((observable, oldValue, newValue) -> updateSigning());
@@ -253,11 +256,15 @@ public class NoticeSignerWindow extends Overlay<NoticeSignerWindow> {
     }
 
     private void describeCurrentNotice() {
-        currentNoticeLabel.setText(noticeService.getNotice(getType())
-                .map(currentNotice -> Res.get("noticeSigner.current",
-                        DisplayUtils.formatDateTime(new Date(currentNotice.getDate())),
-                        NoticeTexts.getName(noticeService.getSigner(getType()).orElseThrow())))
-                .orElse(Res.get("noticeSigner.current.none")));
+        noticeService.getNotice(getType()).ifPresentOrElse(current -> {
+            NoticeSigner signer = noticeService.getSigner(getType()).orElseThrow();
+            currentNoticeLabel.setText(Res.get("noticeSigner.current",
+                    DisplayUtils.formatDateTime(new Date(current.getDate())), NoticeTexts.getName(signer)));
+            FingerprintCopy.attach(currentNoticeLabel, signer);
+        }, () -> {
+            currentNoticeLabel.setText(Res.get("noticeSigner.current.none"));
+            FingerprintCopy.attach(currentNoticeLabel, null);
+        });
     }
 
     private Region createInput(NoticeEntry.Kind kind, List<String> values) {
@@ -303,6 +310,7 @@ public class NoticeSignerWindow extends Overlay<NoticeSignerWindow> {
         setShown(pgpBox, signer != null);
         if (signer == null) {
             signatureLabel.setText(Res.get("noticeSigner.noSigner"));
+            FingerprintCopy.attach(signatureLabel, null);
             publishButton.setDisable(true);
             return;
         }
@@ -317,6 +325,7 @@ public class NoticeSignerWindow extends Overlay<NoticeSignerWindow> {
         signatureLabel.setText(!hasSignature ? "" : signerOfSignature
                 .map(key -> Res.get("noticeSigner.pgp.valid", NoticeTexts.getName(key)))
                 .orElse(Res.get("noticeSigner.pgp.invalid")));
+        FingerprintCopy.attach(signatureLabel, signerOfSignature.orElse(null));
         publishButton.setDisable(signerOfSignature.isEmpty());
     }
 

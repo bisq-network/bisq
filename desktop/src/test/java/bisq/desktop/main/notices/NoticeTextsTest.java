@@ -157,9 +157,12 @@ class NoticeTextsTest {
         NoticeSigner pgpKey = new NoticeSigners(new Config()).getSigners(NoticeType.SOFTWARE).get(0);
         String date = DisplayUtils.formatDateTime(new Date(7));
 
-        assertEquals(Res.get("notice.signedWithPgpKey", date), NoticeTexts.getSigned(signedWith(pgpKey)));
+        String name = Res.get("notice.pgpKey", "387C 8307");
+        assertEquals(name, NoticeTexts.getName(pgpKey));
+        assertEquals(Res.get("notice.signedWithPgpKey", date, name), NoticeTexts.getSigned(signedWith(pgpKey)));
         assertTrue(NoticeTexts.getSigned(signedWith(pgpKey)).contains(date));
-        assertEquals(Res.get("notice.pgpKey", "B8A5D214ADFAA387A14C8BCF02AA2BAE387C8307"), NoticeTexts.getName(pgpKey));
+        assertTrue(NoticeTexts.getSigned(signedWith(pgpKey)).contains("387C 8307"));
+        assertEquals("B8A5D214ADFAA387A14C8BCF02AA2BAE387C8307", pgpKey.getId());
     }
 
     private static PendingNotice signedWith(NoticeSigner signer) {

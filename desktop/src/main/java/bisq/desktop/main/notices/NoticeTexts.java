@@ -110,13 +110,16 @@ class NoticeTexts {
         return Res.get("notice.node." + kind.name(), addresses.size());
     }
 
-    // The field with the key follows
     static String getSigned(PendingNotice notice) {
-        return Res.get("notice.signedWithPgpKey", DisplayUtils.formatDateTime(new Date(notice.date())));
+        return Res.get("notice.signedWithPgpKey", DisplayUtils.formatDateTime(new Date(notice.date())),
+                getName(notice.signer()));
     }
 
     static String getName(NoticeSigner signer) {
-        return Res.get("notice.pgpKey", signer.getId());
+        String fingerprint = signer.getId();
+        int end = fingerprint.length();
+        String shortId = fingerprint.substring(end - 8, end - 4) + " " + fingerprint.substring(end - 4);
+        return Res.get("notice.pgpKey", shortId);
     }
 
     private static Map<NoticeEntry.Kind, List<String>> groupByKind(List<NoticeEntry> entries) {

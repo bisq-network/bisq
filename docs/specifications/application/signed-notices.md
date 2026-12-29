@@ -109,6 +109,11 @@ accepts and holds, and how a notice is published.
     signer enters the resulting signature. The window names the key which has created the signature,
     and it publishes the notice only if the list for the type contains that key and if the signature
     is for exactly this notice. It never asks for a private key.
+
+    The signing window fits within the minimum desktop window and scrolls for longer forms.
+    Key labels show the last eight characters of the fingerprint in two groups of four. Each copy
+    button copies the full fingerprint of the key beside it. The signing command uses the full
+    fingerprint of the selected key, even when a different key signed the current notice.
 16. The node of the signer refuses to publish a notice if the current notice of its type has
     changed since the signer started from it. The window then shows the changes against the new
     current notice. The window asks the signer to confirm if the node holds no notice of the type.

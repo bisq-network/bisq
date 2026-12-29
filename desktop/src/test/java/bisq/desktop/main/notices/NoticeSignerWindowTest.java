@@ -24,6 +24,7 @@ import bisq.core.locale.Res;
 import bisq.core.notice.Notice;
 import bisq.core.notice.NoticeEntry;
 import bisq.core.notice.NoticeService;
+import bisq.core.notice.NoticeSigner;
 import bisq.core.notice.NoticeSigners;
 import bisq.core.notice.NoticeType;
 
@@ -32,12 +33,16 @@ import bisq.common.util.Utilities;
 
 import javafx.application.Platform;
 
+import javafx.scene.control.Button;
+import javafx.scene.control.ComboBox;
+import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.layout.GridPane;
 
 import javafx.geometry.Insets;
 
 import java.util.Arrays;
+import java.util.List;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 
@@ -46,10 +51,12 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
 
 class NoticeSignerWindowTest {
@@ -76,6 +83,31 @@ class NoticeSignerWindowTest {
             GridPane grid = (GridPane) scrollPane.getContent();
             assertTrue(scrollPane.maxHeight(-1) <= Layout.MIN_WINDOW_HEIGHT);
             assertEquals(new Insets(32, 64, 32, 64), grid.getPadding());
+        });
+    }
+
+    @Test
+    void eachCopyButtonUsesTheFullFingerprintOfItsOwnSigner() throws Exception {
+        onFxThread(() -> {
+            List<NoticeSigner> signers = new NoticeSigners(new Config()).getSigners(NoticeType.SOFTWARE);
+            NoticeSigner first = signers.get(0);
+            NoticeSigner second = signers.get(1);
+            Label signedBy = new Label();
+            FingerprintCopy.attach(signedBy, first);
+            ComboBox<NoticeSigner> selection = new ComboBox<>();
+            selection.setValue(first);
+            Button copySelection = FingerprintCopy.button(selection::getValue);
+            selection.setValue(second);
+
+            try (var clipboard = mockStatic(Utilities.class)) {
+                copySelection.fire();
+                clipboard.verify(() -> Utilities.copyToClipboard(second.getId()));
+                ((Button) signedBy.getGraphic()).fire();
+                clipboard.verify(() -> Utilities.copyToClipboard(first.getId()));
+            }
+
+            FingerprintCopy.attach(signedBy, null);
+            assertNull(signedBy.getGraphic());
         });
     }
 

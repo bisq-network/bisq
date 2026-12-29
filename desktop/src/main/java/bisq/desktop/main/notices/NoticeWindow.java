@@ -18,7 +18,6 @@
 package bisq.desktop.main.notices;
 
 import bisq.desktop.components.BisqTextArea;
-import bisq.desktop.components.TextFieldWithCopyIcon;
 import bisq.desktop.util.FormBuilder;
 
 import bisq.core.locale.Res;
@@ -27,6 +26,7 @@ import bisq.core.notice.NoticeType;
 import bisq.core.notice.PendingNotice;
 import bisq.core.offer.TradeKind;
 
+import javafx.scene.control.Label;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.ToggleGroup;
 
@@ -109,8 +109,9 @@ class NoticeWindow extends QuestionWindow {
     }
 
     private void addSigner() {
-        TextFieldWithCopyIcon textField = new TextFieldWithCopyIcon();
-        textField.setText(notice.signer().getId());
-        addParagraph(FormBuilder.getTopLabelWithVBox(NoticeTexts.getSigned(notice), textField).second);
+        Label label = new Label(NoticeTexts.getSigned(notice));
+        label.setWrapText(true);
+        FingerprintCopy.attach(label, notice.signer());
+        addParagraph(label);
     }
 }

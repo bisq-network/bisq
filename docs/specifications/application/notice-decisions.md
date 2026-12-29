@@ -87,6 +87,9 @@ which entries of the notices their node follows.
     entry and later add it again, the application informs the user again, even if the first window
     was still open when the entry returned.
 
+    The desktop window shows the last eight characters of the signing key fingerprint in two
+    groups of four. Its copy button copies the full fingerprint for comparison.
+
     The window of a node notice, also the one which only informs about an accepted notice, says that
     a restart is needed for a seed node or Bitcoin node which it names. So does the log of rule 17.
 14. The window of a trade notice says only that accounts of traders were banned for trade violations,
