@@ -29,8 +29,8 @@ import bisq.core.dao.governance.voteresult.VoteResultService;
 import bisq.core.dao.state.DaoStateSnapshotService;
 import bisq.core.filter.FilterManager;
 import bisq.core.filter.NodeBanService;
-import bisq.core.notice.NoticeDecisionService;
-import bisq.core.notice.NoticeService;
+import bisq.core.securityadvisory.SecurityAdvisoryDecisionService;
+import bisq.core.securityadvisory.SecurityAdvisoryService;
 import bisq.core.notifications.MobileNotificationService;
 import bisq.core.notifications.alerts.DisputeMsgEvents;
 import bisq.core.notifications.alerts.MyOfferTakenEvents;
@@ -106,8 +106,8 @@ public class DomainInitialisation {
     private final SignedWitnessService signedWitnessService;
     private final PriceFeedService priceFeedService;
     private final FilterManager filterManager;
-    private final NoticeService noticeService;
-    private final NoticeDecisionService noticeDecisionService;
+    private final SecurityAdvisoryService securityAdvisoryService;
+    private final SecurityAdvisoryDecisionService securityAdvisoryDecisionService;
     private final NodeBanService nodeBanService;
     private final VoteResultService voteResultService;
     private final MobileNotificationService mobileNotificationService;
@@ -149,8 +149,8 @@ public class DomainInitialisation {
                                 SignedWitnessService signedWitnessService,
                                 PriceFeedService priceFeedService,
                                 FilterManager filterManager,
-                                NoticeService noticeService,
-                                NoticeDecisionService noticeDecisionService,
+                                SecurityAdvisoryService securityAdvisoryService,
+                                SecurityAdvisoryDecisionService securityAdvisoryDecisionService,
                                 NodeBanService nodeBanService,
                                 VoteResultService voteResultService,
                                 MobileNotificationService mobileNotificationService,
@@ -190,8 +190,8 @@ public class DomainInitialisation {
         this.signedWitnessService = signedWitnessService;
         this.priceFeedService = priceFeedService;
         this.filterManager = filterManager;
-        this.noticeService = noticeService;
-        this.noticeDecisionService = noticeDecisionService;
+        this.securityAdvisoryService = securityAdvisoryService;
+        this.securityAdvisoryDecisionService = securityAdvisoryDecisionService;
         this.nodeBanService = nodeBanService;
         this.voteResultService = voteResultService;
         this.mobileNotificationService = mobileNotificationService;
@@ -227,8 +227,8 @@ public class DomainInitialisation {
 
         // Before persisted trades resume or offers are published, as notices and the filter in the initial P2P data
         // can affect both
-        noticeService.onAllServicesInitialized();
-        noticeDecisionService.onAllServicesInitialized();
+        securityAdvisoryService.onAllServicesInitialized();
+        securityAdvisoryDecisionService.onAllServicesInitialized();
         nodeBanService.onAllServicesInitialized();
         filterManager.setFilterWarningHandler(filterWarningHandler);
         filterManager.onAllServicesInitialized();

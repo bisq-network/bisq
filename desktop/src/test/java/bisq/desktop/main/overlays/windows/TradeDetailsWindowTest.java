@@ -49,7 +49,7 @@ class TradeDetailsWindowTest {
 
         assertEquals("Pending Security Advisory from " + start + " to " + end + "; Trading exclusion since " + end,
                 TradeDetailsWindow.formatHoldPeriods(List.of(
-                        new TradeHoldPeriod(TradeHold.NOTICE_WAITS.name(), START, END),
+                        new TradeHoldPeriod(TradeHold.SECURITY_ADVISORY_WAITS.name(), START, END),
                         new TradeHoldPeriod(TradeHold.BANNED.name(), END, 0))));
     }
 

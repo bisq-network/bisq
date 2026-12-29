@@ -19,8 +19,8 @@ package bisq.core.app;
 
 import bisq.core.filter.FilterManager;
 import bisq.core.filter.NodeBanService;
-import bisq.core.notice.NoticeDecisionService;
-import bisq.core.notice.NoticeService;
+import bisq.core.securityadvisory.SecurityAdvisoryDecisionService;
+import bisq.core.securityadvisory.SecurityAdvisoryService;
 import bisq.core.offer.OpenOfferManager;
 import bisq.core.offer.bsq_swap.OpenBsqSwapOfferService;
 import bisq.core.support.dispute.mediation.MediationManager;
@@ -50,7 +50,7 @@ class DomainInitialisationTest {
     // TradeManager, XmrTxProofService and OpenOfferManager act at once if the node has its initial P2P data,
     // which can contain notices or a filter
     @Test
-    void theNoticesAndTheFilterApplyBeforeTradesResumeAndOffersArePublished() throws Exception {
+    void theSecurityAdvisoriesAndTheFilterApplyBeforeTradesResumeAndOffersArePublished() throws Exception {
         Constructor<?> constructor = DomainInitialisation.class.getDeclaredConstructors()[0];
         Map<Class<?>, Object> services = Arrays.stream(constructor.getParameterTypes())
                 .collect(Collectors.toMap(Function.identity(), type -> mock(type, Answers.RETURNS_DEEP_STUBS)));
@@ -63,9 +63,9 @@ class DomainInitialisationTest {
             persistenceManager.verify(PersistenceManager::onAllServicesInitialized);
         }
 
-        NoticeService noticeService = (NoticeService) services.get(NoticeService.class);
-        NoticeDecisionService noticeDecisionService =
-                (NoticeDecisionService) services.get(NoticeDecisionService.class);
+        SecurityAdvisoryService securityAdvisoryService = (SecurityAdvisoryService) services.get(SecurityAdvisoryService.class);
+        SecurityAdvisoryDecisionService securityAdvisoryDecisionService =
+                (SecurityAdvisoryDecisionService) services.get(SecurityAdvisoryDecisionService.class);
         NodeBanService nodeBanService = (NodeBanService) services.get(NodeBanService.class);
         FilterManager filterManager = (FilterManager) services.get(FilterManager.class);
         TradeManager tradeManager = (TradeManager) services.get(TradeManager.class);
@@ -74,10 +74,10 @@ class DomainInitialisationTest {
         OpenOfferManager openOfferManager = (OpenOfferManager) services.get(OpenOfferManager.class);
         OpenBsqSwapOfferService openBsqSwapOfferService =
                 (OpenBsqSwapOfferService) services.get(OpenBsqSwapOfferService.class);
-        InOrder order = inOrder(noticeService, noticeDecisionService, nodeBanService, filterManager, tradeManager,
+        InOrder order = inOrder(securityAdvisoryService, securityAdvisoryDecisionService, nodeBanService, filterManager, tradeManager,
                 mediationManager, xmrTxProofService, openOfferManager, openBsqSwapOfferService);
-        order.verify(noticeService).onAllServicesInitialized();
-        order.verify(noticeDecisionService).onAllServicesInitialized();
+        order.verify(securityAdvisoryService).onAllServicesInitialized();
+        order.verify(securityAdvisoryDecisionService).onAllServicesInitialized();
         order.verify(nodeBanService).onAllServicesInitialized();
         order.verify(filterManager).onAllServicesInitialized();
         order.verify(tradeManager).onAllServicesInitialized();

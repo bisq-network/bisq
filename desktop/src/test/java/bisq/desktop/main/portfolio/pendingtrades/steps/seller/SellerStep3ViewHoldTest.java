@@ -52,7 +52,7 @@ class SellerStep3ViewHoldTest {
         PendingTradesDataModel dataModel = mock(PendingTradesDataModel.class);
         PendingTradesViewModel model = mock(PendingTradesViewModel.class);
         Trade trade = mock(Trade.class);
-        when(trade.getHold()).thenReturn(Optional.of(TradeHold.NOTICE_WAITS));
+        when(trade.getHold()).thenReturn(Optional.of(TradeHold.SECURITY_ADVISORY_WAITS));
         setField(PendingTradesViewModel.class.getSuperclass().getSuperclass(), model, "dataModel", dataModel);
         setField(TradeStepView.class, view, "model", model);
         setField(TradeStepView.class, view, "trade", trade);
@@ -61,7 +61,7 @@ class SellerStep3ViewHoldTest {
                      mockConstruction(Popup.class, withSettings().defaultAnswer(RETURNS_SELF))) {
             view.confirmPaymentReceived();
 
-            verify(popups.constructed().get(0)).warning(Res.get("trade.hold.NOTICE_WAITS"));
+            verify(popups.constructed().get(0)).warning(Res.get("trade.hold.SECURITY_ADVISORY_WAITS"));
         }
         verifyNoInteractions(dataModel);
     }

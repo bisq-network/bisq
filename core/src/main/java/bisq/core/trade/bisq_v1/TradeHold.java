@@ -35,7 +35,7 @@ import static com.google.common.base.Preconditions.checkNotNull;
 public enum TradeHold {
     BANNED,
     UPDATE_REQUIRED,
-    NOTICE_WAITS;
+    SECURITY_ADVISORY_WAITS;
 
     public static Optional<TradeHold> find(Trade trade, FilterPolicyService filterPolicyService) {
         if (trade.isPayoutPublished()) {
@@ -48,7 +48,7 @@ public enum TradeHold {
             return Optional.of(UPDATE_REQUIRED);
         }
         if (filterPolicyService.isNewTradePaused(TradeKind.of(checkNotNull(trade.getOffer())))) {
-            return Optional.of(NOTICE_WAITS);
+            return Optional.of(SECURITY_ADVISORY_WAITS);
         }
         return Optional.empty();
     }

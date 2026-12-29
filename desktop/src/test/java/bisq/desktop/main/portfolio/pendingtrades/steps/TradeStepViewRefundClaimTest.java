@@ -90,10 +90,10 @@ class TradeStepViewRefundClaimTest {
     void theHoldOfTheTradeIsShownUntilItEnds() throws Exception {
         Fixture fixture = new Fixture(Trade.DisputeState.NO_DISPUTE);
         doNothing().when(fixture.view).showHold(anyString());
-        when(fixture.trade.getHold()).thenReturn(Optional.of(TradeHold.NOTICE_WAITS));
+        when(fixture.trade.getHold()).thenReturn(Optional.of(TradeHold.SECURITY_ADVISORY_WAITS));
 
         fixture.view.updateHold();
-        verify(fixture.view).showHold(Res.get("trade.hold.NOTICE_WAITS"));
+        verify(fixture.view).showHold(Res.get("trade.hold.SECURITY_ADVISORY_WAITS"));
 
         when(fixture.trade.getHold()).thenReturn(Optional.empty());
         fixture.view.updateHold();

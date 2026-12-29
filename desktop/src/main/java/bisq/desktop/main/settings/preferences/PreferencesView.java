@@ -21,7 +21,7 @@ import bisq.desktop.common.view.ActivatableViewAndModel;
 import bisq.desktop.common.view.FxmlView;
 import bisq.desktop.components.InputTextField;
 import bisq.desktop.components.TitledGroupBg;
-import bisq.desktop.main.notices.NoticePresentation;
+import bisq.desktop.main.securityadvisory.SecurityAdvisoryPresentation;
 import bisq.desktop.main.overlays.popups.Popup;
 import bisq.desktop.util.GUIUtil;
 import bisq.desktop.util.Layout;
@@ -74,7 +74,7 @@ import static bisq.desktop.util.FormBuilder.addTitledGroupBg;
 @FxmlView
 public class PreferencesView extends ActivatableViewAndModel<GridPane, PreferencesViewModel> {
     private final Preferences preferences;
-    private final NoticePresentation noticePresentation;
+    private final SecurityAdvisoryPresentation securityAdvisoryPresentation;
     private final boolean displayStandbyModeFeature;
 
     @FXML
@@ -83,7 +83,7 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
     private ComboBox<String> userLanguageComboBox;
     private ComboBox<Country> userCountryComboBox;
     private ToggleButton useDarkMode, useAnimations, avoidStandbyMode, notifyOnPreReleaseToggle;
-    private Button resetDontShowAgainButton, noticesButton;
+    private Button resetDontShowAgainButton, securityAdvisoriesButton;
     private InputTextField clearDataAfterDaysInputTextField, ignoreTradersListInputTextField;
 
     private ObservableList<String> languageCodes;
@@ -95,10 +95,10 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
     @Inject
     public PreferencesView(PreferencesViewModel model,
                            Preferences preferences,
-                           NoticePresentation noticePresentation) {
+                           SecurityAdvisoryPresentation securityAdvisoryPresentation) {
         super(model);
         this.preferences = preferences;
-        this.noticePresentation = noticePresentation;
+        this.securityAdvisoryPresentation = securityAdvisoryPresentation;
         this.displayStandbyModeFeature = Utilities.isLinux() || Utilities.isOSX() || Utilities.isWindows();
     }
 
@@ -214,7 +214,7 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
         ignoreTradersListInputTextField.setText(String.join(", ", preferences.getIgnoreTradersList()));
         ignoreTradersListInputTextField.textProperty().addListener(ignoreTradersListListener);
 
-        noticesButton.setOnAction(e -> noticePresentation.showAllChoices());
+        securityAdvisoriesButton.setOnAction(e -> securityAdvisoryPresentation.showAllChoices());
     }
 
     @Override
@@ -230,7 +230,7 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
         resetDontShowAgainButton.setOnAction(null);
         clearDataAfterDaysInputTextField.textProperty().removeListener(clearDataAfterDaysListener);
         ignoreTradersListInputTextField.textProperty().removeListener(ignoreTradersListListener);
-        noticesButton.setOnAction(null);
+        securityAdvisoriesButton.setOnAction(null);
     }
 
     private void initializeLanguageAndAppearance() {
@@ -316,10 +316,10 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
             }
         };
 
-        noticesButton = addButton(rightGridPane, ++rightGridRow,
+        securityAdvisoriesButton = addButton(rightGridPane, ++rightGridRow,
                 Res.get("setting.preferences.notices"), Layout.FIRST_ROW_DISTANCE);
-        noticesButton.getStyleClass().add("compact-button");
-        noticesButton.setMaxWidth(Double.MAX_VALUE);
-        GridPane.setHgrow(noticesButton, Priority.ALWAYS);
+        securityAdvisoriesButton.getStyleClass().add("compact-button");
+        securityAdvisoriesButton.setMaxWidth(Double.MAX_VALUE);
+        GridPane.setHgrow(securityAdvisoriesButton, Priority.ALWAYS);
     }
 }

@@ -25,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class CoreHelpServiceTest {
     @ParameterizedTest
     @ValueSource(strings = {"getnotices", "answernotice", "withdrawnoticeanswers", "setbanlistchoice"})
-    void theNoticeCommandsHaveAHelpText(String method) {
+    void theSecurityAdvisoryCommandsHaveAHelpText(String method) {
         assertTrue(new CoreHelpService().getMethodHelp(method).startsWith(method + "\n"));
     }
 }

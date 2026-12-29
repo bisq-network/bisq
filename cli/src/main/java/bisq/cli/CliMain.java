@@ -60,7 +60,7 @@ import static java.lang.System.out;
 
 
 import bisq.cli.opts.AcceptOptionParser;
-import bisq.cli.opts.AnswerNoticeOptionParser;
+import bisq.cli.opts.AnswerSecurityAdvisoryOptionParser;
 import bisq.cli.opts.ArgumentList;
 import bisq.cli.opts.CancelOfferOptionParser;
 import bisq.cli.opts.CreateCryptoCurrencyPaymentAcctOptionParser;
@@ -790,16 +790,16 @@ public class CliMain {
                         out.println(client.getMethodHelp(method));
                         return;
                     }
-                    out.println(NoticesFormat.format(client.getNotices()));
+                    out.println(SecurityAdvisoriesFormat.format(client.getSecurityAdvisories()));
                     return;
                 }
                 case answernotice: {
-                    var opts = new AnswerNoticeOptionParser(args).parse();
+                    var opts = new AnswerSecurityAdvisoryOptionParser(args).parse();
                     if (opts.isForHelp()) {
                         out.println(client.getMethodHelp(method));
                         return;
                     }
-                    client.answerNotice(opts.getNoticeType(), opts.getNoticeId(), opts.getAccept());
+                    client.answerSecurityAdvisory(opts.getSecurityAdvisoryType(), opts.getSecurityAdvisoryId(), opts.getAccept());
                     out.println(opts.getAccept() ? "Security Advisory accepted" : "Security Advisory declined");
                     return;
                 }
@@ -809,7 +809,7 @@ public class CliMain {
                         out.println(client.getMethodHelp(method));
                         return;
                     }
-                    client.withdrawNoticeAnswers();
+                    client.withdrawSecurityAdvisoryAnswers();
                     out.println("Security Advisory responses reset");
                     return;
                 }

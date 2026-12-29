@@ -17,8 +17,8 @@
 
 package bisq.core.filter;
 
-import bisq.core.notice.NoticeEntry;
-import bisq.core.notice.NoticePolicy;
+import bisq.core.securityadvisory.SecurityAdvisoryEntry;
+import bisq.core.securityadvisory.SecurityAdvisoryPolicy;
 import bisq.core.provider.PriceFeedNodeAddressProvider;
 import bisq.core.provider.price.PriceFeedService;
 import bisq.core.user.User;
@@ -120,7 +120,7 @@ public class FilterManagerAddFilterToNetworkTests {
                 user,
                 DenyList.empty(),
                 config,
-                new NodeBanService(config, mock(PriceFeedNodeAddressProvider.class), NoticePolicy.NONE),
+                new NodeBanService(config, mock(PriceFeedNodeAddressProvider.class), SecurityAdvisoryPolicy.NONE),
                 mock(BanFilter.class),
                 mock(PriceFeedService.class),
                 false,
@@ -295,7 +295,7 @@ public class FilterManagerAddFilterToNetworkTests {
                 user,
                 DenyList.empty(),
                 config,
-                new NodeBanService(config, mock(PriceFeedNodeAddressProvider.class), NoticePolicy.NONE),
+                new NodeBanService(config, mock(PriceFeedNodeAddressProvider.class), SecurityAdvisoryPolicy.NONE),
                 mock(BanFilter.class),
                 mock(PriceFeedService.class),
                 false,
@@ -319,14 +319,14 @@ public class FilterManagerAddFilterToNetworkTests {
         Files.writeString(configFile, "bannedSeedNodes=seed1.onion:8001\notherOption=keep\n");
         Config config = mock(Config.class);
         doReturn(configFile.toFile()).when(config).getConfigFile();
-        TestNoticePolicy noticePolicy = new TestNoticePolicy();
-        noticePolicy.apply(NoticeEntry.Kind.SEED_NODE, "notice-seed.onion:8000");
+        TestSecurityAdvisoryPolicy securityAdvisoryPolicy = new TestSecurityAdvisoryPolicy();
+        securityAdvisoryPolicy.apply(SecurityAdvisoryEntry.Kind.SEED_NODE, "notice-seed.onion:8000");
         FilterManager filterManagerOfRelease = new FilterManager(p2PService,
                 mock(KeyRing.class),
                 user,
                 DenyList.empty(),
                 config,
-                new NodeBanService(config, mock(PriceFeedNodeAddressProvider.class), noticePolicy),
+                new NodeBanService(config, mock(PriceFeedNodeAddressProvider.class), securityAdvisoryPolicy),
                 mock(BanFilter.class),
                 mock(PriceFeedService.class),
                 false,

@@ -134,13 +134,13 @@ class BsqSwapBuyerFailedTradeTest {
     }
 
     @Test
-    void theTakerDoesNotSignOnceANoticePausesSwaps() throws Exception {
+    void theTakerDoesNotSignOnceASecurityAdvisoryPausesSwaps() throws Exception {
         takeSellOffer();
         assertAStoppedSwapIsNotSigned();
     }
 
     @Test
-    void theMakerDoesNotSignOnceANoticePausesSwaps() throws Exception {
+    void theMakerDoesNotSignOnceASecurityAdvisoryPausesSwaps() throws Exception {
         receiveTakeOfferRequest();
         assertAStoppedSwapIsNotSigned();
     }

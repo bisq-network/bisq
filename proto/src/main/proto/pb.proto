@@ -634,7 +634,7 @@ message StoragePayload {
         TempProposalPayload temp_proposal_payload = 8;
         RefundAgent refund_agent = 9;
         BsqSwapOfferPayload bsq_swap_offer_payload = 10;
-        NoticePayload notice_payload = 11;
+        SecurityAdvisoryPayload security_advisory_payload = 11;
     }
 }
 
@@ -702,7 +702,7 @@ message PrivateNotificationPayload {
     bytes sig_public_key_bytes = 3;
 }
 
-// Signed in filters and in trade notices of schema version 1, so its fields never change
+// Signed in filters and in trade security advisories of schema version 1, so its fields never change
 message PaymentAccountFilter {
     string payment_method_id = 1;
     string get_method_name = 2;
@@ -800,37 +800,37 @@ message Filter {
     bool disable_bsq_swap = 40;
 }
 
-// A notice with which the maintainers inform users about a risk. The user decides whether the node follows it.
-message NoticePayload {
-    SignedNotice signed_notice = 1;
-    // The key with which the publishing node signs the storage entry. It has no say over the notice.
+// A security advisory with which the maintainers inform users about a risk. The user decides whether the node follows it.
+message SecurityAdvisoryPayload {
+    SignedSecurityAdvisory signed_security_advisory = 1;
+    // The key with which the publishing node signs the storage entry. It has no say over the security advisory.
     bytes owner_pub_key_bytes = 2;
 }
 
-message SignedNotice {
-    // The canonical encoding of a Notice in its schema version. A node reads the values, encodes them again and accepts
-    // the notice only if the result is these bytes, so that nothing but the values which it checks can be in them.
-    // Nodes which cannot read a notice still store and relay these bytes.
-    bytes notice_bytes = 1;
-    // One binary PGP signature packet of a key which can sign notices of this type, in the only encoding which nodes
+message SignedSecurityAdvisory {
+    // The canonical encoding of a SecurityAdvisory in its schema version. A node reads the values, encodes them again and accepts
+    // the security advisory only if the result is these bytes, so that nothing but the values which it checks can be in them.
+    // Nodes which cannot read a security advisory still store and relay these bytes.
+    bytes security_advisory_bytes = 1;
+    // One binary PGP signature packet of a key which can sign security advisories of this type, in the only encoding which nodes
     // accept. Nodes find the key with the signature.
     bytes signature = 2;
 }
 
-// Never change the number or the type of a field of Notice or of the messages in it. A field which a version adds
+// Never change the number or the type of a field of SecurityAdvisory or of the messages in it. A field which a version adds
 // belongs to a new schema version, and later versions keep reading the earlier schema versions.
-message Notice {
+message SecurityAdvisory {
     int32 schema_version = 1; // 1 is the only schema version
     string network = 2; // name of BaseCurrencyNetwork enum
     int64 date = 3;
     oneof content {
-        SoftwareNotice software_notice = 4;
-        TradeNotice trade_notice = 5;
-        NodeNotice node_notice = 6;
+        SoftwareSecurityAdvisory software_security_advisory = 4;
+        TradeSecurityAdvisory trade_security_advisory = 5;
+        NodeSecurityAdvisory node_security_advisory = 6;
     }
 }
 
-message SoftwareNotice {
+message SoftwareSecurityAdvisory {
     string disable_trade_below_version = 1;
     string disable_dao_below_version = 2;
     bool disable_dao = 3;
@@ -839,13 +839,13 @@ message SoftwareNotice {
     bool disable_auto_conf = 6;
 }
 
-message TradeNotice {
+message TradeSecurityAdvisory {
     repeated string node_addresses_banned_from_trading = 1;
     repeated PaymentAccountFilter banned_payment_accounts = 2; // Hashed values only
 }
 
 // All entries are nodes to avoid
-message NodeNotice {
+message NodeSecurityAdvisory {
     repeated string mediators = 1;
     repeated string refund_agents = 2;
     repeated string seed_nodes = 3;
@@ -1617,7 +1617,7 @@ message PersistableEnvelope {
         RemovedPayloadsMap removed_payloads_map = 34;
         BsqBlockStore bsq_block_store = 35;
         BurningManAccountingStore burning_man_accounting_store = 36;
-        NoticeStore notice_store = 37;
+        SecurityAdvisoryStore security_advisory_store = 37;
     }
 }
 
@@ -2172,13 +2172,13 @@ message BurningManAccountingStore {
     repeated AccountingBlock blocks = 1;
 }
 
-message NoticeStore {
-    repeated SignedNotice signed_notices = 1; // The newest valid notice of each type
-    NoticeChoices choices = 2;
+message SecurityAdvisoryStore {
+    repeated SignedSecurityAdvisory signed_security_advisories = 1; // The newest valid security advisory of each type
+    SecurityAdvisoryChoices choices = 2;
 }
 
-// What the user has decided about notices. An empty choice is not made yet.
-message NoticeChoices {
+// What the user has decided about security advisories. An empty choice is not made yet.
+message SecurityAdvisoryChoices {
     string arrival_choice = 1; // PAUSE, ACCEPT or REJECT
     string ban_list_choice = 2; // ACCEPT or REJECT
     repeated string accepted_entries = 3;

@@ -113,19 +113,19 @@ class CoreTradesServiceConfirmPermittedTest {
     void neitherTraderConfirmsDuringAHold() {
         Res.setup();
         Trade buyerTrade = tradeIn(BuyerAsTakerTrade.class, Trade.DisputeState.NO_DISPUTE);
-        when(buyerTrade.getHold()).thenReturn(Optional.of(TradeHold.NOTICE_WAITS));
+        when(buyerTrade.getHold()).thenReturn(Optional.of(TradeHold.SECURITY_ADVISORY_WAITS));
         BuyerProtocol buyerProtocol = mock(BuyerProtocol.class);
         when(tradeManager.getTradeProtocol(buyerTrade)).thenReturn(buyerProtocol);
 
         FailedPreconditionException exception = assertThrows(FailedPreconditionException.class,
                 () -> coreTradesService.confirmPaymentStarted(TRADE_ID, "txId", "txKey"));
 
-        assertEquals(TradeHold.NOTICE_WAITS.getDescription(buyerTrade), exception.getMessage());
+        assertEquals(TradeHold.SECURITY_ADVISORY_WAITS.getDescription(buyerTrade), exception.getMessage());
         verify(buyerProtocol, never()).onPaymentStarted(any(), any());
         verify(buyerTrade, never()).setCounterCurrencyTxId(any());
 
         Trade sellerTrade = tradeIn(SellerAsTakerTrade.class, Trade.DisputeState.NO_DISPUTE);
-        when(sellerTrade.getHold()).thenReturn(Optional.of(TradeHold.NOTICE_WAITS));
+        when(sellerTrade.getHold()).thenReturn(Optional.of(TradeHold.SECURITY_ADVISORY_WAITS));
         when(sellerTrade.isFiatSent()).thenReturn(true);
         SellerProtocol sellerProtocol = mock(SellerProtocol.class);
         when(tradeManager.getTradeProtocol(sellerTrade)).thenReturn(sellerProtocol);

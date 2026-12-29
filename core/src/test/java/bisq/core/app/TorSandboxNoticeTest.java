@@ -55,34 +55,34 @@ class TorSandboxNoticeTest {
 
     @Test
     void noticeForTheNetworkOfTheComputer() {
-        TorSandboxNotice notice = TorSandboxNotice.from(TorSandboxStatus.sandboxed("host-network", false, true))
+        TorSandboxNotice securityAdvisory = TorSandboxNotice.from(TorSandboxStatus.sandboxed("host-network", false, true))
                 .orElseThrow();
 
-        assertEquals("torSandboxWeakLevelHostNetwork", notice.getDontShowAgainKey());
-        assertTrue(notice.getMessage().contains("host-network"));
-        assertTrue(notice.getMessage().contains(Res.get(HOST_NETWORK)));
-        assertFalse(notice.getMessage().contains(Res.get(SIGNALS_NOT_ISOLATED)));
+        assertEquals("torSandboxWeakLevelHostNetwork", securityAdvisory.getDontShowAgainKey());
+        assertTrue(securityAdvisory.getMessage().contains("host-network"));
+        assertTrue(securityAdvisory.getMessage().contains(Res.get(HOST_NETWORK)));
+        assertFalse(securityAdvisory.getMessage().contains(Res.get(SIGNALS_NOT_ISOLATED)));
     }
 
     @Test
     void noticeForSignalsWhichTheSandboxDoesNotIsolate() {
-        TorSandboxNotice notice = TorSandboxNotice.from(TorSandboxStatus.sandboxed("level", true, false))
+        TorSandboxNotice securityAdvisory = TorSandboxNotice.from(TorSandboxStatus.sandboxed("level", true, false))
                 .orElseThrow();
 
-        assertEquals("torSandboxWeakLevelSignalsNotIsolated", notice.getDontShowAgainKey());
-        assertTrue(notice.getMessage().contains(Res.get(SIGNALS_NOT_ISOLATED)));
-        assertFalse(notice.getMessage().contains(Res.get(HOST_NETWORK)));
+        assertEquals("torSandboxWeakLevelSignalsNotIsolated", securityAdvisory.getDontShowAgainKey());
+        assertTrue(securityAdvisory.getMessage().contains(Res.get(SIGNALS_NOT_ISOLATED)));
+        assertFalse(securityAdvisory.getMessage().contains(Res.get(HOST_NETWORK)));
     }
 
     // "Don't show again" for one weakness must not hide a combination which the user did not see yet
     @Test
-    void oneNoticeWithAKeyOfItsOwnForBothWeaknesses() {
-        TorSandboxNotice notice = TorSandboxNotice.from(
+    void oneSecurityAdvisoryWithAKeyOfItsOwnForBothWeaknesses() {
+        TorSandboxNotice securityAdvisory = TorSandboxNotice.from(
                 TorSandboxStatus.sandboxed("host-network-signals", false, false)).orElseThrow();
 
-        assertEquals("torSandboxWeakLevelHostNetworkSignalsNotIsolated", notice.getDontShowAgainKey());
-        assertTrue(notice.getMessage().contains("host-network-signals"));
-        assertTrue(notice.getMessage().contains(Res.get(HOST_NETWORK)));
-        assertTrue(notice.getMessage().contains(Res.get(SIGNALS_NOT_ISOLATED)));
+        assertEquals("torSandboxWeakLevelHostNetworkSignalsNotIsolated", securityAdvisory.getDontShowAgainKey());
+        assertTrue(securityAdvisory.getMessage().contains("host-network-signals"));
+        assertTrue(securityAdvisory.getMessage().contains(Res.get(HOST_NETWORK)));
+        assertTrue(securityAdvisory.getMessage().contains(Res.get(SIGNALS_NOT_ISOLATED)));
     }
 }

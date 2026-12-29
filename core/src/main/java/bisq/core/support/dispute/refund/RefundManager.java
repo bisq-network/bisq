@@ -262,10 +262,10 @@ public final class RefundManager extends DisputeManager<RefundDisputeList> {
         }
         storedDispute.setRefundClaimSignature(incomingDispute.getRefundClaimSignature());
         storedDispute.setRefundClaimOpeningDate(incomingDispute.getRefundClaimOpeningDate());
-        ChatMessage notice = new ChatMessage(SupportType.REFUND, storedDispute.getTradeId(),
+        ChatMessage securityAdvisory = new ChatMessage(SupportType.REFUND, storedDispute.getTradeId(),
                 storedDispute.getTraderId(), false, Res.get("support.refundClaimProofReceived"), p2PService.getAddress());
-        notice.setSystemMessage(true);
-        storedDispute.addAndPersistChatMessage(notice);
+        securityAdvisory.setSystemMessage(true);
+        storedDispute.addAndPersistChatMessage(securityAdvisory);
         log.info("Updated escrow-key refund claim proof for dispute {}", storedDispute.getId());
     }
 

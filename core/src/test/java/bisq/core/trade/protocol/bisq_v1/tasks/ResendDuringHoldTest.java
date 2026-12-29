@@ -122,13 +122,13 @@ class ResendDuringHoldTest {
         task.fail();
 
         assertEndsWithTheHold();
-        assertEquals(isFiatOffer ? List.of() : List.of(Res.get("trade.hold.NOTICE_WAITS")), errors);
+        assertEquals(isFiatOffer ? List.of() : List.of(Res.get("trade.hold.SECURITY_ADVISORY_WAITS")), errors);
     }
 
     // The protocol sends the message again after the hold, so the task must not do it as well
     private void assertEndsWithTheHold() {
         when(trade.holdStep()).thenReturn(true);
-        when(trade.getHold()).thenReturn(Optional.of(TradeHold.NOTICE_WAITS));
+        when(trade.getHold()).thenReturn(Optional.of(TradeHold.SECURITY_ADVISORY_WAITS));
         ManualTimer timer = ManualTimer.latest();
         timer.fire();
         assertEquals(0, numSent);

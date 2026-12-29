@@ -444,19 +444,19 @@ public class ConfigTests {
     }
 
     @Test
-    public void whenOnNoticeOptionIsSet_thenPropertyReflectsItsValue() {
-        assertNull(new Config().onNotice);
+    public void whenOnSecurityAdvisoryOptionIsSet_thenPropertyReflectsItsValue() {
+        assertNull(new Config().onSecurityAdvisory);
         for (String value : List.of("pause", "accept", "reject", "REJECT")) {
-            assertEquals(value, configWithOpts(opt(ON_NOTICE, value)).onNotice);
+            assertEquals(value, configWithOpts(opt(ON_SECURITY_ADVISORY, value)).onSecurityAdvisory);
         }
     }
 
     @Test
-    public void whenOnNoticeOptionHasAnotherValue_thenConfigExceptionIsThrown() {
+    public void whenOnSecurityAdvisoryOptionHasAnotherValue_thenConfigExceptionIsThrown() {
         for (String value : List.of("true", "false", "accepted", "")) {
             Exception exception = assertThrows(ConfigException.class,
-                    () -> configWithOpts(opt(ON_NOTICE, value)), value);
-            assertTrue(exception.getMessage().contains(ON_NOTICE), exception.getMessage());
+                    () -> configWithOpts(opt(ON_SECURITY_ADVISORY, value)), value);
+            assertTrue(exception.getMessage().contains(ON_SECURITY_ADVISORY), exception.getMessage());
         }
     }
 

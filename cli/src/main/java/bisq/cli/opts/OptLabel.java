@@ -38,8 +38,8 @@ public class OptLabel {
     public final static String OPT_MEMO = "memo";
     public final static String OPT_MKT_PRICE_MARGIN = "market-price-margin";
     public final static String OPT_MIN_AMOUNT = "min-amount";
-    public final static String OPT_NOTICE_ID = "notice-id";
-    public final static String OPT_NOTICE_TYPE = "notice-type";
+    public final static String OPT_SECURITY_ADVISORY_ID = "notice-id";
+    public final static String OPT_SECURITY_ADVISORY_TYPE = "notice-type";
     public final static String OPT_OFFER_HASH = "offer-hash";
     public final static String OPT_OFFER_ID = "offer-id";
     public final static String OPT_ONLY_FUNDED = "only-funded";

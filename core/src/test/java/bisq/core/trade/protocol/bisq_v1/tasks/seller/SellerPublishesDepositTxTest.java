@@ -116,13 +116,13 @@ class SellerPublishesDepositTxTest {
         ProcessModel processModel = processModel(true, true);
         Trade trade = trade(processModel);
         when(trade.holdStep()).thenReturn(true);
-        when(trade.getHold()).thenReturn(Optional.of(TradeHold.NOTICE_WAITS));
+        when(trade.getHold()).thenReturn(Optional.of(TradeHold.SECURITY_ADVISORY_WAITS));
         Res.setup();
 
         TaskResult result = runTask(trade);
 
         // The user sees why the trade waits and can move it to the failed trades
-        verify(trade).setHoldError(Res.get("trade.hold.NOTICE_WAITS"));
+        verify(trade).setHoldError(Res.get("trade.hold.SECURITY_ADVISORY_WAITS"));
 
         assertTrue(result.completed());
         assertNull(result.errorMessage());
@@ -381,7 +381,7 @@ class SellerPublishesDepositTxTest {
             return null;
         }).when(trade).applyDepositTx(same(depositTx));
         when(trade.hasFailed()).thenReturn(true);
-        String holdError = TradeHold.NOTICE_WAITS.getDescription(trade);
+        String holdError = TradeHold.SECURITY_ADVISORY_WAITS.getDescription(trade);
         when(trade.getErrorMessage()).thenReturn(holdError);
         when(trade.isHoldError()).thenReturn(true);
 

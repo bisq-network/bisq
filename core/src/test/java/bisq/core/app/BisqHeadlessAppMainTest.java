@@ -30,7 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class BisqHeadlessAppMainTest {
     // Nobody sees a question of a node without the desktop application, see notice-decisions.md
     @Test
-    void theStartIsRefusedWithoutTheOptionForNotices() {
+    void theStartIsRefusedWithoutTheOptionForSecurityAdvisories() {
         List<String> errors = new ArrayList<>();
         BisqHeadlessAppMain main = new BisqHeadlessAppMain() {
             @Override

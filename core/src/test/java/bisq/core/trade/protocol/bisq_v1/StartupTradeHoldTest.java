@@ -24,13 +24,13 @@ import bisq.core.filter.DenyList;
 import bisq.core.filter.FilterManager;
 import bisq.core.filter.FilterPolicyService;
 import bisq.core.locale.Res;
-import bisq.core.notice.NoticeDecisionService;
-import bisq.core.notice.NoticeFixtures;
-import bisq.core.notice.NoticePayload;
-import bisq.core.notice.NoticeService;
-import bisq.core.notice.NoticeStore;
-import bisq.core.notice.NoticeType;
-import bisq.core.notice.SoftwareNotice;
+import bisq.core.securityadvisory.SecurityAdvisoryDecisionService;
+import bisq.core.securityadvisory.SecurityAdvisoryFixtures;
+import bisq.core.securityadvisory.SecurityAdvisoryPayload;
+import bisq.core.securityadvisory.SecurityAdvisoryService;
+import bisq.core.securityadvisory.SecurityAdvisoryStore;
+import bisq.core.securityadvisory.SecurityAdvisoryType;
+import bisq.core.securityadvisory.SoftwareSecurityAdvisory;
 import bisq.core.offer.Offer;
 import bisq.core.offer.OfferFilterService;
 import bisq.core.offer.OpenOfferManager;
@@ -94,7 +94,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-import static bisq.core.notice.NoticeFixtures.signedNotice;
+import static bisq.core.securityadvisory.SecurityAdvisoryFixtures.signedSecurityAdvisory;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -119,8 +119,8 @@ class StartupTradeHoldTest {
     private final List<Class<? extends Task<TradeModel>>> executedTasks = new ArrayList<>();
     private final P2PService p2PService = mock(P2PService.class);
     private Executor previousExecutor;
-    private NoticeService noticeService;
-    private NoticeDecisionService noticeDecisionService;
+    private SecurityAdvisoryService securityAdvisoryService;
+    private SecurityAdvisoryDecisionService securityAdvisoryDecisionService;
     private TradeManager tradeManager;
     private SellerAsMakerTrade trade;
     private SellerAsMakerProtocol protocol;
@@ -146,11 +146,11 @@ class StartupTradeHoldTest {
         FilterManager filterManager = mock(FilterManager.class);
         when(filterManager.filterProperty()).thenReturn(new SimpleObjectProperty<>());
 
-        noticeService = new NoticeService(p2PService, keyRing, NoticeFixtures.SIGNERS,
+        securityAdvisoryService = new SecurityAdvisoryService(p2PService, keyRing, SecurityAdvisoryFixtures.SIGNERS,
                 mock(PersistenceManager.class), Clock.fixed(Instant.ofEpochMilli(NOW), ZoneOffset.UTC));
-        noticeDecisionService = new NoticeDecisionService(noticeService, preferences, new Config());
+        securityAdvisoryDecisionService = new SecurityAdvisoryDecisionService(securityAdvisoryService, preferences, new Config());
         FilterPolicyService filterPolicyService =
-                new FilterPolicyService(DenyList.empty(), filterManager, noticeDecisionService);
+                new FilterPolicyService(DenyList.empty(), filterManager, securityAdvisoryDecisionService);
 
         Provider provider = mock(Provider.class);
         when(provider.getFilterPolicyService()).thenReturn(filterPolicyService);
@@ -223,30 +223,30 @@ class StartupTradeHoldTest {
     }
 
     @Test
-    void aNewerNoticeInInitialP2PDataHoldsAPersistedTradeAtStartup() {
+    void aNewerSecurityAdvisoryInInitialP2PDataHoldsAPersistedTradeAtStartup() {
         when(p2PService.isBootstrapped()).thenReturn(true);
         dataMap.put(new P2PDataStorage.ByteArray(new byte[]{1}), toEntry(stopBelow("99.0.0")));
 
         // Same order as DomainInitialisation: notices before TradeManager
-        noticeService.onAllServicesInitialized();
-        noticeDecisionService.onAllServicesInitialized();
+        securityAdvisoryService.onAllServicesInitialized();
+        securityAdvisoryDecisionService.onAllServicesInitialized();
         tradeManager.onAllServicesInitialized();
 
         assertEquals(List.of(), executedTasks);
-        verify(trade).setHoldError(Res.get("trade.hold.NOTICE_WAITS"));
+        verify(trade).setHoldError(Res.get("trade.hold.SECURITY_ADVISORY_WAITS"));
 
-        assertTrue(noticeDecisionService.answer(noticeDecisionService.getPendingNotices().get(0), false));
+        assertTrue(securityAdvisoryDecisionService.answer(securityAdvisoryDecisionService.getPendingSecurityAdvisories().get(0), false));
         assertTrue(executedTasks.contains(SellerPublishesDepositTx.class));
     }
 
     @Test
-    void aNewerNoticeInGetDataResponseHoldsAPersistedTradeBeforeBootstrapCompletes() {
+    void aNewerSecurityAdvisoryInGetDataResponseHoldsAPersistedTradeBeforeBootstrapCompletes() {
         when(p2PService.isBootstrapped()).thenReturn(false);
         Queue<Runnable> queuedUserThreadTasks = new ArrayDeque<>();
         UserThread.setExecutor(queuedUserThreadTasks::add);
 
-        noticeService.onAllServicesInitialized();
-        noticeDecisionService.onAllServicesInitialized();
+        securityAdvisoryService.onAllServicesInitialized();
+        securityAdvisoryDecisionService.onAllServicesInitialized();
         tradeManager.onAllServicesInitialized();
 
         // GetDataResponse adds entries and signals onDataReceived within one user-thread task
@@ -255,14 +255,14 @@ class StartupTradeHoldTest {
         bootstrapListeners.forEach(P2PServiceListener::onDataReceived);
 
         assertEquals(List.of(), executedTasks);
-        verify(trade).setHoldError(Res.get("trade.hold.NOTICE_WAITS"));
+        verify(trade).setHoldError(Res.get("trade.hold.SECURITY_ADVISORY_WAITS"));
 
         while (!queuedUserThreadTasks.isEmpty()) {
             queuedUserThreadTasks.remove().run();
         }
         assertEquals(List.of(), executedTasks);
 
-        assertTrue(noticeDecisionService.answer(noticeDecisionService.getPendingNotices().get(0), false));
+        assertTrue(securityAdvisoryDecisionService.answer(securityAdvisoryDecisionService.getPendingSecurityAdvisories().get(0), false));
         assertTrue(executedTasks.contains(SellerPublishesDepositTx.class));
     }
 
@@ -271,15 +271,15 @@ class StartupTradeHoldTest {
     void reinitializingAfterHoldEndedDoesNotRepeatResumableStepsOnLaterPolicyChange() {
         when(p2PService.isBootstrapped()).thenReturn(true);
         dataMap.put(new P2PDataStorage.ByteArray(new byte[]{1}), toEntry(stopBelow("99.0.0")));
-        noticeService.onAllServicesInitialized();
-        noticeDecisionService.onAllServicesInitialized();
+        securityAdvisoryService.onAllServicesInitialized();
+        securityAdvisoryDecisionService.onAllServicesInitialized();
         tradeManager.onAllServicesInitialized();
         assertEquals(List.of(), executedTasks);
 
         // Hold ends while the trade is outside open trades (e.g. moved to failed trades), then unFailTrade
         // re-initializes the protocol
         tradeManager.getObservableList().remove(trade);
-        assertTrue(noticeDecisionService.answer(noticeDecisionService.getPendingNotices().get(0), false));
+        assertTrue(securityAdvisoryDecisionService.answer(securityAdvisoryDecisionService.getPendingSecurityAdvisories().get(0), false));
         assertEquals(List.of(), executedTasks);
 
         protocol.onInitialized();
@@ -290,12 +290,12 @@ class StartupTradeHoldTest {
         assertEquals(1, executedTasks.stream().filter(SellerPublishesDepositTx.class::equals).count());
     }
 
-    private static SoftwareNotice stopBelow(String version) {
-        return new SoftwareNotice(version, "", false, false, false, false);
+    private static SoftwareSecurityAdvisory stopBelow(String version) {
+        return new SoftwareSecurityAdvisory(version, "", false, false, false, false);
     }
 
-    private static ProtectedStorageEntry toEntry(SoftwareNotice content) {
-        NoticePayload payload = new NoticePayload(signedNotice(content, NOW - 1), Sig.generateKeyPair().getPublic());
+    private static ProtectedStorageEntry toEntry(SoftwareSecurityAdvisory content) {
+        SecurityAdvisoryPayload payload = new SecurityAdvisoryPayload(signedSecurityAdvisory(content, NOW - 1), Sig.generateKeyPair().getPublic());
         ProtectedStorageEntry entry = mock(ProtectedStorageEntry.class);
         when(entry.getProtectedStoragePayload()).thenReturn(payload);
         return entry;

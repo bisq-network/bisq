@@ -18,8 +18,8 @@
 package bisq.core.filter;
 
 import bisq.core.locale.Res;
-import bisq.core.notice.NoticeEntry;
-import bisq.core.notice.NoticePolicy;
+import bisq.core.securityadvisory.SecurityAdvisoryEntry;
+import bisq.core.securityadvisory.SecurityAdvisoryPolicy;
 import bisq.core.provider.PriceFeedNodeAddressProvider;
 import bisq.core.provider.price.PriceFeedService;
 import bisq.core.user.User;
@@ -79,7 +79,7 @@ public class FilterManagerInitializationTests {
                 mock(User.class),
                 DenyList.fromProperties(properties),
                 mock(Config.class),
-                new NodeBanService(mock(Config.class), mock(PriceFeedNodeAddressProvider.class), NoticePolicy.NONE),
+                new NodeBanService(mock(Config.class), mock(PriceFeedNodeAddressProvider.class), SecurityAdvisoryPolicy.NONE),
                 mock(BanFilter.class),
                 mock(PriceFeedService.class),
                 false,
@@ -105,7 +105,7 @@ public class FilterManagerInitializationTests {
                 mock(User.class),
                 DenyList.empty(),
                 config,
-                new NodeBanService(config, mock(PriceFeedNodeAddressProvider.class), NoticePolicy.NONE),
+                new NodeBanService(config, mock(PriceFeedNodeAddressProvider.class), SecurityAdvisoryPolicy.NONE),
                 mock(BanFilter.class),
                 mock(PriceFeedService.class),
                 false,
@@ -164,7 +164,7 @@ public class FilterManagerInitializationTests {
                 mock(User.class),
                 DenyList.empty(),
                 config,
-                new NodeBanService(config, mock(PriceFeedNodeAddressProvider.class), NoticePolicy.NONE),
+                new NodeBanService(config, mock(PriceFeedNodeAddressProvider.class), SecurityAdvisoryPolicy.NONE),
                 mock(BanFilter.class),
                 mock(PriceFeedService.class),
                 true,
@@ -202,7 +202,7 @@ public class FilterManagerInitializationTests {
                 mock(User.class),
                 DenyList.empty(),
                 config,
-                new NodeBanService(config, mock(PriceFeedNodeAddressProvider.class), NoticePolicy.NONE),
+                new NodeBanService(config, mock(PriceFeedNodeAddressProvider.class), SecurityAdvisoryPolicy.NONE),
                 mock(BanFilter.class),
                 mock(PriceFeedService.class),
                 false,
@@ -226,15 +226,15 @@ public class FilterManagerInitializationTests {
         Path configFilePath = tmpDir.resolve("configFile");
         Files.writeString(configFilePath, "bannedSeedNodes=filter-seed.onion:8000\n");
         doReturn(configFilePath.toFile()).when(config).getConfigFile();
-        TestNoticePolicy noticePolicy = new TestNoticePolicy();
-        noticePolicy.apply(NoticeEntry.Kind.SEED_NODE, "notice-seed.onion:8000");
+        TestSecurityAdvisoryPolicy securityAdvisoryPolicy = new TestSecurityAdvisoryPolicy();
+        securityAdvisoryPolicy.apply(SecurityAdvisoryEntry.Kind.SEED_NODE, "notice-seed.onion:8000");
         var filterManager = new FilterManager(
                 p2PService,
                 mock(KeyRing.class),
                 mock(User.class),
                 DenyList.empty(),
                 config,
-                new NodeBanService(config, mock(PriceFeedNodeAddressProvider.class), noticePolicy),
+                new NodeBanService(config, mock(PriceFeedNodeAddressProvider.class), securityAdvisoryPolicy),
                 mock(BanFilter.class),
                 mock(PriceFeedService.class),
                 false,

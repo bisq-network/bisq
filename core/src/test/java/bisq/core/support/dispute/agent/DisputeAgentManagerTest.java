@@ -20,7 +20,7 @@ package bisq.core.support.dispute.agent;
 import bisq.core.filter.DenyList;
 import bisq.core.filter.FilterManager;
 import bisq.core.filter.FilterPolicyService;
-import bisq.core.filter.TestNoticePolicy;
+import bisq.core.filter.TestSecurityAdvisoryPolicy;
 import bisq.core.user.User;
 
 import bisq.network.p2p.NodeAddress;
@@ -73,14 +73,14 @@ class DisputeAgentManagerTest {
         DisputeAgentService<DisputeAgent> disputeAgentService = mockDisputeAgentService();
         FilterManager filterManager = mock(FilterManager.class);
         when(filterManager.filterProperty()).thenReturn(new SimpleObjectProperty<>());
-        TestNoticePolicy noticePolicy = new TestNoticePolicy();
+        TestSecurityAdvisoryPolicy securityAdvisoryPolicy = new TestSecurityAdvisoryPolicy();
         TestDisputeAgentManager manager = new TestDisputeAgentManager(disputeAgentService,
-                new FilterPolicyService(DenyList.empty(), filterManager, noticePolicy));
+                new FilterPolicyService(DenyList.empty(), filterManager, securityAdvisoryPolicy));
         when(disputeAgentService.getUnbannedDisputeAgents()).thenReturn(Set.of(firstAgent, secondAgent));
         manager.onAllServicesInitialized();
 
         when(disputeAgentService.getUnbannedDisputeAgents()).thenReturn(Set.of(secondAgent));
-        noticePolicy.changed();
+        securityAdvisoryPolicy.changed();
 
         assertThat(manager.getAcceptedDisputeAgents(), contains(secondAgent));
     }

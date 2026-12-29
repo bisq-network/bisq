@@ -72,7 +72,7 @@ public class PriceFeedNodeAddressProviderTest {
     }
 
     @Test
-    void excludesHttpsPriceRelayNodesMatchingNoticeBanEntries() {
+    void excludesHttpsPriceRelayNodesMatchingSecurityAdvisoryBanEntries() {
         DenyList denyList = DenyList.fromProperties(new Properties());
         PriceFeedNodeAddressProvider provider = new PriceFeedNodeAddressProvider(
                 new Config(),
@@ -105,7 +105,7 @@ public class PriceFeedNodeAddressProviderTest {
     }
 
     @Test
-    void retainsSoleConfiguredHttpsRelayAndAllDefaultRelaysWhenNoticeBansExhaustList() {
+    void retainsSoleConfiguredHttpsRelayAndAllDefaultRelaysWhenSecurityAdvisoryBansExhaustList() {
         DenyList denyList = DenyList.fromProperties(new Properties());
         Config soleRelayConfig = new Config("--bannedPriceRelayNodes=relay.example");
         PriceFeedNodeAddressProvider soleProvider = new PriceFeedNodeAddressProvider(
