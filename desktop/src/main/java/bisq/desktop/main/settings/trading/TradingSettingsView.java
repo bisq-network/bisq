@@ -215,6 +215,10 @@ public class TradingSettingsView extends ActivatableView<GridPane, Void> {
             autoConfServiceAddressTf.textProperty().removeListener(autoConfServiceAddressListener);
             autoConfServiceAddressTf.focusedProperty().removeListener(autoConfServiceAddressFocusOutListener);
             autoConfRequiredConfirmationsTf.focusedProperty().removeListener(autoConfRequiredConfirmationsFocusOutListener);
+            // A tab switch can detach the field before JavaFX transfers focus.
+            if (autoConfRequiredConfirmationsTf.isFocused()) {
+                applyRequiredConfirmations();
+            }
             filterPolicyService.removeListener(filterChangeListener);
         });
     }

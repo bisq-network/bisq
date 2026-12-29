@@ -17,6 +17,9 @@
 
 package bisq.desktop.main.settings.preferences;
 
+import bisq.desktop.Navigation;
+import bisq.desktop.common.view.CachingViewLoader;
+import bisq.desktop.main.MainView;
 import bisq.desktop.main.notices.NoticePresentation;
 import bisq.desktop.main.settings.SettingsView;
 import bisq.desktop.main.settings.about.AboutView;
@@ -38,14 +41,21 @@ import bisq.core.locale.Res;
 import bisq.core.offer.OfferFilterService;
 import bisq.core.payment.TradeLimits;
 import bisq.core.provider.fee.FeeService;
+import bisq.core.user.AutoConfirmSettings;
+import bisq.core.user.BlockChainExplorer;
 import bisq.core.user.Preferences;
 import bisq.core.user.User;
 import bisq.core.util.coin.CoinFormatter;
 
 import bisq.common.config.Config;
+import bisq.common.persistence.PersistenceManager;
+
+import org.bitcoinj.core.Coin;
 
 import javafx.application.Platform;
 import javafx.fxml.FXMLLoader;
+
+import javafx.stage.Stage;
 
 import javafx.scene.Node;
 import javafx.scene.Parent;
@@ -54,6 +64,7 @@ import javafx.scene.control.ListView;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Separator;
 import javafx.scene.control.TabPane;
+import javafx.scene.control.TextField;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.GridPane;
@@ -62,6 +73,8 @@ import javafx.scene.layout.Region;
 
 import javafx.geometry.Bounds;
 import javafx.geometry.VPos;
+
+import javafx.beans.property.SimpleIntegerProperty;
 
 import javafx.collections.FXCollections;
 
@@ -72,6 +85,7 @@ import java.net.URL;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
@@ -82,6 +96,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertAll;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -90,6 +105,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class PreferencesViewTest {
@@ -277,6 +294,77 @@ class PreferencesViewTest {
         });
     }
 
+    @Test
+    void switchingSettingsTabsCommitsFocusedEdits() throws Exception {
+        Assumptions.assumeTrue(isFxToolkitAvailable(), "JavaFX requires a display server");
+
+        Preferences preferences = mockPreferences();
+        when(preferences.findAutoConfirmSettings("XMR")).thenReturn(Optional.of(
+                new AutoConfirmSettings(true, 5, AutoConfirmSettings.DEFAULT_XMR_TRADE_LIMIT, List.of(), "XMR")));
+        when(preferences.isUseCustomWithdrawalTxFee()).thenReturn(true);
+        when(preferences.getWithdrawalTxFeeInVbytes()).thenReturn(8L);
+        when(preferences.getBlockChainExplorer()).thenReturn(mock(BlockChainExplorer.class));
+        when(preferences.getBsqBlockChainExplorer()).thenReturn(mock(BlockChainExplorer.class));
+        FeeService feeService = mock(FeeService.class);
+        when(feeService.getTxFeePerVbyte()).thenReturn(Coin.valueOf(10));
+        when(feeService.feeUpdateCounterProperty()).thenReturn(new SimpleIntegerProperty());
+
+        CachingViewLoader loader = mock(CachingViewLoader.class);
+        Navigation navigation = createNavigation();
+        SettingsView settings = new SettingsView(loader, navigation, preferences);
+        TradingSettingsView trading = new TradingSettingsView(preferences, mock(OfferFilterService.class),
+                mock(FilterPolicyService.class), mock(User.class), mock(CoinFormatter.class));
+        WalletSettingsView wallet = new WalletSettingsView(preferences, feeService, mock(CoinFormatter.class));
+        when(loader.load(TradingSettingsView.class)).thenReturn(trading);
+        when(loader.load(WalletSettingsView.class)).thenReturn(wallet);
+
+        AtomicReference<Stage> window = new AtomicReference<>();
+        CountDownLatch focused = new CountDownLatch(1);
+        try {
+            runOnFxThread(() -> {
+                loadFxml(TradingSettingsView.class, "TradingSettingsView.fxml", trading);
+                loadFxml(WalletSettingsView.class, "WalletSettingsView.fxml", wallet);
+                loadFxml(SettingsView.class, "SettingsView.fxml", settings);
+                navigation.navigateTo(MainView.class, SettingsView.class, TradingSettingsView.class);
+                Stage stage = new Stage();
+                window.set(stage);
+                stage.setScene(new Scene(settings.getRoot(), 1020, 680));
+                stage.focusedProperty().addListener((observable, oldValue, isFocused) -> {
+                    if (isFocused) {
+                        focused.countDown();
+                    }
+                });
+                stage.show();
+                stage.requestFocus();
+            });
+            assertTrue(focused.await(10, TimeUnit.SECONDS), "Settings window did not gain focus");
+
+            runOnFxThread(() -> {
+                TextField confirmations = getField(TradingSettingsView.class, trading, "autoConfRequiredConfirmationsTf");
+                confirmations.requestFocus();
+                assertTrue(confirmations.isFocused());
+                confirmations.setText("12");
+                verify(preferences, never()).setAutoConfRequiredConfirmations(any(), anyInt());
+                navigation.navigateTo(MainView.class, SettingsView.class, WalletSettingsView.class);
+                settings.getRoot().applyCss();
+                settings.getRoot().layout();
+
+                TextField fee = getField(WalletSettingsView.class, wallet, "transactionFeeInputTextField");
+                fee.requestFocus();
+                assertTrue(fee.isFocused());
+                fee.setText("17");
+                navigation.navigateTo(MainView.class, SettingsView.class, TradingSettingsView.class);
+            });
+
+            assertAll(() -> verify(preferences).setAutoConfRequiredConfirmations("XMR", 12),
+                    () -> verify(preferences).setWithdrawalTxFeeInVbytes(17L));
+        } finally {
+            if (window.get() != null) {
+                runOnFxThread(window.get()::close);
+            }
+        }
+    }
+
     private static void assertTwoColumnLayout(GridPane root, GridPane leftGridPane, GridPane rightGridPane) {
         assertNotNull(root);
         assertNotNull(leftGridPane);
@@ -322,6 +410,11 @@ class PreferencesViewTest {
         scrollPane.layout();
         root.applyCss();
         root.layout();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Navigation createNavigation() {
+        return new Navigation(mock(PersistenceManager.class));
     }
 
     private Preferences mockPreferences() {
@@ -449,7 +542,10 @@ class PreferencesViewTest {
         }
         CountDownLatch latch = new CountDownLatch(1);
         try {
-            Platform.startup(latch::countDown);
+            Platform.startup(() -> {
+                Platform.setImplicitExit(false);
+                latch.countDown();
+            });
             fxToolkitAvailable = latch.await(10, TimeUnit.SECONDS);
         } catch (IllegalStateException alreadyStarted) {
             fxToolkitAvailable = true;

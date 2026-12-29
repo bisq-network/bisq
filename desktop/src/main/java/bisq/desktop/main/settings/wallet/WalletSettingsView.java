@@ -169,6 +169,10 @@ public class WalletSettingsView extends ActivatableView<GridPane, Void> {
     @Override
     protected void deactivate() {
         transactionFeeInputTextField.focusedProperty().removeListener(transactionFeeFocusedListener);
+        // A tab switch can detach the field before JavaFX transfers focus.
+        if (transactionFeeInputTextField.isFocused() && transactionFeeInputTextField.isEditable()) {
+            applyWithdrawalFee();
+        }
         if (transactionFeeChangeListener != null) {
             feeService.feeUpdateCounterProperty().removeListener(transactionFeeChangeListener);
         }
