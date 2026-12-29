@@ -108,6 +108,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -318,51 +319,38 @@ class PreferencesViewTest {
         when(loader.load(TradingSettingsView.class)).thenReturn(trading);
         when(loader.load(WalletSettingsView.class)).thenReturn(wallet);
 
-        AtomicReference<Stage> window = new AtomicReference<>();
-        CountDownLatch focused = new CountDownLatch(1);
-        try {
-            runOnFxThread(() -> {
-                loadFxml(TradingSettingsView.class, "TradingSettingsView.fxml", trading);
-                loadFxml(WalletSettingsView.class, "WalletSettingsView.fxml", wallet);
-                loadFxml(SettingsView.class, "SettingsView.fxml", settings);
-                navigation.navigateTo(MainView.class, SettingsView.class, TradingSettingsView.class);
-                Stage stage = new Stage();
-                window.set(stage);
-                stage.setScene(new Scene(settings.getRoot(), 1020, 680));
-                stage.focusedProperty().addListener((observable, oldValue, isFocused) -> {
-                    if (isFocused) {
-                        focused.countDown();
-                    }
-                });
-                stage.show();
-                stage.requestFocus();
-            });
-            assertTrue(focused.await(10, TimeUnit.SECONDS), "Settings window did not gain focus");
+        runOnFxThread(() -> {
+            loadFxml(TradingSettingsView.class, "TradingSettingsView.fxml", trading);
+            loadFxml(WalletSettingsView.class, "WalletSettingsView.fxml", wallet);
+            loadFxml(SettingsView.class, "SettingsView.fxml", settings);
+            navigation.navigateTo(MainView.class, SettingsView.class, TradingSettingsView.class);
 
-            runOnFxThread(() -> {
-                TextField confirmations = getField(TradingSettingsView.class, trading, "autoConfRequiredConfirmationsTf");
-                confirmations.requestFocus();
-                assertTrue(confirmations.isFocused());
-                confirmations.setText("12");
-                verify(preferences, never()).setAutoConfRequiredConfirmations(any(), anyInt());
-                navigation.navigateTo(MainView.class, SettingsView.class, WalletSettingsView.class);
-                settings.getRoot().applyCss();
-                settings.getRoot().layout();
+            // CI may deny window activation. Let JavaFX manage focus within an already focused window.
+            Stage stage = spy(Stage.class);
+            when(stage.isFocused()).thenReturn(true);
+            stage.setScene(new Scene(settings.getRoot(), 1020, 680));
+            settings.getRoot().applyCss();
+            settings.getRoot().layout();
 
-                TextField fee = getField(WalletSettingsView.class, wallet, "transactionFeeInputTextField");
-                fee.requestFocus();
-                assertTrue(fee.isFocused());
-                fee.setText("17");
-                navigation.navigateTo(MainView.class, SettingsView.class, TradingSettingsView.class);
-            });
+            TextField confirmations = getField(TradingSettingsView.class, trading, "autoConfRequiredConfirmationsTf");
+            confirmations.requestFocus();
+            assertTrue(confirmations.isFocused());
+            confirmations.setText("12");
+            verify(preferences, never()).setAutoConfRequiredConfirmations(any(), anyInt());
+            navigation.navigateTo(MainView.class, SettingsView.class, WalletSettingsView.class);
+            settings.getRoot().applyCss();
+            settings.getRoot().layout();
 
-            assertAll(() -> verify(preferences).setAutoConfRequiredConfirmations("XMR", 12),
-                    () -> verify(preferences).setWithdrawalTxFeeInVbytes(17L));
-        } finally {
-            if (window.get() != null) {
-                runOnFxThread(window.get()::close);
-            }
-        }
+            TextField fee = getField(WalletSettingsView.class, wallet, "transactionFeeInputTextField");
+            fee.requestFocus();
+            assertTrue(fee.isFocused());
+            fee.setText("17");
+            verify(preferences, never()).setWithdrawalTxFeeInVbytes(17L);
+            navigation.navigateTo(MainView.class, SettingsView.class, TradingSettingsView.class);
+        });
+
+        assertAll(() -> verify(preferences).setAutoConfRequiredConfirmations("XMR", 12),
+                () -> verify(preferences).setWithdrawalTxFeeInVbytes(17L));
     }
 
     @Test
@@ -666,10 +654,7 @@ class PreferencesViewTest {
         }
         CountDownLatch latch = new CountDownLatch(1);
         try {
-            Platform.startup(() -> {
-                Platform.setImplicitExit(false);
-                latch.countDown();
-            });
+            Platform.startup(latch::countDown);
             fxToolkitAvailable = latch.await(10, TimeUnit.SECONDS);
         } catch (IllegalStateException alreadyStarted) {
             fxToolkitAvailable = true;
