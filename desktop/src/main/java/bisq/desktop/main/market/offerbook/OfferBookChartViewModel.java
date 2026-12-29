@@ -27,7 +27,7 @@ import bisq.desktop.main.offer.SellOfferView;
 import bisq.desktop.main.offer.offerbook.OfferBook;
 import bisq.desktop.main.offer.offerbook.OfferBookListItem;
 import bisq.desktop.main.settings.SettingsView;
-import bisq.desktop.main.settings.preferences.PreferencesView;
+import bisq.desktop.main.settings.currencies.CurrencySettingsView;
 import bisq.desktop.util.CurrencyList;
 import bisq.desktop.util.CurrencyListItem;
 import bisq.desktop.util.DisplayUtils;
@@ -202,7 +202,7 @@ class OfferBookChartViewModel extends ActivatableViewModel {
             final String code = tradeCurrency.getCode();
 
             if (isEditEntry(code)) {
-                navigation.navigateTo(MainView.class, SettingsView.class, PreferencesView.class);
+                navigation.navigateTo(MainView.class, SettingsView.class, CurrencySettingsView.class);
             } else {
                 selectedTradeCurrencyProperty.set(tradeCurrency);
                 preferences.setOfferBookChartScreenCurrencyCode(code);

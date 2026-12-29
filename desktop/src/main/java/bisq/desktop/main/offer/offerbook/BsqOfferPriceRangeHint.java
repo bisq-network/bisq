@@ -22,7 +22,7 @@ import bisq.desktop.main.MainView;
 import bisq.desktop.main.overlays.popups.Popup;
 import bisq.desktop.main.overlays.popups.PopupManager;
 import bisq.desktop.main.settings.SettingsView;
-import bisq.desktop.main.settings.preferences.PreferencesView;
+import bisq.desktop.main.settings.dao.DaoSettingsView;
 
 import bisq.core.locale.Res;
 import bisq.core.user.Preferences;
@@ -98,8 +98,8 @@ public class BsqOfferPriceRangeHint {
         isShown = true;
         String factor = BigDecimal.valueOf(preferences.getBsqOfferPriceRangeFactor()).stripTrailingZeros().toPlainString();
         new Popup().information(Res.get("offerbook.bsq.allOffersOutsidePriceRange", factor))
-                .actionButtonTextWithGoTo("navigation.settings.preferences")
-                .onAction(() -> navigation.navigateTo(MainView.class, SettingsView.class, PreferencesView.class))
+                .actionButtonTextWithGoTo("navigation.settings.dao")
+                .onAction(() -> navigation.navigateTo(MainView.class, SettingsView.class, DaoSettingsView.class))
                 .closeButtonText(Res.get("shared.close"))
                 .dontShowAgainId(DONT_SHOW_AGAIN_KEY)
                 .show();

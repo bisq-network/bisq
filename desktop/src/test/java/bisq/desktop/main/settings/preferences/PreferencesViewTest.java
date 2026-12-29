@@ -17,8 +17,13 @@
 
 package bisq.desktop.main.settings.preferences;
 
-import bisq.desktop.components.TitledGroupBg;
 import bisq.desktop.main.notices.NoticePresentation;
+import bisq.desktop.main.settings.SettingsView;
+import bisq.desktop.main.settings.about.AboutView;
+import bisq.desktop.main.settings.currencies.CurrencySettingsView;
+import bisq.desktop.main.settings.dao.DaoSettingsView;
+import bisq.desktop.main.settings.trading.TradingSettingsView;
+import bisq.desktop.main.settings.wallet.WalletSettingsView;
 import bisq.desktop.util.CssTheme;
 import bisq.desktop.util.Layout;
 
@@ -45,10 +50,10 @@ import javafx.fxml.FXMLLoader;
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
-import javafx.scene.control.ComboBox;
 import javafx.scene.control.ListView;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Separator;
+import javafx.scene.control.TabPane;
 import javafx.scene.control.ToggleButton;
 import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.GridPane;
@@ -112,62 +117,29 @@ class PreferencesViewTest {
         instanceField.set(null, previousTradeLimits);
     }
 
-    // Runs headlessly without a display server so CI verifies the FXML column decoupling and
-    // GridPane layout math on every platform.
+    // Runs headlessly without a display server so CI verifies the two-column decoupling
+    // and GridPane layout math on every platform.
     @Test
     void fxmlDecouplesLeftAndRightColumnsHeadlessly() throws Exception {
-        PreferencesView view = createPreferencesView(true);
-        loadFxml(view);
+        PreferencesView view = createGeneralView(true);
+        loadFxml(PreferencesView.class, "PreferencesView.fxml", view);
 
         GridPane root = view.getRoot();
-        GridPane leftGridPane = getField(view, "leftGridPane");
-        GridPane rightGridPane = getField(view, "rightGridPane");
+        GridPane leftGridPane = getField(PreferencesView.class, view, "leftGridPane");
+        GridPane rightGridPane = getField(PreferencesView.class, view, "rightGridPane");
 
-        assertNotNull(root);
-        assertNotNull(leftGridPane, "PreferencesView.fxml must inject leftGridPane");
-        assertNotNull(rightGridPane, "PreferencesView.fxml must inject rightGridPane");
-        assertNotEquals(leftGridPane, rightGridPane);
-        assertSame(root, leftGridPane.getParent());
-        assertSame(root, rightGridPane.getParent());
+        assertTwoColumnLayout(root, leftGridPane, rightGridPane);
 
-        assertEquals(3, root.getColumnConstraints().size());
-        assertEquals(310.0, root.getColumnConstraints().get(0).getMinWidth());
-        assertEquals(310.0, root.getColumnConstraints().get(0).getMaxWidth());
-        assertEquals(30.0, root.getColumnConstraints().get(1).getMinWidth());
-        assertEquals(Priority.ALWAYS, root.getColumnConstraints().get(2).getHgrow());
-        assertEquals(605.0, root.getColumnConstraints().get(2).getMinWidth());
-
-        assertEquals(0, GridPane.getColumnIndex(leftGridPane));
-        assertEquals(0, GridPane.getRowIndex(leftGridPane));
-        assertEquals(VPos.TOP, GridPane.getValignment(leftGridPane));
-        assertEquals(Boolean.FALSE, GridPane.isFillHeight(leftGridPane));
-        assertEquals(1, leftGridPane.getColumnConstraints().size());
-        assertEquals(310.0, leftGridPane.getColumnConstraints().get(0).getMaxWidth());
-
-        assertEquals(2, GridPane.getColumnIndex(rightGridPane));
-        assertEquals(0, GridPane.getRowIndex(rightGridPane));
-        assertEquals(VPos.TOP, GridPane.getValignment(rightGridPane));
-        assertEquals(Boolean.FALSE, GridPane.isFillHeight(rightGridPane));
-        assertEquals(2, rightGridPane.getColumnConstraints().size());
-        for (ColumnConstraints column : rightGridPane.getColumnConstraints()) {
-            assertEquals(Priority.ALWAYS, column.getHgrow());
-            assertEquals(300.0, column.getMinWidth());
-            assertEquals(50.0, column.getPercentWidth());
-        }
-
-        // Simulate 13 compact left-column rows alongside a tall 342 px right-column list block.
         List<Region> leftRows = new ArrayList<>();
-        for (int row = 0; row < 13; row++) {
-            Region item = fixedRegion(310, 40);
+        for (int row = 0; row < 6; row++) {
+            Region item = fixedRegion(360, 40);
             leftGridPane.add(item, 0, row);
             leftRows.add(item);
         }
-        Region rightLeftList = fixedRegion(300, 342);
-        Region rightRightList = fixedRegion(300, 342);
-        rightGridPane.add(rightLeftList, 0, 2);
-        rightGridPane.add(rightRightList, 1, 2);
+        Region rightTall = fixedRegion(360, 342);
+        rightGridPane.add(rightTall, 0, 0);
 
-        root.resize(1200, root.prefHeight(1200));
+        root.resize(1020, root.prefHeight(1020));
         root.layout();
 
         for (int row = 1; row < leftRows.size(); row++) {
@@ -176,146 +148,198 @@ class PreferencesViewTest {
             assertEquals(leftGridPane.getVgap(), gap, 0.5,
                     "Right-column height must not stretch left-column row " + row);
         }
-        assertEquals(rightLeftList.getWidth(), rightRightList.getWidth(), 1.0,
-                "Right-column currency lists should split width evenly");
+        assertEquals(leftGridPane.getWidth(), rightGridPane.getWidth(), 1.0,
+                "Balanced two-column settings tabs should split width evenly");
     }
 
     @Test
-    void initializedViewKeepsLeftColumnRowsCompactAndRightSectionsSeparate() throws Exception {
+    void currencySettingsFxmlSplitsColumnsEvenlyHeadlessly() throws Exception {
+        CurrencySettingsView view = createCurrencyView(true);
+        loadFxml(CurrencySettingsView.class, "CurrencySettingsView.fxml", view);
+
+        GridPane root = view.getRoot();
+        assertEquals(2, root.getColumnConstraints().size());
+        for (ColumnConstraints column : root.getColumnConstraints()) {
+            assertEquals(Priority.ALWAYS, column.getHgrow());
+            assertEquals(300.0, column.getMinWidth());
+            assertEquals(50.0, column.getPercentWidth());
+        }
+    }
+
+    @Test
+    void allSettingsTabsLoadAndLayoutCleanly() throws Exception {
         Assumptions.assumeTrue(isFxToolkitAvailable(),
                 "JavaFX toolkit requires a display server on headless Linux");
 
         runOnFxThread(() -> {
-            PreferencesView view = createPreferencesView(false);
-            loadFxml(view);
+            Preferences preferences = mockPreferences();
 
-            GridPane root = view.getRoot();
-            ScrollPane scrollPane = new ScrollPane(root);
-            scrollPane.setFitToWidth(true);
-            Scene scene = new Scene(scrollPane, 1200, 800);
-            CssTheme.loadSceneStyles(scene, CssTheme.CSS_THEME_LIGHT, false);
-            scrollPane.applyCss();
-            scrollPane.layout();
-            root.applyCss();
-            root.layout();
+            // 1. General tab
+            PreferencesView generalView = createGeneralView(false);
+            loadFxml(PreferencesView.class, "PreferencesView.fxml", generalView);
+            layoutInScrollPane(generalView.getRoot(), 1020, 680);
 
-            GridPane leftGridPane = getField(view, "leftGridPane");
-            GridPane rightGridPane = getField(view, "rightGridPane");
-            Node coldStorage = getField(view, "coldStorageReminderThresholdInputTextField");
-            ToggleButton avoidStandbyMode = getField(view, "avoidStandbyMode");
-            ToggleButton useBitcoinUrisToggle = getField(view, "useBitcoinUrisToggle");
-            ToggleButton useBisqWalletForFundingToggle = getField(view, "useBisqWalletForFundingToggle");
-            ToggleButton showOwnOffers = getField(view, "showOwnOffersInOfferBook");
-            ToggleButton daoToggle = getField(view, "processBurningManAccountingDataToggleButton");
-            TitledGroupBg daoOptionsTitledGroupBg = getField(view, "daoOptionsTitledGroupBg");
-            Node autoConfirmToggle = getField(view, "autoConfirmXmrToggle");
-            Node autoConfServiceAddr = getField(view, "autoConfServiceAddressTf");
-            Node tradeLimitToggle = getField(view, "tradeLimitToggle");
-            ComboBox<?> preferredTradeCurrency = getField(view, "preferredTradeCurrencyComboBox");
-            ListView<?> fiatCurrenciesListView = getField(view, "fiatCurrenciesListView");
-            ListView<?> cryptoCurrenciesListView = getField(view, "cryptoCurrenciesListView");
-            ComboBox<?> fiatCurrenciesComboBox = getField(view, "fiatCurrenciesComboBox");
-            ComboBox<?> cryptoCurrenciesComboBox = getField(view, "cryptoCurrenciesComboBox");
-
-            assertSame(leftGridPane, nearestGridPane(coldStorage));
-            assertSame(leftGridPane, nearestGridPane(useBitcoinUrisToggle));
-            assertSame(leftGridPane, nearestGridPane(useBisqWalletForFundingToggle));
-            assertSame(leftGridPane, nearestGridPane(showOwnOffers));
-            assertSame(leftGridPane, nearestGridPane(daoToggle));
-            assertSame(leftGridPane, daoOptionsTitledGroupBg.getParent());
-            assertEquals(1, GridPane.getColumnSpan(daoOptionsTitledGroupBg));
-            if (avoidStandbyMode != null) {
-                assertSame(leftGridPane, nearestGridPane(avoidStandbyMode));
+            GridPane generalLeft = getField(PreferencesView.class, generalView, "leftGridPane");
+            GridPane generalRight = getField(PreferencesView.class, generalView, "rightGridPane");
+            ToggleButton avoidStandby = getField(PreferencesView.class, generalView, "avoidStandbyMode");
+            ToggleButton preRelease = getField(PreferencesView.class, generalView, "notifyOnPreReleaseToggle");
+            Node clearData = getField(PreferencesView.class, generalView, "clearDataAfterDaysInputTextField");
+            assertSame(generalLeft, nearestGridPane(preRelease));
+            assertSame(generalRight, nearestGridPane(clearData));
+            if (avoidStandby != null) {
+                assertSame(generalLeft, nearestGridPane(avoidStandby));
+                assertTrue(sceneBounds(preRelease).getMinY() - sceneBounds(avoidStandby).getMaxY() <= 10.0,
+                        "Compact gap between avoidStandbyMode and notifyOnPreReleaseToggle");
             }
+            assertEquals(generalLeft.getWidth(), generalRight.getWidth(), 2.0);
+            assertSeparatorSpansHeight(generalView.getRoot(), generalLeft);
 
-            assertSame(rightGridPane, nearestGridPane(preferredTradeCurrency));
-            assertSame(rightGridPane, nearestGridPane(fiatCurrenciesListView));
-            assertSame(rightGridPane, nearestGridPane(cryptoCurrenciesListView));
-            assertSame(rightGridPane, nearestGridPane(fiatCurrenciesComboBox));
-            assertSame(rightGridPane, nearestGridPane(cryptoCurrenciesComboBox));
-            assertSame(rightGridPane, nearestGridPane(autoConfirmToggle).getParent());
-            assertSame(rightGridPane, nearestGridPane(tradeLimitToggle).getParent());
+            // 2. Currencies tab
+            CurrencySettingsView currencyView = createCurrencyView(false);
+            loadFxml(CurrencySettingsView.class, "CurrencySettingsView.fxml", currencyView);
+            layoutInScrollPane(currencyView.getRoot(), 1020, 680);
 
-            Integer fiatRowSpan = GridPane.getRowSpan(fiatCurrenciesListView.getParent());
-            Integer cryptoRowSpan = GridPane.getRowSpan(cryptoCurrenciesListView.getParent());
-            assertTrue(fiatRowSpan == null || fiatRowSpan == 1,
-                    "Fiat currencies container must not span multiple rows");
-            assertTrue(cryptoRowSpan == null || cryptoRowSpan == 1,
-                    "Crypto currencies container must not span multiple rows");
+            ListView<?> fiatList = getField(CurrencySettingsView.class, currencyView, "fiatCurrenciesListView");
+            ListView<?> cryptoList = getField(CurrencySettingsView.class, currencyView, "cryptoCurrenciesListView");
+            Bounds fiatBounds = sceneBounds(fiatList);
+            Bounds cryptoBounds = sceneBounds(cryptoList);
+            assertEquals(fiatBounds.getMinY(), cryptoBounds.getMinY(), 1.0,
+                    "Fiat and altcoin lists should align vertically");
+            assertEquals(fiatBounds.getWidth(), cryptoBounds.getWidth(), 2.0,
+                    "Fiat and altcoin lists should have equal width");
+            assertEquals(10 * Layout.LIST_ROW_HEIGHT + 2, fiatBounds.getHeight(), 1.0);
 
-            Separator separator = root.getChildren().stream()
-                    .filter(Separator.class::isInstance)
-                    .map(Separator.class::cast)
-                    .findFirst()
-                    .orElse(null);
-            assertNotNull(separator);
-            assertEquals(1, GridPane.getColumnIndex(separator));
-            assertTrue(separator.getBoundsInParent().getHeight() >= leftGridPane.getHeight() - 1.0,
-                    "Vertical separator should span the full height of the left column");
+            // 3. Trading tab
+            TradingSettingsView tradingView = createTradingView(preferences);
+            loadFxml(TradingSettingsView.class, "TradingSettingsView.fxml", tradingView);
+            layoutInScrollPane(tradingView.getRoot(), 1020, 680);
 
-            // Verify left-column toggle gaps are compact (before the fix, row 11 had ~46-49 px
-            // empty gaps above and below it caused by the 6-row ListView span on the right).
-            Bounds coldBounds = sceneBounds(coldStorage);
-            Bounds urisBounds = sceneBounds(useBitcoinUrisToggle);
-            Bounds fundingBounds = sceneBounds(useBisqWalletForFundingToggle);
-            if (avoidStandbyMode != null) {
-                Bounds standbyBounds = sceneBounds(avoidStandbyMode);
-                assertTrue(standbyBounds.getMinY() - coldBounds.getMaxY() <= 10.0,
-                        "Unexpected vertical gap above avoidStandbyMode");
-                assertTrue(urisBounds.getMinY() - standbyBounds.getMaxY() <= 10.0,
-                        "Unexpected vertical gap between avoidStandbyMode and useBitcoinUrisToggle");
-            } else {
-                assertTrue(urisBounds.getMinY() - coldBounds.getMaxY() <= 10.0,
-                        "Unexpected vertical gap above useBitcoinUrisToggle");
-            }
-            assertTrue(fundingBounds.getMinY() - urisBounds.getMaxY() <= 10.0,
-                    "Unexpected vertical gap between useBitcoinUrisToggle and useBisqWalletForFundingToggle");
+            GridPane tradingLeft = getField(TradingSettingsView.class, tradingView, "leftGridPane");
+            GridPane tradingRight = getField(TradingSettingsView.class, tradingView, "rightGridPane");
+            Node tradeLimitToggle = getField(TradingSettingsView.class, tradingView, "tradeLimitToggle");
+            Node autoConfirmToggle = getField(TradingSettingsView.class, tradingView, "autoConfirmXmrToggle");
+            assertTrue(sceneBounds(autoConfirmToggle).getMinY() - sceneBounds(tradeLimitToggle).getMaxY() >= Layout.GROUP_DISTANCE,
+                    "Auto-confirm section must stay separated below Trade Limits");
+            assertEquals(tradingLeft.getWidth(), tradingRight.getWidth(), 2.0);
 
-            // Verify right-column sections are stacked cleanly without overlap and with balanced widths.
-            Bounds autoConfEnd = sceneBounds(autoConfServiceAddr);
-            Bounds tradeLimitBounds = sceneBounds(tradeLimitToggle);
-            Bounds prefCurrencyBounds = sceneBounds(preferredTradeCurrency);
-            Bounds fiatListBounds = sceneBounds(fiatCurrenciesListView);
-            Bounds cryptoListBounds = sceneBounds(cryptoCurrenciesListView);
+            // 4. Wallet tab
+            WalletSettingsView walletView = createWalletView(preferences);
+            loadFxml(WalletSettingsView.class, "WalletSettingsView.fxml", walletView);
+            layoutInScrollPane(walletView.getRoot(), 1020, 680);
 
-            assertTrue(tradeLimitBounds.getMinY() - autoConfEnd.getMaxY() >= Layout.GROUP_DISTANCE,
-                    "Trade limits section must stay separated below Auto-Confirm XMR");
-            assertTrue(prefCurrencyBounds.getMinY() - tradeLimitBounds.getMaxY() >= Layout.GROUP_DISTANCE,
-                    "Display currencies section must stay separated below Trade Limits");
-            assertEquals(10 * Layout.LIST_ROW_HEIGHT + 2, fiatListBounds.getHeight(), 1.0);
-            assertEquals(10 * Layout.LIST_ROW_HEIGHT + 2, cryptoListBounds.getHeight(), 1.0);
-            // Crypto list has a 20 px left margin inside its 50% column.
-            assertEquals(fiatListBounds.getWidth(), cryptoListBounds.getWidth() + 20.0, 2.0,
-                    "Fiat and crypto currency lists should share right-side width evenly");
+            GridPane walletLeft = getField(WalletSettingsView.class, walletView, "leftGridPane");
+            GridPane walletRight = getField(WalletSettingsView.class, walletView, "rightGridPane");
+            assertEquals(walletLeft.getWidth(), walletRight.getWidth(), 2.0);
+
+            // 5. DAO tab (collapsed & expanded)
+            DaoSettingsView daoView = createDaoView(preferences);
+            loadFxml(DaoSettingsView.class, "DaoSettingsView.fxml", daoView);
+            layoutInScrollPane(daoView.getRoot(), 1020, 680);
+
+            Preferences expandedPrefs = mockPreferences();
+            when(expandedPrefs.isProcessBurningManAccountingData()).thenReturn(true);
+            when(expandedPrefs.isDaoFullNode()).thenReturn(true);
+            when(expandedPrefs.getRpcUser()).thenReturn("bisqdao");
+            when(expandedPrefs.getRpcPw()).thenReturn("secret");
+            when(expandedPrefs.getBlockNotifyPort()).thenReturn(5122);
+            when(expandedPrefs.getBsqOfferPriceRangeFactor()).thenReturn(2.0);
+            DaoSettingsView daoExpanded = new DaoSettingsView(expandedPrefs, mock(DaoFacade.class), mock(Config.class),
+                    mock(BurningManAccountingService.class), false, "", "", Config.UNSPECIFIED_PORT);
+            loadFxml(DaoSettingsView.class, "DaoSettingsView.fxml", daoExpanded);
+            layoutInScrollPane(daoExpanded.getRoot(), 1020, 680);
+            Node rpcUserField = getField(DaoSettingsView.class, daoExpanded, "rpcUserTextField");
+            Node rpcPwField = getField(DaoSettingsView.class, daoExpanded, "rpcPwTextField");
+            assertEquals(sceneBounds(rpcUserField).getWidth(), sceneBounds(rpcPwField).getWidth(), 1.0,
+                    "RPC password field should match RPC username width");
+
+            GridPane daoLeft = getField(DaoSettingsView.class, daoView, "leftGridPane");
+            GridPane daoRight = getField(DaoSettingsView.class, daoView, "rightGridPane");
+            Node daoFullNodeToggle = getField(DaoSettingsView.class, daoView, "isDaoFullNodeToggleButton");
+            Node bmToggle = getField(DaoSettingsView.class, daoView, "processBurningManAccountingDataToggleButton");
+            assertTrue(sceneBounds(bmToggle).getMinY() - sceneBounds(daoFullNodeToggle).getMaxY() >= Layout.GROUP_DISTANCE,
+                    "Burningman section must stay separated below DAO full node");
+            assertEquals(daoLeft.getWidth(), daoRight.getWidth(), 2.0);
+
+            // 6. About tab
+            AboutView aboutView = new AboutView(preferences);
+            loadFxml(AboutView.class, "AboutView.fxml", aboutView);
+            layoutInScrollPane(aboutView.getRoot(), 1020, 680);
+
+            GridPane aboutLeft = getField(AboutView.class, aboutView, "leftGridPane");
+            GridPane aboutRight = getField(AboutView.class, aboutView, "rightGridPane");
+            assertEquals(aboutLeft.getWidth(), aboutRight.getWidth(), 2.0);
+
+            // 7. SettingsView TabPane (all 7 tabs present)
+            SettingsView settingsView = new SettingsView(null, null, preferences);
+            loadFxml(SettingsView.class, "SettingsView.fxml", settingsView);
+            TabPane tabPane = settingsView.getRoot();
+            assertEquals(7, tabPane.getTabs().size());
         });
     }
 
-    private PreferencesView createPreferencesView(boolean skipInitialize) {
+    private static void assertTwoColumnLayout(GridPane root, GridPane leftGridPane, GridPane rightGridPane) {
+        assertNotNull(root);
+        assertNotNull(leftGridPane);
+        assertNotNull(rightGridPane);
+        assertNotEquals(leftGridPane, rightGridPane);
+        assertSame(root, leftGridPane.getParent());
+        assertSame(root, rightGridPane.getParent());
+
+        assertEquals(3, root.getColumnConstraints().size());
+        assertEquals(Priority.ALWAYS, root.getColumnConstraints().get(0).getHgrow());
+        assertEquals(30.0, root.getColumnConstraints().get(1).getMinWidth());
+        assertEquals(30.0, root.getColumnConstraints().get(1).getMaxWidth());
+        assertEquals(Priority.ALWAYS, root.getColumnConstraints().get(2).getHgrow());
+
+        assertEquals(0, GridPane.getColumnIndex(leftGridPane));
+        assertEquals(0, GridPane.getRowIndex(leftGridPane));
+        assertEquals(VPos.TOP, GridPane.getValignment(leftGridPane));
+        assertEquals(Boolean.FALSE, GridPane.isFillHeight(leftGridPane));
+
+        assertEquals(2, GridPane.getColumnIndex(rightGridPane));
+        assertEquals(0, GridPane.getRowIndex(rightGridPane));
+        assertEquals(VPos.TOP, GridPane.getValignment(rightGridPane));
+        assertEquals(Boolean.FALSE, GridPane.isFillHeight(rightGridPane));
+    }
+
+    private static void assertSeparatorSpansHeight(GridPane root, GridPane leftGridPane) {
+        Separator separator = root.getChildren().stream()
+                .filter(Separator.class::isInstance)
+                .map(Separator.class::cast)
+                .findFirst()
+                .orElse(null);
+        assertNotNull(separator);
+        assertEquals(1, GridPane.getColumnIndex(separator));
+        assertTrue(separator.getBoundsInParent().getHeight() >= leftGridPane.getHeight() - 1.0);
+    }
+
+    private static void layoutInScrollPane(GridPane root, double width, double height) {
+        ScrollPane scrollPane = new ScrollPane(root);
+        scrollPane.setFitToWidth(true);
+        Scene scene = new Scene(scrollPane, width, height);
+        CssTheme.loadSceneStyles(scene, CssTheme.CSS_THEME_LIGHT, false);
+        scrollPane.applyCss();
+        scrollPane.layout();
+        root.applyCss();
+        root.layout();
+    }
+
+    private Preferences mockPreferences() {
         Preferences preferences = mock(Preferences.class);
         when(preferences.getFiatCurrenciesAsObservable()).thenReturn(FXCollections.observableArrayList());
         when(preferences.getCryptoCurrenciesAsObservable()).thenReturn(FXCollections.observableArrayList());
         when(preferences.getTradeCurrenciesAsObservable()).thenReturn(FXCollections.observableArrayList());
         when(preferences.isProcessBurningManAccountingData()).thenReturn(false);
         when(preferences.getBsqAverageTrimThreshold()).thenReturn(0.05);
+        return preferences;
+    }
 
-        FilterPolicyService filterPolicyService = mock(FilterPolicyService.class);
-        when(filterPolicyService.isAutoConfDisabled()).thenReturn(false);
-
+    private PreferencesView createGeneralView(boolean skipInitialize) {
+        Preferences preferences = mockPreferences();
         PreferencesViewModel model = mock(PreferencesViewModel.class);
-        FeeService feeService = mock(FeeService.class);
-        AssetService assetService = mock(AssetService.class);
-        OfferFilterService offerFilterService = mock(OfferFilterService.class);
         NoticePresentation noticePresentation = mock(NoticePresentation.class);
-        DaoFacade daoFacade = mock(DaoFacade.class);
-        Config config = mock(Config.class);
-        User user = mock(User.class);
-        BurningManAccountingService burningManAccountingService = mock(BurningManAccountingService.class);
-        CoinFormatter formatter = mock(CoinFormatter.class);
-
         if (skipInitialize) {
-            return new PreferencesView(model, preferences, feeService, assetService, offerFilterService,
-                    filterPolicyService, noticePresentation, daoFacade, config, user,
-                    burningManAccountingService, formatter, false, "", "", Config.UNSPECIFIED_PORT) {
+            return new PreferencesView(model, preferences, noticePresentation) {
                 @Override
                 protected void prepareInitialize() {
                 }
@@ -325,10 +349,7 @@ class PreferencesViewTest {
                 }
             };
         }
-
-        return new PreferencesView(model, preferences, feeService, assetService, offerFilterService,
-                filterPolicyService, noticePresentation, daoFacade, config, user,
-                burningManAccountingService, formatter, false, "", "", Config.UNSPECIFIED_PORT) {
+        return new PreferencesView(model, preferences, noticePresentation) {
             @Override
             protected void activate() {
             }
@@ -339,12 +360,78 @@ class PreferencesViewTest {
         };
     }
 
-    private static void loadFxml(PreferencesView view) throws Exception {
+    private CurrencySettingsView createCurrencyView(boolean skipInitialize) {
+        Preferences preferences = mockPreferences();
+        AssetService assetService = mock(AssetService.class);
+        FilterPolicyService filterPolicyService = mock(FilterPolicyService.class);
+        if (skipInitialize) {
+            return new CurrencySettingsView(preferences, assetService, filterPolicyService) {
+                @Override
+                protected void prepareInitialize() {
+                }
+
+                @Override
+                public void initialize() {
+                }
+            };
+        }
+        return new CurrencySettingsView(preferences, assetService, filterPolicyService) {
+            @Override
+            protected void activate() {
+            }
+
+            @Override
+            protected void deactivate() {
+            }
+        };
+    }
+
+    private TradingSettingsView createTradingView(Preferences preferences) {
+        FilterPolicyService filterPolicyService = mock(FilterPolicyService.class);
+        when(filterPolicyService.isAutoConfDisabled()).thenReturn(false);
+        return new TradingSettingsView(preferences, mock(OfferFilterService.class), filterPolicyService,
+                mock(User.class), mock(CoinFormatter.class)) {
+            @Override
+            protected void activate() {
+            }
+
+            @Override
+            protected void deactivate() {
+            }
+        };
+    }
+
+    private WalletSettingsView createWalletView(Preferences preferences) {
+        return new WalletSettingsView(preferences, mock(FeeService.class), mock(CoinFormatter.class)) {
+            @Override
+            protected void activate() {
+            }
+
+            @Override
+            protected void deactivate() {
+            }
+        };
+    }
+
+    private DaoSettingsView createDaoView(Preferences preferences) {
+        return new DaoSettingsView(preferences, mock(DaoFacade.class), mock(Config.class),
+                mock(BurningManAccountingService.class), false, "", "", Config.UNSPECIFIED_PORT) {
+            @Override
+            protected void activate() {
+            }
+
+            @Override
+            protected void deactivate() {
+            }
+        };
+    }
+
+    private static void loadFxml(Class<?> viewClass, String fxmlName, Object controller) throws Exception {
         URL fxmlUrl = Objects.requireNonNull(
-                PreferencesView.class.getResource("PreferencesView.fxml"),
-                "PreferencesView.fxml must be on classpath");
+                viewClass.getResource(fxmlName),
+                fxmlName + " must be on classpath");
         FXMLLoader loader = new FXMLLoader(fxmlUrl);
-        loader.setControllerFactory(type -> view);
+        loader.setControllerFactory(type -> controller);
         loader.load();
     }
 
@@ -417,8 +504,8 @@ class PreferencesViewTest {
     }
 
     @SuppressWarnings("unchecked")
-    private static <T> T getField(Object target, String name) throws ReflectiveOperationException {
-        Field field = PreferencesView.class.getDeclaredField(name);
+    private static <T> T getField(Class<?> owner, Object target, String name) throws ReflectiveOperationException {
+        Field field = owner.getDeclaredField(name);
         field.setAccessible(true);
         return (T) field.get(target);
     }

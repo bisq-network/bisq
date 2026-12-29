@@ -21,7 +21,7 @@ import bisq.desktop.Navigation;
 import bisq.desktop.common.model.ActivatableViewModel;
 import bisq.desktop.main.MainView;
 import bisq.desktop.main.settings.SettingsView;
-import bisq.desktop.main.settings.preferences.PreferencesView;
+import bisq.desktop.main.settings.currencies.CurrencySettingsView;
 import bisq.desktop.util.CurrencyList;
 import bisq.desktop.util.CurrencyListItem;
 import bisq.desktop.util.GUIUtil;
@@ -352,7 +352,7 @@ class TradesChartsViewModel extends ActivatableViewModel {
             String code = tradeCurrency.getCode();
 
             if (isEditEntry(code)) {
-                navigation.navigateTo(MainView.class, SettingsView.class, PreferencesView.class);
+                navigation.navigateTo(MainView.class, SettingsView.class, CurrencySettingsView.class);
                 return;
             }
 

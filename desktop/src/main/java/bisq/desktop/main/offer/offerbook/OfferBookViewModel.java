@@ -23,7 +23,7 @@ import bisq.desktop.main.MainView;
 import bisq.desktop.main.offer.OfferView;
 import bisq.desktop.main.overlays.windows.TradeRulesWindow;
 import bisq.desktop.main.settings.SettingsView;
-import bisq.desktop.main.settings.preferences.PreferencesView;
+import bisq.desktop.main.settings.currencies.CurrencySettingsView;
 import bisq.desktop.util.DisplayUtils;
 import bisq.desktop.util.GUIUtil;
 
@@ -319,7 +319,7 @@ abstract class OfferBookViewModel extends ActivatableViewModel implements DaoSta
             boolean showAllEntry = isShowAllEntry(code);
             showAllTradeCurrenciesProperty.set(showAllEntry);
             if (isEditEntry(code))
-                navigation.navigateTo(MainView.class, SettingsView.class, PreferencesView.class);
+                navigation.navigateTo(MainView.class, SettingsView.class, CurrencySettingsView.class);
             else if (!showAllEntry) {
                 this.selectedTradeCurrency = tradeCurrency;
                 tradeCurrencyCode.set(code);
