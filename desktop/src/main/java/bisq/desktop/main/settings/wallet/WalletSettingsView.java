@@ -210,28 +210,7 @@ public class WalletSettingsView extends ActivatableView<GridPane, Void> {
 
         transactionFeeFocusedListener = (o, oldValue, newValue) -> {
             if (oldValue && !newValue) {
-                String estimatedFee = String.valueOf(feeService.getTxFeePerVbyte().value);
-                try {
-                    int withdrawalTxFeePerVbyte = Integer.parseInt(transactionFeeInputTextField.getText());
-                    final long minFeePerVbyte = feeService.getMinFeePerVByte();
-                    if (withdrawalTxFeePerVbyte < minFeePerVbyte) {
-                        new Popup().warning(Res.get("setting.preferences.txFeeMin", minFeePerVbyte)).show();
-                        transactionFeeInputTextField.setText(estimatedFee);
-                    } else if (withdrawalTxFeePerVbyte > 5000) {
-                        new Popup().warning(Res.get("setting.preferences.txFeeTooLarge")).show();
-                        transactionFeeInputTextField.setText(estimatedFee);
-                    } else {
-                        preferences.setWithdrawalTxFeeInVbytes(withdrawalTxFeePerVbyte);
-                    }
-                } catch (NumberFormatException t) {
-                    log.error(t.toString());
-                    new Popup().warning(Res.get("validation.integerOnly")).show();
-                    transactionFeeInputTextField.setText(estimatedFee);
-                } catch (Throwable t) {
-                    log.error(t.toString());
-                    new Popup().warning(Res.get("validation.inputError", t.getMessage())).show();
-                    transactionFeeInputTextField.setText(estimatedFee);
-                }
+                applyWithdrawalFee();
             }
         };
         transactionFeeChangeListener = (observable, oldValue, newValue) ->
@@ -309,6 +288,31 @@ public class WalletSettingsView extends ActivatableView<GridPane, Void> {
         editCustomBsqExplorer = bsqExp.second;
         bsqExplorerTextField.setPrefWidth(Region.USE_COMPUTED_SIZE);
         HBox.setHgrow(bsqExplorerTextField, Priority.ALWAYS);
+    }
+
+    private void applyWithdrawalFee() {
+        String estimatedFee = String.valueOf(feeService.getTxFeePerVbyte().value);
+        try {
+            int withdrawalTxFeePerVbyte = Integer.parseInt(transactionFeeInputTextField.getText());
+            final long minFeePerVbyte = feeService.getMinFeePerVByte();
+            if (withdrawalTxFeePerVbyte < minFeePerVbyte) {
+                new Popup().warning(Res.get("setting.preferences.txFeeMin", minFeePerVbyte)).show();
+                transactionFeeInputTextField.setText(estimatedFee);
+            } else if (withdrawalTxFeePerVbyte > 5000) {
+                new Popup().warning(Res.get("setting.preferences.txFeeTooLarge")).show();
+                transactionFeeInputTextField.setText(estimatedFee);
+            } else {
+                preferences.setWithdrawalTxFeeInVbytes(withdrawalTxFeePerVbyte);
+            }
+        } catch (NumberFormatException t) {
+            log.error(t.toString());
+            new Popup().warning(Res.get("validation.integerOnly")).show();
+            transactionFeeInputTextField.setText(estimatedFee);
+        } catch (Throwable t) {
+            log.error(t.toString());
+            new Popup().warning(Res.get("validation.inputError", t.getMessage())).show();
+            transactionFeeInputTextField.setText(estimatedFee);
+        }
     }
 
     private Coin getTxFeeForWithdrawalPerVbyte() {

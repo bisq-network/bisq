@@ -416,20 +416,24 @@ public class TradingSettingsView extends ActivatableView<GridPane, Void> {
         // changed for already started services.
         autoConfRequiredConfirmationsFocusOutListener = (observable, oldValue, newValue) -> {
             if (oldValue && !newValue) {
-                String txt = autoConfRequiredConfirmationsTf.getText();
-                if (autoConfRequiredConfirmationsTf.getValidator().validate(txt).isValid) {
-                    int requiredConfirmations = Integer.parseInt(txt);
-                    preferences.setAutoConfRequiredConfirmations("XMR", requiredConfirmations);
-                } else {
-                    preferences.findAutoConfirmSettings("XMR")
-                            .ifPresent(e -> autoConfRequiredConfirmationsTf
-                                    .setText(String.valueOf(e.getRequiredConfirmations())));
-                }
+                applyRequiredConfirmations();
             }
         };
 
         filterChangeListener = () -> autoConfirmGridPane.setDisable(filterPolicyService.isAutoConfDisabled());
         autoConfirmGridPane.setDisable(filterPolicyService.isAutoConfDisabled());
+    }
+
+    private void applyRequiredConfirmations() {
+        String txt = autoConfRequiredConfirmationsTf.getText();
+        if (autoConfRequiredConfirmationsTf.getValidator().validate(txt).isValid) {
+            int requiredConfirmations = Integer.parseInt(txt);
+            preferences.setAutoConfRequiredConfirmations("XMR", requiredConfirmations);
+        } else {
+            preferences.findAutoConfirmSettings("XMR")
+                    .ifPresent(e -> autoConfRequiredConfirmationsTf
+                            .setText(String.valueOf(e.getRequiredConfirmations())));
+        }
     }
 
     private String getFormattedPersistedDeviation() {
