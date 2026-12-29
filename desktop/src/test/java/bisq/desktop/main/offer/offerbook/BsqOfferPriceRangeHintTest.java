@@ -18,8 +18,11 @@
 package bisq.desktop.main.offer.offerbook;
 
 import bisq.desktop.Navigation;
+import bisq.desktop.main.MainView;
 import bisq.desktop.main.overlays.popups.Popup;
 import bisq.desktop.main.overlays.popups.PopupManager;
+import bisq.desktop.main.settings.SettingsView;
+import bisq.desktop.main.settings.dao.DaoSettingsView;
 
 import bisq.core.locale.GlobalSettings;
 import bisq.core.locale.Res;
@@ -60,6 +63,7 @@ class BsqOfferPriceRangeHintTest {
     private final List<Popup> blockingPopups = new ArrayList<>();
     private MockedStatic<UserThread> userThread;
     private MockedConstruction<Popup> popups;
+    private Navigation navigation;
     private BsqOfferPriceRangeHint hint;
     private Runnable hintTimer;
     private Runnable displayNext;
@@ -81,7 +85,8 @@ class BsqOfferPriceRangeHintTest {
         popups = mockConstruction(Popup.class, withSettings().defaultAnswer(RETURNS_SELF));
         Preferences preferences = mock(Preferences.class);
         when(preferences.getBsqOfferPriceRangeFactor()).thenReturn(2d);
-        hint = new BsqOfferPriceRangeHint(preferences, mock(Navigation.class), () -> applicable);
+        navigation = mock(Navigation.class);
+        hint = new BsqOfferPriceRangeHint(preferences, navigation, () -> applicable);
     }
 
     @AfterEach
@@ -169,6 +174,23 @@ class BsqOfferPriceRangeHintTest {
         String largestFactor = BigDecimal.valueOf(Preferences.MAX_BSQ_OFFER_PRICE_RANGE_FACTOR).stripTrailingZeros()
                 .toPlainString();
         assertTrue(message.getValue().contains(largestFactor), message.getValue());
+    }
+
+    @Test
+    void hintNamesAndOpensTheDaoSettingsTab() {
+        hint.update();
+        hintTimer.run();
+
+        Popup popup = popups.constructed().get(0);
+        ArgumentCaptor<String> message = ArgumentCaptor.forClass(String.class);
+        verify(popup).information(message.capture());
+        verify(popup).actionButtonTextWithGoTo("navigation.settings.dao");
+        assertTrue(message.getValue().contains(Res.get("navigation.settings.dao")), message.getValue());
+
+        ArgumentCaptor<Runnable> action = ArgumentCaptor.forClass(Runnable.class);
+        verify(popup).onAction(action.capture());
+        action.getValue().run();
+        verify(navigation).navigateTo(MainView.class, SettingsView.class, DaoSettingsView.class);
     }
 
     private Popup showBlockingPopup() {

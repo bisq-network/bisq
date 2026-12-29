@@ -444,7 +444,9 @@ public class TradeManager implements PersistedDataHost, DecryptedDirectMessageLi
                 errorMessage -> {
                     if (takeOfferRequestErrorMessageHandler != null)
                         takeOfferRequestErrorMessageHandler.handleErrorMessage(
-                                errorMessage + Res.get("notification.bsqSwap.errorHelp"));
+                                errorMessage + Res.get("notification.bsqSwap.resyncHelp",
+                                        Res.get("setting.preferences.dao.resyncFromResources.label"),
+                                        Res.get("navigation.settings.dao")));
                 });
 
         requestPersistence();

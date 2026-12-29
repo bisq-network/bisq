@@ -387,7 +387,9 @@ public class BsqSwapTakeOfferView extends BsqSwapOfferView<BsqSwapTakeOfferViewM
                 return;
             }
             new Popup().warning(Res.get("takeOffer.error.message", model.errorMessage.get()) +
-                            Res.get("notification.bsqSwap.errorHelp"))
+                            Res.get("notification.bsqSwap.resyncHelp",
+                                    Res.get("setting.preferences.dao.resyncFromResources.label"),
+                                    Res.get("navigation.settings.dao")))
                     .onClose(() -> {
                         model.resetErrorMessage();
                         model.dataModel.removeOffer();

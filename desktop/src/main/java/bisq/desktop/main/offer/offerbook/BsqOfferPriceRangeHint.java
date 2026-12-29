@@ -37,7 +37,7 @@ import java.util.function.BooleanSupplier;
 import javax.annotation.Nullable;
 
 /**
- * The popup which tells the user that the BSQ offer price range hides every offer, with a button to the preferences.
+ * The popup which tells the user that the BSQ offer price range hides every offer, with a button to the DAO settings.
  * A view passes through intermediate states: a tab is selected before its view is activated, an edited offer is
  * removed before its new version is added, and offers arrive one by one. The popup therefore waits until the state
  * has settled, and it is shown at most once until {@link #reset()}.
@@ -97,7 +97,7 @@ public class BsqOfferPriceRangeHint {
 
         isShown = true;
         String factor = BigDecimal.valueOf(preferences.getBsqOfferPriceRangeFactor()).stripTrailingZeros().toPlainString();
-        new Popup().information(Res.get("offerbook.bsq.allOffersOutsidePriceRange", factor))
+        new Popup().information(Res.get("offerbook.bsq.hiddenOffersHint", factor, Res.get("navigation.settings.dao")))
                 .actionButtonTextWithGoTo("navigation.settings.dao")
                 .onAction(() -> navigation.navigateTo(MainView.class, SettingsView.class, DaoSettingsView.class))
                 .closeButtonText(Res.get("shared.close"))
