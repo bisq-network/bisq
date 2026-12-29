@@ -115,11 +115,8 @@ public class WalletSettingsView extends ActivatableView<GridPane, Void> {
         useCustomFee.setSelected(useCustomWithdrawalTxFee);
 
         transactionFeeInputTextField.setEditable(useCustomWithdrawalTxFee);
-        if (!useCustomWithdrawalTxFee) {
-            transactionFeeInputTextField.setText(String.valueOf(feeService.getTxFeePerVbyte().value));
-            feeService.feeUpdateCounterProperty().addListener(transactionFeeChangeListener);
-        }
         transactionFeeInputTextField.setText(String.valueOf(getTxFeeForWithdrawalPerVbyte().value));
+        feeService.feeUpdateCounterProperty().addListener(transactionFeeChangeListener);
         transactionFeeInputTextField.focusedProperty().addListener(transactionFeeFocusedListener);
         useCustomFee.selectedProperty().addListener(useCustomFeeCheckboxListener);
 
@@ -173,9 +170,7 @@ public class WalletSettingsView extends ActivatableView<GridPane, Void> {
         if (transactionFeeInputTextField.isFocused() && transactionFeeInputTextField.isEditable()) {
             applyWithdrawalFee();
         }
-        if (transactionFeeChangeListener != null) {
-            feeService.feeUpdateCounterProperty().removeListener(transactionFeeChangeListener);
-        }
+        feeService.feeUpdateCounterProperty().removeListener(transactionFeeChangeListener);
         useCustomFee.selectedProperty().removeListener(useCustomFeeCheckboxListener);
         ignoreDustThresholdInputTextField.textProperty().removeListener(ignoreDustThresholdListener);
         coldStorageReminderThresholdInputTextField.textProperty().removeListener(coldStorageReminderThresholdListener);
@@ -209,7 +204,6 @@ public class WalletSettingsView extends ActivatableView<GridPane, Void> {
                     log.error("Failed to update withdrawal tx fee", e);
                 }
             }
-            preferences.setUseCustomWithdrawalTxFee(newValue);
         };
 
         transactionFeeFocusedListener = (o, oldValue, newValue) -> {
@@ -217,8 +211,11 @@ public class WalletSettingsView extends ActivatableView<GridPane, Void> {
                 applyWithdrawalFee();
             }
         };
-        transactionFeeChangeListener = (observable, oldValue, newValue) ->
+        transactionFeeChangeListener = (observable, oldValue, newValue) -> {
+            if (!useCustomFee.isSelected()) {
                 transactionFeeInputTextField.setText(String.valueOf(feeService.getTxFeePerVbyte().value));
+            }
+        };
 
         ignoreDustThresholdInputTextField = addInputTextField(leftGridPane, ++leftGridRow,
                 Res.get("setting.preferences.ignoreDustThreshold"));

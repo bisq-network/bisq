@@ -305,8 +305,6 @@ class PreferencesViewTest {
                 new AutoConfirmSettings(true, 5, AutoConfirmSettings.DEFAULT_XMR_TRADE_LIMIT, List.of(), "XMR")));
         when(preferences.isUseCustomWithdrawalTxFee()).thenReturn(true);
         when(preferences.getWithdrawalTxFeeInVbytes()).thenReturn(8L);
-        when(preferences.getBlockChainExplorer()).thenReturn(mock(BlockChainExplorer.class));
-        when(preferences.getBsqBlockChainExplorer()).thenReturn(mock(BlockChainExplorer.class));
         FeeService feeService = mock(FeeService.class);
         when(feeService.getTxFeePerVbyte()).thenReturn(Coin.valueOf(10));
         when(feeService.feeUpdateCounterProperty()).thenReturn(new SimpleIntegerProperty());
@@ -365,6 +363,52 @@ class PreferencesViewTest {
                 runOnFxThread(window.get()::close);
             }
         }
+    }
+
+    @Test
+    void feeUpdatesFollowTheCurrentWalletModeAcrossTabVisits() throws Exception {
+        Assumptions.assumeTrue(isFxToolkitAvailable(), "JavaFX requires a display server");
+
+        runOnFxThread(() -> {
+            Preferences preferences = mockPreferences();
+            FeeService feeService = mock(FeeService.class);
+            SimpleIntegerProperty updates = new SimpleIntegerProperty();
+            when(feeService.feeUpdateCounterProperty()).thenReturn(updates);
+            when(feeService.getTxFeePerVbyte()).thenReturn(Coin.valueOf(10));
+
+            WalletSettingsView wallet = new WalletSettingsView(preferences, feeService, mock(CoinFormatter.class));
+            loadFxml(WalletSettingsView.class, "WalletSettingsView.fxml", wallet);
+            StackPane content = new StackPane(wallet.getRoot());
+            new Scene(content);
+            ToggleButton custom = getField(WalletSettingsView.class, wallet, "useCustomFee");
+            TextField fee = getField(WalletSettingsView.class, wallet, "transactionFeeInputTextField");
+            assertEquals("10", fee.getText());
+
+            custom.setSelected(true);
+            fee.setText("17");
+            when(feeService.getTxFeePerVbyte()).thenReturn(Coin.valueOf(12));
+            updates.set(1);
+            String customText = fee.getText();
+
+            content.getChildren().clear();
+            when(preferences.isUseCustomWithdrawalTxFee()).thenReturn(true);
+            when(preferences.getWithdrawalTxFeeInVbytes()).thenReturn(17L);
+            content.getChildren().add(wallet.getRoot());
+            custom.setSelected(false);
+            assertEquals("12", fee.getText());
+            when(feeService.getTxFeePerVbyte()).thenReturn(Coin.valueOf(14));
+            updates.set(2);
+            String automaticText = fee.getText();
+
+            content.getChildren().clear();
+            when(feeService.getTxFeePerVbyte()).thenReturn(Coin.valueOf(16));
+            updates.set(3);
+            assertAll(() -> assertEquals("17", customText),
+                    () -> assertEquals("14", automaticText),
+                    () -> assertEquals(automaticText, fee.getText()),
+                    () -> verify(preferences).setUseCustomWithdrawalTxFee(true),
+                    () -> verify(preferences).setUseCustomWithdrawalTxFee(false));
+        });
     }
 
     @Test
@@ -500,6 +544,8 @@ class PreferencesViewTest {
         when(preferences.getFiatCurrenciesAsObservable()).thenReturn(FXCollections.observableArrayList());
         when(preferences.getCryptoCurrenciesAsObservable()).thenReturn(FXCollections.observableArrayList());
         when(preferences.getTradeCurrenciesAsObservable()).thenReturn(FXCollections.observableArrayList());
+        when(preferences.getBlockChainExplorer()).thenReturn(mock(BlockChainExplorer.class));
+        when(preferences.getBsqBlockChainExplorer()).thenReturn(mock(BlockChainExplorer.class));
         when(preferences.isProcessBurningManAccountingData()).thenReturn(false);
         when(preferences.getBsqAverageTrimThreshold()).thenReturn(0.05);
         return preferences;
