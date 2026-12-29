@@ -120,7 +120,7 @@ public class NoticeService implements PersistedDataHost {
                 heldNoticeByType.put(notice.getType(), new HeldNotice(signedNotice, notice, signer));
             }
         } catch (IllegalArgumentException e) {
-            log.warn("We drop a stored notice: {}", e.getMessage());
+            log.warn("Discarding a stored Security Advisory: {}", e.getMessage());
         }
     }
 
@@ -200,7 +200,7 @@ public class NoticeService implements PersistedDataHost {
         Notice notice = readNotice(signedNotice);
         // The notice replaces the current one with all its entries, so its signer must have seen the current one
         checkArgument(getNoticeId(notice.getType()).equals(baseNoticeId),
-                "Another notice of this type has arrived since you started. Check the changes and publish again.");
+                "A new advisory of this type arrived. Review the changes and publish again.");
         verify(signedNotice, notice);
         verifyDate(notice);
         verifyIsNotOutdated(signedNotice, notice);
@@ -208,12 +208,12 @@ public class NoticeService implements PersistedDataHost {
         NoticePayload payload = new NoticePayload(signedNotice, keyRing.getSignatureKeyPair().getPublic());
         // A node which is not connected yet is refused below
         checkArgument(!p2PService.isBootstrapped() || hasPeerWhichGets(payload),
-                "No peer of this node knows notices at the moment, so the notice would reach no node. " +
+                "No connected peer supports Security Advisories. " +
                         "Try again later.");
         try {
-            checkArgument(p2PService.addProtectedStorageEntry(payload), "The notice could not be published");
+            checkArgument(p2PService.addProtectedStorageEntry(payload), "Bisq could not publish the advisory.");
         } catch (NetworkNotReadyException e) {
-            throw new IllegalArgumentException("The node is not connected to the P2P network yet");
+            throw new IllegalArgumentException("Wait for Bisq to connect to the P2P network and try again.");
         }
         removeMyOlderNotices(payload, notice);
     }
@@ -277,7 +277,7 @@ public class NoticeService implements PersistedDataHost {
                     try {
                         onNoticeReceived(receivedNotice.signedNotice()).ifPresent(changedNotices::add);
                     } catch (RuntimeException e) {
-                        log.error("Applying a notice failed", e);
+                        log.error("Could not apply a Security Advisory", e);
                     }
                 });
         if (changedNotices.isEmpty()) {
@@ -290,7 +290,7 @@ public class NoticeService implements PersistedDataHost {
             try {
                 listener.onNoticesChanged(batch);
             } catch (RuntimeException e) {
-                log.error("Applying notices failed", e);
+                log.error("Could not apply Security Advisories", e);
             }
         });
     }
@@ -304,7 +304,7 @@ public class NoticeService implements PersistedDataHost {
                     readNotice(signedNotice).getDate(),
                     signedNotice.getNoticeBytes()));
         } catch (IllegalArgumentException e) {
-            log.warn("We ignore a notice from the network: {}", e.getMessage());
+            log.warn("Ignoring a Security Advisory from the network: {}", e.getMessage());
             return Optional.empty();
         }
     }
@@ -319,11 +319,11 @@ public class NoticeService implements PersistedDataHost {
             verifyDate(notice);
             signer = verify(signedNotice, notice);
         } catch (IllegalArgumentException e) {
-            log.warn("We ignore a notice from the network: {}", e.getMessage());
+            log.warn("Ignoring a Security Advisory from the network: {}", e.getMessage());
             return Optional.empty();
         }
 
-        log.info("We received a new {} notice of {}, signed with the key {}",
+        log.info("Received a {} Security Advisory issued on {} and signed with key {}",
                 notice.getType(), Instant.ofEpochMilli(notice.getDate()), signer.getId());
         heldNoticeByType.put(notice.getType(), new HeldNotice(signedNotice, notice, signer));
         return Optional.of(notice);
@@ -340,21 +340,21 @@ public class NoticeService implements PersistedDataHost {
         try {
             return signedNotice.getNotice();
         } catch (InvalidProtocolBufferException e) {
-            throw new IllegalArgumentException("The notice cannot be read", e);
+            throw new IllegalArgumentException("Bisq could not read the Security Advisory.", e);
         }
     }
 
     private NoticeSigner verify(SignedNotice signedNotice, Notice notice) {
         checkArgument(notice.getNetwork().equals(Config.baseCurrencyNetwork().name()),
-                "The notice is for another network");
-        checkArgument(notice.isValid(), "The notice contains invalid values");
+                "This advisory is for a different network.");
+        checkArgument(notice.isValid(), "This advisory contains invalid entries.");
         return noticeSigners.findSigner(signedNotice).orElseThrow(() -> new IllegalArgumentException(
-                "The notice is not signed by a key which can sign notices of its type"));
+                "The signature is invalid or the key is not authorized for this type of advisory."));
     }
 
     private void verifyDate(Notice notice) {
         long age = clock.millis() - notice.getDate();
-        checkArgument(age >= -MAX_DATE_DRIFT && age <= NoticePayload.TTL, "The date of the notice is not valid");
+        checkArgument(age >= -MAX_DATE_DRIFT && age <= NoticePayload.TTL, "The advisory date is invalid.");
     }
 
     // Other nodes would ignore it. A node can publish the current notice again.
@@ -362,7 +362,7 @@ public class NoticeService implements PersistedDataHost {
         HeldNotice heldNotice = heldNoticeByType.get(notice.getType());
         checkArgument(isNewerThanHeldNotice(signedNotice, notice) ||
                         Arrays.equals(signedNotice.getNoticeBytes(), heldNotice.signedNotice().getNoticeBytes()),
-                "There is already a newer notice of this type. Please create a new one.");
+                "A newer advisory of this type already exists. Create a new advisory.");
     }
 
     // The bytes decide between two notices with the same date, so that all nodes choose the same one

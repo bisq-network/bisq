@@ -28,27 +28,27 @@ import java.util.stream.Collectors;
 class NoticesFormat {
 
     static String format(GetNoticesReply reply) {
-        String banList = !reply.hasBanListAccepted() ? "not chosen yet, applies until then" :
-                reply.getBanListAccepted() ? "accepted" : "rejected";
+        String banList = !reply.hasBanListAccepted() ? "enabled until you decide" :
+                reply.getBanListAccepted() ? "enabled" : "disabled";
         String pausedTrades = reply.getPausedTradesList().isEmpty() ?
                 "none" :
                 String.join(", ", reply.getPausedTradesList());
         String notices = reply.getPendingNoticesList().isEmpty() ?
-                "No notice waits for an answer." :
+                "No Security Advisories need a response." :
                 reply.getPendingNoticesList().stream()
                         .map(NoticesFormat::format)
                         .collect(Collectors.joining("\n\n"));
-        return "Arrival choice: " + reply.getArrivalChoice() + "\n" +
-                "Ban list:       " + banList + "\n" +
-                "Paused trades:  " + pausedTrades + "\n\n" +
+        return "New Security Advisories: " + reply.getArrivalChoice() + "\n" +
+                "Trading exclusion list:  " + banList + "\n" +
+                "Paused trades:           " + pausedTrades + "\n\n" +
                 notices;
     }
 
     private static String format(PendingNotice notice) {
-        return "Notice type: " + notice.getType() + "\n" +
-                "Notice ID:   " + notice.getId() + "\n" +
-                "Date:        " + Instant.ofEpochMilli(notice.getDate()) + "\n" +
-                "Signer key:  " + notice.getSignerKey() + "\n" +
+        return "Advisory type: " + notice.getType() + "\n" +
+                "Advisory ID:   " + notice.getId() + "\n" +
+                "Issued:        " + Instant.ofEpochMilli(notice.getDate()) + "\n" +
+                "Signing key:   " + notice.getSignerKey() + "\n" +
                 "Entries:\n" +
                 notice.getEntriesList().stream()
                         .map(NoticesFormat::format)
@@ -63,7 +63,7 @@ class NoticesFormat {
     private static String format(PendingNoticeEntry entry) {
         return "  " + entry.getKind() +
                 (entry.getValue().isEmpty() ? "" : " " + entry.getValue()) +
-                (entry.getStopGoesOn() ? " (in force until you answer, a rejection ends it)" : "") +
-                (isAvoidedOnlyAfterRestart(entry) ? " (once accepted, avoided from the next start on)" : "");
+                (entry.getStopGoesOn() ? " (This restriction stays in effect until you decide. Declining lifts it.)" : "") +
+                (isAvoidedOnlyAfterRestart(entry) ? " (restart after accepting to exclude this default node)" : "");
     }
 }

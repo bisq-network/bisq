@@ -66,20 +66,20 @@ class CoreNoticesService {
     void answerNotice(String type, String id, boolean accept) {
         NoticeType noticeType = toNoticeType(type);
         if (noticeService.getNotice(noticeType).isEmpty()) {
-            throw new NotFoundException("there is no %s notice", noticeType);
+            throw new NotFoundException("no %s Security Advisory is available", noticeType);
         }
         PendingNotice pendingNotice = noticeDecisionService.getPendingNotices().stream()
                 .filter(notice -> notice.type() == noticeType)
                 .findFirst()
-                .orElseThrow(() -> new FailedPreconditionException("no entry of the %s notice waits for an answer",
+                .orElseThrow(() -> new FailedPreconditionException("the %s Security Advisory has no pending entries",
                         noticeType));
         if (!pendingNotice.id().equals(id)) {
-            throw new FailedPreconditionException("the %s notice or its entries which wait have changed, " +
-                    "get the notices again", noticeType);
+            throw new FailedPreconditionException("the %s Security Advisory or its pending entries have changed. " +
+                    "Get the latest advisories before responding", noticeType);
         }
         if (!noticeDecisionService.answer(pendingNotice, accept)) {
-            throw new FailedPreconditionException("the %s notice or its entries which wait have changed, " +
-                    "get the notices again", noticeType);
+            throw new FailedPreconditionException("the %s Security Advisory or its pending entries have changed. " +
+                    "Get the latest advisories before responding", noticeType);
         }
     }
 
@@ -102,7 +102,7 @@ class CoreNoticesService {
         try {
             return NoticeType.valueOf(type.toUpperCase(Locale.ROOT));
         } catch (IllegalArgumentException e) {
-            throw new IllegalArgumentException("unknown notice type '" + type + "', use one of " +
+            throw new IllegalArgumentException("unknown Security Advisory type '" + type + "', use one of " +
                     Arrays.toString(NoticeType.values()));
         }
     }

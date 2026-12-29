@@ -80,7 +80,7 @@ class GrpcNoticesService extends NoticesImplBase {
     public void answerNotice(AnswerNoticeRequest req, StreamObserver<AnswerNoticeReply> responseObserver) {
         try {
             // An absent value would otherwise count as a rejection
-            checkArgument(req.hasAccept(), "the answer does not say whether the entries are accepted");
+            checkArgument(req.hasAccept(), "set accept to true or false for this Security Advisory");
             coreApi.answerNotice(req.getType(), req.getId(), req.getAccept());
             responseObserver.onNext(AnswerNoticeReply.newBuilder().build());
             responseObserver.onCompleted();
@@ -104,7 +104,7 @@ class GrpcNoticesService extends NoticesImplBase {
     @Override
     public void setBanListChoice(SetBanListChoiceRequest req, StreamObserver<SetBanListChoiceReply> responseObserver) {
         try {
-            checkArgument(req.hasAccept(), "the choice does not say whether the ban list is accepted");
+            checkArgument(req.hasAccept(), "set accept to true or false for the trading exclusion list");
             coreApi.setBanListChoice(req.getAccept());
             responseObserver.onNext(SetBanListChoiceReply.newBuilder().build());
             responseObserver.onCompleted();

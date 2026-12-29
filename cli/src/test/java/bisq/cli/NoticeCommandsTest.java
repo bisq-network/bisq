@@ -120,24 +120,24 @@ class NoticeCommandsTest {
                 .build();
 
         assertEquals("""
-                Arrival choice: PAUSE
-                Ban list:       rejected
-                Paused trades:  BSQ_SWAP, XMR
+                New Security Advisories: PAUSE
+                Trading exclusion list:  disabled
+                Paused trades:           BSQ_SWAP, XMR
 
-                Notice type: SOFTWARE
-                Notice ID:   notice-id
-                Date:        1970-01-01T00:00:00Z
-                Signer key:  ABCD
+                Advisory type: SOFTWARE
+                Advisory ID:   notice-id
+                Issued:        1970-01-01T00:00:00Z
+                Signing key:   ABCD
                 Entries:
-                  TRADE_BELOW_VERSION 1.10.14 (in force until you answer, a rejection ends it)
+                  TRADE_BELOW_VERSION 1.10.14 (This restriction stays in effect until you decide. Declining lifts it.)
                   BSQ_SWAP
 
-                Notice type: NODE
-                Notice ID:   other-id
-                Date:        1970-01-01T00:00:00Z
-                Signer key:  ABCD
+                Advisory type: NODE
+                Advisory ID:   other-id
+                Issued:        1970-01-01T00:00:00Z
+                Signing key:   ABCD
                 Entries:
-                  SEED_NODE a.onion:8000 (once accepted, avoided from the next start on)
+                  SEED_NODE a.onion:8000 (restart after accepting to exclude this default node)
                 """, run("getnotices"));
     }
 
@@ -147,18 +147,18 @@ class NoticeCommandsTest {
         notices = GetNoticesReply.newBuilder().setArrivalChoice("ACCEPT").build();
 
         assertEquals("""
-                Arrival choice: ACCEPT
-                Ban list:       not chosen yet, applies until then
-                Paused trades:  none
+                New Security Advisories: ACCEPT
+                Trading exclusion list:  enabled until you decide
+                Paused trades:           none
 
-                No notice waits for an answer.
+                No Security Advisories need a response.
                 """, run("getnotices"));
     }
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void answersOneNotice(boolean accept) {
-        assertEquals(accept ? "notice accepted\n" : "notice rejected\n",
+        assertEquals(accept ? "Security Advisory accepted\n" : "Security Advisory declined\n",
                 run("answernotice", "--notice-type=trade", "--notice-id=notice-id", "--accept=" + accept));
 
         assertEquals(List.of(AnswerNoticeRequest.newBuilder()
@@ -171,7 +171,7 @@ class NoticeCommandsTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void setsTheBanListChoice(boolean accept) {
-        assertEquals(accept ? "ban list accepted\n" : "ban list rejected\n",
+        assertEquals(accept ? "trading exclusion list enabled\n" : "trading exclusion list disabled\n",
                 run("setbanlistchoice", "--accept=" + accept));
 
         assertEquals(List.of(SetBanListChoiceRequest.newBuilder().setAccept(accept).build()), requests);
@@ -179,7 +179,7 @@ class NoticeCommandsTest {
 
     @Test
     void withdrawsTheAnswers() {
-        assertEquals("answers withdrawn\n", run("withdrawnoticeanswers"));
+        assertEquals("Security Advisory responses reset\n", run("withdrawnoticeanswers"));
 
         assertEquals(List.of(WithdrawNoticeAnswersRequest.getDefaultInstance()), requests);
     }
@@ -191,8 +191,8 @@ class NoticeCommandsTest {
         assertRefused("no choice specified, use --accept=<true|false>", "setbanlistchoice");
         assertRefused("no choice specified, use --accept=<true|false>",
                 "answernotice", "--notice-type=trade", "--notice-id=notice-id");
-        assertRefused("no notice type specified", "answernotice", "--notice-id=notice-id", "--accept=true");
-        assertRefused("no notice id specified", "answernotice", "--notice-type=trade", "--accept=true");
+        assertRefused("missing Security Advisory type, use --notice-type", "answernotice", "--notice-id=notice-id", "--accept=true");
+        assertRefused("missing Security Advisory ID, use --notice-id", "answernotice", "--notice-type=trade", "--accept=true");
     }
 
     private void assertRefused(String message, String... command) {

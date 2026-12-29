@@ -190,12 +190,12 @@ public class NoticeDecisionServiceTest {
     void theLogNamesTheTradesWhichPause() {
         List<String> messages = LogCapture.captureMessages(NoticeDecisionService.class,
                 () -> receive(new SoftwareNotice("", "", false, true, false, false)));
-        assertTrue(messages.get(0).endsWith("New and open trades of these kinds are paused until then: [BSQ_SWAP]."),
+        assertTrue(messages.get(0).endsWith("Trades paused until you respond: [BSQ_SWAP]."),
                 messages.get(0));
 
         messages = LogCapture.captureMessages(NoticeDecisionService.class, () -> receive(
                 new NodeNotice(List.of(), List.of(), List.of("s.onion:1"), List.of(), List.of())));
-        assertTrue(messages.get(0).contains("This does not pause trades."), messages.get(0));
+        assertTrue(messages.get(0).contains("This advisory does not pause trading while you decide."), messages.get(0));
     }
 
     // The node selects its seed and Bitcoin nodes at the start
@@ -205,16 +205,16 @@ public class NoticeDecisionServiceTest {
         NodeNotice bitcoinNode = new NodeNotice(List.of(), List.of(), List.of(), List.of("b.onion:1"), List.of());
         NodeNotice others = new NodeNotice(List.of("m.onion:1"), List.of("r.onion:1"), List.of(), List.of(), List.of("p"));
 
-        assertTrue(logOf(() -> receive(seedNode)).endsWith("first start after its acceptance."));
+        assertTrue(logOf(() -> receive(seedNode)).endsWith("exclude the listed default seed nodes and Bitcoin nodes."));
         assertTrue(logOf(() -> decisionService.answer(decisionService.getEntries(NoticeType.NODE), true))
-                .endsWith("first start after its acceptance."));
-        assertTrue(logOf(() -> receive(bitcoinNode)).endsWith("first start after its acceptance."));
-        assertFalse(logOf(() -> receive(others)).contains("after its acceptance"));
+                .endsWith("exclude the listed default seed nodes and Bitcoin nodes."));
+        assertTrue(logOf(() -> receive(bitcoinNode)).endsWith("exclude the listed default seed nodes and Bitcoin nodes."));
+        assertFalse(logOf(() -> receive(others)).contains("Restart Bisq after accepting"));
 
         decisionService.setArrivalChoice(ArrivalChoice.ACCEPT);
-        assertTrue(logOf(() -> receive(bitcoinNode)).endsWith("first start after its acceptance."));
+        assertTrue(logOf(() -> receive(bitcoinNode)).endsWith("exclude the listed default seed nodes and Bitcoin nodes."));
         decisionService.setArrivalChoice(ArrivalChoice.REJECT);
-        assertFalse(logOf(() -> receive(bitcoinNode)).contains("after its acceptance"));
+        assertFalse(logOf(() -> receive(bitcoinNode)).contains("Restart Bisq after accepting"));
     }
 
     private static String logOf(Runnable action) {
@@ -333,7 +333,7 @@ public class NoticeDecisionServiceTest {
                 () -> receive(traders("a.onion:9999")));
 
         assertEquals(1, messages.size(), messages.toString());
-        assertTrue(messages.get(0).contains("was rejected automatically"), messages.get(0));
+        assertTrue(messages.get(0).contains("was declined automatically"), messages.get(0));
         assertTrue(messages.get(0).contains("{TRADER=1}"), messages.get(0));
 
         decisionService.setArrivalChoice(ArrivalChoice.ACCEPT);
@@ -913,8 +913,8 @@ public class NoticeDecisionServiceTest {
                 () -> receive(stopsBelow("99.0.1")));
 
         assertEquals(1, messages.size(), messages.toString());
-        assertTrue(messages.get(0).endsWith("New and open trades are paused until then. These stops were accepted for another " +
-                "version and stay in force until then: [NoticeEntry[kind=TRADE_BELOW_VERSION, value=99.0.1]]."),
+        assertTrue(messages.get(0).endsWith("Trading is paused until you respond. Restrictions accepted for another " +
+                "version remain in effect until you respond: [NoticeEntry[kind=TRADE_BELOW_VERSION, value=99.0.1]]."),
                 messages.get(0));
     }
 

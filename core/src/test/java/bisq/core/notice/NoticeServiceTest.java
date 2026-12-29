@@ -740,7 +740,7 @@ public class NoticeServiceTest {
 
         IllegalArgumentException exception = assertThrows(IllegalArgumentException.class,
                 () -> publish(signedNotice));
-        assertTrue(exception.getMessage().startsWith("No peer of this node knows notices"), exception.getMessage());
+        assertTrue(exception.getMessage().startsWith("No connected peer supports Security Advisories"), exception.getMessage());
         verify(p2PService, never()).addProtectedStorageEntry(any());
 
         Connection peer = connection(new Capabilities(Capability.BSQ_SWAP_OFFER, Capability.SIGNED_NOTICE));

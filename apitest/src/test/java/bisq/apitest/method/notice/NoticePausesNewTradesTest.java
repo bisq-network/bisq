@@ -137,7 +137,7 @@ public class NoticePausesNewTradesTest extends NoticeScenario {
 
     private static void assertOfferRefusedByPause() {
         String reason = assertRefused(NoticeScenario::createAlicesSellOffer);
-        assertTrue(reason.contains("paused until you have answered the open notices"), reason);
+        assertTrue(reason.contains("paused until you respond to the pending security advisories"), reason);
     }
 
     private static void takeOffer(OfferInfo offer) {

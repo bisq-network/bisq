@@ -296,7 +296,7 @@ class BuyerProcessDepositTxAndDelayedPayoutTxMessageTest {
             walletService.verifyNoInteractions();
         }
 
-        verify(trade).setErrorMessage(contains("Other trader is banned by their trading account data"));
+        verify(trade).setErrorMessage(contains("The other trader uses a payment account excluded from trading"));
         verify(trade, never()).applyDepositTx(any(Transaction.class));
         verify(trade, never()).setState(any());
         // With the account, the trade is on hold if the seller publishes the deposit tx

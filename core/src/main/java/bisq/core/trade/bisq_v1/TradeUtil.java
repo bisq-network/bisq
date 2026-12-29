@@ -283,14 +283,14 @@ public class TradeUtil {
                                                  @Nullable PaymentAccountPayload peersPaymentAccountPayload) {
         for (NodeAddress address : getKnownPeerAddresses(tradeModel, peer)) {
             if (filterPolicyService.isNodeAddressBanned(address)) {
-                return Optional.of("Other trader is banned by their node address.\n" +
+                return Optional.of("The other trader uses a node address excluded from trading.\n" +
                         "tradingPeerNodeAddress=" + address);
             }
         }
         if (filterPolicyService.isOfferIdBanned(tradeModel.getId())) {
-            return Optional.of("Offer ID is banned.\n" + "Offer ID=" + tradeModel.getId());
+            return Optional.of("This offer is excluded from trading.\n" + "Offer ID=" + tradeModel.getId());
         } else if (filterPolicyService.arePeersPaymentAccountDataBanned(peersPaymentAccountPayload)) {
-            return Optional.of("Other trader is banned by their trading account data.\n" +
+            return Optional.of("The other trader uses a payment account excluded from trading.\n" +
                     "paymentAccountPayload=" + peersPaymentAccountPayload.getPaymentDetails());
         }
         return Optional.empty();
@@ -335,10 +335,10 @@ public class TradeUtil {
 
     static Optional<String> findBanOfMarket(Offer offer, FilterPolicyService filterPolicyService) {
         if (filterPolicyService.isCurrencyBanned(offer.getCurrencyCode())) {
-            return Optional.of("Currency is banned.\n" +
+            return Optional.of("This currency is excluded from trading.\n" +
                     "Currency code=" + offer.getCurrencyCode());
         } else if (filterPolicyService.isPaymentMethodBanned(offer.getPaymentMethod())) {
-            return Optional.of("Payment method is banned.\n" +
+            return Optional.of("This payment method is excluded from trading.\n" +
                     "Payment method=" + offer.getPaymentMethod().getId());
         }
         return Optional.empty();
@@ -352,7 +352,7 @@ public class TradeUtil {
             failed.handleErrorMessage("Your version of Bisq is not compatible for trading anymore. " +
                     "Please update to the latest Bisq version at https://bisq.network/downloads.");
         } else if (filterPolicyService.isNewTradePaused(TradeKind.of(offer))) {
-            failed.handleErrorMessage("New trades are paused until you have answered the open notices.");
+            failed.handleErrorMessage("New trades are paused until you respond to the pending Security Advisories.");
         } else {
             complete.handleResult();
         }

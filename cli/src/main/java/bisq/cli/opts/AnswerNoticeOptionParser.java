@@ -30,7 +30,7 @@ public class AnswerNoticeOptionParser extends AcceptOptionParser {
     final OptionSpec<String> noticeTypeOpt = parser.accepts(OPT_NOTICE_TYPE, "software, trade or node")
             .withRequiredArg();
 
-    final OptionSpec<String> noticeIdOpt = parser.accepts(OPT_NOTICE_ID, "id of the notice, as getnotices shows it")
+    final OptionSpec<String> noticeIdOpt = parser.accepts(OPT_NOTICE_ID, "Security Advisory ID shown by getnotices")
             .withRequiredArg();
 
     public AnswerNoticeOptionParser(String[] args) {
@@ -45,10 +45,10 @@ public class AnswerNoticeOptionParser extends AcceptOptionParser {
             return this;
 
         if (!options.has(noticeTypeOpt) || options.valueOf(noticeTypeOpt).isEmpty())
-            throw new IllegalArgumentException("no notice type specified");
+            throw new IllegalArgumentException("missing Security Advisory type, use --notice-type");
 
         if (!options.has(noticeIdOpt) || options.valueOf(noticeIdOpt).isEmpty())
-            throw new IllegalArgumentException("no notice id specified");
+            throw new IllegalArgumentException("missing Security Advisory ID, use --notice-id");
 
         return this;
     }

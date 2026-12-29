@@ -63,7 +63,7 @@ import static org.mockito.Mockito.when;
 
 // The description of an account in the details of a trade and in its contract
 public class AccountWitnessDescriptionTest {
-    private static final String BANNED = "Account was banned";
+    private static final String BANNED = "Account signing key excluded";
 
     private final FilterManager filterManager = mock(FilterManager.class);
     private final PubKeyRing owner = new PubKeyRing(Sig.generateKeyPair().getPublic(),

@@ -64,7 +64,7 @@ public class NoticeStore implements PersistableEnvelope {
             try {
                 validNotices.add(SignedNotice.fromProto(signedNoticeProto));
             } catch (IllegalArgumentException e) {
-                log.warn("We drop a stored notice that cannot be read: {}", e.getMessage());
+                log.warn("Discarding an unreadable Security Advisory: {}", e.getMessage());
             }
         }
         noticeStore.setAll(validNotices);

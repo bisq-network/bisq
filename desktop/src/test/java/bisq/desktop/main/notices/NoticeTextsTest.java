@@ -81,10 +81,10 @@ class NoticeTextsTest {
         assertEquals("- " + Res.get("notice.software.TRADE_BELOW_VERSION", "9.8.7"), lines[1]);
         assertEquals("- " + Res.get("notice.software.goesOn", Res.get("notice.software.DAO_BELOW_VERSION", "9.8.7")),
                 lines[2]);
-        assertTrue(lines[2].contains("stays in force until you answer"), lines[2]);
+        assertTrue(lines[2].contains("remains in effect until you decide"), lines[2]);
 
         lines = NoticeTexts.getDescription(NoticeType.SOFTWARE, List.of(daoStop), List.of(daoStop), true).split("\n");
-        assertTrue(lines[1].endsWith("so it stays in force)"), lines[1]);
+        assertTrue(lines[1].endsWith("It remains in effect.)"), lines[1]);
     }
 
     // Another source can stop new trades as well, so the text for no pause must not say that new trades go on

@@ -408,21 +408,21 @@ public class Config {
                         .defaultsTo(Level.INFO.levelStr);
 
         ArgumentAcceptingOptionSpec<String> bannedBtcNodesOpt =
-                parser.accepts(BANNED_BTC_NODES, "List Bitcoin nodes to ban")
+                parser.accepts(BANNED_BTC_NODES, "Bitcoin nodes to exclude")
                         .withRequiredArg()
                         .ofType(String.class)
                         .withValuesSeparatedBy(',')
                         .describedAs("host:port[,...]");
 
         ArgumentAcceptingOptionSpec<String> bannedPriceRelayNodesOpt =
-                parser.accepts(BANNED_PRICE_RELAY_NODES, "List Bisq price nodes to ban")
+                parser.accepts(BANNED_PRICE_RELAY_NODES, "Bisq price nodes to exclude")
                         .withRequiredArg()
                         .ofType(String.class)
                         .withValuesSeparatedBy(',')
                         .describedAs("host:port[,...]");
 
         ArgumentAcceptingOptionSpec<String> bannedSeedNodesOpt =
-                parser.accepts(BANNED_SEED_NODES, "List Bisq seed nodes to ban")
+                parser.accepts(BANNED_SEED_NODES, "Bisq seed nodes to exclude")
                         .withRequiredArg()
                         .ofType(String.class)
                         .withValuesSeparatedBy(',')
@@ -479,10 +479,10 @@ public class Config {
 
         ArgumentAcceptingOptionSpec<String> onNoticeOpt =
                 parser.accepts(ON_NOTICE,
-                                "What to do when a notice of the maintainers arrives: pause trading until the notice " +
-                                        "is answered, accept it or reject it. The daemon does not start without the " +
-                                        "option. In the desktop application " +
-                                        "it overrides the choice of the user")
+                                "For new Security Advisories, use pause to suspend affected trades until " +
+                                        "you respond, accept to apply recommendations or reject to decline them. " +
+                                        "Required for the daemon. On desktop, this overrides your preference " +
+                                        "for this session.")
                         .withRequiredArg()
                         .describedAs("pause|accept|reject")
                         .withValuesConvertedBy(new RegexMatcher("pause|accept|reject", Pattern.CASE_INSENSITIVE));

@@ -61,9 +61,9 @@ public class BisqHeadlessAppMain extends BisqExecutable {
     }
 
     private static String getMissingOnNoticeMessage() {
-        return String.format("The '%s' option must be set to pause, accept or reject. It says what the node does when " +
-                "a notice of the maintainers about a security problem or banned traders arrives: it pauses trading " +
-                "until you have answered the notice with the API, accepts the notice or rejects it.", Config.ON_NOTICE);
+        return String.format("The '%s' option must be set to pause, accept or reject. For new Security Advisories, " +
+                "'pause' suspends affected trades until you respond via the API. 'accept' applies the " +
+                "recommendations automatically. 'reject' declines them.", Config.ON_NOTICE);
     }
 
     ///////////////////////////////////////////////////////////////////////////////////////////

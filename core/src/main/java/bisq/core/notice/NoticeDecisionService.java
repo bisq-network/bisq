@@ -273,7 +273,7 @@ public class NoticeDecisionService implements NoticePolicy {
                 .filter(currentEntries::contains)
                 .forEach(entry -> choices.getAnswerByEntry().put(entry.getKey(), accepted));
         if (accepted && entries.stream().anyMatch(NoticeEntry::isAvoidedOnlyAfterRestart)) {
-            log.warn("The notice is accepted.{}", getRestartHint(entries));
+            log.warn("Security Advisory accepted.{}", getRestartHint(entries));
         }
         // The answer about a stop below a version ends the one about its earlier version
         dropAnswersOfWithdrawnEntries();
@@ -425,17 +425,17 @@ public class NoticeDecisionService implements NoticePolicy {
     private void logNotices(NoticeType... types) {
         getNotices(this::getAutomaticallyAnsweredEntries).stream()
                 .filter(notice -> List.of(types).contains(notice.type()))
-                .forEach(notice -> log.warn("A {} notice of {}, signed with the key {}, was {} automatically, as " +
-                                "chosen in advance. Entries: {}.{}{}",
+                .forEach(notice -> log.warn("The {} Security Advisory issued on {} and signed with key {} " +
+                                "was {} automatically according to your settings. Entries: {}.{}{}",
                         notice.type(), Instant.ofEpochMilli(notice.date()), notice.signer().getId(),
-                        getArrivalChoice().orElseThrow() == ArrivalChoice.ACCEPT ? "accepted" : "rejected",
+                        getArrivalChoice().orElseThrow() == ArrivalChoice.ACCEPT ? "accepted" : "declined",
                         describeEntries(notice),
                         describeStopsWhichGoOn(notice, ""),
                         getArrivalChoice().orElseThrow() == ArrivalChoice.ACCEPT ? getRestartHint(notice.entries()) : ""));
         getPendingNotices().stream()
                 .filter(notice -> List.of(types).contains(notice.type()))
-                .forEach(notice -> log.warn("A {} notice of {}, signed with the key {}, waits for an answer, in the " +
-                                "desktop application or with the API. Entries: {}. {}",
+                .forEach(notice -> log.warn("The {} Security Advisory issued on {} and signed with key {} " +
+                                "needs a response in Bisq or via the API. Entries: {}. {}",
                         notice.type(), Instant.ofEpochMilli(notice.date()), notice.signer().getId(),
                         describeEntries(notice),
                         getEffectUntilAnswered(notice)));
@@ -444,21 +444,21 @@ public class NoticeDecisionService implements NoticePolicy {
     // Other sources can stop new trades as well, so it does not say that trading goes on
     private String getEffectUntilAnswered(PendingNotice notice) {
         Set<TradeKind> pausedTrades = getPausedTrades(notice.entries());
-        String effect = pausedTrades.isEmpty() ? "This does not pause trades." :
-                pausedTrades.contains(TradeKind.OTHER) ? "New and open trades are paused until then." :
-                        "New and open trades of these kinds are paused until then: " + pausedTrades + ".";
-        return effect + describeStopsWhichGoOn(notice, " until then") + getRestartHint(notice.entries());
+        String effect = pausedTrades.isEmpty() ? "This advisory does not pause trading while you decide." :
+                pausedTrades.contains(TradeKind.OTHER) ? "Trading is paused until you respond." :
+                        "Trades paused until you respond: " + pausedTrades + ".";
+        return effect + describeStopsWhichGoOn(notice, " until you respond") + getRestartHint(notice.entries());
     }
 
     // A node without a user interface is restarted by its operator, who learns only from the log that it is needed
     private static String getRestartHint(Collection<NoticeEntry> entries) {
         return entries.stream().anyMatch(NoticeEntry::isAvoidedOnlyAfterRestart) ?
-                " A seed node or Bitcoin node is avoided from the first start after its acceptance." : "";
+                " Restart Bisq after accepting to exclude the listed default seed nodes and Bitcoin nodes." : "";
     }
 
     private String describeStopsWhichGoOn(PendingNotice notice, String until) {
         List<NoticeEntry> stopsWhichGoOn = getStopsWhichGoOn(notice.entries());
-        return stopsWhichGoOn.isEmpty() ? "" : " These stops were accepted for another version and stay in force" +
+        return stopsWhichGoOn.isEmpty() ? "" : " Restrictions accepted for another version remain in effect" +
                 until + ": " + stopsWhichGoOn + ".";
     }
 
@@ -483,7 +483,7 @@ public class NoticeDecisionService implements NoticePolicy {
             try {
                 listener.run();
             } catch (RuntimeException e) {
-                log.error("Applying a change of the notices failed", e);
+                log.error("Could not apply changes to Security Advisories", e);
             }
         });
     }
