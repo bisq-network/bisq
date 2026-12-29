@@ -39,6 +39,7 @@ import bisq.core.user.Preferences;
 
 import javax.inject.Inject;
 
+import javafx.application.Platform;
 import javafx.fxml.FXML;
 
 import javafx.scene.control.ScrollPane;
@@ -78,8 +79,6 @@ public class SettingsView extends ActivatableView<TabPane, Void> {
         navigationListener = (viewPath, data) -> {
             if (viewPath.size() == 3 && viewPath.indexOf(SettingsView.class) == 1) {
                 loadView(viewPath.tip());
-            } else if (viewPath.indexOf(SettingsView.class) != 1) {
-                resetSelectedTab();
             }
         };
 
@@ -121,8 +120,13 @@ public class SettingsView extends ActivatableView<TabPane, Void> {
         if (currentPath != null && currentPath.size() == 3 && currentPath.get(1) == SettingsView.class) {
             loadView(currentPath.tip());
         } else {
-            Tab selectedItem = root.getSelectionModel().getSelectedItem();
-            navigationToTabContent(selectedItem);
+            // Navigation announces Settings before the destination of a direct link.
+            // Restore the last tab only if no destination arrived in this event.
+            Platform.runLater(() -> {
+                if (root.getScene() != null && selectedTab == null) {
+                    navigationToTabContent(root.getSelectionModel().getSelectedItem());
+                }
+            });
         }
     }
 
@@ -130,6 +134,7 @@ public class SettingsView extends ActivatableView<TabPane, Void> {
     protected void deactivate() {
         root.getSelectionModel().selectedItemProperty().removeListener(tabChangeListener);
         navigation.removeListener(navigationListener);
+        resetSelectedTab();
     }
 
     private void loadView(Class<? extends View> viewClass) {

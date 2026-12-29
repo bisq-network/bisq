@@ -20,6 +20,7 @@ package bisq.desktop.main.settings.preferences;
 import bisq.desktop.Navigation;
 import bisq.desktop.common.view.CachingViewLoader;
 import bisq.desktop.main.MainView;
+import bisq.desktop.main.market.MarketView;
 import bisq.desktop.main.notices.NoticePresentation;
 import bisq.desktop.main.settings.SettingsView;
 import bisq.desktop.main.settings.about.AboutView;
@@ -70,6 +71,7 @@ import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
+import javafx.scene.layout.StackPane;
 
 import javafx.geometry.Bounds;
 import javafx.geometry.VPos;
@@ -363,6 +365,82 @@ class PreferencesViewTest {
                 runOnFxThread(window.get()::close);
             }
         }
+    }
+
+    @Test
+    void directSettingsLinksSkipTheLastTabButMenuVisitsRestoreIt() throws Exception {
+        Assumptions.assumeTrue(isFxToolkitAvailable(), "JavaFX requires a display server");
+
+        Navigation navigation = createNavigation();
+        CachingViewLoader loader = mock(CachingViewLoader.class);
+        Preferences preferences = mockPreferences();
+        SettingsView settings = new SettingsView(loader, navigation, preferences);
+        PreferencesView general = createGeneralView(false);
+        TradingSettingsView trading = createTradingView(preferences);
+        when(loader.load(PreferencesView.class)).thenReturn(general);
+        when(loader.load(TradingSettingsView.class)).thenReturn(trading);
+        List<String> visits = new ArrayList<>();
+
+        runOnFxThread(() -> {
+            loadFxml(PreferencesView.class, "PreferencesView.fxml", general);
+            loadFxml(TradingSettingsView.class, "TradingSettingsView.fxml", trading);
+            loadFxml(SettingsView.class, "SettingsView.fxml", settings);
+            recordVisits(general.getRoot(), "General", visits);
+            recordVisits(trading.getRoot(), "Trading", visits);
+
+            // MainView attaches Settings as soon as Navigation announces the parent path.
+            StackPane content = new StackPane();
+            new Scene(content, 1020, 680);
+            navigation.addListener((path, data) -> {
+                if (path.size() == 2) {
+                    if (path.tip() == SettingsView.class) {
+                        content.getChildren().setAll(settings.getRoot());
+                    } else {
+                        content.getChildren().clear();
+                    }
+                }
+            });
+            navigation.navigateTo(MainView.class, SettingsView.class);
+        });
+
+        runOnFxThread(() -> {
+            settings.getRoot().applyCss();
+            settings.getRoot().layout();
+            assertSame(PreferencesView.class, navigation.getCurrentPath().tip());
+            assertEquals(List.of("General"), visits);
+            navigation.navigateTo(MainView.class, MarketView.class);
+            navigation.navigateTo(MainView.class, SettingsView.class, TradingSettingsView.class);
+        });
+
+        runOnFxThread(() -> {
+            settings.getRoot().applyCss();
+            settings.getRoot().layout();
+            assertSame(TradingSettingsView.class, navigation.getCurrentPath().tip());
+            assertEquals(List.of("General", "Trading"), visits);
+            navigation.navigateTo(MainView.class, MarketView.class);
+            navigation.navigateTo(MainView.class, SettingsView.class);
+        });
+
+        runOnFxThread(() -> {
+            assertSame(TradingSettingsView.class, navigation.getCurrentPath().tip());
+            assertEquals(List.of("General", "Trading", "Trading"), visits);
+            navigation.navigateTo(MainView.class, MarketView.class);
+            navigation.navigateTo(MainView.class, SettingsView.class);
+            navigation.navigateTo(MainView.class, MarketView.class);
+        });
+
+        runOnFxThread(() -> {
+            assertSame(MarketView.class, navigation.getCurrentPath().tip());
+            assertEquals(List.of("General", "Trading", "Trading"), visits);
+        });
+    }
+
+    private static void recordVisits(Node root, String tab, List<String> visits) {
+        root.sceneProperty().addListener((observable, oldScene, scene) -> {
+            if (scene != null) {
+                visits.add(tab);
+            }
+        });
     }
 
     private static void assertTwoColumnLayout(GridPane root, GridPane leftGridPane, GridPane rightGridPane) {
