@@ -38,11 +38,13 @@ import java.util.stream.Stream;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class DisplayStringsTest {
     private static final Pattern ARGUMENT = Pattern.compile("\\{(\\d+)[},]");
@@ -104,6 +106,22 @@ class DisplayStringsTest {
                 .collect(Collectors.toList());
 
         assertEquals(List.of(), textsWithOtherArguments, fileName);
+    }
+
+    @ParameterizedTest
+    @CsvSource({
+            "offerbook.warning.newTradesPaused, settings.tab.general",
+            "popup.warning.newTradesPaused, settings.tab.general",
+            "notice.choices.info, settings.tab.general",
+            "notice.acceptedAutomatically, settings.tab.general",
+            "notice.rejectedAutomatically, settings.tab.general",
+            "notice.paused.XMR, settings.tab.trading"
+    })
+    void advisoryGuidanceNamesTheSettingsTab(String messageKey, String tabKey) throws Exception {
+        Properties english = load("displayStrings.properties");
+        String path = english.getProperty("mainView.menu.settings") + "/" + english.getProperty(tabKey);
+
+        assertTrue(english.getProperty(messageKey).contains(path), messageKey + " should point to " + path);
     }
 
     // The API passes on only the last line of a text which the node reports as an error. The reason of a stop has
