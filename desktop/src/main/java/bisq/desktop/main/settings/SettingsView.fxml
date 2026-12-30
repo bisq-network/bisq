@@ -22,11 +22,31 @@
 <?import javafx.scene.layout.AnchorPane?>
 <?import bisq.desktop.components.BisqScrollPane?>
 <BisqJfxTabPane fx:id="root" fx:controller="bisq.desktop.main.settings.SettingsView"
-            AnchorPane.bottomAnchor="0" AnchorPane.leftAnchor="0"
-            AnchorPane.rightAnchor="0" AnchorPane.topAnchor="0"
-            xmlns:fx="http://javafx.com/fxml">
+                AnchorPane.bottomAnchor="0" AnchorPane.leftAnchor="0"
+                AnchorPane.rightAnchor="0" AnchorPane.topAnchor="0"
+                xmlns:fx="http://javafx.com/fxml">
 
-    <Tab fx:id="preferencesTab" closable="false">
+    <Tab fx:id="generalTab" closable="false">
+        <BisqScrollPane fitToWidth="true" hbarPolicy="NEVER"
+                        AnchorPane.bottomAnchor="0.0" AnchorPane.leftAnchor="0.0"
+                        AnchorPane.rightAnchor="0.0" AnchorPane.topAnchor="0.0"/>
+    </Tab>
+    <Tab fx:id="currenciesTab" closable="false">
+        <BisqScrollPane fitToWidth="true" hbarPolicy="NEVER"
+                        AnchorPane.bottomAnchor="0.0" AnchorPane.leftAnchor="0.0"
+                        AnchorPane.rightAnchor="0.0" AnchorPane.topAnchor="0.0"/>
+    </Tab>
+    <Tab fx:id="tradingTab" closable="false">
+        <BisqScrollPane fitToWidth="true" hbarPolicy="NEVER"
+                        AnchorPane.bottomAnchor="0.0" AnchorPane.leftAnchor="0.0"
+                        AnchorPane.rightAnchor="0.0" AnchorPane.topAnchor="0.0"/>
+    </Tab>
+    <Tab fx:id="walletTab" closable="false">
+        <BisqScrollPane fitToWidth="true" hbarPolicy="NEVER"
+                        AnchorPane.bottomAnchor="0.0" AnchorPane.leftAnchor="0.0"
+                        AnchorPane.rightAnchor="0.0" AnchorPane.topAnchor="0.0"/>
+    </Tab>
+    <Tab fx:id="daoTab" closable="false">
         <BisqScrollPane fitToWidth="true" hbarPolicy="NEVER"
                         AnchorPane.bottomAnchor="0.0" AnchorPane.leftAnchor="0.0"
                         AnchorPane.rightAnchor="0.0" AnchorPane.topAnchor="0.0"/>

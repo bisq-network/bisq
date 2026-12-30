@@ -23,17 +23,23 @@ import bisq.desktop.common.view.CachingViewLoader;
 import bisq.desktop.common.view.FxmlView;
 import bisq.desktop.common.view.View;
 import bisq.desktop.common.view.ViewLoader;
+import bisq.desktop.common.view.ViewPath;
 import bisq.desktop.main.MainView;
 import bisq.desktop.main.presentation.SettingsPresentation;
 import bisq.desktop.main.settings.about.AboutView;
+import bisq.desktop.main.settings.currencies.CurrencySettingsView;
+import bisq.desktop.main.settings.dao.DaoSettingsView;
 import bisq.desktop.main.settings.network.NetworkSettingsView;
 import bisq.desktop.main.settings.preferences.PreferencesView;
+import bisq.desktop.main.settings.trading.TradingSettingsView;
+import bisq.desktop.main.settings.wallet.WalletSettingsView;
 
 import bisq.core.locale.Res;
 import bisq.core.user.Preferences;
 
 import javax.inject.Inject;
 
+import javafx.application.Platform;
 import javafx.fxml.FXML;
 
 import javafx.scene.control.ScrollPane;
@@ -45,10 +51,11 @@ import javafx.beans.value.ChangeListener;
 @FxmlView
 public class SettingsView extends ActivatableView<TabPane, Void> {
     @FXML
-    Tab preferencesTab, networkTab, aboutTab;
+    Tab generalTab, currenciesTab, tradingTab, walletTab, daoTab, networkTab, aboutTab;
     private final ViewLoader viewLoader;
     private final Navigation navigation;
-    private Preferences preferences;
+    private final Preferences preferences;
+    private Tab selectedTab;
     private Navigation.Listener navigationListener;
     private ChangeListener<Tab> tabChangeListener;
 
@@ -61,27 +68,44 @@ public class SettingsView extends ActivatableView<TabPane, Void> {
 
     @Override
     public void initialize() {
-        preferencesTab.setText(Res.get("settings.tab.preferences").toUpperCase());
+        generalTab.setText(Res.get("settings.tab.general").toUpperCase());
+        currenciesTab.setText(Res.get("settings.tab.currencies").toUpperCase());
+        tradingTab.setText(Res.get("settings.tab.trading").toUpperCase());
+        walletTab.setText(Res.get("settings.tab.wallet").toUpperCase());
+        daoTab.setText(Res.get("settings.tab.dao").toUpperCase());
         networkTab.setText(Res.get("settings.tab.network").toUpperCase());
         aboutTab.setText(Res.get("settings.tab.about").toUpperCase());
 
         navigationListener = (viewPath, data) -> {
-            if (viewPath.size() == 3 && viewPath.indexOf(SettingsView.class) == 1)
+            if (viewPath.size() == 3 && viewPath.indexOf(SettingsView.class) == 1) {
                 loadView(viewPath.tip());
+            }
         };
 
         tabChangeListener = (ov, oldValue, newValue) -> {
-            navigationToTabContent(newValue);
+            if (newValue != null && newValue != selectedTab) {
+                navigationToTabContent(newValue);
+            }
         };
     }
 
     private void navigationToTabContent(Tab newValue) {
-        if (newValue == preferencesTab)
+        if (newValue == generalTab)
             navigation.navigateTo(MainView.class, SettingsView.class, PreferencesView.class);
+        else if (newValue == currenciesTab)
+            navigation.navigateTo(MainView.class, SettingsView.class, CurrencySettingsView.class);
+        else if (newValue == tradingTab)
+            navigation.navigateTo(MainView.class, SettingsView.class, TradingSettingsView.class);
+        else if (newValue == walletTab)
+            navigation.navigateTo(MainView.class, SettingsView.class, WalletSettingsView.class);
+        else if (newValue == daoTab)
+            navigation.navigateTo(MainView.class, SettingsView.class, DaoSettingsView.class);
         else if (newValue == networkTab)
             navigation.navigateTo(MainView.class, SettingsView.class, NetworkSettingsView.class);
         else if (newValue == aboutTab)
             navigation.navigateTo(MainView.class, SettingsView.class, AboutView.class);
+        else
+            navigation.navigateTo(MainView.class, SettingsView.class, PreferencesView.class);
     }
 
     @Override
@@ -92,31 +116,63 @@ public class SettingsView extends ActivatableView<TabPane, Void> {
         root.getSelectionModel().selectedItemProperty().addListener(tabChangeListener);
         navigation.addListener(navigationListener);
 
-        Tab selectedItem = root.getSelectionModel().getSelectedItem();
-        navigationToTabContent(selectedItem);
+        ViewPath currentPath = navigation.getCurrentPath();
+        if (currentPath != null && currentPath.size() == 3 && currentPath.get(1) == SettingsView.class) {
+            loadView(currentPath.tip());
+        } else {
+            // Navigation announces Settings before the destination of a direct link.
+            // Restore the last tab only if no destination arrived in this event.
+            Platform.runLater(() -> {
+                if (root.getScene() != null && selectedTab == null) {
+                    navigationToTabContent(root.getSelectionModel().getSelectedItem());
+                }
+            });
+        }
     }
 
     @Override
     protected void deactivate() {
         root.getSelectionModel().selectedItemProperty().removeListener(tabChangeListener);
         navigation.removeListener(navigationListener);
+        resetSelectedTab();
     }
 
     private void loadView(Class<? extends View> viewClass) {
-        final Tab tab;
         View view = viewLoader.load(viewClass);
+        final Tab tab = tabForView(view);
 
-        if (view instanceof PreferencesView) tab = preferencesTab;
-        else if (view instanceof NetworkSettingsView) tab = networkTab;
-        else if (view instanceof AboutView) tab = aboutTab;
-        else throw new IllegalArgumentException("Navigation to " + viewClass + " is not supported");
+        if (selectedTab != null && selectedTab != tab) {
+            resetSelectedTab();
+        }
+        selectedTab = tab;
 
-        if (tab.getContent() != null && tab.getContent() instanceof ScrollPane) {
+        if (tab.getContent() instanceof ScrollPane) {
             ((ScrollPane) tab.getContent()).setContent(view.getRoot());
         } else {
             tab.setContent(view.getRoot());
         }
         root.getSelectionModel().select(tab);
     }
-}
 
+    private Tab tabForView(View view) {
+        if (view instanceof PreferencesView) return generalTab;
+        if (view instanceof CurrencySettingsView) return currenciesTab;
+        if (view instanceof TradingSettingsView) return tradingTab;
+        if (view instanceof WalletSettingsView) return walletTab;
+        if (view instanceof DaoSettingsView) return daoTab;
+        if (view instanceof NetworkSettingsView) return networkTab;
+        if (view instanceof AboutView) return aboutTab;
+        throw new IllegalArgumentException("Navigation to " + view.getClass() + " is not supported");
+    }
+
+    private void resetSelectedTab() {
+        if (selectedTab != null && selectedTab.getContent() != null) {
+            if (selectedTab.getContent() instanceof ScrollPane) {
+                ((ScrollPane) selectedTab.getContent()).setContent(null);
+            } else {
+                selectedTab.setContent(null);
+            }
+        }
+        selectedTab = null;
+    }
+}

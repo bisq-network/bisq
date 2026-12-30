@@ -20,8 +20,8 @@ range, and the hint shown when the range hides every offer of one of these views
 2. The reference price is the average BSQ/BTC price of the BSQ trades of the last 90 days, which the node
    computes from its trade statistics. It is the average which the DAO dashboard shows as the 90 days
    average BSQ/BTC trade price, with the outlier threshold of the preferences.
-3. The factor is a preference of the user, which the user enters in the DAO options of the preferences. It
-   is a number above 1 and at most 1000. The default is 2. The factor 1000 turns the range off: no offer is
+3. The user sets the factor under "BSQ pricing & offers" in the DAO tab of Settings. The factor
+   must be above 1 and at most 1000. The default is 2. The factor 1000 turns the range off: no offer is
    hidden. A stored factor outside this range is replaced by the default; this includes the 0 which a data
    directory of a version without the preference yields.
 4. The range never hides:
@@ -38,10 +38,10 @@ range, and the hint shown when the range hides every offer of one of these views
 
    A changed factor applies when the view is opened again.
 6. When the BSQ tab is selected and the offer book shows no offer, but at least one offer passes all other
-   filters of the offer book and only the range hides it, the user gets a hint: the range may need to be
-   adjusted, with a button that opens the preferences. The hint says that any peer can move the average with
-   invented statistics and that the factor 1000 shows all BSQ offers. There is no hint when the offer book has
-   no offer for the selection at all, or when other filters hide every offer.
+   filters of the offer book and only the range hides it, a hint tells the user where to adjust the
+   range in Settings/DAO. Its button opens that tab. The hint says that any peer can move the average
+   with invented statistics and that the factor 1000 shows all BSQ offers. There is no hint when the
+   offer book has no offer for the selection at all, or when other filters hide every offer.
    - The hint depends on the settled state: it appears only if the condition still holds about one second
      after it began. The offer book passes through intermediate states, for example when an edited offer is
      replaced, when offers arrive one by one, or while the screen opens.
