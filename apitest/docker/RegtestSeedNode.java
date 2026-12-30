@@ -21,8 +21,8 @@ import bisq.core.dao.governance.blindvote.BlindVoteListService;
 import bisq.core.dao.state.DaoStateService;
 import bisq.core.dao.state.model.blockchain.TxType;
 import bisq.core.dao.state.model.governance.DaoPhase;
-import bisq.core.notice.NoticeService;
-import bisq.core.notice.SignedNotice;
+import bisq.core.securityadvisory.SecurityAdvisoryService;
+import bisq.core.securityadvisory.SignedSecurityAdvisory;
 
 import bisq.common.UserThread;
 
@@ -82,11 +82,11 @@ public class RegtestSeedNode extends SeedNodeMain {
     }
 
     // Returns the reason why the notice was not published, or an empty text
-    private String publish(byte[] serializedSignedNotice) {
+    private String publish(byte[] serializedSignedSecurityAdvisory) {
         try {
-            SignedNotice signedNotice = SignedNotice.fromProto(protobuf.SignedNotice.parseFrom(serializedSignedNotice));
-            NoticeService noticeService = injector.getInstance(NoticeService.class);
-            noticeService.publish(signedNotice, noticeService.getNoticeId(signedNotice.getNotice().getType()));
+            SignedSecurityAdvisory signedSecurityAdvisory = SignedSecurityAdvisory.fromProto(protobuf.SignedSecurityAdvisory.parseFrom(serializedSignedSecurityAdvisory));
+            SecurityAdvisoryService securityAdvisoryService = injector.getInstance(SecurityAdvisoryService.class);
+            securityAdvisoryService.publish(signedSecurityAdvisory, securityAdvisoryService.getSecurityAdvisoryId(signedSecurityAdvisory.getSecurityAdvisory().getType()));
             return "";
         } catch (Exception e) {
             return e.toString();

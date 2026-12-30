@@ -47,9 +47,9 @@ class TradeDetailsWindowTest {
         String start = DisplayUtils.formatDateTime(new Date(START));
         String end = DisplayUtils.formatDateTime(new Date(END));
 
-        assertEquals("Open notice from " + start + " to " + end + "; Ban since " + end,
+        assertEquals("Pending Security Advisory from " + start + " to " + end + "; Trading exclusion since " + end,
                 TradeDetailsWindow.formatHoldPeriods(List.of(
-                        new TradeHoldPeriod(TradeHold.NOTICE_WAITS.name(), START, END),
+                        new TradeHoldPeriod(TradeHold.SECURITY_ADVISORY_WAITS.name(), START, END),
                         new TradeHoldPeriod(TradeHold.BANNED.name(), END, 0))));
     }
 

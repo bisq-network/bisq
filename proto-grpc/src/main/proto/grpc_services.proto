@@ -246,18 +246,18 @@ service GetVersion {
 }
 
 /*
-* The Notices service lets the operator of a node without a user interface answer the notices of the
+* The SecurityAdvisories service lets the operator of a node without a user interface answer the security advisories of the
 * maintainers and decide about the ban list of the release.
 */
-service Notices {
-    // Get the notices which wait for an answer, the ban list choice and what the node does with a notice.
-    rpc GetNotices (GetNoticesRequest) returns (GetNoticesReply) {
+service SecurityAdvisories {
+    // Get the security advisories which wait for an answer, the ban list choice and what the node does with a security advisory.
+    rpc GetSecurityAdvisories (GetSecurityAdvisoriesRequest) returns (GetSecurityAdvisoriesReply) {
     }
-    // Accept or reject the entries of a notice which wait for an answer.
-    rpc AnswerNotice (AnswerNoticeRequest) returns (AnswerNoticeReply) {
+    // Accept or reject the entries of a security advisory which wait for an answer.
+    rpc AnswerSecurityAdvisory (AnswerSecurityAdvisoryRequest) returns (AnswerSecurityAdvisoryReply) {
     }
-    // Withdraw all answers. The option onNotice then decides about the entries of the current notices.
-    rpc WithdrawNoticeAnswers (WithdrawNoticeAnswersRequest) returns (WithdrawNoticeAnswersReply) {
+    // Withdraw all answers. The option onNotice then decides about the entries of the current security advisories.
+    rpc WithdrawSecurityAdvisoryAnswers (WithdrawSecurityAdvisoryAnswersRequest) returns (WithdrawSecurityAdvisoryAnswersReply) {
     }
     // Accept or reject the ban list of the release.
     rpc SetBanListChoice (SetBanListChoiceRequest) returns (SetBanListChoiceReply) {

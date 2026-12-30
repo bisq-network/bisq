@@ -192,7 +192,7 @@ class GrpcServerTest {
                 new GrpcDaoService(coreApi, exceptionHandler),
                 new GrpcDisputeAgentsService(coreApi, exceptionHandler),
                 new GrpcHelpService(coreApi, exceptionHandler),
-                new GrpcNoticesService(coreApi, exceptionHandler),
+                new GrpcSecurityAdvisoriesService(coreApi, exceptionHandler),
                 new GrpcOffersService(coreApi, exceptionHandler),
                 new GrpcPaymentAccountsService(coreApi, exceptionHandler),
                 new GrpcPriceService(coreApi, exceptionHandler),

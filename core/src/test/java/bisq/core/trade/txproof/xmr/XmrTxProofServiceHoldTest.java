@@ -131,7 +131,7 @@ class XmrTxProofServiceHoldTest {
 
     @Test
     void aProofDuringAHoldConfirmsTheTradeAfterTheHold() {
-        when(trade.getHold()).thenReturn(Optional.of(TradeHold.NOTICE_WAITS));
+        when(trade.getHold()).thenReturn(Optional.of(TradeHold.SECURITY_ADVISORY_WAITS));
         resultHandlers.get(0).accept(AssetTxProofResult.COMPLETED);
         policyListener.run();
 
@@ -152,7 +152,7 @@ class XmrTxProofServiceHoldTest {
     // The user has accepted the stop of the auto-confirmation, which ends the pause
     @Test
     void aProofDuringAHoldDoesNotConfirmTheTradeIfTheAutoConfirmationWasStopped() {
-        when(trade.getHold()).thenReturn(Optional.of(TradeHold.NOTICE_WAITS));
+        when(trade.getHold()).thenReturn(Optional.of(TradeHold.SECURITY_ADVISORY_WAITS));
         resultHandlers.get(0).accept(AssetTxProofResult.COMPLETED);
 
         when(trade.getHold()).thenReturn(Optional.empty());
@@ -180,7 +180,7 @@ class XmrTxProofServiceHoldTest {
     // The seller has confirmed the payment, or a dispute has changed the state
     @Test
     void aTradeWhichHasMovedOnIsNotConfirmedAfterAHold() {
-        when(trade.getHold()).thenReturn(Optional.of(TradeHold.NOTICE_WAITS));
+        when(trade.getHold()).thenReturn(Optional.of(TradeHold.SECURITY_ADVISORY_WAITS));
         resultHandlers.get(0).accept(AssetTxProofResult.COMPLETED);
 
         when(trade.getHold()).thenReturn(Optional.empty());
@@ -193,7 +193,7 @@ class XmrTxProofServiceHoldTest {
     // Moving the trade to failed or closed trades removes it from pending trades without changing its state
     @Test
     void aTradeRemovedFromOpenTradesDuringAHoldIsNotConfirmedAfterTheHold() {
-        when(trade.getHold()).thenReturn(Optional.of(TradeHold.NOTICE_WAITS));
+        when(trade.getHold()).thenReturn(Optional.of(TradeHold.SECURITY_ADVISORY_WAITS));
         resultHandlers.get(0).accept(AssetTxProofResult.COMPLETED);
 
         openTrades.remove(trade);
@@ -217,7 +217,7 @@ class XmrTxProofServiceHoldTest {
 
     @Test
     void aTradeRestoredToOpenTradesAfterTheHoldStartsProofAgain() {
-        when(trade.getHold()).thenReturn(Optional.of(TradeHold.NOTICE_WAITS));
+        when(trade.getHold()).thenReturn(Optional.of(TradeHold.SECURITY_ADVISORY_WAITS));
         resultHandlers.get(0).accept(AssetTxProofResult.COMPLETED);
 
         openTrades.remove(trade);

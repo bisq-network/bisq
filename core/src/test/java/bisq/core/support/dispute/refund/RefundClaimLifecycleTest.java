@@ -417,7 +417,7 @@ class RefundClaimLifecycleTest {
     }
 
     @Test
-    void repeatedProofUpdateDoesNotDuplicateTheLocalNotice() throws Exception {
+    void repeatedProofUpdateDoesNotDuplicateTheLocalSecurityAdvisory() throws Exception {
         Dispute stored = data.unsigned(true, OPENING_DATE);
         disputes.getDisputeList().add(stored);
         Dispute incoming = data.signed(true, OPENING_DATE + 1);

@@ -52,7 +52,7 @@ class TradeHoldErrorTest {
     void theErrorGoesWithTheHold() {
         when(filterPolicyService.isNewTradePaused(any())).thenReturn(true);
         TradeHold.showAsError(trade);
-        assertEquals(TradeHold.NOTICE_WAITS.getDescription(trade), trade.getErrorMessage());
+        assertEquals(TradeHold.SECURITY_ADVISORY_WAITS.getDescription(trade), trade.getErrorMessage());
 
         // Another reason holds the trade now
         setUpdateRequired(true);

@@ -19,7 +19,7 @@ package bisq.core.api;
 
 import bisq.core.api.model.AddressBalanceInfo;
 import bisq.core.api.model.BalancesInfo;
-import bisq.core.api.model.NoticeStatus;
+import bisq.core.api.model.SecurityAdvisoryStatus;
 import bisq.core.api.model.TxFeeRateInfo;
 import bisq.core.dao.governance.bond.role.BondedRole;
 import bisq.core.dao.governance.myvote.MyVote;
@@ -83,7 +83,7 @@ public class CoreApi {
     private final CoreDaoService coreDaoService;
     private final CoreDisputeAgentsService coreDisputeAgentsService;
     private final CoreHelpService coreHelpService;
-    private final CoreNoticesService coreNoticesService;
+    private final CoreSecurityAdvisoriesService coreSecurityAdvisoriesService;
     private final CoreOffersService coreOffersService;
     private final CorePaymentAccountsService paymentAccountsService;
     private final CorePriceService corePriceService;
@@ -96,7 +96,7 @@ public class CoreApi {
                    CoreDaoService coreDaoService,
                    CoreDisputeAgentsService coreDisputeAgentsService,
                    CoreHelpService coreHelpService,
-                   CoreNoticesService coreNoticesService,
+                   CoreSecurityAdvisoriesService coreSecurityAdvisoriesService,
                    CoreOffersService coreOffersService,
                    CorePaymentAccountsService paymentAccountsService,
                    CorePriceService corePriceService,
@@ -107,7 +107,7 @@ public class CoreApi {
         this.coreDaoService = coreDaoService;
         this.coreDisputeAgentsService = coreDisputeAgentsService;
         this.coreHelpService = coreHelpService;
-        this.coreNoticesService = coreNoticesService;
+        this.coreSecurityAdvisoriesService = coreSecurityAdvisoriesService;
         this.coreOffersService = coreOffersService;
         this.paymentAccountsService = paymentAccountsService;
         this.coreTradesService = coreTradesService;
@@ -139,23 +139,23 @@ public class CoreApi {
     }
 
     ///////////////////////////////////////////////////////////////////////////////////////////
-    // Notices
+    // Security Advisories
     ///////////////////////////////////////////////////////////////////////////////////////////
 
-    public NoticeStatus getNoticeStatus() {
-        return coreNoticesService.getNoticeStatus();
+    public SecurityAdvisoryStatus getSecurityAdvisoryStatus() {
+        return coreSecurityAdvisoriesService.getSecurityAdvisoryStatus();
     }
 
-    public void answerNotice(String type, String id, boolean accept) {
-        coreNoticesService.answerNotice(type, id, accept);
+    public void answerSecurityAdvisory(String type, String id, boolean accept) {
+        coreSecurityAdvisoriesService.answerSecurityAdvisory(type, id, accept);
     }
 
-    public void withdrawNoticeAnswers() {
-        coreNoticesService.withdrawNoticeAnswers();
+    public void withdrawSecurityAdvisoryAnswers() {
+        coreSecurityAdvisoriesService.withdrawSecurityAdvisoryAnswers();
     }
 
     public void setBanListChoice(boolean accept) {
-        coreNoticesService.setBanListChoice(accept);
+        coreSecurityAdvisoriesService.setBanListChoice(accept);
     }
 
 

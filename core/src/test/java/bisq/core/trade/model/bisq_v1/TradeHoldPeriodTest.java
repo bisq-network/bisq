@@ -79,7 +79,7 @@ class TradeHoldPeriodTest {
         assertTrue(trade.recordHold(1800));
         assertFalse(trade.recordHold(3000));
 
-        assertEquals(List.of(new TradeHoldPeriod(TradeHold.NOTICE_WAITS.name(), 1000, 2000),
+        assertEquals(List.of(new TradeHoldPeriod(TradeHold.SECURITY_ADVISORY_WAITS.name(), 1000, 2000),
                 new TradeHoldPeriod(TradeHold.UPDATE_REQUIRED.name(), 2000, 2000)), trade.getHoldPeriods());
     }
 
@@ -109,7 +109,7 @@ class TradeHoldPeriodTest {
         restored.getProcessModel().applyTransient(trade.getProcessModel().getProvider(), mock(TradeManager.class),
                 restored.getOffer());
         assertTrue(restored.recordHold(5000));
-        assertEquals(List.of(new TradeHoldPeriod(TradeHold.NOTICE_WAITS.name(), 1000, 5000)),
+        assertEquals(List.of(new TradeHoldPeriod(TradeHold.SECURITY_ADVISORY_WAITS.name(), 1000, 5000)),
                 restored.getHoldPeriods());
     }
 

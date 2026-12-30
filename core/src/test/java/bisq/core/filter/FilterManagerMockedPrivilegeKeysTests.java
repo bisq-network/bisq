@@ -17,7 +17,7 @@
 
 package bisq.core.filter;
 
-import bisq.core.notice.NoticePolicy;
+import bisq.core.securityadvisory.SecurityAdvisoryPolicy;
 import bisq.core.provider.PriceFeedNodeAddressProvider;
 import bisq.core.provider.price.PriceFeedService;
 import bisq.core.user.User;
@@ -106,7 +106,7 @@ public class FilterManagerMockedPrivilegeKeysTests {
                     mock(User.class),
                     DenyList.empty(),
                     config,
-                    new NodeBanService(config, mock(PriceFeedNodeAddressProvider.class), NoticePolicy.NONE),
+                    new NodeBanService(config, mock(PriceFeedNodeAddressProvider.class), SecurityAdvisoryPolicy.NONE),
                     mock(BanFilter.class),
                     mock(PriceFeedService.class),
                     false,

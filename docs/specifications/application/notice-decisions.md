@@ -79,13 +79,16 @@ which entries of the notices their node follows.
     postponed the newest one. If a newer notice arrives or replaces the notice while its window is
     open, the window closes without an answer, and the newest notice is shown. A postponed notice
     comes back after a restart, when the notice has a new entry, when one of its entries waits again
-    after it was answered or withdrawn, or when the user opens the choices in the preferences.
+    after it was answered or withdrawn, or when the user opens the choices in Settings/General.
 
     An entry with an automatic answer waits for none. The desktop application informs about it once,
     after the questions, in a window which says that the application follows the notice or does not
     follow it because of the arrival choice, and which asks nothing. If the signers withdraw an
     entry and later add it again, the application informs the user again, even if the first window
     was still open when the entry returned.
+
+    The desktop window shows the last eight characters of the signing key fingerprint in two
+    groups of four. Its copy button copies the full fingerprint for comparison.
 
     The window of a node notice, also the one which only informs about an accepted notice, says that
     a restart is needed for a seed node or Bitcoin node which it names. So does the log of rule 17.
@@ -94,7 +97,7 @@ which entries of the notices their node follows.
 15. A rejection, and the arrival choice to reject automatically, show that the support of the
     maintainers may be reduced. The application promises no refund. The arrival choice to accept
     automatically says that a ban can halt an open trade until an arbitrator has decided.
-16. The user can change the choices of rules 6 and 8 at any time in the preferences. There they can
+16. The user can change the choices of rules 6 and 8 at any time in Settings/General. There they can
     also withdraw their answers. The arrival choice then decides about every entry of the current
     notices as if it had just arrived. Node bans which the config file contained at the start can
     stay longer, see rule 9 of [notice-effects.md](notice-effects.md).
@@ -122,7 +125,7 @@ which entries of the notices their node follows.
     | --- | --- |
     | Trading below a version, trader, payment account, API, DAO, DAO below a version, mediator, refund agent | all |
     | BSQ swaps | BSQ swaps |
-    | Auto-confirmation | trades with XMR, for the buyer and the seller, while the user has turned the auto-confirmation of XMR on in the settings |
+    | Auto-confirmation | trades with XMR, for the buyer and the seller, while XMR auto-confirmation is enabled in Settings/Trading |
     | Seed node, Bitcoin node, price relay node | none |
 
     The pause of an entry about the auto-confirmation begins and ends also when the user turns the

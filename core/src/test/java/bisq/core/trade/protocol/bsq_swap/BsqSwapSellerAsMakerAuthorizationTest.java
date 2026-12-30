@@ -235,7 +235,7 @@ class BsqSwapSellerAsMakerAuthorizationTest {
     // Without the signature, the taker cannot publish a swap tx, so we do not watch for one
     // The signature is still private while the offer is written to disk
     @Test
-    void doesNotSendTheSignedTxIfANoticeArrivesDuringTheOfferWrite() {
+    void doesNotSendTheSignedTxIfASecurityAdvisoryArrivesDuringTheOfferWrite() {
         receiveRequest();
         when(env.provider.getFilterPolicyService().isNewTradePaused(TradeKind.BSQ_SWAP)).thenReturn(true);
 

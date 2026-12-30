@@ -552,7 +552,7 @@ message TradeInfo {
     // tx key used for XMR auto conf.
     string auto_conf_tx_key = 33;
     // Why the node takes no own step of the open trade at the moment, or empty. A buyer must not send the payment then.
-    // Mediated payout acceptance and finalization still proceed when the hold is due to a pending notice or a market ban.
+    // Mediated payout acceptance and finalization still proceed when the hold is due to a pending security advisory or a market ban.
     string hold = 34;
 }
 
@@ -834,46 +834,46 @@ message GetVersionReply {
 }
 
 
-message GetNoticesRequest {
+message GetSecurityAdvisoriesRequest {
 }
 
-message GetNoticesReply {
-    repeated PendingNotice pending_notices = 1; // The notices with entries which wait for an answer, the newest first.
+message GetSecurityAdvisoriesReply {
+    repeated PendingSecurityAdvisory pending_security_advisories = 1; // The security advisories with entries which wait for an answer, the newest first.
     optional bool ban_list_accepted = 2;        // Absent until chosen. Until then the ban list applies.
     string arrival_choice = 3;                  // PAUSE, ACCEPT or REJECT, as the option onNotice sets it.
     // The trades which pause until the pending entries are answered: BSQ_SWAP, XMR and OTHER.
     repeated string paused_trades = 4;
 }
 
-// The entries of a notice which wait for an answer.
-message PendingNotice {
+// The entries of a security advisory which wait for an answer.
+message PendingSecurityAdvisory {
     string type = 1;                            // SOFTWARE, TRADE or NODE.
-    string id = 2;                              // Identifies the notice and its waiting entries in the answer.
-    int64 date = 3;                             // The date of the notice, in milliseconds since the epoch.
-    repeated PendingNoticeEntry entries = 4;
+    string id = 2;                              // Identifies the security advisory and its waiting entries in the answer.
+    int64 date = 3;                             // The date of the security advisory, in milliseconds since the epoch.
+    repeated PendingSecurityAdvisoryEntry entries = 4;
     string signer_key = 5;                      // The fingerprint of the PGP key.
 }
 
-message PendingNoticeEntry {
+message PendingSecurityAdvisoryEntry {
     string kind = 1;                            // For example TRADE_BELOW_VERSION, DAO, TRADER or SEED_NODE.
     string value = 2;                           // A version or a node address. Empty for traders and accounts.
     // The stop was accepted for another version and stays in force until the answer. A rejection ends it.
     bool stop_goes_on = 3;
 }
 
-message AnswerNoticeRequest {
+message AnswerSecurityAdvisoryRequest {
     string type = 1;                            // SOFTWARE, TRADE or NODE.
-    string id = 2;                              // The ID of the notice as GetNotices returned it.
-    optional bool accept = 3;                   // Required. Accepts or rejects all entries of the notice which wait.
+    string id = 2;                              // The ID of the security advisory as GetSecurityAdvisories returned it.
+    optional bool accept = 3;                   // Required. Accepts or rejects all entries of the security advisory which wait.
 }
 
-message AnswerNoticeReply {
+message AnswerSecurityAdvisoryReply {
 }
 
-message WithdrawNoticeAnswersRequest {
+message WithdrawSecurityAdvisoryAnswersRequest {
 }
 
-message WithdrawNoticeAnswersReply {
+message WithdrawSecurityAdvisoryAnswersReply {
 }
 
 message SetBanListChoiceRequest {

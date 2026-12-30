@@ -17,9 +17,9 @@
 
 package bisq.core.filter;
 
-import bisq.core.notice.NoticeDecisionService;
-import bisq.core.notice.NoticeEntry;
-import bisq.core.notice.NoticePolicy;
+import bisq.core.securityadvisory.SecurityAdvisoryDecisionService;
+import bisq.core.securityadvisory.SecurityAdvisoryEntry;
+import bisq.core.securityadvisory.SecurityAdvisoryPolicy;
 import bisq.core.offer.Offer;
 import bisq.core.offer.TradeKind;
 import bisq.core.payment.payload.PaymentAccountPayload;
@@ -51,27 +51,27 @@ import javax.annotation.Nullable;
 public class FilterPolicyService {
     private final DenyList denyList;
     private final FilterManager filterManager;
-    private final NoticePolicy noticePolicy;
+    private final SecurityAdvisoryPolicy securityAdvisoryPolicy;
     private final List<Runnable> listeners = new CopyOnWriteArrayList<>();
     private boolean listening;
 
     @Inject
     public FilterPolicyService(DenyList denyList,
                                FilterManager filterManager,
-                               NoticeDecisionService noticeDecisionService) {
-        this(denyList, filterManager, (NoticePolicy) noticeDecisionService);
+                               SecurityAdvisoryDecisionService securityAdvisoryDecisionService) {
+        this(denyList, filterManager, (SecurityAdvisoryPolicy) securityAdvisoryDecisionService);
     }
 
     @VisibleForTesting
     public FilterPolicyService(DenyList denyList, FilterManager filterManager) {
-        this(denyList, filterManager, NoticePolicy.NONE);
+        this(denyList, filterManager, SecurityAdvisoryPolicy.NONE);
     }
 
     @VisibleForTesting
-    public FilterPolicyService(DenyList denyList, FilterManager filterManager, NoticePolicy noticePolicy) {
+    public FilterPolicyService(DenyList denyList, FilterManager filterManager, SecurityAdvisoryPolicy securityAdvisoryPolicy) {
         this.denyList = denyList;
         this.filterManager = filterManager;
-        this.noticePolicy = noticePolicy;
+        this.securityAdvisoryPolicy = securityAdvisoryPolicy;
     }
 
     // Called when the filter, a notice or a decision about notices has changed
@@ -79,7 +79,7 @@ public class FilterPolicyService {
         if (!listening) {
             listening = true;
             filterManager.filterProperty().addListener((observable, oldValue, newValue) -> notifyListeners());
-            noticePolicy.addListener(this::notifyListeners);
+            securityAdvisoryPolicy.addListener(this::notifyListeners);
         }
         listeners.add(listener);
     }
@@ -90,7 +90,7 @@ public class FilterPolicyService {
 
     // The ban list of the release applies to traders, offers and payment accounts only if the user agrees
     public boolean isOfferIdBanned(String offerId) {
-        return (noticePolicy.isBanListApplied() && denyList.getBannedOfferIds().contains(offerId)) ||
+        return (securityAdvisoryPolicy.isBanListApplied() && denyList.getBannedOfferIds().contains(offerId)) ||
                 filterManager.isOfferIdBanned(offerId);
     }
 
@@ -106,9 +106,9 @@ public class FilterPolicyService {
 
     public boolean isNodeAddressBanned(NodeAddress nodeAddress) {
         return nodeAddress != null &&
-                ((noticePolicy.isBanListApplied() &&
+                ((securityAdvisoryPolicy.isBanListApplied() &&
                         denyList.getNodeAddressesBannedFromTrading().contains(nodeAddress.getFullAddress())) ||
-                        noticePolicy.getAppliedValues(NoticeEntry.Kind.TRADER).contains(nodeAddress.getFullAddress()) ||
+                        securityAdvisoryPolicy.getAppliedValues(SecurityAdvisoryEntry.Kind.TRADER).contains(nodeAddress.getFullAddress()) ||
                         filterManager.isNodeAddressBanned(nodeAddress));
     }
 
@@ -129,8 +129,8 @@ public class FilterPolicyService {
 
     public boolean arePeersPaymentAccountDataBanned(@Nullable PaymentAccountPayload paymentAccountPayload) {
         return paymentAccountPayload != null &&
-                ((noticePolicy.isBanListApplied() && matchesAny(paymentAccountPayload, denyList.getBannedPaymentAccounts())) ||
-                        matchesAny(paymentAccountPayload, noticePolicy.getBannedPaymentAccounts()) ||
+                ((securityAdvisoryPolicy.isBanListApplied() && matchesAny(paymentAccountPayload, denyList.getBannedPaymentAccounts())) ||
+                        matchesAny(paymentAccountPayload, securityAdvisoryPolicy.getBannedPaymentAccounts()) ||
                         filterManager.arePeersPaymentAccountDataBanned(paymentAccountPayload));
     }
 
@@ -141,34 +141,34 @@ public class FilterPolicyService {
     }
 
     public boolean isBsqSwapDisabled() {
-        return filterManager.isBsqSwapDisabled() || noticePolicy.isApplied(NoticeEntry.Kind.BSQ_SWAP);
+        return filterManager.isBsqSwapDisabled() || securityAdvisoryPolicy.isApplied(SecurityAdvisoryEntry.Kind.BSQ_SWAP);
     }
 
     public boolean isApiDisabled() {
         Filter filter = filterManager.getFilter();
-        return (filter != null && filter.isDisableApi()) || noticePolicy.isApplied(NoticeEntry.Kind.API);
+        return (filter != null && filter.isDisableApi()) || securityAdvisoryPolicy.isApplied(SecurityAdvisoryEntry.Kind.API);
     }
 
     public boolean isAutoConfDisabled() {
         Filter filter = filterManager.getFilter();
-        return (filter != null && filter.isDisableAutoConf()) || noticePolicy.isApplied(NoticeEntry.Kind.AUTO_CONF);
+        return (filter != null && filter.isDisableAutoConf()) || securityAdvisoryPolicy.isApplied(SecurityAdvisoryEntry.Kind.AUTO_CONF);
     }
 
     public boolean isDaoDisabled() {
         Filter filter = filterManager.getFilter();
         return (filter != null && (filter.isDisableDao() || filterManager.requireUpdateToNewVersionForDAO())) ||
-                noticePolicy.isApplied(NoticeEntry.Kind.DAO) ||
-                noticePolicy.isApplied(NoticeEntry.Kind.DAO_BELOW_VERSION);
+                securityAdvisoryPolicy.isApplied(SecurityAdvisoryEntry.Kind.DAO) ||
+                securityAdvisoryPolicy.isApplied(SecurityAdvisoryEntry.Kind.DAO_BELOW_VERSION);
     }
 
     public boolean requireUpdateToNewVersionForTrading() {
         return filterManager.requireUpdateToNewVersionForTrading() ||
-                noticePolicy.isApplied(NoticeEntry.Kind.TRADE_BELOW_VERSION);
+                securityAdvisoryPolicy.isApplied(SecurityAdvisoryEntry.Kind.TRADE_BELOW_VERSION);
     }
 
     // While a notice which concerns the trade waits for an answer
     public boolean isNewTradePaused(TradeKind tradeKind) {
-        return noticePolicy.getPausedTrades().contains(tradeKind);
+        return securityAdvisoryPolicy.getPausedTrades().contains(tradeKind);
     }
 
     public boolean isPriceInBounds(Offer offer) {
@@ -179,14 +179,14 @@ public class FilterPolicyService {
         Filter filter = filterManager.getFilter();
         return merge(denyList.getBannedMediators(),
                 filter != null ? filter.getMediators() : List.of(),
-                noticePolicy.getAppliedValues(NoticeEntry.Kind.MEDIATOR));
+                securityAdvisoryPolicy.getAppliedValues(SecurityAdvisoryEntry.Kind.MEDIATOR));
     }
 
     public List<String> getBannedRefundAgents() {
         Filter filter = filterManager.getFilter();
         return merge(denyList.getBannedRefundAgents(),
                 filter != null ? filter.getRefundAgents() : List.of(),
-                noticePolicy.getAppliedValues(NoticeEntry.Kind.REFUND_AGENT));
+                securityAdvisoryPolicy.getAppliedValues(SecurityAdvisoryEntry.Kind.REFUND_AGENT));
     }
 
     @SafeVarargs

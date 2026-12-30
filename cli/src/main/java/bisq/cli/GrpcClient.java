@@ -24,7 +24,7 @@ import bisq.proto.grpc.BsqBalanceInfo;
 import bisq.proto.grpc.BtcBalanceInfo;
 import bisq.proto.grpc.GetAverageBsqTradePriceRequest;
 import bisq.proto.grpc.GetMethodHelpRequest;
-import bisq.proto.grpc.GetNoticesReply;
+import bisq.proto.grpc.GetSecurityAdvisoriesReply;
 import bisq.proto.grpc.GetTradesRequest;
 import bisq.proto.grpc.GetVersionRequest;
 import bisq.proto.grpc.OfferInfo;
@@ -46,7 +46,7 @@ import static bisq.proto.grpc.GetOfferCategoryReply.OfferCategory;
 
 
 
-import bisq.cli.request.NoticesServiceRequest;
+import bisq.cli.request.SecurityAdvisoriesServiceRequest;
 import bisq.cli.request.OffersServiceRequest;
 import bisq.cli.request.PaymentAccountsServiceRequest;
 import bisq.cli.request.TradesServiceRequest;
@@ -58,7 +58,7 @@ import bisq.cli.request.WalletsServiceRequest;
 public final class GrpcClient {
 
     private final GrpcStubs grpcStubs;
-    private final NoticesServiceRequest noticesServiceRequest;
+    private final SecurityAdvisoriesServiceRequest securityAdvisoriesServiceRequest;
     private final OffersServiceRequest offersServiceRequest;
     private final TradesServiceRequest tradesServiceRequest;
     private final WalletsServiceRequest walletsServiceRequest;
@@ -68,7 +68,7 @@ public final class GrpcClient {
                       int apiPort,
                       String apiPassword) {
         this.grpcStubs = new GrpcStubs(apiHost, apiPort, apiPassword);
-        this.noticesServiceRequest = new NoticesServiceRequest(grpcStubs);
+        this.securityAdvisoriesServiceRequest = new SecurityAdvisoriesServiceRequest(grpcStubs);
         this.offersServiceRequest = new OffersServiceRequest(grpcStubs);
         this.tradesServiceRequest = new TradesServiceRequest(grpcStubs);
         this.walletsServiceRequest = new WalletsServiceRequest(grpcStubs);
@@ -591,20 +591,20 @@ public final class GrpcClient {
                 .getRawTxHex();
     }
 
-    public GetNoticesReply getNotices() {
-        return noticesServiceRequest.getNotices();
+    public GetSecurityAdvisoriesReply getSecurityAdvisories() {
+        return securityAdvisoriesServiceRequest.getSecurityAdvisories();
     }
 
-    public void answerNotice(String type, String id, boolean accept) {
-        noticesServiceRequest.answerNotice(type, id, accept);
+    public void answerSecurityAdvisory(String type, String id, boolean accept) {
+        securityAdvisoriesServiceRequest.answerSecurityAdvisory(type, id, accept);
     }
 
-    public void withdrawNoticeAnswers() {
-        noticesServiceRequest.withdrawNoticeAnswers();
+    public void withdrawSecurityAdvisoryAnswers() {
+        securityAdvisoriesServiceRequest.withdrawSecurityAdvisoryAnswers();
     }
 
     public void setBanListChoice(boolean accept) {
-        noticesServiceRequest.setBanListChoice(accept);
+        securityAdvisoriesServiceRequest.setBanListChoice(accept);
     }
 
     public void stopServer() {

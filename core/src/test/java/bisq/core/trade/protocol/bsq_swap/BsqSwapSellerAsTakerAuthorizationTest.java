@@ -124,7 +124,7 @@ class BsqSwapSellerAsTakerAuthorizationTest {
     void aStoppedSwapIsNotSigned(Stop stop) {
         FilterPolicyService filterPolicyService = env.provider.getFilterPolicyService();
         switch (stop) {
-            case NOTICE_WAITS -> when(filterPolicyService.isNewTradePaused(TradeKind.BSQ_SWAP)).thenReturn(true);
+            case SECURITY_ADVISORY_WAITS -> when(filterPolicyService.isNewTradePaused(TradeKind.BSQ_SWAP)).thenReturn(true);
             case SWAPS_STOPPED -> when(filterPolicyService.isBsqSwapDisabled()).thenReturn(true);
             case UPDATE_REQUIRED -> when(filterPolicyService.requireUpdateToNewVersionForTrading()).thenReturn(true);
             case MAKER_BANNED -> when(filterPolicyService.isNodeAddressBanned(BUYER)).thenReturn(true);
@@ -138,7 +138,7 @@ class BsqSwapSellerAsTakerAuthorizationTest {
     }
 
     private enum Stop {
-        NOTICE_WAITS,
+        SECURITY_ADVISORY_WAITS,
         SWAPS_STOPPED,
         UPDATE_REQUIRED,
         MAKER_BANNED

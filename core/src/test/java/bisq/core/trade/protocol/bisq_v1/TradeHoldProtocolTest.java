@@ -321,7 +321,7 @@ class TradeHoldProtocolTest {
 
         assertEquals(List.of(), executedTasks);
         verify(btcWalletService).addAddressConfidenceListener(any(AddressConfidenceListener.class));
-        verify(trade).setHoldError(Res.get("trade.hold.NOTICE_WAITS"));
+        verify(trade).setHoldError(Res.get("trade.hold.SECURITY_ADVISORY_WAITS"));
     }
 
     // The seller of an altcoin trade has failed as the buyer has not confirmed the message with the deposit tx, but the
@@ -436,7 +436,7 @@ class TradeHoldProtocolTest {
 
         onPaymentStarted();
         assertEquals(List.of(), executedTasks);
-        assertEquals(List.of(Res.get("trade.hold.NOTICE_WAITS") + " " + Res.get("trade.hold.doNotPay")), errors);
+        assertEquals(List.of(Res.get("trade.hold.SECURITY_ADVISORY_WAITS") + " " + Res.get("trade.hold.doNotPay")), errors);
         verify(trade, never()).setState(any());
 
         setPaused(false);
@@ -457,7 +457,7 @@ class TradeHoldProtocolTest {
         }, errors::add);
 
         assertEquals(List.of(), executedTasks);
-        assertEquals(List.of(Res.get("trade.hold.NOTICE_WAITS")), errors);
+        assertEquals(List.of(Res.get("trade.hold.SECURITY_ADVISORY_WAITS")), errors);
     }
 
     @ParameterizedTest
@@ -468,7 +468,7 @@ class TradeHoldProtocolTest {
 
         onPaymentReceived();
         assertEquals(List.of(), executedTasks);
-        assertEquals(List.of(Res.get("trade.hold.NOTICE_WAITS")), errors);
+        assertEquals(List.of(Res.get("trade.hold.SECURITY_ADVISORY_WAITS")), errors);
         verify(trade, never()).setState(any());
 
         setPaused(false);
@@ -501,7 +501,7 @@ class TradeHoldProtocolTest {
 
         protocol.onInitialized();
         assertEquals(List.of(), executedTasks);
-        verify(trade).setHoldError(Res.get("trade.hold.NOTICE_WAITS"));
+        verify(trade).setHoldError(Res.get("trade.hold.SECURITY_ADVISORY_WAITS"));
 
         setPaused(false);
         assertTrue(executedTasks.contains(SellerPublishesDepositTx.class));
@@ -509,7 +509,7 @@ class TradeHoldProtocolTest {
 
     @ParameterizedTest
     @EnumSource(Role.class)
-    void aDisputeGoesOnWhileANoticeWaits(Role role) {
+    void aDisputeGoesOnWhileASecurityAdvisoryWaits(Role role) {
         createProtocol(role, Trade.State.DEPOSIT_CONFIRMED_IN_BLOCK_CHAIN);
         when(trade.getDelayedPayoutTx()).thenReturn(mock(Transaction.class));
         setPaused(true);

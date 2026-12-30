@@ -25,7 +25,7 @@ import bisq.core.dao.governance.myvote.MyVoteListService;
 import bisq.core.dao.governance.proofofburn.MyProofOfBurnListService;
 import bisq.core.dao.governance.proposal.MyProposalListService;
 import bisq.core.dao.state.unconfirmed.UnconfirmedBsqChangeOutputListService;
-import bisq.core.notice.NoticeService;
+import bisq.core.securityadvisory.SecurityAdvisoryService;
 import bisq.core.offer.OpenOfferManager;
 import bisq.core.support.dispute.arbitration.ArbitrationDisputeListService;
 import bisq.core.support.dispute.mediation.MediationDisputeListService;
@@ -81,7 +81,7 @@ public class CorePersistedDataHost {
         persistedDataHosts.add(injector.getInstance(MyReputationListService.class));
         persistedDataHosts.add(injector.getInstance(MyProofOfBurnListService.class));
         persistedDataHosts.add(injector.getInstance(UnconfirmedBsqChangeOutputListService.class));
-        persistedDataHosts.add(injector.getInstance(NoticeService.class));
+        persistedDataHosts.add(injector.getInstance(SecurityAdvisoryService.class));
         return persistedDataHosts;
     }
 }

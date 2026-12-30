@@ -182,7 +182,7 @@ its account bans as hashes, which are added unchanged. The filter window does no
 | File | Content |
 |------|---------|
 | `core/src/main/resources/denylist/btc_mainnet.denylist` | Bans that apply from the start, and the only bans of currencies and payment methods. Add the entries of the fields `bannedCurrencies` and `bannedPaymentMethods` of the live filter which it misses, and the entries of the current trade and node notices. See [filter-and-deny-list.md](filter-and-deny-list.md) and [signed-notices.md](specifications/application/signed-notices.md) |
-| `core/src/main/java/bisq/core/notice/NoticeSigners.java` (`getSignersOfRelease`) | The public keys which can sign each type of notice, with the PGP keys in `core/src/main/resources/keys/notices/<type>/`. Before a key is removed, the notices which it signed are published again with another key of their type, see [filter-and-deny-list.md](filter-and-deny-list.md#signed-notices) |
+| `core/src/main/java/bisq/core/securityadvisory/SecurityAdvisorySigners.java` (`getSignersOfRelease`) | The public keys which can sign each type of notice, with the PGP keys in `core/src/main/resources/keys/notices/<type>/`. Before a key is removed, the notices which it signed are published again with another key of their type, see [filter-and-deny-list.md](filter-and-deny-list.md#signed-notices) |
 | `core/src/main/resources/btcfeereceivers/btc_mainnet.btcfeereceivers` | Who receives trade fees in BTC besides the Burning Men, and with which share. See [btc-fee-receiver-routing.md](burningman/btc-fee-receiver-routing.md) |
 | `core/src/main/resources/btc_mainnet.trusted_bsq_block_providers` | Trusted BSQ block providers with their public keys |
 | `core/src/main/resources/btc_mainnet.seednodes` | Seed nodes |
@@ -611,7 +611,7 @@ Document: [in-app-update-download.md](in-app-update-download.md)
 | `core/src/main/resources/i18n/` | Yes | `core/update_translations.sh` |
 | `core/src/main/resources/denylist/btc_mainnet.denylist` | Only when needed | By hand |
 | `core/src/main/resources/btcfeereceivers/btc_mainnet.btcfeereceivers` | When the receivers or their shares change | By hand |
-| `core/src/main/java/bisq/core/notice/NoticeSigners.java` | When a signer of notices changes | By hand |
+| `core/src/main/java/bisq/core/securityadvisory/SecurityAdvisorySigners.java` | When a signer of notices changes | By hand |
 | `core/src/main/resources/btc_mainnet.trusted_bsq_block_providers` | Only when needed | By hand |
 | `core/src/main/resources/btc_mainnet.seednodes` | Only when needed | By hand |
 | `p2p/src/main/resources/bitcoin_core_nodes_main.txt` | Only when needed | By hand |

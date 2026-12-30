@@ -113,7 +113,7 @@ class SellerSendsDepositTxAndDelayedPayoutTxMessageTest {
         when(trade.getProcessModel()).thenReturn(processModel);
         when(trade.getOffer()).thenReturn(offer);
         when(trade.holdStep()).thenReturn(true);
-        when(trade.getHold()).thenReturn(Optional.of(TradeHold.NOTICE_WAITS));
+        when(trade.getHold()).thenReturn(Optional.of(TradeHold.SECURITY_ADVISORY_WAITS));
 
         TestTask task = new TestTask(mockTaskRunner(), trade);
         Method tryToSendAgainLater = SellerSendsDepositTxAndDelayedPayoutTxMessage.class
@@ -124,7 +124,7 @@ class SellerSendsDepositTxAndDelayedPayoutTxMessageTest {
         ManualTimer.latest().fire();
 
         verify(btcWalletService).addAddressConfidenceListener(any(AddressConfidenceListener.class));
-        verify(trade).setHoldError(TradeHold.NOTICE_WAITS.getDescription(trade));
+        verify(trade).setHoldError(TradeHold.SECURITY_ADVISORY_WAITS.getDescription(trade));
     }
 
     // The buyer can publish the deposit tx on its own once it has got the message, also from its mailbox

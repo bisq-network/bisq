@@ -88,7 +88,7 @@ class TradeStepViewHoldTest {
     void theInfoPanelFollowsAHold() throws Exception {
         setField(TradeStepInfo.class, tradeStepInfo, "state", TradeStepInfo.State.WARN_HALF_PERIOD);
 
-        when(trade.getHold()).thenReturn(Optional.of(TradeHold.NOTICE_WAITS));
+        when(trade.getHold()).thenReturn(Optional.of(TradeHold.SECURITY_ADVISORY_WAITS));
         view.updateHold();
         verify(label).updateContent("on hold");
 

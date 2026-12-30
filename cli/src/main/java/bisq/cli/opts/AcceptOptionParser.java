@@ -25,7 +25,7 @@ import static java.lang.String.format;
 
 public class AcceptOptionParser extends AbstractMethodOptionParser implements MethodOpts {
 
-    final OptionSpec<String> acceptOpt = parser.accepts(OPT_ACCEPT, "true to accept, false to reject")
+    final OptionSpec<String> acceptOpt = parser.accepts(OPT_ACCEPT, "true to apply, false to decline")
             .withRequiredArg();
 
     public AcceptOptionParser(String[] args) {

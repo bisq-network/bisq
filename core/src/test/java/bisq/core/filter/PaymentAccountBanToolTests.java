@@ -98,7 +98,7 @@ public class PaymentAccountBanToolTests {
         assertEquals(PaymentAccountBanTool.toDenyListEntries(List.of("PERFECT_MONEY|getAccountNr|U12345",
                         "SEPA|getIban|DE00")).stream().map(entry -> entry + ",\\").toList(),
                 output.toString(StandardCharsets.UTF_8).lines().toList());
-        assertEquals("2 bans hashed. Check that this is the number of bans in your input.",
+        assertEquals("2 entries hashed. Check that the count matches your input.",
                 errors.toString(StandardCharsets.UTF_8).strip());
     }
 
@@ -115,7 +115,7 @@ public class PaymentAccountBanToolTests {
         assertEquals(1, status);
         assertEquals("", output.toString(StandardCharsets.UTF_8));
         assertEquals(List.of("error: line 2, entry 1: expected PAYMENT_METHOD_ID|getMethodName|plain value. " +
-                        "A comma separates two bans, so a value cannot contain one"),
+                        "Commas separate entries, so a value cannot contain a comma"),
                 errors.toString(StandardCharsets.UTF_8).lines().toList());
     }
 

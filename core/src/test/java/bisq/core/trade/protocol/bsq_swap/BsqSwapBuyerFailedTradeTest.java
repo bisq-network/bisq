@@ -134,13 +134,13 @@ class BsqSwapBuyerFailedTradeTest {
     }
 
     @Test
-    void theTakerDoesNotSignOnceANoticePausesSwaps() throws Exception {
+    void theTakerDoesNotSignOnceASecurityAdvisoryPausesSwaps() throws Exception {
         takeSellOffer();
         assertAStoppedSwapIsNotSigned();
     }
 
     @Test
-    void theMakerDoesNotSignOnceANoticePausesSwaps() throws Exception {
+    void theMakerDoesNotSignOnceASecurityAdvisoryPausesSwaps() throws Exception {
         receiveTakeOfferRequest();
         assertAStoppedSwapIsNotSigned();
     }
@@ -153,7 +153,7 @@ class BsqSwapBuyerFailedTradeTest {
 
         receiveSwapTx();
 
-        assertTrue(trade.getErrorMessage().contains("banned"));
+        assertTrue(trade.getErrorMessage().contains("excluded from trading"));
     }
 
     @Test
@@ -163,7 +163,7 @@ class BsqSwapBuyerFailedTradeTest {
 
         receiveSwapTx();
 
-        assertTrue(trade.getErrorMessage().contains("banned"));
+        assertTrue(trade.getErrorMessage().contains("excluded from trading"));
     }
 
     private void assertAStoppedSwapIsNotSigned() {

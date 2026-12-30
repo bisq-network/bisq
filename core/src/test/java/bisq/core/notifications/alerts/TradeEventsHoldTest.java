@@ -103,7 +103,7 @@ class TradeEventsHoldTest {
     @Test
     void suppressesBuyerDepositConfirmedAlertWhileTradeIsOnHold() throws Exception {
         sellerAccountScreened.set(true);
-        when(trade.getHold()).thenReturn(Optional.of(TradeHold.NOTICE_WAITS));
+        when(trade.getHold()).thenReturn(Optional.of(TradeHold.SECURITY_ADVISORY_WAITS));
 
         phaseProperty.set(Trade.Phase.DEPOSIT_CONFIRMED);
 
@@ -113,7 +113,7 @@ class TradeEventsHoldTest {
     @Test
     void sendsTheAlertOnceAfterTheHoldInWhichTheDepositConfirmed() throws Exception {
         sellerAccountScreened.set(true);
-        setHold(Optional.of(TradeHold.NOTICE_WAITS));
+        setHold(Optional.of(TradeHold.SECURITY_ADVISORY_WAITS));
         phaseProperty.set(Trade.Phase.DEPOSIT_CONFIRMED);
 
         // Another reason holds the trade now
@@ -123,7 +123,7 @@ class TradeEventsHoldTest {
         setHold(Optional.empty());
         verify(mobileNotificationService, times(1)).sendMessage(any());
 
-        setHold(Optional.of(TradeHold.NOTICE_WAITS));
+        setHold(Optional.of(TradeHold.SECURITY_ADVISORY_WAITS));
         setHold(Optional.empty());
         verify(mobileNotificationService, times(1)).sendMessage(any());
     }
@@ -165,7 +165,7 @@ class TradeEventsHoldTest {
         when(trade.getId()).thenReturn("offer-id");
         openTrades.add(earlierAttempt);
         sellerAccountScreened.set(true);
-        setHold(Optional.of(TradeHold.NOTICE_WAITS));
+        setHold(Optional.of(TradeHold.SECURITY_ADVISORY_WAITS));
         phaseProperty.set(Trade.Phase.DEPOSIT_CONFIRMED);
 
         openTrades.remove(earlierAttempt);
@@ -177,7 +177,7 @@ class TradeEventsHoldTest {
     @Test
     void sendsNoAlertAfterTheHoldIfNoPaymentIsDue() throws Exception {
         sellerAccountScreened.set(true);
-        setHold(Optional.of(TradeHold.NOTICE_WAITS));
+        setHold(Optional.of(TradeHold.SECURITY_ADVISORY_WAITS));
         phaseProperty.set(Trade.Phase.DEPOSIT_CONFIRMED);
 
         // The user has moved the trade to the failed trades
@@ -190,7 +190,7 @@ class TradeEventsHoldTest {
     @Test
     void aDepositConfirmedAfterRemovalDoesNotQueueAnAlert() throws Exception {
         sellerAccountScreened.set(true);
-        setHold(Optional.of(TradeHold.NOTICE_WAITS));
+        setHold(Optional.of(TradeHold.SECURITY_ADVISORY_WAITS));
         openTrades.remove(trade);
 
         phaseProperty.set(Trade.Phase.DEPOSIT_CONFIRMED);

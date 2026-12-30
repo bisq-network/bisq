@@ -345,7 +345,7 @@ public abstract class DisputeAgentView extends DisputeView implements MultipleHo
                 "the list (you might need to remove the 'open' filter) and evaluate " +
                 "if it might be a fraudulent account (buyer role is more likely to be fraudulent). " +
                 "If you find suspicious disputes, please notify the developers and provide the contract json data " +
-                "to them so they can ban those traders.\n\n" +
+                "so they can assess whether to exclude traders who violated the trade terms.\n\n" +
                 Utilities.toTruncatedString(report, 700, false);
     }
 

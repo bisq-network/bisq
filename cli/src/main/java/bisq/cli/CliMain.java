@@ -60,7 +60,7 @@ import static java.lang.System.out;
 
 
 import bisq.cli.opts.AcceptOptionParser;
-import bisq.cli.opts.AnswerNoticeOptionParser;
+import bisq.cli.opts.AnswerSecurityAdvisoryOptionParser;
 import bisq.cli.opts.ArgumentList;
 import bisq.cli.opts.CancelOfferOptionParser;
 import bisq.cli.opts.CreateCryptoCurrencyPaymentAcctOptionParser;
@@ -790,17 +790,17 @@ public class CliMain {
                         out.println(client.getMethodHelp(method));
                         return;
                     }
-                    out.println(NoticesFormat.format(client.getNotices()));
+                    out.println(SecurityAdvisoriesFormat.format(client.getSecurityAdvisories()));
                     return;
                 }
                 case answernotice: {
-                    var opts = new AnswerNoticeOptionParser(args).parse();
+                    var opts = new AnswerSecurityAdvisoryOptionParser(args).parse();
                     if (opts.isForHelp()) {
                         out.println(client.getMethodHelp(method));
                         return;
                     }
-                    client.answerNotice(opts.getNoticeType(), opts.getNoticeId(), opts.getAccept());
-                    out.println(opts.getAccept() ? "notice accepted" : "notice rejected");
+                    client.answerSecurityAdvisory(opts.getSecurityAdvisoryType(), opts.getSecurityAdvisoryId(), opts.getAccept());
+                    out.println(opts.getAccept() ? "Security Advisory accepted" : "Security Advisory declined");
                     return;
                 }
                 case withdrawnoticeanswers: {
@@ -809,8 +809,8 @@ public class CliMain {
                         out.println(client.getMethodHelp(method));
                         return;
                     }
-                    client.withdrawNoticeAnswers();
-                    out.println("answers withdrawn");
+                    client.withdrawSecurityAdvisoryAnswers();
+                    out.println("Security Advisory responses reset");
                     return;
                 }
                 case setbanlistchoice: {
@@ -820,7 +820,7 @@ public class CliMain {
                         return;
                     }
                     client.setBanListChoice(opts.getAccept());
-                    out.println(opts.getAccept() ? "ban list accepted" : "ban list rejected");
+                    out.println(opts.getAccept() ? "trading exclusion list enabled" : "trading exclusion list disabled");
                     return;
                 }
                 case registerdisputeagent: {
@@ -1191,15 +1191,15 @@ public class CliMain {
                     "Encrypt wallet with password, or set new password on encrypted wallet");
             stream.format(rowFormat, "", "[--new-wallet-password=<new-password>]", "");
             stream.println();
-            stream.format(rowFormat, getnotices.name(), "", "Get the notices which wait for an answer, and the notice choices");
+            stream.format(rowFormat, getnotices.name(), "", "Show pending Security Advisories and settings");
             stream.println();
-            stream.format(rowFormat, answernotice.name(), "--notice-type=<software|trade|node> \\", "Accept or reject a notice");
+            stream.format(rowFormat, answernotice.name(), "--notice-type=<software|trade|node> \\", "Accept or decline a Security Advisory");
             stream.format(rowFormat, "", "--notice-id=<notice-id> \\", "");
             stream.format(rowFormat, "", "--accept=<true|false>", "");
             stream.println();
-            stream.format(rowFormat, withdrawnoticeanswers.name(), "", "Withdraw all answers to notices");
+            stream.format(rowFormat, withdrawnoticeanswers.name(), "", "Reset all Security Advisory responses");
             stream.println();
-            stream.format(rowFormat, setbanlistchoice.name(), "--accept=<true|false>", "Accept or reject the ban list of the release");
+            stream.format(rowFormat, setbanlistchoice.name(), "--accept=<true|false>", "Enable or disable trading exclusions in this release");
             stream.println();
             stream.format(rowFormat, stop.name(), "", "Shut down the server");
             stream.println();

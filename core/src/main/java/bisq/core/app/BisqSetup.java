@@ -830,9 +830,9 @@ public class BisqSetup {
         return false;
     }
 
-    private void maybeShowTorSandboxNotice(TorSandboxNotice notice) {
-        if (displayTorSandboxNoticeHandler != null && preferences.showAgain(notice.getDontShowAgainKey())) {
-            displayTorSandboxNoticeHandler.accept(notice);
+    private void maybeShowTorSandboxNotice(TorSandboxNotice securityAdvisory) {
+        if (displayTorSandboxNoticeHandler != null && preferences.showAgain(securityAdvisory.getDontShowAgainKey())) {
+            displayTorSandboxNoticeHandler.accept(securityAdvisory);
         }
     }
 

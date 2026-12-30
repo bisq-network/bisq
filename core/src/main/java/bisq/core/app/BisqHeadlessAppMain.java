@@ -51,8 +51,8 @@ public class BisqHeadlessAppMain extends BisqExecutable {
     @Override
     protected void doExecute() {
         // Nobody sees a question of such a node, so its operator decides before anything starts
-        if (config.onNotice == null) {
-            handleConfigError(getMissingOnNoticeMessage());
+        if (config.onSecurityAdvisory == null) {
+            handleConfigError(getMissingOnSecurityAdvisoryMessage());
             return;
         }
         super.doExecute();
@@ -60,10 +60,10 @@ public class BisqHeadlessAppMain extends BisqExecutable {
         keepRunning();
     }
 
-    private static String getMissingOnNoticeMessage() {
-        return String.format("The '%s' option must be set to pause, accept or reject. It says what the node does when " +
-                "a notice of the maintainers about a security problem or banned traders arrives: it pauses trading " +
-                "until you have answered the notice with the API, accepts the notice or rejects it.", Config.ON_NOTICE);
+    private static String getMissingOnSecurityAdvisoryMessage() {
+        return String.format("The '%s' option must be set to pause, accept or reject. For new Security Advisories, " +
+                "'pause' suspends affected trades until you respond via the API. 'accept' applies the " +
+                "recommendations automatically. 'reject' declines them.", Config.ON_SECURITY_ADVISORY);
     }
 
     ///////////////////////////////////////////////////////////////////////////////////////////

@@ -21,7 +21,7 @@ import bisq.desktop.Navigation;
 import bisq.desktop.common.view.CachingViewLoader;
 import bisq.desktop.main.MainView;
 import bisq.desktop.main.market.MarketView;
-import bisq.desktop.main.notices.NoticePresentation;
+import bisq.desktop.main.securityadvisory.SecurityAdvisoryPresentation;
 import bisq.desktop.main.settings.SettingsView;
 import bisq.desktop.main.settings.about.AboutView;
 import bisq.desktop.main.settings.currencies.CurrencySettingsView;
@@ -542,9 +542,9 @@ class PreferencesViewTest {
     private PreferencesView createGeneralView(boolean skipInitialize) {
         Preferences preferences = mockPreferences();
         PreferencesViewModel model = mock(PreferencesViewModel.class);
-        NoticePresentation noticePresentation = mock(NoticePresentation.class);
+        SecurityAdvisoryPresentation securityAdvisoryPresentation = mock(SecurityAdvisoryPresentation.class);
         if (skipInitialize) {
-            return new PreferencesView(model, preferences, noticePresentation) {
+            return new PreferencesView(model, preferences, securityAdvisoryPresentation) {
                 @Override
                 protected void prepareInitialize() {
                 }
@@ -554,7 +554,7 @@ class PreferencesViewTest {
                 }
             };
         }
-        return new PreferencesView(model, preferences, noticePresentation) {
+        return new PreferencesView(model, preferences, securityAdvisoryPresentation) {
             @Override
             protected void activate() {
             }

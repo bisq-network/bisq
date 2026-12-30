@@ -138,7 +138,7 @@ Set `--denyListResource=<classpath-resource>` only for tests or controlled recov
 
 A signer publishes a notice with the notice window of the desktop application (`Cmd + P` on macOS,
 `Ctrl + P` or `Alt + P` on Linux and Windows). Each type of notice has its
-own list of keys in `NoticeSigners`, and one signature of one of them is enough. The rules are in
+own list of keys in `SecurityAdvisorySigners`, and one signature of one of them is enough. The rules are in
 [signed-notices.md](specifications/application/signed-notices.md); for the signers this means:
 
 * For now, every type of notice is signed with one of the PGP keys of the releases. Choose the key in the window, copy
@@ -171,10 +171,10 @@ own list of keys in `NoticeSigners`, and one signature of one of them is enough.
   network for its 180 days.
 * To add a PGP key for a type, take the fingerprint of the key which signs: the primary key if it is made for
   signing, or else the subkey for signing. The command of the window signs with exactly the listed key. GnuPG refuses
-  it for a key which is not made for signing, and Bisq refuses to list such a key, so `NoticeSignersTest` fails for
+  it for a key which is not made for signing, and Bisq refuses to list such a key, so `SecurityAdvisorySignersTest` fails for
   it. Save the public key as `<last 8 digits of this fingerprint>.asc` in the directory of the type below
   `core/src/main/resources/keys/notices/` (`software`, `trade` or `node`) and add the full fingerprint to the list of
-  the type in `NoticeSigners`. Update the expected signers in `NoticeSignersTest`, which names every key of each
+  the type in `SecurityAdvisorySigners`. Update the expected signers in `SecurityAdvisorySignersTest`, which names every key of each
   type. Only PGP keys sign notices, and only RSA and Ed25519 keys of version 4, as GnuPG creates them. Use a new key
   for each type, and none of the network filter. The files directly in `core/src/main/resources/keys/` verify the in-app
   update and sign no notices.
@@ -212,7 +212,7 @@ own list of keys in `NoticeSigners`, and one signature of one of them is enough.
 * Every newer software notice, also one with the same entries, asks the users again who have rejected a stop without a
   version. The trades which such a stop concerns pause until they answer, unless they have chosen to accept or
   reject notices automatically.
-* Before a release removes a key from `NoticeSigners`, publish every current notice which that key has signed again
+* Before a release removes a key from `SecurityAdvisorySigners`, publish every current notice which that key has signed again
   with another key of its type. A node of the new release drops a stored notice whose signer is no longer listed,
   and would then accept an older notice of a remaining signer which is still in the P2P network.
 

@@ -17,7 +17,7 @@
 
 package bisq.core.filter;
 
-import bisq.core.notice.NoticeEntry;
+import bisq.core.securityadvisory.SecurityAdvisoryEntry;
 import bisq.core.provider.PriceFeedNodeAddressProvider;
 
 import bisq.common.config.Config;
@@ -48,7 +48,7 @@ public class NodeBanServiceTest {
     @TempDir
     Path tmpDir;
     private Path configFile;
-    private TestNoticePolicy noticePolicy;
+    private TestSecurityAdvisoryPolicy securityAdvisoryPolicy;
     private final PriceFeedNodeAddressProvider priceFeedNodeAddressProvider = mock(PriceFeedNodeAddressProvider.class);
     private NodeBanService nodeBanService;
 
@@ -63,14 +63,14 @@ public class NodeBanServiceTest {
     private NodeBanService createService(String... commandLineOptions) {
         List<String> args = new ArrayList<>(List.of("--configFile=" + configFile, "--userDataDir=" + tmpDir));
         args.addAll(List.of(commandLineOptions));
-        noticePolicy = new TestNoticePolicy();
-        return new NodeBanService(new Config(args.toArray(new String[0])), priceFeedNodeAddressProvider, noticePolicy);
+        securityAdvisoryPolicy = new TestSecurityAdvisoryPolicy();
+        return new NodeBanService(new Config(args.toArray(new String[0])), priceFeedNodeAddressProvider, securityAdvisoryPolicy);
     }
 
     // The bans of the filter of the last start stay until the node knows whether a filter is there
     @Test
     void removesNothingBeforeTheFilterIsKnown() throws IOException {
-        noticePolicy.changed();
+        securityAdvisoryPolicy.changed();
 
         assertEquals("bannedSeedNodes=last-start.onion:8000\notherOption=keep\n", Files.readString(configFile));
         verify(priceFeedNodeAddressProvider, never()).applyBannedNodes(any());
@@ -78,12 +78,12 @@ public class NodeBanServiceTest {
 
     // The node may never learn whether there is a filter, for example if no seed node answers
     @Test
-    void addsTheAcceptedNodeNoticeBeforeTheFilterIsKnown() throws IOException {
+    void addsTheAcceptedNodeSecurityAdvisoryBeforeTheFilterIsKnown() throws IOException {
         Files.writeString(configFile, "bannedSeedNodes=last-start.onion:8000\nbannedPriceRelayNodes=lastprice\n");
         nodeBanService = createService();
 
-        noticePolicy.apply(NoticeEntry.Kind.SEED_NODE, "notice-seed.onion:8000");
-        noticePolicy.apply(NoticeEntry.Kind.PRICE_RELAY_NODE, "noticeprice");
+        securityAdvisoryPolicy.apply(SecurityAdvisoryEntry.Kind.SEED_NODE, "notice-seed.onion:8000");
+        securityAdvisoryPolicy.apply(SecurityAdvisoryEntry.Kind.PRICE_RELAY_NODE, "noticeprice");
 
         assertEquals(List.of("bannedSeedNodes=last-start.onion:8000,notice-seed.onion:8000",
                         "bannedPriceRelayNodes=lastprice,noticeprice"),
@@ -99,13 +99,13 @@ public class NodeBanServiceTest {
     void removesAWithdrawnNodeBanOfThisRunBeforeTheFilterIsKnown() throws IOException {
         Files.writeString(configFile, "bannedSeedNodes=last-start.onion:8000\nbannedPriceRelayNodes=lastprice\n");
         nodeBanService = createService();
-        noticePolicy.apply(NoticeEntry.Kind.SEED_NODE, "notice-seed.onion:8000");
-        noticePolicy.apply(NoticeEntry.Kind.BTC_NODE, "notice-btc.onion:8333");
-        noticePolicy.apply(NoticeEntry.Kind.PRICE_RELAY_NODE, "noticeprice");
+        securityAdvisoryPolicy.apply(SecurityAdvisoryEntry.Kind.SEED_NODE, "notice-seed.onion:8000");
+        securityAdvisoryPolicy.apply(SecurityAdvisoryEntry.Kind.BTC_NODE, "notice-btc.onion:8333");
+        securityAdvisoryPolicy.apply(SecurityAdvisoryEntry.Kind.PRICE_RELAY_NODE, "noticeprice");
 
-        noticePolicy.apply(NoticeEntry.Kind.SEED_NODE);
-        noticePolicy.apply(NoticeEntry.Kind.BTC_NODE);
-        noticePolicy.apply(NoticeEntry.Kind.PRICE_RELAY_NODE);
+        securityAdvisoryPolicy.apply(SecurityAdvisoryEntry.Kind.SEED_NODE);
+        securityAdvisoryPolicy.apply(SecurityAdvisoryEntry.Kind.BTC_NODE);
+        securityAdvisoryPolicy.apply(SecurityAdvisoryEntry.Kind.PRICE_RELAY_NODE);
 
         assertEquals(List.of("bannedSeedNodes=last-start.onion:8000", "bannedPriceRelayNodes=lastprice"),
                 Files.readString(configFile).lines().toList());
@@ -117,8 +117,8 @@ public class NodeBanServiceTest {
     // The last run could not write them, or the notices were restored from a backup
     @Test
     void addsTheRestoredNodeBansAtTheStart() throws IOException {
-        noticePolicy.appliedValues.put(NoticeEntry.Kind.SEED_NODE, List.of("notice-seed.onion:8000"));
-        noticePolicy.appliedValues.put(NoticeEntry.Kind.PRICE_RELAY_NODE, List.of("noticeprice"));
+        securityAdvisoryPolicy.appliedValues.put(SecurityAdvisoryEntry.Kind.SEED_NODE, List.of("notice-seed.onion:8000"));
+        securityAdvisoryPolicy.appliedValues.put(SecurityAdvisoryEntry.Kind.PRICE_RELAY_NODE, List.of("noticeprice"));
 
         nodeBanService.onAllServicesInitialized();
 
@@ -135,7 +135,7 @@ public class NodeBanServiceTest {
         Files.writeString(configFile, "otherOption=keep\n");
         nodeBanService = createService("--bannedSeedNodes=notice-seed.onion:8000");
 
-        noticePolicy.apply(NoticeEntry.Kind.SEED_NODE, "notice-seed.onion:8000");
+        securityAdvisoryPolicy.apply(SecurityAdvisoryEntry.Kind.SEED_NODE, "notice-seed.onion:8000");
 
         assertEquals(List.of("otherOption=keep", "bannedSeedNodes=notice-seed.onion:8000"),
                 Files.readString(configFile).lines().toList());
@@ -146,8 +146,8 @@ public class NodeBanServiceTest {
         Files.writeString(configFile, "bannedSeedNodes=last-start.onion:8000\nbannedPriceRelayNodes=lastprice\n");
         nodeBanService = createService("--bannedSeedNodes=run.onion:8000", "--bannedPriceRelayNodes=runprice");
 
-        noticePolicy.apply(NoticeEntry.Kind.SEED_NODE, "notice-seed.onion:8000");
-        noticePolicy.apply(NoticeEntry.Kind.PRICE_RELAY_NODE, "noticeprice");
+        securityAdvisoryPolicy.apply(SecurityAdvisoryEntry.Kind.SEED_NODE, "notice-seed.onion:8000");
+        securityAdvisoryPolicy.apply(SecurityAdvisoryEntry.Kind.PRICE_RELAY_NODE, "noticeprice");
 
         assertEquals(List.of("bannedSeedNodes=last-start.onion:8000,notice-seed.onion:8000",
                         "bannedPriceRelayNodes=lastprice,noticeprice"),
@@ -170,20 +170,20 @@ public class NodeBanServiceTest {
     void writesAnAcceptedBanAgainWhichCouldNotBeWritten() throws IOException {
         Files.delete(configFile);
         Files.createDirectory(configFile);
-        noticePolicy.apply(NoticeEntry.Kind.SEED_NODE, "notice-seed.onion:8000");
+        securityAdvisoryPolicy.apply(SecurityAdvisoryEntry.Kind.SEED_NODE, "notice-seed.onion:8000");
 
         Files.delete(configFile);
-        noticePolicy.changed();
+        securityAdvisoryPolicy.changed();
 
         assertEquals(List.of("bannedSeedNodes=last-start.onion:8000,notice-seed.onion:8000"),
                 Files.readAllLines(configFile));
     }
 
     @Test
-    void writesTheBansOfTheFilterTogetherWithTheAcceptedNodeNotice() throws IOException {
-        noticePolicy.apply(NoticeEntry.Kind.SEED_NODE, "notice-seed.onion:8000", "seed.onion:8000");
-        noticePolicy.apply(NoticeEntry.Kind.BTC_NODE, "notice-btc.onion:8333");
-        noticePolicy.apply(NoticeEntry.Kind.PRICE_RELAY_NODE, "noticeprice");
+    void writesTheBansOfTheFilterTogetherWithTheAcceptedNodeSecurityAdvisory() throws IOException {
+        securityAdvisoryPolicy.apply(SecurityAdvisoryEntry.Kind.SEED_NODE, "notice-seed.onion:8000", "seed.onion:8000");
+        securityAdvisoryPolicy.apply(SecurityAdvisoryEntry.Kind.BTC_NODE, "notice-btc.onion:8333");
+        securityAdvisoryPolicy.apply(SecurityAdvisoryEntry.Kind.PRICE_RELAY_NODE, "noticeprice");
 
         nodeBanService.setFilterBans(List.of("seed.onion:8000"), List.of(), List.of("filterprice"));
 
@@ -197,8 +197,8 @@ public class NodeBanServiceTest {
     }
 
     @Test
-    void aNoticeBanStaysWhenTheFilterIsRemoved() throws IOException {
-        noticePolicy.apply(NoticeEntry.Kind.SEED_NODE, "seed.onion:8000");
+    void aSecurityAdvisoryBanStaysWhenTheFilterIsRemoved() throws IOException {
+        securityAdvisoryPolicy.apply(SecurityAdvisoryEntry.Kind.SEED_NODE, "seed.onion:8000");
         nodeBanService.setFilterBans(List.of("seed.onion:8000", "other.onion:8000"), List.of(), List.of());
 
         nodeBanService.clearFilterBans();
@@ -212,7 +212,7 @@ public class NodeBanServiceTest {
         nodeBanService.clearFilterBans();
         assertEquals(List.of("otherOption=keep"), Files.readString(configFile).lines().toList());
 
-        noticePolicy.apply(NoticeEntry.Kind.BTC_NODE, "btc.onion:8333");
+        securityAdvisoryPolicy.apply(SecurityAdvisoryEntry.Kind.BTC_NODE, "btc.onion:8333");
 
         assertEquals(List.of("otherOption=keep", "bannedBtcNodes=btc.onion:8333"),
                 Files.readString(configFile).lines().toList());
@@ -223,7 +223,7 @@ public class NodeBanServiceTest {
     void appliesThePriceRelayNodesOnlyWhenTheyChange() {
         nodeBanService.setFilterBans(List.of(), List.of(), List.of("price"));
         nodeBanService.setFilterBans(List.of("seed.onion:8000"), List.of(), List.of("price"));
-        noticePolicy.apply(NoticeEntry.Kind.SEED_NODE, "notice-seed.onion:8000");
+        securityAdvisoryPolicy.apply(SecurityAdvisoryEntry.Kind.SEED_NODE, "notice-seed.onion:8000");
 
         verify(priceFeedNodeAddressProvider, times(1)).applyBannedNodes(any());
 

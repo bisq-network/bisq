@@ -21,8 +21,8 @@ import bisq.core.dao.exceptions.DaoDisabledException;
 import bisq.core.filter.DenyList;
 import bisq.core.filter.FilterManager;
 import bisq.core.filter.FilterPolicyService;
-import bisq.core.filter.TestNoticePolicy;
-import bisq.core.notice.NoticeEntry;
+import bisq.core.filter.TestSecurityAdvisoryPolicy;
+import bisq.core.securityadvisory.SecurityAdvisoryEntry;
 
 import javafx.beans.property.SimpleObjectProperty;
 
@@ -39,14 +39,14 @@ public class DaoKillSwitchTest {
     void anAcceptedStopOfTheDaoTakesEffectAtOnce() {
         FilterManager filterManager = mock(FilterManager.class);
         when(filterManager.filterProperty()).thenReturn(new SimpleObjectProperty<>());
-        TestNoticePolicy noticePolicy = new TestNoticePolicy();
+        TestSecurityAdvisoryPolicy securityAdvisoryPolicy = new TestSecurityAdvisoryPolicy();
         DaoKillSwitch daoKillSwitch = new DaoKillSwitch(new FilterPolicyService(DenyList.empty(), filterManager,
-                noticePolicy));
+                securityAdvisoryPolicy));
         daoKillSwitch.addListeners();
         daoKillSwitch.start();
         assertFalse(daoKillSwitch.isDaoDisabled());
 
-        noticePolicy.apply(NoticeEntry.Kind.DAO, "");
+        securityAdvisoryPolicy.apply(SecurityAdvisoryEntry.Kind.DAO, "");
 
         assertTrue(daoKillSwitch.isDaoDisabled());
         assertThrows(DaoDisabledException.class, daoKillSwitch::assertDaoIsNotDisabled);

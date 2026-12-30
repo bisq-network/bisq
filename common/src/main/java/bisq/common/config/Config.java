@@ -85,7 +85,7 @@ public class Config {
     public static final String USE_DEV_MODE_HEADER = "useDevModeHeader";
     public static final String IGNORE_POPUPS_IN_DEV_MODE = "ignorePopupsInDevMode";
     public static final String ACCEPT_TERMS = "acceptTerms";
-    public static final String ON_NOTICE = "onNotice";
+    public static final String ON_SECURITY_ADVISORY = "onNotice";
     public static final String TOR_DIR = "torDir";
     public static final String STORAGE_DIR = "storageDir";
     public static final String KEY_STORAGE_DIR = "keyStorageDir";
@@ -228,7 +228,7 @@ public class Config {
     public final boolean acceptTerms;
     // Null if the option is not set
     @Nullable
-    public final String onNotice;
+    public final String onSecurityAdvisory;
     public final boolean useDevPrivilegeKeys;
     public final boolean allowMainnetSignedWitnessesWithDevPrivilegeKeys;
     public final boolean dumpStatistics;
@@ -408,21 +408,21 @@ public class Config {
                         .defaultsTo(Level.INFO.levelStr);
 
         ArgumentAcceptingOptionSpec<String> bannedBtcNodesOpt =
-                parser.accepts(BANNED_BTC_NODES, "List Bitcoin nodes to ban")
+                parser.accepts(BANNED_BTC_NODES, "Bitcoin nodes to exclude")
                         .withRequiredArg()
                         .ofType(String.class)
                         .withValuesSeparatedBy(',')
                         .describedAs("host:port[,...]");
 
         ArgumentAcceptingOptionSpec<String> bannedPriceRelayNodesOpt =
-                parser.accepts(BANNED_PRICE_RELAY_NODES, "List Bisq price nodes to ban")
+                parser.accepts(BANNED_PRICE_RELAY_NODES, "Bisq price nodes to exclude")
                         .withRequiredArg()
                         .ofType(String.class)
                         .withValuesSeparatedBy(',')
                         .describedAs("host:port[,...]");
 
         ArgumentAcceptingOptionSpec<String> bannedSeedNodesOpt =
-                parser.accepts(BANNED_SEED_NODES, "List Bisq seed nodes to ban")
+                parser.accepts(BANNED_SEED_NODES, "Bisq seed nodes to exclude")
                         .withRequiredArg()
                         .ofType(String.class)
                         .withValuesSeparatedBy(',')
@@ -477,12 +477,12 @@ public class Config {
                         .ofType(boolean.class)
                         .defaultsTo(true);
 
-        ArgumentAcceptingOptionSpec<String> onNoticeOpt =
-                parser.accepts(ON_NOTICE,
-                                "What to do when a notice of the maintainers arrives: pause trading until the notice " +
-                                        "is answered, accept it or reject it. The daemon does not start without the " +
-                                        "option. In the desktop application " +
-                                        "it overrides the choice of the user")
+        ArgumentAcceptingOptionSpec<String> onSecurityAdvisoryOpt =
+                parser.accepts(ON_SECURITY_ADVISORY,
+                                "For new Security Advisories, use pause to suspend affected trades until " +
+                                        "you respond, accept to apply recommendations or reject to decline them. " +
+                                        "Required for the daemon. On desktop, this overrides your preference " +
+                                        "for this session.")
                         .withRequiredArg()
                         .describedAs("pause|accept|reject")
                         .withValuesConvertedBy(new RegexMatcher("pause|accept|reject", Pattern.CASE_INSENSITIVE));
@@ -1071,7 +1071,7 @@ public class Config {
             this.useDevModeHeader = options.valueOf(useDevModeHeaderOpt);
             this.ignorePopupsInDevMode = options.valueOf(ignorePopupsInDevModeOpt);
             this.acceptTerms = options.valueOf(acceptTermsOpt);
-            this.onNotice = options.valueOf(onNoticeOpt);
+            this.onSecurityAdvisory = options.valueOf(onSecurityAdvisoryOpt);
             this.useDevPrivilegeKeys = options.valueOf(useDevPrivilegeKeysOpt);
             this.allowMainnetSignedWitnessesWithDevPrivilegeKeys =
                     this.useDevPrivilegeKeys && options.valueOf(allowMainnetSignedWitnessesWithDevPrivilegeKeysOpt);

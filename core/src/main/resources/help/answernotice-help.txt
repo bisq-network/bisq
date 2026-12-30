@@ -2,7 +2,7 @@ answernotice
 
 NAME
 ----
-answernotice - accept or reject a notice
+answernotice - accept or decline a Security Advisory
 
 SYNOPSIS
 --------
@@ -13,25 +13,32 @@ answernotice
 
 DESCRIPTION
 -----------
-Accepts or rejects all entries of a notice which wait for an answer. If you accept a trade
-notice which bans a trader you trade with, your bitcoin in the trade stay locked until an
-arbitrator has decided about the trade. An accepted seed node or Bitcoin node is avoided from
-the next start of the daemon on.
+Applies or declines all pending recommendations in one Security Advisory.
+
+A trade advisory recommends excluding traders who violated the trade terms, for example
+through chargebacks or attempted scams. An exclusion can put an open trade on hold.
+Any bitcoin already deposited stays locked until the exclusion ends or an arbitrator
+resolves the trade.
+
+A node advisory may list retired agents, nodes no longer in service or nodes and agents
+whose private keys may have been exposed. Restart the daemon after accepting to exclude
+listed default seed nodes and Bitcoin nodes. Custom nodes are unaffected.
 
 OPTIONS
 -------
 --notice-type
-		The type of the notice, as getnotices shows it.
+		The advisory type shown by getnotices.
 
 --notice-id
-		The ID of the notice, as getnotices shows it. The ID changes if other entries of the notice wait.
+		The advisory ID shown by getnotices. The ID changes when the pending entries change.
 
 --accept
-		true to accept, false to reject. The support of the maintainers may be reduced for you if you reject.
+		Use true to apply the recommendations or false to decline them.
+		Declining may limit the support Bisq maintainers can offer you.
 
 EXAMPLES
 --------
-To accept a software notice:
+To accept a software advisory, use its ID from getnotices.
 $ ./bisq-cli --password=xyz --port=9998 answernotice --notice-type=software \
     --notice-id=<notice-id> \
     --accept=true

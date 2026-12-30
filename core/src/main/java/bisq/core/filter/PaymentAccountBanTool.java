@@ -80,8 +80,8 @@ public final class PaymentAccountBanTool {
             return 1;
         }
         // A terminal cuts a long line without an error, also on its way into a file, and the cut line looks complete
-        errors.println(entries.size() + (entries.size() == 1 ? " ban" : " bans") +
-                " hashed. Check that this is the number of bans in your input.");
+        errors.println(entries.size() + (entries.size() == 1 ? " entry" : " entries") +
+                " hashed. Check that the count matches your input.");
         return 0;
     }
 
@@ -127,7 +127,7 @@ public final class PaymentAccountBanTool {
         String[] parts = entry.split("\\|", 3);
         if (parts.length != 3) {
             throw new IllegalArgumentException("expected " + FORMAT +
-                    ". A comma separates two bans, so a value cannot contain one");
+                    ". Commas separate entries, so a value cannot contain a comma");
         }
         String paymentMethodId = parts[0].trim();
         String getMethodName = parts[1].trim();
@@ -142,7 +142,7 @@ public final class PaymentAccountBanTool {
         }
         if (!canMatch(paymentMethodId, getMethodName)) {
             throw new IllegalArgumentException("no payment method with this ID has account data with this getter, " +
-                    "the ban would match no account");
+                    "so the exclusion would not match any account");
         }
         return paymentMethodId + "|" + getMethodName + "|" +
                 PaymentAccountFilterMatcher.hashValue(paymentMethodId, getMethodName, value);

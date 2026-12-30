@@ -60,7 +60,7 @@ public class TradeUtilEnforceFilterVersionTest {
         TradeUtil.enforceFilterVersion(filterPolicyService, offer, () -> completed.set(true), errors::add);
 
         assertFalse(completed.get());
-        assertEquals(List.of("New trades are paused until you have answered the open notices."), errors);
+        assertEquals(List.of("New trades are paused until you respond to the pending Security Advisories."), errors);
     }
 
     @Test

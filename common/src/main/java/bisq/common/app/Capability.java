@@ -45,5 +45,5 @@ public enum Capability {
     TRADE_STATISTICS_3,                 // We used a new reduced trade statistics model from v1.4.0 on
     BSQ_SWAP_OFFER,                     // Supports new message type BsqSwapOffer
     SIGNED_DAO_BLOCK,                   // Supports signed DAO block responses
-    SIGNED_NOTICE                       // Supports notices signed by a key of the release
+    SIGNED_SECURITY_ADVISORY            // Supports Security Advisories signed by a key of the release
 }

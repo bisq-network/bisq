@@ -186,7 +186,7 @@ class BuyerStep2ViewPaymentConfirmationTest {
 
     @Test
     void aConfirmationRefusedByAHoldShowsTheReason() throws Exception {
-        when(trade.getHold()).thenReturn(Optional.of(TradeHold.NOTICE_WAITS));
+        when(trade.getHold()).thenReturn(Optional.of(TradeHold.SECURITY_ADVISORY_WAITS));
         doAnswer(call -> {
             call.<ErrorMessageHandler>getArgument(2).handleErrorMessage("refused");
             return null;
@@ -194,7 +194,7 @@ class BuyerStep2ViewPaymentConfirmationTest {
 
         confirmPaymentStarted();
 
-        verify(popups.constructed().get(0)).warning(Res.get("trade.hold.NOTICE_WAITS"));
+        verify(popups.constructed().get(0)).warning(Res.get("trade.hold.SECURITY_ADVISORY_WAITS"));
     }
 
     // The panel next to the step shows this text in the second half of the trade period
@@ -206,8 +206,8 @@ class BuyerStep2ViewPaymentConfirmationTest {
         when(trade.getOffer()).thenReturn(offer);
         when(model.getDateForOpenDispute()).thenReturn("tomorrow");
 
-        when(trade.getHold()).thenReturn(Optional.of(TradeHold.NOTICE_WAITS));
-        assertEquals(Res.get("trade.hold.NOTICE_WAITS"), view.getFirstHalfOverWarnText());
+        when(trade.getHold()).thenReturn(Optional.of(TradeHold.SECURITY_ADVISORY_WAITS));
+        assertEquals(Res.get("trade.hold.SECURITY_ADVISORY_WAITS"), view.getFirstHalfOverWarnText());
 
         when(trade.getHold()).thenReturn(Optional.empty());
         assertEquals(Res.get("portfolio.pending.step2_buyer.warn", "EUR", "tomorrow"), view.getFirstHalfOverWarnText());
@@ -218,7 +218,7 @@ class BuyerStep2ViewPaymentConfirmationTest {
     void thePaymentPopupWaitsForTheEndOfAHold() {
         doNothing().when(view).showPopup();
         when(trade.isDepositConfirmed()).thenReturn(true);
-        when(trade.getHold()).thenReturn(Optional.of(TradeHold.NOTICE_WAITS));
+        when(trade.getHold()).thenReturn(Optional.of(TradeHold.SECURITY_ADVISORY_WAITS));
 
         view.showPaymentPopupUnlessOnHold();
         view.showPaymentPopupAfterHold();
@@ -305,7 +305,7 @@ class BuyerStep2ViewPaymentConfirmationTest {
         AtomicBoolean finished = new AtomicBoolean();
         when(trade.isDepositConfirmed()).thenReturn(true);
         when(trade.isFiatSent()).thenReturn(false);
-        when(trade.getHold()).thenReturn(Optional.of(TradeHold.NOTICE_WAITS));
+        when(trade.getHold()).thenReturn(Optional.of(TradeHold.SECURITY_ADVISORY_WAITS));
         BuyerStep2View.PaymentPopup popup = new BuyerStep2View.PaymentPopup(
                 view::isPaymentPromptAllowed,
                 () -> displayed.set(true),
@@ -371,7 +371,7 @@ class BuyerStep2ViewPaymentConfirmationTest {
         when(trade.getId()).thenReturn("trade-1");
         when(trade.isDepositConfirmed()).thenReturn(true);
         when(trade.isFiatSent()).thenReturn(false);
-        when(trade.getHold()).thenReturn(Optional.of(TradeHold.NOTICE_WAITS));
+        when(trade.getHold()).thenReturn(Optional.of(TradeHold.SECURITY_ADVISORY_WAITS));
 
         BuyerStep2View.PaymentPopup popup = mock(BuyerStep2View.PaymentPopup.class);
         when(popup.wasDisplayed()).thenReturn(true);
@@ -394,7 +394,7 @@ class BuyerStep2ViewPaymentConfirmationTest {
     @Test
     void aHoldWithoutAnOpenPaymentPopupLeadsToNoNotification() {
         when(trade.isDepositConfirmed()).thenReturn(true);
-        when(trade.getHold()).thenReturn(Optional.of(TradeHold.NOTICE_WAITS));
+        when(trade.getHold()).thenReturn(Optional.of(TradeHold.SECURITY_ADVISORY_WAITS));
 
         view.discardPaymentPopupForHold();
 
@@ -414,7 +414,7 @@ class BuyerStep2ViewPaymentConfirmationTest {
         runPolicyListeners();
         verify(popup, never()).discard();
 
-        when(trade.getHold()).thenReturn(Optional.of(TradeHold.NOTICE_WAITS));
+        when(trade.getHold()).thenReturn(Optional.of(TradeHold.SECURITY_ADVISORY_WAITS));
         runPolicyListeners();
         // The popup hides with an animation and keeps its listeners until then
         runPolicyListeners();
@@ -465,7 +465,7 @@ class BuyerStep2ViewPaymentConfirmationTest {
 
         assertTrue(policyListeners.isEmpty());
         assertTrue(errorMessage.listeners.isEmpty());
-        when(trade.getHold()).thenReturn(Optional.of(TradeHold.NOTICE_WAITS));
+        when(trade.getHold()).thenReturn(Optional.of(TradeHold.SECURITY_ADVISORY_WAITS));
         runPolicyListeners();
         errorMessage.set("error");
         // With the popup set again, a listener which was left would close it

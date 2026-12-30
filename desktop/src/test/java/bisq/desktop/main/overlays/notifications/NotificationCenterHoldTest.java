@@ -283,21 +283,21 @@ class NotificationCenterHoldTest {
             Map<String, ?> notifications = initializeCenter(trade, policyListeners, closedPrompts);
 
             // The deposit confirms during a hold
-            setHold(trade, Optional.of(TradeHold.NOTICE_WAITS), policyListeners);
+            setHold(trade, Optional.of(TradeHold.SECURITY_ADVISORY_WAITS), policyListeners);
             phase.set(Trade.Phase.DEPOSIT_CONFIRMED);
             assertFalse(notifications.containsKey("trade-id"));
             setHold(trade, Optional.empty(), policyListeners);
             assertTrue(notifications.containsKey("trade-id"));
 
             // Another hold dismisses the prompt
-            setHold(trade, Optional.of(TradeHold.NOTICE_WAITS), policyListeners);
+            setHold(trade, Optional.of(TradeHold.SECURITY_ADVISORY_WAITS), policyListeners);
             assertFalse(notifications.containsKey("trade-id"));
             setHold(trade, Optional.empty(), policyListeners);
             assertTrue(notifications.containsKey("trade-id"));
 
             // The user has closed the prompt before the hold
             closedPrompts.add("NotificationCenter_DEPOSIT_CONFIRMEDtrade-id");
-            setHold(trade, Optional.of(TradeHold.NOTICE_WAITS), policyListeners);
+            setHold(trade, Optional.of(TradeHold.SECURITY_ADVISORY_WAITS), policyListeners);
             setHold(trade, Optional.empty(), policyListeners);
             assertFalse(notifications.containsKey("trade-id"));
         }
@@ -312,17 +312,17 @@ class NotificationCenterHoldTest {
             List<Runnable> policyListeners = new ArrayList<>();
             Map<String, ?> notifications = initializeCenter(trade, policyListeners, new HashSet<>());
 
-            setHold(trade, Optional.of(TradeHold.NOTICE_WAITS), policyListeners);
+            setHold(trade, Optional.of(TradeHold.SECURITY_ADVISORY_WAITS), policyListeners);
             setHold(trade, Optional.empty(), policyListeners);
             assertFalse(notifications.containsKey("trade-id"));
 
-            setHold(trade, Optional.of(TradeHold.NOTICE_WAITS), policyListeners);
+            setHold(trade, Optional.of(TradeHold.SECURITY_ADVISORY_WAITS), policyListeners);
             phase.set(Trade.Phase.FIAT_SENT);
             setHold(trade, Optional.empty(), policyListeners);
             assertFalse(notifications.containsKey("trade-id"));
 
             // The payout of a mediation can follow a deposit which has confirmed during the hold
-            setHold(trade, Optional.of(TradeHold.NOTICE_WAITS), policyListeners);
+            setHold(trade, Optional.of(TradeHold.SECURITY_ADVISORY_WAITS), policyListeners);
             phase.set(Trade.Phase.DEPOSIT_CONFIRMED);
             phase.set(Trade.Phase.PAYOUT_PUBLISHED);
             when(trade.isPayoutPublished()).thenReturn(true);

@@ -60,7 +60,7 @@ class CliMainTest {
     @Test
     void getTradeShowContractKeepsStdoutValidJsonAndPrintsHoldToStderr() throws Exception {
         String contractJson = "{\"tradeId\":\"trade-1\"}";
-        String holdText = "This trade is on hold until you have answered the open notice.";
+        String holdText = "This trade is on hold until you respond to the pending Security Advisory.";
         Server server = NettyServerBuilder.forAddress(new InetSocketAddress(InetAddress.getByName("127.0.0.1"), 0))
                 .addService(new TradesGrpc.TradesImplBase() {
                     @Override

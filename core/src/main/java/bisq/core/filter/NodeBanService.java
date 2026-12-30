@@ -17,9 +17,9 @@
 
 package bisq.core.filter;
 
-import bisq.core.notice.NoticeDecisionService;
-import bisq.core.notice.NoticeEntry;
-import bisq.core.notice.NoticePolicy;
+import bisq.core.securityadvisory.SecurityAdvisoryDecisionService;
+import bisq.core.securityadvisory.SecurityAdvisoryEntry;
+import bisq.core.securityadvisory.SecurityAdvisoryPolicy;
 import bisq.core.provider.PriceFeedNodeAddressProvider;
 
 import bisq.common.config.Config;
@@ -54,7 +54,7 @@ public class NodeBanService {
 
     private final ConfigFileEditor configFileEditor;
     private final PriceFeedNodeAddressProvider priceFeedNodeAddressProvider;
-    private final NoticePolicy noticePolicy;
+    private final SecurityAdvisoryPolicy securityAdvisoryPolicy;
     private List<String> filterSeedNodes = List.of();
     private List<String> filterBtcNodes = List.of();
     private List<String> filterPriceRelayNodes = List.of();
@@ -69,24 +69,24 @@ public class NodeBanService {
     @Inject
     public NodeBanService(Config config,
                           PriceFeedNodeAddressProvider priceFeedNodeAddressProvider,
-                          NoticeDecisionService noticeDecisionService) {
-        this(config, priceFeedNodeAddressProvider, (NoticePolicy) noticeDecisionService);
+                          SecurityAdvisoryDecisionService securityAdvisoryDecisionService) {
+        this(config, priceFeedNodeAddressProvider, (SecurityAdvisoryPolicy) securityAdvisoryDecisionService);
     }
 
     @VisibleForTesting
     public NodeBanService(Config config,
                           PriceFeedNodeAddressProvider priceFeedNodeAddressProvider,
-                          NoticePolicy noticePolicy) {
+                          SecurityAdvisoryPolicy securityAdvisoryPolicy) {
         configFileEditor = new ConfigFileEditor(config.getConfigFile());
         this.priceFeedNodeAddressProvider = priceFeedNodeAddressProvider;
-        this.noticePolicy = noticePolicy;
+        this.securityAdvisoryPolicy = securityAdvisoryPolicy;
         nodesOfLastStartByOption = Map.of(BANNED_SEED_NODES, read(BANNED_SEED_NODES),
                 BANNED_BTC_NODES, read(BANNED_BTC_NODES),
                 BANNED_PRICE_RELAY_NODES, read(BANNED_PRICE_RELAY_NODES));
         savedNodesByOption = new HashMap<>(nodesOfLastStartByOption);
         priceRelayNodesOfThisRun = config.bannedPriceRelayNodes;
         appliedPriceRelayNodes = priceRelayNodesOfThisRun;
-        noticePolicy.addListener(this::write);
+        securityAdvisoryPolicy.addListener(this::write);
     }
 
     // The config file lacks an accepted ban if the last run could not write it
@@ -107,22 +107,22 @@ public class NodeBanService {
     }
 
     private void write() {
-        write(BANNED_SEED_NODES, filterSeedNodes, NoticeEntry.Kind.SEED_NODE);
-        write(BANNED_BTC_NODES, filterBtcNodes, NoticeEntry.Kind.BTC_NODE);
-        write(BANNED_PRICE_RELAY_NODES, filterPriceRelayNodes, NoticeEntry.Kind.PRICE_RELAY_NODE);
+        write(BANNED_SEED_NODES, filterSeedNodes, SecurityAdvisoryEntry.Kind.SEED_NODE);
+        write(BANNED_BTC_NODES, filterBtcNodes, SecurityAdvisoryEntry.Kind.BTC_NODE);
+        write(BANNED_PRICE_RELAY_NODES, filterPriceRelayNodes, SecurityAdvisoryEntry.Kind.PRICE_RELAY_NODE);
 
         // Price relay nodes apply at once. Applying them selects another node, so it happens only if they changed.
         List<String> priceRelayNodes = union(filterKnown ? filterPriceRelayNodes : priceRelayNodesOfThisRun,
-                noticePolicy.getAppliedValues(NoticeEntry.Kind.PRICE_RELAY_NODE));
+                securityAdvisoryPolicy.getAppliedValues(SecurityAdvisoryEntry.Kind.PRICE_RELAY_NODE));
         if (!priceRelayNodes.equals(appliedPriceRelayNodes)) {
             priceFeedNodeAddressProvider.applyBannedNodes(priceRelayNodes.isEmpty() ? null : priceRelayNodes);
             appliedPriceRelayNodes = priceRelayNodes;
         }
     }
 
-    private void write(String optionName, List<String> filterNodes, NoticeEntry.Kind kind) {
+    private void write(String optionName, List<String> filterNodes, SecurityAdvisoryEntry.Kind kind) {
         List<String> bannedNodes = union(filterKnown ? filterNodes : nodesOfLastStartByOption.get(optionName),
-                noticePolicy.getAppliedValues(kind));
+                securityAdvisoryPolicy.getAppliedValues(kind));
         if (filterKnown || !bannedNodes.equals(savedNodesByOption.get(optionName))) {
             save(optionName, bannedNodes);
         }
