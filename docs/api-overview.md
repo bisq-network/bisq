@@ -31,7 +31,8 @@ traders, as nobody sees a question of a daemon:
 
 The daemon logs each notice. With the Bisq cli, `getnotices` shows the notices which wait for an answer and which trades
 are paused. `answernotice` accepts or rejects one of them, `withdrawnoticeanswers` withdraws your answers, and
-`setbanlistchoice` decides about the ban list of the release.
+`setbanlistchoice` decides about the ban list of the release. The log and the output of these commands call a notice a
+Security Advisory, and the output calls the ban list the trading exclusion list.
 
 For the rules, see the [specification](specifications/application/notice-decisions.md).
 

@@ -6,6 +6,11 @@ A notice is a message with which the maintainers tell users about a risk and pro
 avoids it. This specification defines the types of notices, who signs them, which notices a node
 accepts and holds, and how a notice is published.
 
+The application, its log and the command line client call a notice a Security Advisory. The
+application and the client call the ban list of the release
+([`notice-decisions.md`](notice-decisions.md), rule 8) the exclusion list. The specifications, the
+option `--onNotice`, the commands of the client and the signed text keep the word notice.
+
 ## Rules
 
 ### Types
