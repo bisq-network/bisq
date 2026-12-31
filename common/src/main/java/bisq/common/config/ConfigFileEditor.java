@@ -158,12 +158,17 @@ public class ConfigFileEditor {
         if (!source.getFileSystem().supportedFileAttributeViews().contains("posix")) {
             return;
         }
-        PosixFileAttributes attributes = Files.readAttributes(source, PosixFileAttributes.class);
-        PosixFileAttributes newAttributes = Files.readAttributes(target, PosixFileAttributes.class);
+        PosixFileAttributes attributes = readAttributes(source);
+        PosixFileAttributes newAttributes = readAttributes(target);
         if (!attributes.owner().equals(newAttributes.owner()) || !attributes.group().equals(newAttributes.group())) {
             throw new IOException("A new file would belong to another user or group");
         }
         Files.setPosixFilePermissions(target, attributes.permissions());
+    }
+
+    @VisibleForTesting
+    PosixFileAttributes readAttributes(Path path) throws IOException {
+        return Files.readAttributes(path, PosixFileAttributes.class);
     }
 
     private static void deleteTempFile(Path tempFile) {

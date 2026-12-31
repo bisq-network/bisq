@@ -10,8 +10,11 @@ import java.nio.file.FileSystemException;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.GroupPrincipal;
+import java.nio.file.attribute.PosixFileAttributes;
 import java.nio.file.attribute.PosixFilePermission;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.nio.file.attribute.UserPrincipal;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -30,6 +33,8 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 public class ConfigFileEditorTests {
 
@@ -403,6 +408,48 @@ public class ConfigFileEditorTests {
         } finally {
             assertTrue(file.setWritable(true));
         }
+    }
+
+    // The file can belong to another user or to a group which is not the main group of the user. A new file would not.
+    @Test
+    public void whenANewFileWouldBelongToAnotherUser_thenTheFileIsOverwritten() throws IOException {
+        assertOverwrittenIfANewFileHas(true, false);
+    }
+
+    @Test
+    public void whenANewFileWouldBelongToAnotherGroup_thenTheFileIsOverwritten() throws IOException {
+        assertOverwrittenIfANewFileHas(false, true);
+    }
+
+    private void assertOverwrittenIfANewFileHas(boolean otherOwner, boolean otherGroup) throws IOException {
+        assumePosix();
+        writer.println("opt1=val1");
+        writer.close();
+        ConfigFileEditor editorOfSharedFile = new ConfigFileEditor(file) {
+            @Override
+            PosixFileAttributes readAttributes(Path path) throws IOException {
+                PosixFileAttributes attributes = super.readAttributes(path);
+                if (path.getFileName().equals(file.toPath().getFileName())) {
+                    return attributes;
+                }
+                UserPrincipal owner = otherOwner ? mock(UserPrincipal.class) : attributes.owner();
+                GroupPrincipal group = otherGroup ? mock(GroupPrincipal.class) : attributes.group();
+                PosixFileAttributes ofNewFile = mock(PosixFileAttributes.class);
+                when(ofNewFile.owner()).thenReturn(owner);
+                when(ofNewFile.group()).thenReturn(group);
+                return ofNewFile;
+            }
+
+            @Override
+            void move(Path source, Path target) {
+                throw new AssertionError("The file must not be replaced");
+            }
+        };
+
+        editorOfSharedFile.setOption("opt2", "val2");
+
+        assertThat(reader.getLines(), contains("opt1=val1", "opt2=val2"));
+        assertEquals(List.of(file.toPath()), listFiles(tempDir));
     }
 
     @Test
