@@ -542,7 +542,9 @@ the wrapper checksum step, the checkout with submodules or the `--user` and `--p
 - [`.github/dependabot.yml`](../.github/dependabot.yml) asks Dependabot for weekly updates, with a 7-day cooldown,
   of the GitHub Actions in the workflows and of the Docker base images in `apitest/docker`,
   `docker/release-builder/linux` and `build-logic/docker-image-builder/src/main/resources`. Major updates of
-  `amazoncorretto` and `ubuntu` are ignored. Its pull requests run the workflows above like any other pull request.
+  `amazoncorretto` and `ubuntu` are ignored. The steps of `github/codeql-action` are updated in one pull request, as
+  CodeQL fails while they have different versions. Its pull requests run the workflows above like any other pull
+  request.
   If a base image update of the release builder brings packages newer than `UBUNTU_APT_SNAPSHOT`, Release Builder
   Image fails until the snapshot is moved.
 - [`.github/boring-cyborg.yml`](../.github/boring-cyborg.yml) is not a workflow. It configures the Boring Cyborg
