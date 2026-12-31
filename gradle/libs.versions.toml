@@ -17,7 +17,7 @@ fxmisc-easybind = { strictly = '1.0.3' }
 glassfish-jaxb-lib = { strictly = '4.0.8' }
 google-findbugs = { strictly = '3.0.2' }
 google-gson = { strictly = '2.14.0' }
-google-guava = { strictly = '33.6.0-jre' }
+google-guava = { strictly = '33.8.0-jre' }
 google-guice = { strictly = '6.0.0' }
 gradlex-reproducible-builds = { strictly = '1.1' }
 
