@@ -17,12 +17,20 @@
 
 package bisq.core.securityadvisory;
 
+import bisq.network.p2p.network.Connection;
+import bisq.network.p2p.storage.messages.AddDataMessage;
+import bisq.network.p2p.storage.payload.ProtectedStorageEntry;
+
 import bisq.common.app.Capabilities;
 import bisq.common.app.Capability;
 import bisq.common.crypto.Sig;
 import bisq.common.encoding.canonical.CanonicalEncoder;
 import bisq.common.encoding.canonical.CanonicalSchema;
 import bisq.common.proto.network.GetDataResponsePriority;
+
+import java.security.KeyPair;
+
+import java.time.Clock;
 
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -38,6 +46,7 @@ import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class SecurityAdvisoryPayloadTest {
     @Test
@@ -97,6 +106,23 @@ public class SecurityAdvisoryPayloadTest {
                 () -> new SignedSecurityAdvisory(new byte[SignedSecurityAdvisory.MAX_SECURITY_ADVISORY_SIZE + 1], maxSignature));
         assertThrows(IllegalArgumentException.class,
                 () -> new SignedSecurityAdvisory(maxSecurityAdvisory, new byte[SignedSecurityAdvisory.MAX_SIGNATURE_SIZE + 1]));
+    }
+
+    // Rule 10 of docs/specifications/application/signed-notices.md: no version can raise the two limits, as an earlier
+    // version cannot read a message which carries a larger notice or signature. A peer refuses a larger message.
+    @Test
+    void theLargestSecurityAdvisoryFitsIntoAMessageAndItsLimitsStay() {
+        assertEquals(150 * 1024, SignedSecurityAdvisory.MAX_SECURITY_ADVISORY_SIZE);
+        assertEquals(10_000, SignedSecurityAdvisory.MAX_SIGNATURE_SIZE);
+
+        KeyPair owner = Sig.generateKeyPair();
+        SignedSecurityAdvisory largest = new SignedSecurityAdvisory(new byte[SignedSecurityAdvisory.MAX_SECURITY_ADVISORY_SIZE],
+                new byte[SignedSecurityAdvisory.MAX_SIGNATURE_SIZE]);
+        ProtectedStorageEntry entry = new ProtectedStorageEntry(new SecurityAdvisoryPayload(largest, owner.getPublic()),
+                owner.getPublic(), Integer.MAX_VALUE, new byte[48], Clock.systemUTC());
+        int size = new AddDataMessage(entry).toProtoNetworkEnvelope().getSerializedSize();
+
+        assertTrue(size <= Connection.getPermittedMessageSize(), "size=" + size);
     }
 
     private static List<Integer> fieldNumbers(CanonicalSchema<?> schema) {
