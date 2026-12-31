@@ -164,13 +164,13 @@ payloads, so the classes which wait for blind votes on both peers
 (`DaoTestUtils.awaitBlindVotePropagation`) time out with `RELEASE_PEER=bob`. This is the
 expected effect of the hard fork, not a compatibility defect.
 
-The notice classes (`bisq.apitest.method.notice`) sign a notice with the developer key
-and let the seed node publish it. `StoredNoticeHoldsTradeTest` publishes none: it writes
-a notice which a signer has signed with GnuPG into the store of alice while she is
-stopped. A notice stays in the P2P network of a stack and in the store of a node, so
-each of them needs a fresh stack. Against a bob from before the notices they check what
-such a peer meets: a maker which has not answered a notice refuses its take without a
-trade, and its running trade goes on while alice holds hers.
+The notice classes (`bisq.apitest.method.securityadvisory`) sign a notice with the
+developer key and let the seed node publish it. `StoredSecurityAdvisoryHoldsTradeTest`
+publishes none: it writes a notice which a signer has signed with GnuPG into the store
+of alice while she is stopped. A notice stays in the P2P network of a stack and in the
+store of a node, so each of them needs a fresh stack. Against a bob from before the
+notices they check what such a peer meets: a maker which has not answered a notice
+refuses its take without a trade, and its running trade goes on while alice holds hers.
 
 ## Diagnostics
 

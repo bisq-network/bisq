@@ -135,8 +135,9 @@ The signer signs the text `bisq-notice-v`, followed by the schema version of the
 and the lowercase hexadecimal SHA-256 hash of the canonical encoding of the notice in that schema
 version. For schema version 1 the text starts with `bisq-notice-v1:`.
 
-The canonical encoding of schema version 1 is the protobuf encoding of the message `Notice` by the
-rules of [the canonical encoding](../../canonical-encoding/protobuf-compatible-deterministic-preimage.md):
+The canonical encoding of schema version 1 is the protobuf encoding of the message
+`SecurityAdvisory` by the rules of
+[the canonical encoding](../../canonical-encoding/protobuf-compatible-deterministic-preimage.md):
 the declared fields in the order of their numbers, without a scalar field which has its default
 value or an empty text, with the content also when it is empty, and with every entry of a list in its
 order. The notice is transferred and persisted as these bytes. A node reads the values from the
@@ -255,11 +256,11 @@ of the list for the type. A notice has at most 150 KiB and its signature at most
 ## Compatibility
 
 Notices are a new type of entry in the P2P network. Nodes send them only to nodes which announce the
-capability for it (`SIGNED_NOTICE`), so earlier versions do not receive them. The network filter is
-still published for these versions. A node which starts gets the stored notices from the seed nodes,
-and a seed node of an earlier version has none, so the seed nodes need a version with notices before
-the first notice is published. The node of the signer needs at least one peer with such a version
-when it publishes (rule 16).
+capability for it (`SIGNED_SECURITY_ADVISORY`), so earlier versions do not receive them. The network
+filter is still published for these versions. A node which starts gets the stored notices from the
+seed nodes, and a seed node of an earlier version has none, so the seed nodes need a version with
+notices before the first notice is published. The node of the signer needs at least one peer with
+such a version when it publishes (rule 16).
 
 ## Known gaps
 
