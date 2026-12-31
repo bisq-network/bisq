@@ -81,6 +81,10 @@ public class DisputeProtocol extends TradeProtocol {
     @Nullable
     private NewBestBlockListener walletReadyListener;
 
+    // The own next step of the take offer process which waits for the end of a hold. The peer cannot answer it before
+    // it has run, so a message which comes meanwhile does not replace it.
+    @Nullable
+    private Runnable heldContinuation;
     // The last message which moves the take offer process forward and came during a hold
     @Nullable
     private Runnable heldMessageHandler;
@@ -149,12 +153,19 @@ public class DisputeProtocol extends TradeProtocol {
         }
 
         log.info("The hold of the trade has ended. tradeId={}", trade.getId());
+        Runnable continuation = heldContinuation;
         Runnable handler = heldMessageHandler;
+        heldContinuation = null;
         heldMessageHandler = null;
         // After the timeout, the peer has given up the take offer process as well
-        if (handler != null && isTimeoutRunning()) {
-            // It also starts the steps which follow, so they must not run twice
-            handler.run();
+        if ((continuation != null || handler != null) && isTimeoutRunning()) {
+            // They also start the steps which follow, so they must not run twice
+            if (continuation != null) {
+                continuation.run();
+            }
+            if (handler != null) {
+                handler.run();
+            }
         } else {
             runResumableSteps();
         }
@@ -190,7 +201,7 @@ public class DisputeProtocol extends TradeProtocol {
     public boolean holdContinuation(Runnable continuation) {
         if (trade.holdStep()) {
             log.warn("The trade is on hold, so the next step waits. tradeId={}", trade.getId());
-            heldMessageHandler = continuation;
+            heldContinuation = continuation;
             return true;
         }
         return false;

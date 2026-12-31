@@ -381,6 +381,24 @@ class TradeHoldProtocolTest {
         assertTrue(executedTasks.contains(SellerAsMakerProcessDepositTxMessage.class));
     }
 
+    // The maker cannot answer the step of the taker before it has run, so such a message is out of order
+    @Test
+    void aMessageDuringAHoldDoesNotReplaceTheWaitingStepOfTheTaker() {
+        createProtocol(Role.BUYER_AS_TAKER, Trade.State.TAKER_PUBLISHED_TAKER_FEE_TX);
+        setPaused(true);
+        List<List<Class<? extends Task<TradeModel>>>> tasksAtContinuation = new ArrayList<>();
+        assertTrue(((DisputeProtocol) protocol)
+                .holdContinuation(() -> tasksAtContinuation.add(List.copyOf(executedTasks))));
+
+        receive(mockMessage(DelayedPayoutTxSignatureRequest.class));
+        assertEquals(List.of(), tasksAtContinuation);
+
+        setPaused(false);
+        // The step of the taker runs once, and before the message
+        assertEquals(List.of(List.of()), tasksAtContinuation);
+        assertTrue(executedTasks.contains(BuyerProcessDelayedPayoutTxSignatureRequest.class), executedTasks.toString());
+    }
+
     // The peer has given up as well
     @Test
     void aStepOfTheTakeOfferProcessDoesNotContinueAfterTheTimeout() {
