@@ -120,7 +120,7 @@ abstract class QuestionWindow extends Popup {
     /**
      * @param selected the value of the answer which the user has given before
      */
-    protected ToggleGroup addQuestion(@Nullable Object selected, Answer... answers) {
+    protected ToggleGroup addQuestion(@Nullable Object selected, List<Answer> answers) {
         ToggleGroup group = new ToggleGroup();
         for (Answer answer : answers) {
             RadioButton radioButton = new AutoTooltipRadioButton(answer.text());

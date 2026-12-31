@@ -93,10 +93,14 @@ class SecurityAdvisoryWindow extends QuestionWindow {
             addText(Res.get(automaticAnswer ? "notice.acceptedAutomatically" : "notice.rejectedAutomatically"));
         } else {
             addText(SecurityAdvisoryTexts.getEffectUntilAnswered(pausedTrades));
-            answer = addQuestion(null,
-                    new Answer(true, Res.get("notice.accept")),
-                    Answer.withReducedSupport(false, Res.get("notice.reject")));
+            answer = addQuestion(null, getAnswers());
         }
+    }
+
+    // The node records the value of the selected answer, so the text of an answer must say what its value does
+    static List<Answer> getAnswers() {
+        return List.of(new Answer(true, Res.get("notice.accept")),
+                Answer.withReducedSupport(false, Res.get("notice.reject")));
     }
 
     private void addAddresses() {
