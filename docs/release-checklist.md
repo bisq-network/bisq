@@ -211,6 +211,12 @@ Before the first release which ignores the filter fields `bannedAutoConfExplorer
 - Accounts with a delayed payout: the release does not delay the payout for them. Decide for each one
   whether it becomes a ban of the deny list.
 
+Before the first release which creates the proof of work of BSQ swap offers without difficulty, read
+`powDifficulty` and `enabledPowVersions` in the live filter. Versions up to v1.10.13 check that proof against
+the filter. While the filter has a difficulty, or a list of versions without version 0, they do not show the
+BSQ swap offers of the new release. The filter of step 7, item 3, ends this, so publish it together with the
+release.
+
 The release also has no options `--filterProvidedSeedNodes` and `--filterProvidedBtcNodes` any more. A start
 with one of them on the command line ends with an error, so the release notes name their removal.
 
@@ -565,8 +571,9 @@ Document: [in-app-update-download.md](in-app-update-download.md)
    accounts, and the window needs the original account data: it hashes a hash again, and the result bans
    nobody. Before sending, compare all values in the window with the active filter. Otherwise the new filter
    drops or reverts its bans and the versions which it requires. The new filter sets no trade fees, so that
-   earlier versions use the trade fees of the DAO as the new release does. The new release refuses an open
-   offer whose maker fee was half or less of the fee which it expects (see
+   earlier versions use the trade fees of the DAO as the new release does. It also sets no proof of work, so
+   that earlier versions show the BSQ swap offers of the new release (see section 2.6). The new release
+   refuses an open offer whose maker fee was half or less of the fee which it expects (see
    `docs/specifications/trade/trade-fee-rate.md`).
 
 4. Sign the source code archive for Arch Linux. GitHub creates the archive, so this is only possible
