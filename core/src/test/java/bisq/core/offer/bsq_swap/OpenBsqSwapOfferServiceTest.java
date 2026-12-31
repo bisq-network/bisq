@@ -38,6 +38,7 @@ import bisq.network.p2p.P2PService;
 
 import bisq.common.UserThread;
 import bisq.common.crypto.ProofOfWork;
+import bisq.common.crypto.ProofOfWorkService;
 import bisq.common.crypto.PubKeyRing;
 import bisq.common.handlers.ErrorMessageHandler;
 import bisq.common.handlers.ResultHandler;
@@ -148,10 +149,14 @@ class OpenBsqSwapOfferServiceTest {
                     Price.valueOf("BSQ", 3_000),
                     result::complete,
                     errorMessage -> result.completeExceptionally(new IllegalStateException(errorMessage)));
-            ProofOfWork proofOfWork = result.get(30, TimeUnit.SECONDS).getBsqSwapOfferPayload().orElseThrow().getProofOfWork();
+            Offer offer = result.get(30, TimeUnit.SECONDS);
+            ProofOfWork proofOfWork = offer.getBsqSwapOfferPayload().orElseThrow().getProofOfWork();
 
             assertEquals(0, proofOfWork.getVersion());
             assertEquals(0, proofOfWork.getDifficulty());
+            // The check of the versions up to 1.10.13 while the filter has no proof of work settings
+            assertTrue(ProofOfWorkService.forVersion(0).orElseThrow()
+                    .verify(proofOfWork, offer.getId(), offer.getOwnerNodeAddress().toString(), 0));
         } finally {
             UserThread.setExecutor(executor);
         }
