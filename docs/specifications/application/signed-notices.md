@@ -121,7 +121,8 @@ option `--onNotice`, the commands of the client and the signed text keep the wor
     fingerprint of the selected key, even when a different key signed the current notice.
 16. The node of the signer refuses to publish a notice if the current notice of its type has
     changed since the signer started from it. The window then shows the changes against the new
-    current notice. The window asks the signer to confirm if the node holds no notice of the type.
+    current notice. The window asks the signer to confirm if the node holds no notice of the type, or
+    if it has not applied the data which other nodes send it at its start.
     The node also refuses to publish while none of its peers knows notices at that moment, as it
     sends a notice once and only to such peers. It does not learn whether a peer has received the
     notice. If the publication fails for this or another reason, for example because the node is not
@@ -241,7 +242,8 @@ of the list for the type. A notice has at most 150 KiB and its signature at most
   rule 4, only the signer can create another signature of a notice.
 - Rule 16: a notice which another signer published meanwhile would otherwise end without the signer
   seeing it. A node which holds no notice of the type may have missed one, for example if no seed
-  node answered.
+  node answered. A node which has not applied the data of its start holds only the notices of its
+  earlier runs, and another notice can have replaced one of them since.
 - Rule 17: an earlier version which neither trades nor uses the DAO is not at risk there if it
   misses a notice. A node which can read both notices follows the newest one. With a later date, the
   notice for the earlier versions would therefore end the entries which only the one with the field
@@ -325,7 +327,8 @@ such a version when it publishes (rule 16).
   ([`../../filter-and-deny-list.md`](../../filter-and-deny-list.md)).
 - The node of a signer which has not received the newest notice of a type, or whose version does
   not know its schema version, starts from an older one. Rule 16 cannot detect this, as the node
-  does not hold the newer notice. The window shows the date of the current notice. The guide for
-  signers asks to sign with the latest release, and says how to publish a notice for the earlier
-  versions with an earlier one (rule 17). The maintainers have not decided whether the window warns
-  about a notice of a later schema version.
+  does not hold the newer notice. It only asks the signer to confirm while the node has not applied
+  the data of its start. The window shows the date of the current notice. The guide for signers
+  asks to sign with the latest release, and says how to publish a notice for the earlier versions
+  with an earlier one (rule 17). The maintainers have not decided whether the window warns about a
+  notice of a later schema version.

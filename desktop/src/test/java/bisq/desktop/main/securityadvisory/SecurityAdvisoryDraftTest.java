@@ -69,6 +69,7 @@ class SecurityAdvisoryDraftTest {
     void setUp() {
         when(securityAdvisoryService.getSecurityAdvisory(any())).thenReturn(Optional.empty());
         when(securityAdvisoryService.getSecurityAdvisoryId(any())).thenReturn(Optional.empty());
+        when(securityAdvisoryService.hasInitialData()).thenReturn(true);
         when(securityAdvisoryService.newSecurityAdvisory(any())).thenAnswer(invocation -> securityAdvisory(invocation.getArgument(0)));
     }
 
@@ -209,6 +210,16 @@ class SecurityAdvisoryDraftTest {
 
         setCurrentSecurityAdvisory("id", new SoftwareSecurityAdvisory("", "", false, false, false, false));
         assertEquals(Optional.empty(), new SecurityAdvisoryDraft(securityAdvisoryService, SecurityAdvisoryType.SOFTWARE).getWarning());
+    }
+
+    // The held notice is one of an earlier run then, and another notice can have replaced it since
+    @Test
+    void warnsIfTheNodeHasNotAppliedTheDataOfThisRun() {
+        setCurrentSecurityAdvisory("id", new SoftwareSecurityAdvisory("", "", false, false, false, false));
+        when(securityAdvisoryService.hasInitialData()).thenReturn(false);
+
+        assertEquals(Optional.of(Res.get("noticeSigner.noInitialData")),
+                new SecurityAdvisoryDraft(securityAdvisoryService, SecurityAdvisoryType.SOFTWARE).getWarning());
     }
 
     private void setCurrentSecurityAdvisory(String id, SecurityAdvisoryContent content) {

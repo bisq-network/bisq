@@ -188,7 +188,9 @@ own list of keys in `SecurityAdvisorySigners`, and one signature of one of them 
   a notice in the P2P network carries the public key of the node which published it, and the offers of that node carry
   the same key.
 * A notice replaces the current notice of its type entirely. The window starts with the entries of the current
-  notice and shows what the new one adds and removes. An entry which is left out no longer applies.
+  notice and shows what the new one adds and removes. An entry which is left out no longer applies. Publish after
+  Bisq has finished its start and has received the data of the network: before that the window starts from the
+  notice of the last run and asks you to confirm.
 * A trade or node notice carries the bans added since the ban list of the latest release. Add its entries to the
   deny-list of the next release, and keep them in the notice until that release is required for trading.
 * A notice leaves the P2P network 180 days after it was published. Publish the current entries again before, which

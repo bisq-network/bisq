@@ -103,7 +103,12 @@ class SecurityAdvisoryDraft {
      */
     Optional<String> getWarning() {
         // The node can have missed the current notice
-        return baseSecurityAdvisoryId.isEmpty() ? Optional.of(Res.get("noticeSigner.noCurrentNotice")) : Optional.empty();
+        if (baseSecurityAdvisoryId.isEmpty()) {
+            return Optional.of(Res.get("noticeSigner.noCurrentNotice"));
+        }
+        return securityAdvisoryService.hasInitialData() ?
+                Optional.empty() :
+                Optional.of(Res.get("noticeSigner.noInitialData"));
     }
 
     /**

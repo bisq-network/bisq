@@ -78,6 +78,7 @@ public class SecurityAdvisoryService implements PersistedDataHost {
     private final Map<SecurityAdvisoryType, HeldSecurityAdvisory> heldSecurityAdvisoryByType = new EnumMap<>(SecurityAdvisoryType.class);
     private final List<Listener> listeners = new CopyOnWriteArrayList<>();
     private final List<ProtectedStorageEntry> arrivedEntries = new ArrayList<>();
+    private boolean started;
 
     @Inject
     public SecurityAdvisoryService(P2PService p2PService,
@@ -152,6 +153,15 @@ public class SecurityAdvisoryService implements PersistedDataHost {
                 }
             });
         }
+        started = true;
+    }
+
+    /**
+     * @return false while the node holds only the notices of its earlier runs, as it has not applied the data which
+     * its peers send at the start. A notice of a type can have replaced the held one since.
+     */
+    public boolean hasInitialData() {
+        return started && p2PService.isInitialDataReceived();
     }
 
     public Optional<SecurityAdvisory> getSecurityAdvisory(SecurityAdvisoryType type) {

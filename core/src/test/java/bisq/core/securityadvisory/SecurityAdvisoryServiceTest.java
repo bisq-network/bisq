@@ -79,6 +79,7 @@ import static bisq.core.securityadvisory.SecurityAdvisoryFixtures.signerKey;
 import static bisq.core.securityadvisory.SecurityAdvisoryFixtures.toSigner;
 import static bisq.core.securityadvisory.SecurityAdvisoryFixtures.withOtherSignatureEncoding;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -551,6 +552,20 @@ public class SecurityAdvisoryServiceTest {
         // Draining the already-queued user-thread task does not re-apply the batch
         runAll(tasks);
         assertEquals(1, changes.size());
+    }
+
+    // Until then the node holds only the notices of its earlier runs, and a signer could start from a replaced one
+    @Test
+    void hasInitialDataOnceItHasStartedAndThePeersHaveSentTheirData() {
+        when(p2PService.isInitialDataReceived()).thenReturn(true);
+        assertFalse(securityAdvisoryService.hasInitialData());
+
+        start();
+        assertTrue(securityAdvisoryService.hasInitialData());
+
+        // No seed node has answered
+        when(p2PService.isInitialDataReceived()).thenReturn(false);
+        assertFalse(securityAdvisoryService.hasInitialData());
     }
 
     // The decisions drop the answers of the entries which a notice no longer has
