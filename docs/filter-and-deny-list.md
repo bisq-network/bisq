@@ -98,7 +98,7 @@ Some filter node settings are persisted into the local options file because they
 
 Those persisted values are the bans of the filter together with the accepted entries of the node notice, not user preferences. `NodeBanService` is the only writer of these options. It writes them when the filter arrives or is removed, when the node has received the data of the network without a filter, and when a decision about a notice changes. Until the node knows whether there is a filter, it keeps the values of the last start and only adds accepted entries, also those which the options lack at the start. With `--ignoreNetworkFilter=true` it removes the bans of the filter at the start and keeps the accepted ones. Explicitly configured `bannedSeedNodes` and `bannedBtcNodes` values that are present in the runtime config are still honored by the seed and Bitcoin node startup providers.
 
-First-run lag with `--ignoreNetworkFilter=true`: `FilterManager.onAllServicesInitialized` rewrites the options file *during* the current startup, after `WalletsSetup` and `DefaultSeedNodeRepository` have already read `config.bannedBtcNodes` / `config.bannedSeedNodes` / `config.bannedPriceRelayNodes`. The keys are dual-purpose (used both for filter-persisted state and for operator-supplied bans), so a user enabling the flag for the first time will still see the previously persisted filter-derived bans for this run. The persisted state is cleared from the options file before the next run.
+First-run lag: `NodeBanService` rewrites the options file *during* the current startup, after `WalletsSetup` and `DefaultSeedNodeRepository` have already read `config.bannedBtcNodes` / `config.bannedSeedNodes`. The keys are dual-purpose (used both for filter-persisted state and for operator-supplied bans). This release ignores the filter on every node, so at its first start the seed and Bitcoin node bans which the filter persisted with an earlier version still apply for this run. The persisted state is cleared from the options file before the next run. The price relay bans of the filter end during that first start, as they apply at once.
 
 ## Static deny-list
 
@@ -316,11 +316,11 @@ If filters remove all mediators or refund agents after an offer has already been
 
 When adding a policy category, prefer this order:
 
-1. Add the signed-filter field if it must be updateable over P2P.
-2. Add the deny-list field only if the policy must apply before a network filter can arrive or must be bundled with a release.
+1. Add an entry to a signed notice if the policy must be updateable over P2P. A new kind of entry needs a new schema version of the notice, see rule 10 of [signed-notices.md](specifications/application/signed-notices.md), and it applies only after the user has accepted it. Do not add a filter field: this release ignores the filter, and the released versions which still apply it do not know a new field.
+2. Add the deny-list field only if the policy must apply before a notice can arrive or must be bundled with a release.
 3. Expose the decision through `FilterPolicyService`.
 4. Route consumers through `FilterPolicyService`, not directly through `FilterManager`.
-5. Add tests for signed-filter behavior, deny-list behavior, and the merged behavior when both sources exist.
+5. Add tests for the notice behavior, the deny-list behavior, and the merged behavior when both sources exist.
 6. If the policy persists filter-derived node state to config, let `NodeBanService` write it, so that the removal of the filter, `--ignoreNetworkFilter=true` and the filter switch of the release remove it. A startup reader cannot see that switch.
 
 Keep deny-list values normalized to the format expected by the consuming component. Node-address lists use `host:port`. Price relay bans use the bare onion service id without protocol, slash, or `.onion`.
