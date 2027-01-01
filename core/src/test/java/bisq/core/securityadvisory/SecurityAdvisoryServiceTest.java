@@ -491,13 +491,15 @@ public class SecurityAdvisoryServiceTest {
         when(securityAdvisory.getSchemaVersion()).thenReturn(schemaVersion);
         when(securityAdvisory.getType()).thenReturn(SecurityAdvisoryType.SOFTWARE);
         when(securityAdvisory.getDate()).thenReturn(NOW - 1);
-        when(securityAdvisory.encodeCanonical()).thenReturn(new byte[]{(byte) schemaVersion});
+        byte[] bytes = {(byte) schemaVersion};
+        when(securityAdvisory.encodeCanonical()).thenReturn(bytes);
         SignedSecurityAdvisory signedSecurityAdvisory = mock(SignedSecurityAdvisory.class);
         when(signedSecurityAdvisory.getSecurityAdvisory()).thenReturn(securityAdvisory);
-        byte[] bytes = {(byte) schemaVersion};
         when(signedSecurityAdvisory.getSecurityAdvisoryBytes()).thenReturn(bytes);
-        when(signedSecurityAdvisory.getSignature()).thenReturn(new byte[0]);
-        byte[] encoded = new SignedSecurityAdvisory(bytes, new byte[0]).encodeCanonical();
+        // Of the key which signs the new one, as a publication removes only the older ones of its own key
+        byte[] signature = signBytes(bytes, schemaVersion, signerKey(SecurityAdvisoryType.SOFTWARE)).getSignature();
+        when(signedSecurityAdvisory.getSignature()).thenReturn(signature);
+        byte[] encoded = new SignedSecurityAdvisory(bytes, signature).encodeCanonical();
         when(signedSecurityAdvisory.encodeCanonical()).thenReturn(encoded);
         SecurityAdvisoryPayload payload = new SecurityAdvisoryPayload(signedSecurityAdvisory, MY_KEY_PAIR.getPublic());
         add(payload);
@@ -520,6 +522,25 @@ public class SecurityAdvisoryServiceTest {
 
         verify(p2PService).removeData(myOlderSameDate);
         verify(p2PService, never()).removeData(mySameSecurityAdvisory);
+    }
+
+    // A version of Bisq which does not list the key of the new one refuses it, and still needs the older one of a key
+    // which it lists. The node does not know the keys which the other versions list.
+    @Test
+    void keepsMyOlderSecurityAdvisoriesOfOtherKeysWhenPublishing() {
+        SecurityAdvisoryPayload ofSameKey = myPayload(signedSecurityAdvisory(TRADE_SECURITY_ADVISORY, NOW - 1));
+        SecurityAdvisoryPayload ofOtherKey = myPayload(
+                signedSecurityAdvisory(TRADE_SECURITY_ADVISORY, NOW - 2, otherSignerKey(SecurityAdvisoryType.TRADE)));
+        // This version does not list it, an earlier one may
+        SecurityAdvisoryPayload ofUnlistedKey = myPayload(signedSecurityAdvisory(TRADE_SECURITY_ADVISORY, NOW - 3, PgpTestKey.generate()));
+        List.of(ofSameKey, ofOtherKey, ofUnlistedKey).forEach(this::add);
+        when(p2PService.removeData(any())).thenReturn(true);
+
+        assertEquals(1, securityAdvisoryService.publish(signedSecurityAdvisory(TRADE_SECURITY_ADVISORY, NOW), Optional.empty()));
+
+        verify(p2PService).removeData(ofSameKey);
+        verify(p2PService, never()).removeData(ofOtherKey);
+        verify(p2PService, never()).removeData(ofUnlistedKey);
     }
 
     @Test

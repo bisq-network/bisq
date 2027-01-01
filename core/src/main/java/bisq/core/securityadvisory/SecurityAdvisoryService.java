@@ -225,8 +225,9 @@ public class SecurityAdvisoryService implements PersistedDataHost {
 
     /**
      * @param baseSecurityAdvisoryId the ID of the security advisory of the type which the signer started from, empty if there was none
-     * @return how many older security advisories of the type, which this node had published, it has removed from its P2P
-     * data. It has sent their removal once to its peers and does not learn whether a peer has received it.
+     * @return how many older security advisories of the type, which this node had published and which the same key has
+     * signed, it has removed from its P2P data. It has sent their removal once to its peers and does not learn whether a
+     * peer has received it.
      * @throws IllegalArgumentException with a message for the signer if other nodes would not accept the security advisory, if
      *                                  the security advisory of the type has changed since, or if the node cannot publish yet
      */
@@ -236,7 +237,7 @@ public class SecurityAdvisoryService implements PersistedDataHost {
         // The security advisory replaces the current one with all its entries, so its signer must have seen the current one
         checkArgument(getSecurityAdvisoryId(securityAdvisory.getType()).equals(baseSecurityAdvisoryId),
                 "A new advisory of this type arrived. Review the changes and publish again.");
-        verify(signedSecurityAdvisory, securityAdvisory);
+        SecurityAdvisorySigner signer = verify(signedSecurityAdvisory, securityAdvisory);
         verifyDate(securityAdvisory);
         verifyIsNotOutdated(signedSecurityAdvisory, securityAdvisory);
 
@@ -247,14 +248,21 @@ public class SecurityAdvisoryService implements PersistedDataHost {
         } catch (NetworkNotReadyException e) {
             throw new IllegalArgumentException(NOT_CONNECTED);
         }
-        return remove(getMyOlderPayloads(signedSecurityAdvisory, securityAdvisory));
+        // A version which does not list the key of the new security advisory refuses it and still needs the older one of a
+        // key which it lists. The node does not know the lists of the other versions, so it removes only those of the same key.
+        return remove(getMyOlderPayloads(signedSecurityAdvisory, securityAdvisory).stream()
+                .filter(older -> securityAdvisorySigners.findSigner(older.getSignedSecurityAdvisory())
+                        .filter(signerOfOlder -> signerOfOlder.getId().equals(signer.getId()))
+                        .isPresent())
+                .toList());
     }
 
     /**
      * @return the security advisories of the type which this node has published, which its P2P data still contain and
      * which are older than the one that the node holds, the newest one first. The publication of the held one has not
-     * removed them if another node has published it, or if they have arrived after it. Empty while the P2P data do not
-     * contain the held one: the nodes which start later then get the newest one which is left.
+     * removed them if another key has signed them, if another node has published it, or if they have arrived after it.
+     * Empty while the P2P data do not contain the held one: the nodes which start later then get the newest one which is
+     * left.
      */
     public List<OlderSecurityAdvisory> getMyOlderSecurityAdvisories(SecurityAdvisoryType type) {
         return getMyOlderPayloads(type).stream()

@@ -96,10 +96,11 @@ list.
 
 11. Any node can publish a security advisory, as only the signature counts. It refuses a security
     advisory which other nodes would not accept by rule 7. When it publishes a security advisory, it
-    removes its own older security advisories of the same type from the P2P network, except for
-    those of an earlier schema version than the new one. Its own security advisories are those
-    which it has published with the same data directory, whichever key has signed them: the P2P
-    network lets only the node which has added an entry remove it.
+    removes its own older security advisories of the same type which the same key has signed from
+    the P2P network, except for those of an earlier schema version than the new one. Its own
+    security advisories are those which it has published with the same data directory: the P2P
+    network lets only the node which has added an entry remove it, whichever key has signed the
+    security advisory.
 12. A security advisory leaves the P2P network 180 days after it was published. Nodes which start
     after that do not receive it. Before a security advisory is 180 days old, the signers sign its
     content again with a new date and publish it. This also holds for a security advisory without
@@ -147,13 +148,14 @@ list.
     date than the one with the field, and they publish it only after that one has spread. A node
     which can read both then keeps the one with the field (rule 7).
 18. The publication of rule 11 leaves an older security advisory of the node in the P2P network if
-    another node has published the newer one, or if the older one reaches the node only afterwards.
-    For the chosen type, the window of rule 15 therefore lists the security advisories which the
-    node has published itself, which its P2P data still contain and which are older than the
-    security advisory that it holds. Each one has a line with its date and the key which has signed
-    it. The window lists them only while the P2P data of the node also contain the held security
-    advisory. As in rule 11, it leaves out those of an earlier schema version than the held one. It
-    lists neither the held security advisory nor one of a type of which the node holds none.
+    another key has signed it, if another node has published the newer one, or if the older one
+    reaches the node only afterwards. For the chosen type, the window of rule 15 therefore lists
+    the security advisories which the node has published itself, which its P2P data still contain
+    and which are older than the security advisory that it holds. Each one has a line with its date
+    and the key which has signed it. The window lists them only while the P2P data of the node also
+    contain the held security advisory. As in rule 11, it leaves out those of an earlier schema
+    version than the held one. It lists neither the held security advisory nor one of a type of
+    which the node holds none.
 
     The signer can remove the listed security advisories together. If a key other than that of the
     held security advisory has signed one of them, the window says that the versions which do not
@@ -261,6 +263,11 @@ most 10,000 bytes.
 - Rule 11, own security advisories: the entry in the P2P network belongs to the key of the node
   which has added it. The key which has signed the security advisory is no part of that, and its
   private key stays outside of Bisq (rule 4).
+- Rule 11, same key: every release has its own lists of keys (rule 4). A version which does not
+  list the key of the new security advisory refuses it and follows the newest one of a key which it
+  lists. A version which accepts an older security advisory of the same key also accepts the new
+  one. The node does not know the lists of the other releases, so its publication removes only
+  the older ones of the same key. The signer can remove the others by rule 18.
 - Rule 13: an earlier version does not have the ban list of the later release. Once the later release
   is required for trading, the earlier version no longer trades.
 - Rule 14: nodes ignore a security advisory which is not newer than the one they hold (rule 7).
