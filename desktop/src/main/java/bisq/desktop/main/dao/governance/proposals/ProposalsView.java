@@ -105,13 +105,11 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import javax.annotation.Nullable;
 
 import static bisq.desktop.util.FormBuilder.*;
-import static bisq.desktop.util.Layout.INITIAL_WINDOW_HEIGHT;
 
 @FxmlView
 public class ProposalsView extends ActivatableView<GridPane, Void> implements BsqBalanceListener, DaoStateListener {
@@ -151,13 +149,6 @@ public class ProposalsView extends ActivatableView<GridPane, Void> implements Bs
     private TableColumn<ProposalsListItem, ProposalsListItem> lastColumn;
     private String shownVoteOnProposalWindowForTxId = "";
 
-    private final Function<Double, Double> proposalTableViewHeight = (screenSize) -> {
-        double initialProposalTableViewHeight = 180;
-        double pixelsPerProposalTableRow = (initialProposalTableViewHeight - 28) / 4.0;
-        int extraRows = screenSize <= INITIAL_WINDOW_HEIGHT ? 0 : (int) ((screenSize - INITIAL_WINDOW_HEIGHT) / pixelsPerProposalTableRow);
-        return extraRows == 0 ? initialProposalTableViewHeight : Math.ceil(initialProposalTableViewHeight + (extraRows * pixelsPerProposalTableRow));
-    };
-    private ChangeListener<Number> sceneHeightListener;
     private TableGroupHeadline proposalsHeadline;
 
 
@@ -198,8 +189,6 @@ public class ProposalsView extends ActivatableView<GridPane, Void> implements Bs
         ballotListChangeListener = c -> updateListItems();
         proposalListChangeListener = c -> updateListItems();
 
-        sceneHeightListener = (observable, oldValue, newValue) -> updateTableHeight(newValue.doubleValue());
-
         stakeListener = (observable, oldValue, newValue) -> updateViews();
     }
 
@@ -212,11 +201,20 @@ public class ProposalsView extends ActivatableView<GridPane, Void> implements Bs
         daoFacade.addBsqStateListener(this);
 
         sortedList.comparatorProperty().bind(tableView.comparatorProperty());
-        tableView.setPrefHeight(100);
-        root.getScene().heightProperty().addListener(sceneHeightListener);
+
+        // Bind the root GridPane prefHeight to the nearest ScrollPane ancestor's height
+        // so the table fills the visible viewport rather than clipping.
         UserThread.execute(() -> {
-            if (root.getScene() != null)
-                updateTableHeight(root.getScene().getHeight());
+            if (root.getScene() == null)
+                return;
+            javafx.scene.Parent p = root.getParent();
+            while (p != null) {
+                if (p instanceof javafx.scene.control.ScrollPane sp) {
+                    root.prefHeightProperty().bind(sp.heightProperty());
+                    break;
+                }
+                p = p.getParent();
+            }
         });
 
         stakeInputTextField.textProperty().addListener(stakeListener);
@@ -248,6 +246,7 @@ public class ProposalsView extends ActivatableView<GridPane, Void> implements Bs
         selectedProposalSubscription.unsubscribe();
 
         sortedList.comparatorProperty().unbind();
+        root.prefHeightProperty().unbind();
 
         daoFacade.getActiveOrMyUnconfirmedProposals().removeListener(proposalListChangeListener);
         daoFacade.getAllBallots().removeListener(ballotListChangeListener);
@@ -646,20 +645,6 @@ public class ProposalsView extends ActivatableView<GridPane, Void> implements Bs
         return daoFacade.isInPhaseButNotLastBlock(DaoPhase.Phase.BLIND_VOTE);
     }
 
-    private void updateTableHeight(double height) {
-        double newTableViewHeight = proposalTableViewHeight.apply(height);
-        if (tableView.getHeight() != newTableViewHeight) {
-            tableView.setMinHeight(newTableViewHeight);
-            double diff = newTableViewHeight - tableView.getHeight();
-            proposalsHeadline.setMaxHeight(proposalsHeadline.getHeight() + diff);
-        }
-    }
-
-
-    ///////////////////////////////////////////////////////////////////////////////////////////
-    // Create views
-    ///////////////////////////////////////////////////////////////////////////////////////////
-
     private void createProposalsTableView() {
         proposalsHeadline = new TableGroupHeadline(Res.get("dao.proposal.active.header"));
         GridPane.setRowIndex(proposalsHeadline, ++gridRow);
@@ -673,7 +658,7 @@ public class ProposalsView extends ActivatableView<GridPane, Void> implements Bs
         createProposalColumns();
         GridPane.setRowIndex(tableView, gridRow);
         GridPane.setHgrow(tableView, Priority.ALWAYS);
-        GridPane.setVgrow(tableView, Priority.SOMETIMES);
+        GridPane.setVgrow(tableView, Priority.ALWAYS);
         GridPane.setMargin(tableView, new Insets(Layout.FIRST_ROW_AND_GROUP_DISTANCE, -10, 5, -10));
         root.getChildren().add(tableView);
 
