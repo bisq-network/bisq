@@ -27,6 +27,7 @@ import bisq.common.UserThread;
 import bisq.common.config.Config;
 import bisq.common.crypto.Hash;
 import bisq.common.crypto.KeyRing;
+import bisq.common.crypto.Sig;
 import bisq.common.persistence.PersistenceManager;
 import bisq.common.proto.persistable.PersistedDataHost;
 import bisq.common.util.Hex;
@@ -216,16 +217,20 @@ public class SecurityAdvisoryService implements PersistedDataHost {
         verifyIsNotOutdated(signedSecurityAdvisory, securityAdvisory);
 
         SecurityAdvisoryPayload payload = new SecurityAdvisoryPayload(signedSecurityAdvisory, keyRing.getSignatureKeyPair().getPublic());
-        // A node which is not connected yet is refused below
-        checkArgument(!p2PService.isBootstrapped() || hasPeerWhichGets(payload),
-                "No connected peer supports Security Advisories. " +
-                        "Try again later.");
+        checkHasPeerWhichGets(payload);
         try {
             checkArgument(p2PService.addProtectedStorageEntry(payload), "Bisq could not publish the advisory.");
         } catch (NetworkNotReadyException e) {
             throw new IllegalArgumentException("Wait for Bisq to connect to the P2P network and try again.");
         }
-        removeMyOlderSecurityAdvisories(payload, securityAdvisory);
+        getMyOlderPayloads(signedSecurityAdvisory, securityAdvisory).forEach(p2PService::removeData);
+    }
+
+    // The P2P network refuses a node which is not connected yet
+    private void checkHasPeerWhichGets(SecurityAdvisoryPayload payload) {
+        checkArgument(!p2PService.isBootstrapped() || hasPeerWhichGets(payload),
+                "No connected peer supports Security Advisories. " +
+                        "Try again later.");
     }
 
     // The node sends a security advisory once, and only to the peers which know security advisories
@@ -396,23 +401,23 @@ public class SecurityAdvisoryService implements PersistedDataHost {
 
     // New nodes need only the newest security advisory which they can read. Those of an earlier version cannot read a later schema
     // version, so the security advisories of an earlier one stay, for example the one which stops these nodes.
-    private void removeMyOlderSecurityAdvisories(SecurityAdvisoryPayload newPayload, SecurityAdvisory newSecurityAdvisory) {
-        p2PService.getDataMap().values().stream()
+    private List<SecurityAdvisoryPayload> getMyOlderPayloads(SignedSecurityAdvisory newer, SecurityAdvisory newerSecurityAdvisory) {
+        byte[] myPubKeyBytes = Sig.getPublicKeyBytes(keyRing.getSignatureKeyPair().getPublic());
+        return p2PService.getDataMap().values().stream()
                 .map(ProtectedStorageEntry::getProtectedStoragePayload)
                 .filter(SecurityAdvisoryPayload.class::isInstance)
                 .map(SecurityAdvisoryPayload.class::cast)
-                .filter(payload -> Arrays.equals(payload.getOwnerPubKeyBytes(), newPayload.getOwnerPubKeyBytes()))
+                .filter(payload -> Arrays.equals(payload.getOwnerPubKeyBytes(), myPubKeyBytes))
                 .filter(payload -> {
                     try {
                         SecurityAdvisory securityAdvisory = payload.getSignedSecurityAdvisory().getSecurityAdvisory();
-                        return securityAdvisory.getType() == newSecurityAdvisory.getType() &&
-                                securityAdvisory.getSchemaVersion() >= newSecurityAdvisory.getSchemaVersion() &&
-                                isNewer(newPayload.getSignedSecurityAdvisory(), newSecurityAdvisory, payload.getSignedSecurityAdvisory(), securityAdvisory);
+                        return securityAdvisory.getType() == newerSecurityAdvisory.getType() &&
+                                securityAdvisory.getSchemaVersion() >= newerSecurityAdvisory.getSchemaVersion() &&
+                                isNewer(newer, newerSecurityAdvisory, payload.getSignedSecurityAdvisory(), securityAdvisory);
                     } catch (InvalidProtocolBufferException | IllegalArgumentException e) {
                         return false;
                     }
                 })
-                .toList()
-                .forEach(p2PService::removeData);
+                .toList();
     }
 }
