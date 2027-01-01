@@ -26,7 +26,6 @@ import bisq.desktop.components.InputTextField;
 import bisq.desktop.components.TextFieldWithCopyIcon;
 import bisq.desktop.main.overlays.Overlay;
 import bisq.desktop.main.overlays.popups.Popup;
-import bisq.desktop.util.DisplayUtils;
 import bisq.desktop.util.FormBuilder;
 import bisq.desktop.util.Layout;
 
@@ -68,7 +67,6 @@ import javafx.geometry.Pos;
 
 import javafx.util.StringConverter;
 
-import java.util.Date;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -258,8 +256,7 @@ public class SecurityAdvisorySignerWindow extends Overlay<SecurityAdvisorySigner
     private void describeCurrentSecurityAdvisory() {
         securityAdvisoryService.getSecurityAdvisory(getType()).ifPresentOrElse(current -> {
             SecurityAdvisorySigner signer = securityAdvisoryService.getSigner(getType()).orElseThrow();
-            currentSecurityAdvisoryLabel.setText(Res.get("noticeSigner.current",
-                    DisplayUtils.formatDateTime(new Date(current.getDate())), SecurityAdvisoryTexts.getName(signer)));
+            currentSecurityAdvisoryLabel.setText(SecurityAdvisoryTexts.getCurrent(current.getDate(), signer));
             FingerprintCopy.attach(currentSecurityAdvisoryLabel, signer);
         }, () -> {
             currentSecurityAdvisoryLabel.setText(Res.get("noticeSigner.current.none"));
@@ -323,7 +320,7 @@ public class SecurityAdvisorySignerWindow extends Overlay<SecurityAdvisorySigner
                 sign().flatMap(securityAdvisorySigners::findSigner) :
                 Optional.empty();
         signatureLabel.setText(!hasSignature ? "" : signerOfSignature
-                .map(key -> Res.get("noticeSigner.pgp.valid", SecurityAdvisoryTexts.getName(key)))
+                .map(SecurityAdvisoryTexts::getValidSignature)
                 .orElse(Res.get("noticeSigner.pgp.invalid")));
         FingerprintCopy.attach(signatureLabel, signerOfSignature.orElse(null));
         publishButton.setDisable(signerOfSignature.isEmpty());

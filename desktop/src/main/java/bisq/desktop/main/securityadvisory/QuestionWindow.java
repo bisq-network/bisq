@@ -94,8 +94,10 @@ abstract class QuestionWindow extends Popup {
         gridPane.getChildren().add(content);
     }
 
-    protected void addText(String text) {
-        addParagraph(label(text, 0));
+    protected Label addText(String text) {
+        Label label = label(text, 0);
+        addParagraph(label);
+        return label;
     }
 
     protected void addParagraph(Node node) {

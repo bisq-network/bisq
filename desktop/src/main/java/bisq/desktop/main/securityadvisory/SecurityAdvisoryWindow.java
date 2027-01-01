@@ -26,7 +26,6 @@ import bisq.core.securityadvisory.SecurityAdvisoryType;
 import bisq.core.securityadvisory.PendingSecurityAdvisory;
 import bisq.core.offer.TradeKind;
 
-import javafx.scene.control.Label;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.ToggleGroup;
 
@@ -112,10 +111,9 @@ class SecurityAdvisoryWindow extends QuestionWindow {
         addParagraph(FormBuilder.getTopLabelWithVBox(Res.get("notice.node.addresses"), textArea).second);
     }
 
+    // As every text of the window, so that a window which gets less height than it needs does not cut the line with the
+    // fingerprint
     private void addSigner() {
-        Label label = new Label(SecurityAdvisoryTexts.getSigned(securityAdvisory));
-        label.setWrapText(true);
-        FingerprintCopy.attach(label, securityAdvisory.signer());
-        addParagraph(label);
+        FingerprintCopy.attach(addText(SecurityAdvisoryTexts.getSigned(securityAdvisory)), securityAdvisory.signer());
     }
 }

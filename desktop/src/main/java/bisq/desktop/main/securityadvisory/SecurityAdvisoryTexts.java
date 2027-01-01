@@ -111,15 +111,38 @@ class SecurityAdvisoryTexts {
     }
 
     static String getSigned(PendingSecurityAdvisory securityAdvisory) {
-        return Res.get("notice.signedWithPgpKey", DisplayUtils.formatDateTime(new Date(securityAdvisory.date())),
-                getName(securityAdvisory.signer()));
+        return getSigned("notice.signedWithPgpKey", securityAdvisory.date(), securityAdvisory.signer());
     }
 
+    /**
+     * @param date   when the current security advisory of the type was issued
+     * @param signer the key which has signed it
+     */
+    static String getCurrent(long date, SecurityAdvisorySigner signer) {
+        return getSigned("noticeSigner.current", date, signer);
+    }
+
+    /**
+     * @param signer the key which has made the signature that the signer has entered
+     */
+    static String getValidSignature(SecurityAdvisorySigner signer) {
+        return Res.get("noticeSigner.pgp.valid") + "\n" + getFingerprint(signer);
+    }
+
+    // The fingerprint has a line of its own, so that no window breaks it
+    private static String getSigned(String key, long date, SecurityAdvisorySigner signer) {
+        return Res.get(key, DisplayUtils.formatDateTime(new Date(date))) + "\n" + getFingerprint(signer);
+    }
+
+    // Where the text has one line, as in a list
     static String getName(SecurityAdvisorySigner signer) {
-        String fingerprint = signer.getId();
-        int end = fingerprint.length();
-        String shortId = fingerprint.substring(end - 8, end - 4) + " " + fingerprint.substring(end - 4);
-        return Res.get("notice.pgpKey", shortId);
+        return Res.get("notice.pgpKey", getFingerprint(signer));
+    }
+
+    // The whole fingerprint, as anyone can create a key whose fingerprint ends with given characters. In groups of four,
+    // so that it can be compared by eye.
+    static String getFingerprint(SecurityAdvisorySigner signer) {
+        return signer.getId().replaceAll("(.{4})(?=.)", "$1 ");
     }
 
     private static Map<SecurityAdvisoryEntry.Kind, List<String>> groupByKind(List<SecurityAdvisoryEntry> entries) {

@@ -152,17 +152,32 @@ class SecurityAdvisoryTextsTest {
                 new SecurityAdvisoryEntry(SecurityAdvisoryEntry.Kind.MEDIATOR, "b.onion:9999"))));
     }
 
+    // Anyone can create a key whose fingerprint ends with given characters, so the end alone does not name a key
     @Test
-    void namesTheDateAndTheKeyWhichHasSigned() {
+    void namesTheKeyWhichHasSignedWithItsWholeFingerprint() {
         SecurityAdvisorySigner pgpKey = new SecurityAdvisorySigners(new Config()).getSigners(SecurityAdvisoryType.SOFTWARE).get(0);
+
+        String fingerprint = "B8A5 D214 ADFA A387 A14C 8BCF 02AA 2BAE 387C 8307";
+        assertEquals(fingerprint, SecurityAdvisoryTexts.getFingerprint(pgpKey));
+        assertEquals(fingerprint.replace(" ", ""), pgpKey.getId());
+        assertEquals(Res.get("notice.pgpKey", fingerprint), SecurityAdvisoryTexts.getName(pgpKey));
+    }
+
+    // A window which breaks the line inside the fingerprint makes it hard to compare
+    @Test
+    void givesTheFingerprintOfTheKeyWhichHasSignedALineOfItsOwn() {
+        SecurityAdvisorySigner pgpKey = new SecurityAdvisorySigners(new Config()).getSigners(SecurityAdvisoryType.SOFTWARE).get(0);
+        String fingerprint = "B8A5 D214 ADFA A387 A14C 8BCF 02AA 2BAE 387C 8307";
         String date = DisplayUtils.formatDateTime(new Date(7));
 
-        String name = Res.get("notice.pgpKey", "387C 8307");
-        assertEquals(name, SecurityAdvisoryTexts.getName(pgpKey));
-        assertEquals(Res.get("notice.signedWithPgpKey", date, name), SecurityAdvisoryTexts.getSigned(signedWith(pgpKey)));
-        assertTrue(SecurityAdvisoryTexts.getSigned(signedWith(pgpKey)).contains(date));
-        assertTrue(SecurityAdvisoryTexts.getSigned(signedWith(pgpKey)).contains("387C 8307"));
-        assertEquals("B8A5D214ADFAA387A14C8BCF02AA2BAE387C8307", pgpKey.getId());
+        assertEquals(Res.get("notice.signedWithPgpKey", date) + "\n" + fingerprint,
+                SecurityAdvisoryTexts.getSigned(signedWith(pgpKey)));
+        assertEquals(Res.get("noticeSigner.current", date) + "\n" + fingerprint, SecurityAdvisoryTexts.getCurrent(7, pgpKey));
+        assertEquals(Res.get("noticeSigner.pgp.valid") + "\n" + fingerprint, SecurityAdvisoryTexts.getValidSignature(pgpKey));
+        List.of(SecurityAdvisoryTexts.getSigned(signedWith(pgpKey)), SecurityAdvisoryTexts.getCurrent(7, pgpKey))
+                .forEach(text -> assertTrue(text.lines().findFirst().orElseThrow().contains(date), text));
+        List.of(Res.get("notice.signedWithPgpKey", date), Res.get("noticeSigner.current", date), Res.get("noticeSigner.pgp.valid"))
+                .forEach(text -> assertFalse(text.contains("{") || text.contains("\n") || text.startsWith("notice"), text));
     }
 
     private static PendingSecurityAdvisory signedWith(SecurityAdvisorySigner signer) {

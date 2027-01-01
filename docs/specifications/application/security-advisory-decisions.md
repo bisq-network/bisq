@@ -87,8 +87,8 @@ which entries of the security advisories their node follows.
     entry and later add it again, the application informs the user again, even if the first window
     was still open when the entry returned.
 
-    The desktop window shows the last eight characters of the signing key fingerprint in two
-    groups of four. Its copy button copies the full fingerprint for comparison.
+    The desktop window names the key which has signed by its whole fingerprint, in groups of four
+    characters on a line of its own. Its copy button copies the fingerprint without the spaces.
 
     The window of a node security advisory, also the one which only informs about an accepted security advisory, says that
     a restart is needed for a seed node or Bitcoin node which it names. So does the log of rule 17.
@@ -175,7 +175,9 @@ which entries of the security advisories their node follows.
 - Rule 13: one answer for all entries of a security advisory keeps the friction low, as the security advisories exist mainly
   to make the decision one of the user. The newest security advisory is the most relevant one. An older security advisory
   of another type still needs an answer, as its entries otherwise keep new trades paused (rule 6).
-  With the public key, a user can check who stands behind the security advisory.
+  With the public key, a user can check who stands behind the security advisory. The window shows its whole
+  fingerprint, as anyone can create a key whose fingerprint ends with given characters, and on one line, as a
+  fingerprint which is broken into two lines is hard to compare.
 - Rule 14: details about the traders and the reasons for their bans would publish data about other
   users. The user decides about the kind of violation, not about a person.
 - Rule 16: a user can answer by mistake, or learn later that a security advisory was signed with a stolen key.

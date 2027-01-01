@@ -120,10 +120,11 @@ list.
     security advisory only if the list for the type contains that key and if the signature is for
     exactly this security advisory. It never asks for a private key.
 
-    The signing window fits within the minimum desktop window and scrolls for longer forms.
-    Key labels show the last eight characters of the fingerprint in two groups of four. Each copy
-    button copies the full fingerprint of the key beside it. The signing command uses the full
-    fingerprint of the selected key, even when a different key signed the current security advisory.
+    The signing window fits within the minimum desktop window and scrolls for longer forms. It
+    names a key by its whole fingerprint in groups of four characters. Where a sentence names the
+    key which has signed, the fingerprint has a line of its own. Each copy button copies the
+    fingerprint of the key beside it without the spaces. The signing command uses the fingerprint
+    of the selected key, even when a different key signed the current security advisory.
 16. The node of the signer refuses to publish a security advisory if the current security advisory
     of its type has changed since the signer started from it. The window then shows the changes
     against the new current security advisory. The window asks the signer to confirm if the node
@@ -245,6 +246,8 @@ most 10,000 bytes.
   both, as a later version can know the payment method or the field. A signer of an earlier version
   can therefore keep such an account of the current security advisory, while an added one is more
   likely a typing error.
+- Rule 15, fingerprint: see rule 13 of
+  [`security-advisory-decisions.md`](security-advisory-decisions.md).
 - Signed format, key: a node must verify the signature with the listed keys anyway. A key which the
   security advisory named would only be another value which can be wrong.
 - Signed format, encoding of the signature: OpenPGP allows several encodings of one signature, and

@@ -18,6 +18,7 @@
 
 package bisq.desktop.main.securityadvisory;
 
+import bisq.desktop.util.DisplayUtils;
 import bisq.desktop.util.Layout;
 
 import bisq.core.locale.Res;
@@ -27,24 +28,32 @@ import bisq.core.securityadvisory.SecurityAdvisoryService;
 import bisq.core.securityadvisory.SecurityAdvisorySigner;
 import bisq.core.securityadvisory.SecurityAdvisorySigners;
 import bisq.core.securityadvisory.SecurityAdvisoryType;
+import bisq.core.securityadvisory.SignedSecurityAdvisory;
+import bisq.core.securityadvisory.SoftwareSecurityAdvisory;
 
 import bisq.common.config.Config;
 import bisq.common.util.Utilities;
 
 import javafx.application.Platform;
 
+import javafx.scene.Node;
+import javafx.scene.Parent;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
+import javafx.scene.control.TextArea;
 import javafx.scene.layout.GridPane;
 
 import javafx.geometry.Insets;
 
 import java.util.Arrays;
+import java.util.Date;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -55,6 +64,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.when;
@@ -111,10 +121,88 @@ class SecurityAdvisorySignerWindowTest {
         });
     }
 
-    private static SecurityAdvisorySignerWindow createPublisher() {
+    // The signer compares the key of the current security advisory and the key of a signature with the one they expect
+    @Test
+    void namesTheKeyOfTheCurrentSecurityAdvisoryAndOfASignatureWithItsWholeFingerprint() throws Exception {
+        onFxThread(() -> {
+            SecurityAdvisorySigners realSigners = new SecurityAdvisorySigners(new Config());
+            SecurityAdvisorySigner signerOfCurrent = realSigners.getSigners(SecurityAdvisoryType.SOFTWARE).get(0);
+            SecurityAdvisorySigner signerOfSignature = realSigners.getSigners(SecurityAdvisoryType.SOFTWARE).get(1);
+            SecurityAdvisorySigners signers = mock(SecurityAdvisorySigners.class);
+            when(signers.getSigners(any())).thenAnswer(invocation -> realSigners.getSigners(invocation.getArgument(0)));
+            when(signers.findSigner(any())).thenReturn(Optional.of(signerOfSignature));
+            SecurityAdvisoryService service = createService();
+            SecurityAdvisory current = new SecurityAdvisory("BTC_REGTEST", 7,
+                    new SoftwareSecurityAdvisory("", "", false, true, false, false));
+            when(service.getSecurityAdvisory(SecurityAdvisoryType.SOFTWARE)).thenReturn(Optional.of(current));
+            when(service.getSigner(SecurityAdvisoryType.SOFTWARE)).thenReturn(Optional.of(signerOfCurrent));
+
+            try (var signing = mockStatic(SecurityAdvisorySigners.class, CALLS_REAL_METHODS)) {
+                signing.when(() -> SecurityAdvisorySigners.withPgpSignature(any(), any())).thenReturn(mock(SignedSecurityAdvisory.class));
+                Publisher publisher = showPublisher(service, signers);
+
+                String date = DisplayUtils.formatDateTime(new Date(7));
+                assertEquals(List.of(Res.get("noticeSigner.current", date), "B8A5 D214 ADFA A387 A14C 8BCF 02AA 2BAE 387C 8307"),
+                        publisher.findLabel(Res.get("noticeSigner.current", date)).orElseThrow().getText().lines().toList());
+
+                publisher.signatureInput().setText("signature");
+
+                assertEquals(List.of(Res.get("noticeSigner.pgp.valid"), "B493 3191 06CC 3D1F 252E 19CB F806 F422 E222 AA02"),
+                        publisher.findLabel(Res.get("noticeSigner.pgp.valid")).orElseThrow().getText().lines().toList());
+            }
+        });
+    }
+
+    // With the real controls, but without a stage
+    private static Publisher showPublisher(SecurityAdvisoryService service, SecurityAdvisorySigners signers) {
+        SecurityAdvisorySignerWindow window = new SecurityAdvisorySignerWindow(service, signers, false) {
+            @Override
+            public void display() {
+            }
+        };
+        window.show();
+        return new Publisher(window);
+    }
+
+    private record Publisher(SecurityAdvisorySignerWindow window) {
+        // The last text area of the window
+        TextArea signatureInput() {
+            return descendants()
+                    .filter(TextArea.class::isInstance)
+                    .map(TextArea.class::cast)
+                    .reduce((first, second) -> second)
+                    .orElseThrow();
+        }
+
+        // A label without text takes no place in the window
+        Optional<Label> findLabel(String start) {
+            return descendants()
+                    .filter(Label.class::isInstance)
+                    .map(Label.class::cast)
+                    .filter(label -> label.getText() != null && label.getText().startsWith(start))
+                    .findFirst();
+        }
+
+        private Stream<Node> descendants() {
+            return descendants(((ScrollPane) window.getRootContainer()).getContent());
+        }
+
+        private static Stream<Node> descendants(Node node) {
+            Stream<Node> children = node instanceof Parent parent ?
+                    parent.getChildrenUnmodifiable().stream().flatMap(Publisher::descendants) :
+                    Stream.empty();
+            return Stream.concat(Stream.of(node), children);
+        }
+    }
+
+    private static SecurityAdvisoryService createService() {
         SecurityAdvisoryService service = mock(SecurityAdvisoryService.class);
         when(service.newSecurityAdvisory(any())).thenAnswer(invocation -> new SecurityAdvisory("BTC_REGTEST", 1, invocation.getArgument(0)));
-        return new SecurityAdvisorySignerWindow(service, new SecurityAdvisorySigners(new Config()), false) {
+        return service;
+    }
+
+    private static SecurityAdvisorySignerWindow createPublisher() {
+        return new SecurityAdvisorySignerWindow(createService(), new SecurityAdvisorySigners(new Config()), false) {
             @Override
             public void display() {
                 // Build the real controls without opening a modal stage.
