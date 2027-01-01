@@ -234,7 +234,7 @@ class TradeHoldProtocolTest {
         assertEquals(List.of(), executedTasks);
     }
 
-    // The answer to a notice can end the hold or bring another reason. An error of the trade itself stays.
+    // The answer to a security advisory can end the hold or bring another reason. An error of the trade itself stays.
     @Test
     void theErrorFollowsTheReasonOfTheHold() {
         createProtocol(Role.SELLER_AS_MAKER, Trade.State.TAKER_PUBLISHED_TAKER_FEE_TX);
@@ -379,6 +379,59 @@ class TradeHoldProtocolTest {
 
         setPaused(false);
         assertTrue(executedTasks.contains(SellerAsMakerProcessDepositTxMessage.class));
+    }
+
+    // The maker cannot answer the step of the taker before it has run, so such a message is out of order
+    @Test
+    void aMessageDuringAHoldDoesNotReplaceTheWaitingStepOfTheTaker() {
+        createProtocol(Role.BUYER_AS_TAKER, Trade.State.TAKER_PUBLISHED_TAKER_FEE_TX);
+        setPaused(true);
+        List<List<Class<? extends Task<TradeModel>>>> tasksAtContinuation = new ArrayList<>();
+        assertTrue(((DisputeProtocol) protocol)
+                .holdContinuation(() -> tasksAtContinuation.add(List.copyOf(executedTasks))));
+
+        receive(mockMessage(DelayedPayoutTxSignatureRequest.class));
+        assertEquals(List.of(), tasksAtContinuation);
+
+        setPaused(false);
+        // The step of the taker runs once, and before the message
+        assertEquals(List.of(List.of()), tasksAtContinuation);
+        assertTrue(executedTasks.contains(BuyerProcessDelayedPayoutTxSignatureRequest.class), executedTasks.toString());
+    }
+
+    // A failed step ends the take offer process. This test uses the real timeout, which the failure stops.
+    @Test
+    void aMessageDoesNotContinueTheTakeOfferProcessAfterTheWaitingStepOfTheTakerHasFailed() {
+        BuyerAsTakerTrade buyerAsTakerTrade = mockTrade(BuyerAsTakerTrade.class, Trade.State.TAKER_PUBLISHED_TAKER_FEE_TX);
+        var takerProtocol = new BuyerAsTakerProtocol(buyerAsTakerTrade) {
+            @Override
+            protected FluentProtocol expect(FluentProtocol.Condition condition) {
+                return record(this, condition);
+            }
+
+            void startTakeOfferTimeout() {
+                startTimeout(120);
+            }
+
+            void failTakeOffer() {
+                handleTaskRunnerFault(TakerEvent.TAKE_OFFER, "The step has failed");
+            }
+        };
+        protocol = takerProtocol;
+        takerProtocol.startTakeOfferTimeout();
+        setPaused(true);
+        List<String> failedSteps = new ArrayList<>();
+        assertTrue(takerProtocol.holdContinuation(() -> {
+            failedSteps.add("step of the taker");
+            takerProtocol.failTakeOffer();
+        }));
+        receive(mockMessage(DelayedPayoutTxSignatureRequest.class));
+
+        setPaused(false);
+
+        assertEquals(List.of("step of the taker"), failedSteps);
+        assertTrue(ManualTimer.latest().isStopped());
+        assertEquals(List.of(), executedTasks);
     }
 
     // The peer has given up as well

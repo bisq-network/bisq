@@ -796,7 +796,7 @@ public class TradeManager implements PersistedDataHost, DecryptedDirectMessageLi
                 errorMessageHandler);
     }
 
-    // The two nodes can apply different bans of dispute agents, as each user decides about the notices
+    // The two nodes can apply different bans of dispute agents, as each user decides about the security advisories
     private boolean areSelectedDisputeAgentsAccepted(OfferAvailabilityModel model) {
         return user.getAcceptedMediatorByAddress(model.getSelectedMediator()) != null &&
                 provider.getRefundAgentManager()

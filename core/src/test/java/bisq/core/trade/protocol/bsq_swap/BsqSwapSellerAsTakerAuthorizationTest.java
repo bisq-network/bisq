@@ -118,7 +118,7 @@ class BsqSwapSellerAsTakerAuthorizationTest {
         UserThread.resetForTests();
     }
 
-    // A notice arrives after the first step, or its answer stops the swaps. The signature cannot be withdrawn later.
+    // A security advisory arrives after the first step, or its answer stops the swaps. The signature cannot be withdrawn later.
     @ParameterizedTest
     @EnumSource(Stop.class)
     void aStoppedSwapIsNotSigned(Stop stop) {

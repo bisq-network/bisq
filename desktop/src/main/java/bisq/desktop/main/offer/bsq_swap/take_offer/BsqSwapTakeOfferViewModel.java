@@ -188,7 +188,7 @@ class BsqSwapTakeOfferViewModel extends BsqSwapOfferViewModel<BsqSwapTakeOfferDa
                     resultHandler.run();
                 },
                 warningMessage -> {
-                    // The maker was not asked. The reason can go away, for example with the answer to a notice, so the
+                    // The maker was not asked. The reason can go away, for example with the answer to a security advisory, so the
                     // user can try again.
                     takeOfferRequested = false;
                     warningHandler.handleErrorMessage(warningMessage);

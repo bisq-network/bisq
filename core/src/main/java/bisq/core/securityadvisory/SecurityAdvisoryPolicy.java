@@ -24,10 +24,10 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Which entries of the notices the node follows, as the user has decided.
+ * Which entries of the security advisories the node follows, as the user has decided.
  */
 public interface SecurityAdvisoryPolicy {
-    // No notice has arrived and the user has not decided anything
+    // No security advisory has arrived and the user has not decided anything
     SecurityAdvisoryPolicy NONE = new SecurityAdvisoryPolicy() {
         @Override
         public boolean isBanListApplied() {
@@ -67,6 +67,6 @@ public interface SecurityAdvisoryPolicy {
 
     List<PaymentAccountFilter> getBannedPaymentAccounts();
 
-    // Called when a notice or a decision has changed
+    // Called when a security advisory or a decision has changed
     void addListener(Runnable listener);
 }

@@ -65,7 +65,7 @@ class DisputeAgentManagerTest {
         assertThat(manager.getAcceptedDisputeAgents(), contains(secondAgent));
     }
 
-    // A notice which bans an agent takes effect at once
+    // A security advisory which bans an agent takes effect at once
     @Test
     void updatesTheAgentsWhenTheBansChange() {
         DisputeAgent firstAgent = mockDisputeAgent("agent-one:1");

@@ -225,7 +225,7 @@ public class DomainInitialisation {
 
         tradeLimits.onAllServicesInitialized();
 
-        // Before persisted trades resume or offers are published, as notices and the filter in the initial P2P data
+        // Before persisted trades resume or offers are published, as security advisories and the filter in the initial P2P data
         // can affect both
         securityAdvisoryService.onAllServicesInitialized();
         securityAdvisoryDecisionService.onAllServicesInitialized();

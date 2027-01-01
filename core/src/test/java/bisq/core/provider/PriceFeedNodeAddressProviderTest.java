@@ -114,7 +114,7 @@ public class PriceFeedNodeAddressProviderTest {
                 false,
                 denyList);
 
-        // Rule 5 of notice-effects.md: avoid accepted price relays unless no other one is left
+        // Rule 5 of security-advisory-effects.md: avoid accepted price relays unless no other one is left
         assertEquals("https://relay.example/", soleProvider.getBaseUrl());
         assertDoesNotThrow(() -> new PriceFeedService(
                 new PriceHttpClient(null, false, true),
@@ -165,7 +165,7 @@ public class PriceFeedNodeAddressProviderTest {
                 false,
                 DenyList.fromProperties(properties));
 
-        // No relay is left, so the node keeps the one of the notice
+        // No relay is left, so the node keeps the one of the security advisory
         provider.applyBannedNodes(List.of("banned"));
 
         assertEquals("http://banned.onion/", provider.getBaseUrl());

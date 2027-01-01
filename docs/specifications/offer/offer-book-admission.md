@@ -22,9 +22,9 @@ user can take a presented offer, for example with one of their payment accounts,
      [`../../trade-limits.md`](../../trade-limits.md).
    - The ID of the offer is not banned, neither by the filter nor by the deny list which the application
      ships. The bans of the deny list count unless the user has rejected them, see
-     [`../application/notice-effects.md`](../application/notice-effects.md).
+     [`../application/security-advisory-effects.md`](../application/security-advisory-effects.md).
    - The address of the maker is not banned from trading, neither by these two sources nor by an entry
-     of a trade notice which the user has accepted.
+     of a trade security advisory which the user has accepted.
    - The maker has a Tor v3 address. This does not apply on regtest.
 
    The proof of work which a BSQ swap offer carries is not checked.
@@ -32,7 +32,7 @@ user can take a presented offer, for example with one of their payment accounts,
    offers in the portfolio, whatever the rule says.
 3. The desktop application applies the rule when an offer arrives and each time it builds the list of
    offers. It rebuilds the list when the offer book opens, when the effective DAO trade limit changes
-   and when the filter, a notice or a decision of the user about the notices or the deny list changes.
+   and when the filter, a security advisory or a decision of the user about the security advisories or the deny list changes.
    A lower limit removes offers above it, and a new ban removes the offers which it bans. A higher limit
    or a lifted ban restores offers that now meet all admission rules.
 4. An offer in the list of the desktop application whose price has left the bounds is removed with the

@@ -42,27 +42,27 @@ import java.util.stream.Collectors;
 import javax.annotation.Nullable;
 
 /**
- * Asks the user for the choices about notices and for the answers to notices, one window after the other. See
- * docs/specifications/application/notice-decisions.md.
+ * Asks the user for the choices about security advisories and for the answers to security advisories, one window after the other. See
+ * docs/specifications/application/security-advisory-decisions.md.
  */
 @Singleton
 public class SecurityAdvisoryPresentation {
     enum Choice {
         BAN_LIST,
         ARRIVAL,
-        // Whether the user wants to answer the current notices again
+        // Whether the user wants to answer the current security advisories again
         ANSWERS
     }
 
     private static final long RETRY_DELAY_SEC = 10;
 
     private final SecurityAdvisoryDecisionService securityAdvisoryDecisionService;
-    // Asked again after a restart, when the notice has a new entry, when an entry waits again after it was answered
+    // Asked again after a restart, when the security advisory has a new entry, when an entry waits again after it was answered
     // or withdrawn, or when the user opens the choices
     private final Set<SecurityAdvisoryEntry> postponedEntries = new HashSet<>();
     @Nullable
     private QuestionWindow openWindow;
-    // The notice of the open window, until the user has answered or closed it
+    // The security advisory of the open window, until the user has answered or closed it
     @Nullable
     private PendingSecurityAdvisory shownSecurityAdvisory;
 
@@ -99,7 +99,7 @@ public class SecurityAdvisoryPresentation {
         Optional<PendingSecurityAdvisory> nextSecurityAdvisory = getNextSecurityAdvisory();
         if (isWindowOpen()) {
             if (shownSecurityAdvisory != null && !nextSecurityAdvisory.equals(Optional.of(shownSecurityAdvisory))) {
-                // A newer notice has arrived. Its window follows when this one is closed.
+                // A newer security advisory has arrived. Its window follows when this one is closed.
                 shownSecurityAdvisory = null;
                 discardWindow();
             }
@@ -172,7 +172,7 @@ public class SecurityAdvisoryPresentation {
         show(window);
     }
 
-    // A notice which arrives meanwhile follows, so a newer one does not replace this window
+    // A security advisory which arrives meanwhile follows, so a newer one does not replace this window
     @VisibleForTesting
     void showInformation(PendingSecurityAdvisory securityAdvisory) {
         SecurityAdvisoryWindow window = new SecurityAdvisoryWindow(securityAdvisory,

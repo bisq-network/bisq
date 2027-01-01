@@ -27,13 +27,13 @@ import java.util.EnumSet;
 import java.util.Set;
 
 /**
- * One thing which a notice asks for. The user answers about each entry once, also if a newer notice contains it again,
- * see docs/specifications/application/notice-decisions.md for the exceptions.
+ * One thing which a security advisory asks for. The user answers about each entry once, also if a newer security advisory contains it again,
+ * see docs/specifications/application/security-advisory-decisions.md for the exceptions.
  */
 public record SecurityAdvisoryEntry(Kind kind, String value) {
     /**
      * What an entry is about, and which trades pause while it waits for an answer. Seed, Bitcoin and price nodes pause
-     * none, see docs/specifications/application/notice-decisions.md.
+     * none, see docs/specifications/application/security-advisory-decisions.md.
      */
     public enum Kind {
         TRADE_BELOW_VERSION(SecurityAdvisoryType.SOFTWARE),
@@ -80,7 +80,7 @@ public record SecurityAdvisoryEntry(Kind kind, String value) {
         return kind.getType();
     }
 
-    // The node selects these nodes at its start, before it receives notices
+    // The node selects these nodes at its start, before it receives security advisories
     public boolean isAvoidedOnlyAfterRestart() {
         return kind == Kind.SEED_NODE || kind == Kind.BTC_NODE;
     }

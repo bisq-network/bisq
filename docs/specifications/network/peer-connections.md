@@ -68,7 +68,7 @@ to the address. A network inventory request and public bootstrap requests can st
 socket that carried them.
 
 The release must give traders time to upgrade before the cutoff. Coordinate the minimum trading
-version of the signed filter, and of a software notice for versions which do not apply the filter,
+version of the signed filter, and of a software security advisory for versions which do not apply the filter,
 with rollout. A legacy trader may finish writing an envelope before the recipient rejects the
 unsigned claim, leaving the sender without a write failure to trigger mailbox fallback.
 

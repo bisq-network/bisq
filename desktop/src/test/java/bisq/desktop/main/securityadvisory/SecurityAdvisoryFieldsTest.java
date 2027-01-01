@@ -162,7 +162,7 @@ class SecurityAdvisoryFieldsTest {
                 SecurityAdvisoryFields.getUnmatchedAccounts(EMPTY_TRADE_SECURITY_ADVISORY, fields).added());
     }
 
-    // A signer of an earlier version can renew a notice with an account of a payment method of a later version
+    // A signer of an earlier version can renew a security advisory with an account of a payment method of a later version
     @Test
     void keepsAnAccountOfTheCurrentSecurityAdvisoryWhichThisVersionCannotMatch() {
         PaymentAccountFilter laterAccount = new PaymentAccountFilter("LATER_METHOD", "getIban", IBAN_HASH);
@@ -193,7 +193,7 @@ class SecurityAdvisoryFieldsTest {
         assertTrue(SecurityAdvisoryFields.getChanges(next, next).isEmpty());
     }
 
-    // The current notice contains the hash, the signer may enter the account data again
+    // The current security advisory contains the hash, the signer may enter the account data again
     @Test
     void anAccountEnteredAgainIsNoChange() {
         SecurityAdvisoryContent current = new TradeSecurityAdvisory(List.of(), List.of(new PaymentAccountFilter("SEPA", "getIban", IBAN_HASH)));

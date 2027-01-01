@@ -43,8 +43,8 @@ import javax.annotation.Nullable;
 
 /**
  * What the node bans and stops: the deny list of the release, the network filter as long as a release still applies
- * it, and the entries of the notices which the user has accepted. See
- * docs/specifications/application/notice-effects.md.
+ * it, and the entries of the security advisories which the user has accepted. See
+ * docs/specifications/application/security-advisory-effects.md.
  */
 @Slf4j
 @Singleton
@@ -74,7 +74,7 @@ public class FilterPolicyService {
         this.securityAdvisoryPolicy = securityAdvisoryPolicy;
     }
 
-    // Called when the filter, a notice or a decision about notices has changed
+    // Called when the filter, a security advisory or a decision about security advisories has changed
     public void addListener(Runnable listener) {
         if (!listening) {
             listening = true;
@@ -166,7 +166,7 @@ public class FilterPolicyService {
                 securityAdvisoryPolicy.isApplied(SecurityAdvisoryEntry.Kind.TRADE_BELOW_VERSION);
     }
 
-    // While a notice which concerns the trade waits for an answer
+    // While a security advisory which concerns the trade waits for an answer
     public boolean isNewTradePaused(TradeKind tradeKind) {
         return securityAdvisoryPolicy.getPausedTrades().contains(tradeKind);
     }

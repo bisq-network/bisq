@@ -26,9 +26,9 @@ import static bisq.apitest.config.ApiTestConfig.USD;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
- * A notice which arrives during a trade holds the trade at each trader until the operator of the node has answered
+ * A security advisory which arrives during a trade holds the trade at each trader until the operator of the node has answered
  * it. The node finds the hold again after a restart, and it takes the messages of the peer during the hold. See
- * docs/specifications/trade/trade-holds.md. In the compat run Bob is a release from before the notices, whose trade
+ * docs/specifications/trade/trade-holds.md. In the compat run Bob is a release from before the security advisories, whose trade
  * goes on while Alice holds hers.
  */
 @Tag("freshstack")

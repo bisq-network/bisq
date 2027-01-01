@@ -60,7 +60,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
- * The bytes of a notice which a signer signs, see docs/specifications/application/signed-notices.md.
+ * The bytes of a security advisory which a signer signs, see docs/specifications/application/security-advisories.md.
  */
 public class SecurityAdvisoryEncodingTest {
     private static final long DATE = 1_800_000_000_000L;
@@ -102,7 +102,7 @@ public class SecurityAdvisoryEncodingTest {
         }
     }
 
-    // A node which encodes a notice of this schema version in other bytes refuses all its notices
+    // A node which encodes a security advisory of this schema version in other bytes refuses all its security advisories
     @Test
     void schemaVersionOneEncodesTheVectors() {
         assertEquals(vector("notice-v1-software.txt"), hex(new SecurityAdvisory("BTC_MAINNET", DATE, SOFTWARE)));
@@ -136,8 +136,8 @@ public class SecurityAdvisoryEncodingTest {
         }
     }
 
-    // Protobuf reads each of these bytes as the signed notice. A node which took them would let anyone give one
-    // notice other IDs and storage keys, and values outside the schema would travel with the signature.
+    // Protobuf reads each of these bytes as the signed security advisory. A node which took them would let anyone give one
+    // security advisory other IDs and storage keys, and values outside the schema would travel with the signature.
     @Test
     void refusesEveryOtherEncodingOfTheSignedValues() throws Exception {
         SecurityAdvisory securityAdvisory = securityAdvisory(TRADE_SECURITY_ADVISORY, DATE);
@@ -208,7 +208,7 @@ public class SecurityAdvisoryEncodingTest {
         assertThrows(IllegalArgumentException.class, () -> SecurityAdvisory.fromBytes(withDefaultDate));
     }
 
-    // One key can sign several types, so a signature of one notice must not fit another with other values
+    // One key can sign several types, so a signature of one security advisory must not fit another with other values
     @Test
     void theSignatureCoversEveryValue() throws Exception {
         PgpTestKey key = PgpTestKey.generate();
@@ -260,7 +260,7 @@ public class SecurityAdvisoryEncodingTest {
         }
     }
 
-    // The nodes of a later version need the notice, so this version stores and relays the entry as it is
+    // The nodes of a later version need the security advisory, so this version stores and relays the entry as it is
     @Test
     void relaysASecurityAdvisoryWhichItCannotReadUnchanged() throws Exception {
         protobuf.SecurityAdvisory proto = securityAdvisory(TRADE_SECURITY_ADVISORY, DATE).toProtoMessage();

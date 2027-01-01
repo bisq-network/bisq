@@ -35,7 +35,7 @@ public record SoftwareSecurityAdvisory(String disableTradeBelowVersion,
                              boolean disableAutoConf) implements SecurityAdvisoryContent {
     private static final Pattern VERSION = Pattern.compile("[0-9]{1,3}\\.[0-9]{1,3}\\.[0-9]{1,3}");
 
-    // Its fields in schema version 1 of the notice
+    // Its fields in schema version 1 of the security advisory
     static final CanonicalSchema<SoftwareSecurityAdvisory> SCHEMA_V1 = CanonicalSchema.<SoftwareSecurityAdvisory>newBuilder()
             .string(1, SoftwareSecurityAdvisory::disableTradeBelowVersion)
             .string(2, SoftwareSecurityAdvisory::disableDaoBelowVersion)

@@ -243,7 +243,7 @@ know the offer yet.
   fee in BSQ. A take which needed them passed the check, the maker was asked and the trade was created.
   The fee transaction of the trade then failed for lack of BTC which it may spend, the trade stayed
   with an error, and the node could not take the offer again.
-- Offer and wallet, rule 6: each user decides which bans of a notice apply, so the two nodes can ban other
+- Offer and wallet, rule 6: each user decides which bans of a security advisory apply, so the two nodes can ban other
   mediators and refund agents, and the maker does not know which ones the taker accepts. The first step
   of the trade checks the selected ones. It failed after the node had created the trade, which stayed with
   an error, and by rule 1 the node could not take the offer again.

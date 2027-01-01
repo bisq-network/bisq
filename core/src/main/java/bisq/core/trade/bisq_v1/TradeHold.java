@@ -54,7 +54,7 @@ public enum TradeHold {
     }
 
     /**
-     * The result of a mediation is a decision of both traders and the mediator, so a notice which still waits for an
+     * The result of a mediation is a decision of both traders and the mediator, so a security advisory which still waits for an
      * answer does not hold it. The payout uses neither the currency nor the payment method, so their bans do not either.
      */
     public static Optional<TradeHold> findForMediatedPayout(Trade trade, FilterPolicyService filterPolicyService) {

@@ -28,12 +28,13 @@ import javafx.scene.control.CheckBox;
 import javafx.scene.control.ToggleGroup;
 import javafx.scene.input.KeyEvent;
 
+import java.util.List;
 import java.util.Set;
 
 import javax.annotation.Nullable;
 
 /**
- * Asks for the choices which the user makes in advance, see docs/specifications/application/notice-decisions.md.
+ * Asks for the choices which the user makes in advance, see docs/specifications/application/security-advisory-decisions.md.
  */
 class SecurityAdvisoryChoicesWindow extends QuestionWindow {
     interface SaveHandler {
@@ -87,16 +88,12 @@ class SecurityAdvisoryChoicesWindow extends QuestionWindow {
         if (choices.contains(SecurityAdvisoryPresentation.Choice.BAN_LIST)) {
             addText(Res.get("notice.choices.banList"));
             banList = addQuestion(securityAdvisoryDecisionService.getBanListAccepted().orElse(null),
-                    new Answer(true, Res.get("notice.choices.banList.accept")),
-                    Answer.withReducedSupport(false, Res.get("notice.choices.banList.reject")));
+                    getBanListAnswers());
         }
         if (choices.contains(SecurityAdvisoryPresentation.Choice.ARRIVAL)) {
             addText(Res.get("notice.choices.arrival"));
             arrival = addQuestion(securityAdvisoryDecisionService.getArrivalChoice().orElse(null),
-                    new Answer(ArrivalChoice.PAUSE, Res.get("notice.choices.arrival.pause")),
-                    new Answer(ArrivalChoice.ACCEPT, Res.get("notice.choices.arrival.accept"),
-                            Res.get("notice.choices.arrival.accept.halt"), false),
-                    Answer.withReducedSupport(ArrivalChoice.REJECT, Res.get("notice.choices.arrival.reject")));
+                    getArrivalAnswers());
         } else if (securityAdvisoryDecisionService.isArrivalChoiceSetByOption()) {
             addText(Res.get("notice.choices.arrivalSetByOption"));
         }
@@ -104,5 +101,18 @@ class SecurityAdvisoryChoicesWindow extends QuestionWindow {
             askAgain = new AutoTooltipCheckBox(Res.get("notice.choices.askAgain"));
             addParagraph(askAgain);
         }
+    }
+
+    // The node stores the value of the selected answer, so the text of an answer must say what its value does
+    static List<Answer> getBanListAnswers() {
+        return List.of(new Answer(true, Res.get("notice.choices.banList.accept")),
+                Answer.withReducedSupport(false, Res.get("notice.choices.banList.reject")));
+    }
+
+    static List<Answer> getArrivalAnswers() {
+        return List.of(new Answer(ArrivalChoice.PAUSE, Res.get("notice.choices.arrival.pause")),
+                new Answer(ArrivalChoice.ACCEPT, Res.get("notice.choices.arrival.accept"),
+                        Res.get("notice.choices.arrival.accept.halt"), false),
+                Answer.withReducedSupport(ArrivalChoice.REJECT, Res.get("notice.choices.arrival.reject")));
     }
 }

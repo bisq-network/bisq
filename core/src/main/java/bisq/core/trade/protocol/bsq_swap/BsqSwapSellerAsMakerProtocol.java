@@ -62,7 +62,7 @@ public class BsqSwapSellerAsMakerProtocol extends BsqSwapSellerProtocol implemen
                         ProcessBuyersBsqSwapRequest.class,
                         SellerAsMakerCreatesAndSignsTx.class,
                         SellerAsMakerClosesOpenOffer.class,
-                        // A notice can have arrived while the closed offer was written to disk
+                        // A security advisory can have arrived while the closed offer was written to disk
                         EnforceFilterVersion.class,
                         ApplyFilter.class,
                         SendBsqSwapFinalizeTxRequest.class)

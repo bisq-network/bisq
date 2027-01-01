@@ -51,8 +51,12 @@ logback.xml @HenrikJannsen @alvasw
 /desktop/src/*/java/bisq/desktop/main/offer/bsq_swap/ @HenrikJannsen @alvasw
 /desktop/src/*/java/bisq/desktop/main/portfolio/ @HenrikJannsen @alvasw
 /desktop/src/*/java/bisq/desktop/main/support/ @HenrikJannsen @alvasw
+/desktop/src/*/java/bisq/desktop/main/settings/currencies/ @HenrikJannsen @alvasw
+/desktop/src/*/java/bisq/desktop/main/settings/dao/ @HenrikJannsen @alvasw
 /desktop/src/*/java/bisq/desktop/main/settings/network/ @HenrikJannsen @alvasw
 /desktop/src/*/java/bisq/desktop/main/settings/preferences/ @HenrikJannsen @alvasw
+/desktop/src/*/java/bisq/desktop/main/settings/trading/ @HenrikJannsen @alvasw
+/desktop/src/*/java/bisq/desktop/main/settings/wallet/ @HenrikJannsen @alvasw
 /desktop/src/*/java/bisq/desktop/main/overlays/windows/ @HenrikJannsen @alvasw
 /desktop/src/*/java/bisq/desktop/main/MainViewModel.java @HenrikJannsen @alvasw
 /desktop/src/*/java/bisq/desktop/util/GUIUtil*.java @HenrikJannsen @alvasw

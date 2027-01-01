@@ -28,7 +28,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Decisions about notices which a test sets directly.
+ * Decisions about security advisories which a test sets directly.
  */
 public class TestSecurityAdvisoryPolicy implements SecurityAdvisoryPolicy {
     public boolean banListApplied = true;

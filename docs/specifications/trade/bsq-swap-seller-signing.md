@@ -39,7 +39,7 @@ buyer no authorization.
    transaction of the seller. The seller processes the buyer's optional finalized transaction
    only after handing its signature to the transport and while the trade is still in preparation
    without a protocol error. Ignored messages leave the running timeout in place. Before the party
-   has sent its signature, a notice or a ban which arrives during the swap also fails it, see
+   has sent its signature, a security advisory or a ban which arrives during the swap also fails it, see
    rules 12 and 13 of [`trade-holds.md`](trade-holds.md).
 3. **The offer is closed before the signature leaves the node.** As maker, the seller closes the
    offer for which it signed and writes its open offers to disk before it sends the signed

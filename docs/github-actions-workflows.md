@@ -253,7 +253,7 @@ twice when a run is retried or an issue is converted to a pull request.
      image. It holds the install distributions of seed node, daemon and CLI, the Linux JavaFX jars downloaded from
      Maven Central, and the app data directories of Alice and Bob. The seed node starts through
      `RegtestSeedNode.java`, which adds an HTTP server for the tests: it shows the blind votes of the seed node
-     and publishes a signed notice which a test sends.
+     and publishes a security advisory which a test sends.
 7. Runs `apitest/docker/run-e2e-tests.sh --skip-build --skip-docker-build` with `RUN_LONG_RUNNING_TESTS` set from
    the input. On a pull request the input is empty and the script uses `false`. See below.
 8. Always uploads `apitest/docker/logs` as `e2e-tests-logs` and `apitest/build/reports/tests` as
@@ -542,7 +542,9 @@ the wrapper checksum step, the checkout with submodules or the `--user` and `--p
 - [`.github/dependabot.yml`](../.github/dependabot.yml) asks Dependabot for weekly updates, with a 7-day cooldown,
   of the GitHub Actions in the workflows and of the Docker base images in `apitest/docker`,
   `docker/release-builder/linux` and `build-logic/docker-image-builder/src/main/resources`. Major updates of
-  `amazoncorretto` and `ubuntu` are ignored. Its pull requests run the workflows above like any other pull request.
+  `amazoncorretto` and `ubuntu` are ignored. The steps of `github/codeql-action` are updated in one pull request, as
+  CodeQL fails while they have different versions. Its pull requests run the workflows above like any other pull
+  request.
   If a base image update of the release builder brings packages newer than `UBUNTU_APT_SNAPSHOT`, Release Builder
   Image fails until the snapshot is moved.
 - [`.github/boring-cyborg.yml`](../.github/boring-cyborg.yml) is not a workflow. It configures the Boring Cyborg

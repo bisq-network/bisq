@@ -115,7 +115,7 @@ public class SecurityAdvisorySignersTest {
         }
     }
 
-    // The signers can practise on these networks, as a notice names its network
+    // The signers can practise on these networks, as a security advisory names its network
     @ParameterizedTest
     @EnumSource(value = BaseCurrencyNetwork.class, names = {"BTC_REGTEST", "BTC_TESTNET", "BTC_DAO_REGTEST",
             "BTC_DAO_TESTNET"})
@@ -180,7 +180,7 @@ public class SecurityAdvisorySignersTest {
         }
     }
 
-    // Anyone could make such a copy of a notice
+    // Anyone could make such a copy of a security advisory
     @Test
     void refusesTheSignatureInAnotherEncoding() {
         SignedSecurityAdvisory signedSecurityAdvisory = signedSecurityAdvisory(TRADE_SECURITY_ADVISORY, 1);

@@ -24,7 +24,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The daemon refuses to start until its operator has chosen what it does when a notice
+ * The daemon refuses to start until its operator has chosen what it does when a security advisory
  * arrives, as nobody sees a question of a node without a user interface. It exits with a
  * config error before it starts Tor, the P2P network or the wallet.
  */

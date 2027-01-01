@@ -48,7 +48,7 @@ import static org.mockito.Mockito.mockStatic;
 
 class DomainInitialisationTest {
     // TradeManager, XmrTxProofService and OpenOfferManager act at once if the node has its initial P2P data,
-    // which can contain notices or a filter
+    // which can contain security advisories or a filter
     @Test
     void theSecurityAdvisoriesAndTheFilterApplyBeforeTradesResumeAndOffersArePublished() throws Exception {
         Constructor<?> constructor = DomainInitialisation.class.getDeclaredConstructors()[0];

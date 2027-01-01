@@ -102,7 +102,7 @@ public class SecurityAdvisoryDecisionServiceTest {
 
     @BeforeEach
     void setUp() {
-        // The notices which arrive within a task of the user thread apply after it
+        // The security advisories which arrive within a task of the user thread apply after it
         previousExecutor = UserThread.getExecutor();
         UserThread.setExecutor(Runnable::run);
         when(p2PService.getDataMap()).thenReturn(dataMap);
@@ -380,7 +380,7 @@ public class SecurityAdvisoryDecisionServiceTest {
         assertEquals(List.of("a.onion:9999"), decisionService.getAppliedValues(SecurityAdvisoryEntry.Kind.TRADER));
     }
 
-    // The user sees the newest notice first, whatever its type is
+    // The user sees the newest security advisory first, whatever its type is
     @Test
     void listsTheSecurityAdvisoriesWhichWaitWithTheirSignersTheNewestOneFirst() {
         assertEquals(List.of(), decisionService.getPendingSecurityAdvisories());
@@ -399,7 +399,7 @@ public class SecurityAdvisoryDecisionServiceTest {
                 toSigner(signerKey(SecurityAdvisoryType.SOFTWARE)),
                 List.of(new SecurityAdvisoryEntry(SecurityAdvisoryEntry.Kind.TRADE_BELOW_VERSION, "99.0.1"))), newest);
 
-        // An answered notice does not wait, and of a notice only the entries without an answer wait
+        // An answered security advisory does not wait, and of a security advisory only the entries without an answer wait
         decisionService.answer(newest.entries(), true);
         decisionService.answer(List.of(TRADER_A), false);
         receive(traders("a.onion:9999", "b.onion:9999"));
@@ -420,7 +420,7 @@ public class SecurityAdvisoryDecisionServiceTest {
         decisionService.withdrawAnswers();
         assertEquals(idOfBoth, decisionService.getPendingSecurityAdvisories().get(0).id());
 
-        // The same entries of a newer notice
+        // The same entries of a newer security advisory
         receive(traders("a.onion:9999", "b.onion:9999"));
         assertNotEquals(idOfBoth, decisionService.getPendingSecurityAdvisories().get(0).id());
     }
@@ -466,7 +466,7 @@ public class SecurityAdvisoryDecisionServiceTest {
         decisionService.answer(List.of(version, bsqSwap), false);
         decisionService.answer(List.of(autoConf), true);
 
-        // As after a restart without a newer notice
+        // As after a restart without a newer security advisory
         decisionService.onAllServicesInitialized();
         assertEquals(List.of(), decisionService.getPendingEntries(SecurityAdvisoryType.SOFTWARE));
         receive(traders("a.onion:9999"));
@@ -496,7 +496,7 @@ public class SecurityAdvisoryDecisionServiceTest {
                 decisionService.getSecurityAdvisoriesToInformAbout().stream().map(PendingSecurityAdvisory::entries).toList());
     }
 
-    // Closing an older information window after a newer software notice has arrived must not hide the newer stop
+    // Closing an older information window after a newer software security advisory has arrived must not hide the newer stop
     @Test
     void closingAnOlderInformationSecurityAdvisoryDoesNotSuppressANewerStopWithoutAVersion() {
         SecurityAdvisoryEntry bsqSwap = new SecurityAdvisoryEntry(SecurityAdvisoryEntry.Kind.BSQ_SWAP, "");
@@ -704,7 +704,7 @@ public class SecurityAdvisoryDecisionServiceTest {
         assertFalse(decisionService.isApplied(SecurityAdvisoryEntry.Kind.API));
     }
 
-    // The node can have dropped the stored notice of an answer at the start, for example as its signer left the release
+    // The node can have dropped the stored security advisory of an answer at the start, for example as its signer left the release
     @Test
     void dropsTheAnswersAboutEntriesOfNoSecurityAdvisoryAtTheStart() {
         receive(traders("b.onion:9999"));
@@ -868,7 +868,7 @@ public class SecurityAdvisoryDecisionServiceTest {
         assertTrue(messages.get(0).contains("99.0.0"), messages.get(0));
     }
 
-    // Nobody sees the notices of a daemon whose answers were withdrawn with the API
+    // Nobody sees the security advisories of a daemon whose answers were withdrawn with the API
     @Test
     void logsTheEntriesWhichWaitAgainAfterTheAnswersWereWithdrawn() {
         receive(new SoftwareSecurityAdvisory("99.0.0", "", false, false, false, false));
@@ -881,7 +881,7 @@ public class SecurityAdvisoryDecisionServiceTest {
         assertTrue(messages.get(0).contains("99.0.0"), messages.get(0));
     }
 
-    // The start applies the notices of the initial P2P data and then logs every notice which waits
+    // The start applies the security advisories of the initial P2P data and then logs every security advisory which waits
     @Test
     void theStartLogsASecurityAdvisoryOfTheInitialDataOnce() {
         dataMap.put(new P2PDataStorage.ByteArray(new byte[]{1}), toEntry(stopsBelow("99.0.0")));
@@ -895,7 +895,7 @@ public class SecurityAdvisoryDecisionServiceTest {
         assertEquals(1, messages.size(), messages.toString());
         assertTrue(messages.get(0).contains("99.0.0"), messages.get(0));
 
-        // A notice which arrives later is logged when it arrives
+        // A security advisory which arrives later is logged when it arrives
         messages = LogCapture.captureMessages(SecurityAdvisoryDecisionService.class, () -> receive(traders("a.onion:9999")));
 
         assertEquals(1, messages.size(), messages.toString());
@@ -918,7 +918,7 @@ public class SecurityAdvisoryDecisionServiceTest {
                 messages.get(0));
     }
 
-    // A batch can lift one ban while adding another waiting notice; listeners must not see a gap between them
+    // A batch can lift one ban while adding another waiting security advisory; listeners must not see a gap between them
     @Test
     void appliesABatchOfSecurityAdvisoriesAcrossTypesBeforeNotifyingListeners() {
         receive(traders("a.onion:9999"));
@@ -963,7 +963,7 @@ public class SecurityAdvisoryDecisionServiceTest {
         receive(new SoftwareSecurityAdvisory("", "", false, true, false, false));
         PendingSecurityAdvisory firstQuestion = decisionService.getPendingSecurityAdvisories().get(0);
 
-        // A newer software notice reissues the same unversioned BSQ swap stop
+        // A newer software security advisory reissues the same unversioned BSQ swap stop
         receive(new SoftwareSecurityAdvisory("", "", false, true, false, false));
         PendingSecurityAdvisory secondQuestion = decisionService.getPendingSecurityAdvisories().get(0);
         assertNotEquals(firstQuestion.id(), secondQuestion.id());
@@ -1002,7 +1002,7 @@ public class SecurityAdvisoryDecisionServiceTest {
         }
         PendingSecurityAdvisory firstQuestion = decisionService.getPendingSecurityAdvisories().get(0);
 
-        // A newer notice arrives, but its deferred UserThread batch task has not run yet
+        // A newer security advisory arrives, but its deferred UserThread batch task has not run yet
         receive(new SoftwareSecurityAdvisory("", "", false, true, false, false));
         assertFalse(queuedTasks.isEmpty());
 

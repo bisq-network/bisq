@@ -15,21 +15,22 @@ continues. What stops new trades is defined in
      peer, of the offer, the currency or the payment method. Until the trade has its contract, the
      address of the maker in the offer and the addresses of the messages of the peer which the node
      has accepted count as its address. Which bans count is defined in
-     [`../application/notice-effects.md`](../application/notice-effects.md),
-   - the network filter or an accepted software notice requires a newer version for trading than the
+     [`../application/security-advisory-effects.md`](../application/security-advisory-effects.md),
+   - the network filter or an accepted software security advisory requires a newer version for trading than the
      one of the node, until the update,
-   - an entry of a notice waits for an answer and pauses the trades of its kind, see rule 18 of
-     [`../application/notice-decisions.md`](../application/notice-decisions.md).
+   - an entry of a security advisory waits for an answer and pauses the trades of its kind, see rule 18 of
+     [`../application/security-advisory-decisions.md`](../application/security-advisory-decisions.md).
 2. A hold can begin at any step of the trade. A trade whose payout is published is not on hold.
 
 ### What waits
 
 3. During a hold, the node takes no own step which moves the trade forward:
-   - The steps of the take offer process after the taker fee is published wait: the answer to the
-     deposit transaction of the taker, to the request to sign the delayed payout transaction, and to
-     that signature. They continue if the hold ends before the take offer process times out. After
-     the timeout they do not continue, and the trade fails without a deposit. The taker fee is then
-     lost.
+   - The steps of the take offer process after the taker fee is published wait: the next step of the
+     taker after the publication of its fee, the answer to the deposit transaction of the taker, to
+     the request to sign the delayed payout transaction, and to that signature. They continue if the
+     hold ends before the take offer process times out, the step of the taker first. If that step
+     fails at once, the node does not process a message which has waited with it. After the timeout
+     they do not continue, and the trade fails without a deposit. The taker fee is then lost.
    - The seller of a fiat trade does not publish the deposit transaction. The trade shows the reason
      as its error, so the user can move it to the failed trades. The error goes when the hold ends,
      also if the language or the version of the application has changed meanwhile. It does not replace
@@ -68,7 +69,7 @@ continues. What stops new trades is defined in
    - If both traders have accepted the result before, the node does not publish the payout while the
      hold lasts, and publishes it at its end, by the rules of
      [`mediated-payout-finalization.md`](mediated-payout-finalization.md).
-   - An entry of a notice which waits for an answer does not hold the mediated payout. The ban of a
+   - An entry of a security advisory which waits for an answer does not hold the mediated payout. The ban of a
      currency or payment method does not hold it either.
    - A payout which the peer publishes is processed, by rule 5.
 7. The trade shows the reason of the hold, and asks a buyer who has not reported the payment not to
@@ -121,7 +122,7 @@ continues. What stops new trades is defined in
 - Rule 1, required update: the problem of the version can be in a step which a running trade still
   takes, and the payout cannot be undone.
 - Rule 1, bans: a banned trader must not complete a trade because the ban arrived after the deposit.
-  A ban which ends, for example because the user withdraws the answer to a notice, must not leave a
+  A ban which ends, for example because the user withdraws the answer to a security advisory, must not leave a
   failed trade behind.
 - Rule 1: a security problem can also concern the later steps of a trade, and the payout is the step
   which cannot be undone.
@@ -147,7 +148,7 @@ continues. What stops new trades is defined in
   peer, and the arbitrator decides about the reimbursement.
 - Rule 6, signature: the peer can publish the payout with the signature of the user. The hold cannot
   stop that once the user has accepted the result.
-- Rule 6, waiting notice: the user has not decided to follow the notice. The mediated payout uses
+- Rule 6, waiting security advisory: the user has not decided to follow the security advisory. The mediated payout uses
   neither the currency nor the payment method, so the end of their support must not lock the bitcoin.
 - Rule 9: the end of a pause can be the acceptance of the stop of the auto-confirmation.
 - Rule 11: the buyer must not give its account data to a banned trader. The seller of a fiat trade
@@ -156,7 +157,7 @@ continues. What stops new trades is defined in
 - Rule 12: a swap times out after 40 seconds and locks no funds before its transaction is published, so
   failing it costs nothing, and the user can start another one. A hold would mostly end by the
   timeout, without a reason for the user.
-- Rule 13: a signature which the peer has got cannot be taken back. If a notice arrives after the seller
+- Rule 13: a signature which the peer has got cannot be taken back. If a security advisory arrives after the seller
   has sent its signature and stops the swap at the buyer, the rules of
   [`bsq-swap-seller-signing.md`](bsq-swap-seller-signing.md) apply to that signature.
 - The trade period goes on during a hold. A mediator can consider the delay, for which rule 10 keeps the

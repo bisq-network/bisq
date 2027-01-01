@@ -181,8 +181,8 @@ its account bans as hashes, which are added unchanged. The filter window does no
 
 | File | Content |
 |------|---------|
-| `core/src/main/resources/denylist/btc_mainnet.denylist` | Bans that apply from the start, and the only bans of currencies and payment methods. Add the entries of the fields `bannedCurrencies` and `bannedPaymentMethods` of the live filter which it misses, and the entries of the current trade and node notices. See [filter-and-deny-list.md](filter-and-deny-list.md) and [signed-notices.md](specifications/application/signed-notices.md) |
-| `core/src/main/java/bisq/core/securityadvisory/SecurityAdvisorySigners.java` (`getSignersOfRelease`) | The public keys which can sign each type of notice, with the PGP keys in `core/src/main/resources/keys/notices/<type>/`. Before a key is removed, the notices which it signed are published again with another key of their type, see [filter-and-deny-list.md](filter-and-deny-list.md#signed-notices) |
+| `core/src/main/resources/denylist/btc_mainnet.denylist` | Bans that apply from the start, and the only bans of currencies and payment methods. Add the entries of the fields `bannedCurrencies` and `bannedPaymentMethods` of the live filter which it misses, and the entries of the current trade and node security advisories. See [filter-and-deny-list.md](filter-and-deny-list.md) and [security-advisories.md](specifications/application/security-advisories.md) |
+| `core/src/main/java/bisq/core/securityadvisory/SecurityAdvisorySigners.java` (`getSignersOfRelease`) | The public keys which can sign each type of security advisory, with the PGP keys in `core/src/main/resources/keys/notices/<type>/`. Before a key is removed, the security advisories which it signed are published again with another key of their type, see [filter-and-deny-list.md](filter-and-deny-list.md#security-advisories) |
 | `core/src/main/resources/btcfeereceivers/btc_mainnet.btcfeereceivers` | Who receives trade fees in BTC besides the Burning Men, and with which share. See [btc-fee-receiver-routing.md](burningman/btc-fee-receiver-routing.md) |
 | `core/src/main/resources/btc_mainnet.trusted_bsq_block_providers` | Trusted BSQ block providers with their public keys |
 | `core/src/main/resources/btc_mainnet.seednodes` | Seed nodes |
@@ -211,6 +211,12 @@ Before the first release which ignores the filter fields `bannedAutoConfExplorer
 - Accounts with a delayed payout: the release does not delay the payout for them. Decide for each one
   whether it becomes a ban of the deny list.
 
+Before the first release which creates the proof of work of BSQ swap offers without difficulty, read
+`powDifficulty` and `enabledPowVersions` in the live filter. Versions up to v1.10.13 check that proof against
+the filter. While the filter has a difficulty, or a list of versions without version 0, they do not show the
+BSQ swap offers of the new release. The filter of step 7, item 3, ends this, so publish it together with the
+release.
+
 The release also has no options `--filterProvidedSeedNodes` and `--filterProvidedBtcNodes` any more. A start
 with one of them on the command line ends with an error, so the release notes name their removal.
 
@@ -220,16 +226,16 @@ release notes announce this option for daemon operators.
 `core/src/main/java/bisq/core/dao/node/full/RpcService.java` holds
 `SUPPORTED_NODE_VERSION_RANGE`. Change it if a newer Bitcoin Core version should be supported.
 
-Before the first notice is published, the seed nodes must run a release with notices. A node which starts
-gets the stored notices from the seed nodes, and a seed node of an earlier version has none.
+Before the first security advisory is published, the seed nodes must run a release with security advisories. A node which starts
+gets the stored security advisories from the seed nodes, and a seed node of an earlier version has none.
 
-The release turns off the network filter, so it needs at least one key for each type of notice. Without a key
-for trade notices, a trader can be banned only with the next release. The steps before the first such release
+The release turns off the network filter, so it needs at least one key for each type of security advisory. Without a key
+for trade security advisories, a trader can be banned only with the next release. The steps before the first such release
 are in [filter-and-deny-list.md](filter-and-deny-list.md#signed-network-filter).
 
 The fields `disableTradeBelowVersion` and `disableDaoBelowVersion` of the filter require an update only from
 versions which apply the filter. Where a step of this checklist requires a later release with one of them,
-publish also a software notice with the same version. It applies for the users who accept it.
+publish also a software security advisory with the same version. It applies for the users who accept it.
 
 ### 2.7 Audit the bundled resources
 
@@ -565,8 +571,9 @@ Document: [in-app-update-download.md](in-app-update-download.md)
    accounts, and the window needs the original account data: it hashes a hash again, and the result bans
    nobody. Before sending, compare all values in the window with the active filter. Otherwise the new filter
    drops or reverts its bans and the versions which it requires. The new filter sets no trade fees, so that
-   earlier versions use the trade fees of the DAO as the new release does. The new release refuses an open
-   offer whose maker fee was half or less of the fee which it expects (see
+   earlier versions use the trade fees of the DAO as the new release does. It also sets no proof of work, so
+   that earlier versions show the BSQ swap offers of the new release (see section 2.6). The new release
+   refuses an open offer whose maker fee was half or less of the fee which it expects (see
    `docs/specifications/trade/trade-fee-rate.md`).
 
 4. Sign the source code archive for Arch Linux. GitHub creates the archive, so this is only possible
@@ -611,7 +618,7 @@ Document: [in-app-update-download.md](in-app-update-download.md)
 | `core/src/main/resources/i18n/` | Yes | `core/update_translations.sh` |
 | `core/src/main/resources/denylist/btc_mainnet.denylist` | Only when needed | By hand |
 | `core/src/main/resources/btcfeereceivers/btc_mainnet.btcfeereceivers` | When the receivers or their shares change | By hand |
-| `core/src/main/java/bisq/core/securityadvisory/SecurityAdvisorySigners.java` | When a signer of notices changes | By hand |
+| `core/src/main/java/bisq/core/securityadvisory/SecurityAdvisorySigners.java` | When a signer of security advisories changes | By hand |
 | `core/src/main/resources/btc_mainnet.trusted_bsq_block_providers` | Only when needed | By hand |
 | `core/src/main/resources/btc_mainnet.seednodes` | Only when needed | By hand |
 | `p2p/src/main/resources/bitcoin_core_nodes_main.txt` | Only when needed | By hand |
@@ -899,7 +906,7 @@ delayed payout transaction from them, so a difference breaks the trade.
 
 Before releasing the version that requires signed onion address claims, confirm that the deployment schedule
 gives traders time to upgrade before January 7, 2027 at 00:00 UTC. Coordinate the minimum trading version
-in the signed filter, and in a software notice, with that cutoff. Revisit the activation date if the
+in the signed filter, and in a software security advisory, with that cutoff. Revisit the activation date if the
 signing release is delayed.
 [Peer connection activation](specifications/network/peer-connections.md#activation-and-legacy-peers)
 

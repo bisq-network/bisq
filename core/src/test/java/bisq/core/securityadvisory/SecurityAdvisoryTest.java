@@ -122,7 +122,7 @@ public class SecurityAdvisoryTest {
                 .isValid());
     }
 
-    // A notice with one payment method ID in another form is refused as a whole, also by the earlier versions which
+    // A security advisory with one payment method ID in another form is refused as a whole, also by the earlier versions which
     // lack the payment method. So the ID of a new payment method must have the form of the existing ones.
     @Test
     void aTradeSecurityAdvisoryCanNameAnAccountOfEveryPaymentMethod() {
@@ -133,7 +133,7 @@ public class SecurityAdvisoryTest {
         }
     }
 
-    // Nodes still accept the notice, as a later version can know more fields which identify an account
+    // Nodes still accept the security advisory, as a later version can know more fields which identify an account
     @Test
     void anAccountWhichItsFieldDoesNotIdentifyIsNoEntry() {
         PaymentAccountFilter bank = new PaymentAccountFilter("SEPA", "getBic",
@@ -213,7 +213,7 @@ public class SecurityAdvisoryTest {
         }
     }
 
-    // Nodes refuse a larger notice, so its signer has to know before signing it
+    // Nodes refuse a larger security advisory, so its signer has to know before signing it
     @Test
     void aSecurityAdvisoryWhichIsTooLargeToBeSignedIsNotValid() {
         int count = 1200;

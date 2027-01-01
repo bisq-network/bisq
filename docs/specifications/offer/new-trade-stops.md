@@ -8,11 +8,11 @@ which trades continue.
 ## Rules
 
 1. A node stops new trades while:
-   - the network filter or an accepted software notice requires a newer version for trading than its
-     own, see [`../application/notice-effects.md`](../application/notice-effects.md), or
-   - entries of a notice wait for an answer. Then it stops only the trades which these entries
+   - the network filter or an accepted software security advisory requires a newer version for trading than its
+     own, see [`../application/security-advisory-effects.md`](../application/security-advisory-effects.md), or
+   - entries of a security advisory wait for an answer. Then it stops only the trades which these entries
      pause, for example only BSQ swaps, see rule 18 of
-     [`../application/notice-decisions.md`](../application/notice-decisions.md).
+     [`../application/security-advisory-decisions.md`](../application/security-advisory-decisions.md).
 2. While new trades are stopped, the node:
    - neither publishes its offers nor extends their lifetime, so they leave the offer book of other
      nodes when their lifetime ends,
@@ -38,9 +38,9 @@ which trades continue.
    hold. A BSQ swap fails if the node has not signed it yet. Both are defined in
    [`../trade/trade-holds.md`](../trade/trade-holds.md).
 4. When a stop or pause ends for a kind of trades, the node publishes its open offers of this kind
-   again at once. At the start, it takes the notices and the network filter which it holds into
+   again at once. At the start, it takes the security advisories and the network filter which it holds into
    account before it publishes its offers.
-5. While the network filter or an accepted software notice stops BSQ swaps, rules 2 to 4 apply to
+5. While the network filter or an accepted software security advisory stops BSQ swaps, rules 2 to 4 apply to
    the BSQ swap offers and BSQ swaps of the node, as maker and as taker.
 6. When the node refuses a request of the API because of a stop of rule 1 or rule 5, the answer names
    the stop. For that, each reason of a stop which the node reports as a text has one line, in every
@@ -54,7 +54,7 @@ which trades continue.
 - Rule 2, availability requests: the taker would otherwise start a trade which the maker fails at its
   first step, and would learn it only from the timeout of the trade protocol. Earlier versions do not
   know this answer and show an error without the reason.
-- Rule 2, taking: a stop can begin while the maker is asked, for example when a notice arrives.
+- Rule 2, taking: a stop can begin while the maker is asked, for example when a security advisory arrives.
   The first step of the trade would fail when the node has already created the trade. A Bisq v1 trade
   would stay with an error, and the node could not take its offer again after the stop, see
   [`take-offer-preconditions.md`](take-offer-preconditions.md).
@@ -71,7 +71,7 @@ which trades continue.
   repeating the edit.
 - Rule 3: the stop of BSQ swaps concerns no Bisq v1 trade.
 - Rule 4: the offers have expired at the other nodes during the stop.
-- Rule 5: each user decides about a stop of a notice, and the trade fails if the decisions of the
+- Rule 5: each user decides about a stop of a security advisory, and the trade fails if the decisions of the
   traders differ. Earlier versions stopped BSQ swaps only as taker, so the BSQ swap offers of a
   maker stayed in the offer book and could be taken by nodes which did not stop them.
 - Rule 6: the API passes on only the last line of a text which the node reports as an error. A reason

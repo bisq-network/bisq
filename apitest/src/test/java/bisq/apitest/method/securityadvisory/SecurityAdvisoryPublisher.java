@@ -55,7 +55,7 @@ import java.util.Locale;
 import java.util.Objects;
 
 /**
- * Signs a notice with the developer key, as a signer does with GnuPG, and lets the seed node of the test stack
+ * Signs a security advisory with the developer key, as a signer does with GnuPG, and lets the seed node of the test stack
  * publish it, as the desktop application of the signer does. The nodes accept the developer key only off mainnet.
  */
 final class SecurityAdvisoryPublisher {
@@ -85,10 +85,10 @@ final class SecurityAdvisoryPublisher {
     }
 
     /**
-     * The notice replaces the one of its type which the nodes hold.
+     * The security advisory replaces the one of its type which the nodes hold.
      */
     void publish(SecurityAdvisoryContent content) {
-        // The nodes ignore a notice which is not newer than the one they hold
+        // The nodes ignore a security advisory which is not newer than the one they hold
         lastDate = Math.max(System.currentTimeMillis(), lastDate + 1);
         SecurityAdvisory securityAdvisory = new SecurityAdvisory(NETWORK, lastDate, content);
         byte[] signedSecurityAdvisory = SecurityAdvisorySigners.withPgpSignature(securityAdvisory, sign(SecurityAdvisorySigners.getTextToSign(securityAdvisory)))

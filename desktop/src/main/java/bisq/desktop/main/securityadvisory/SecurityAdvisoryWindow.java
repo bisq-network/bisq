@@ -37,7 +37,7 @@ import java.util.function.Consumer;
 import javax.annotation.Nullable;
 
 /**
- * Asks the user to accept or reject the pending entries of a notice together. Closing the window leaves them pending.
+ * Asks the user to accept or reject the pending entries of a security advisory together. Closing the window leaves them pending.
  * If the choice of the user has answered them already, the window informs about it.
  */
 class SecurityAdvisoryWindow extends QuestionWindow {
@@ -93,10 +93,14 @@ class SecurityAdvisoryWindow extends QuestionWindow {
             addText(Res.get(automaticAnswer ? "notice.acceptedAutomatically" : "notice.rejectedAutomatically"));
         } else {
             addText(SecurityAdvisoryTexts.getEffectUntilAnswered(pausedTrades));
-            answer = addQuestion(null,
-                    new Answer(true, Res.get("notice.accept")),
-                    Answer.withReducedSupport(false, Res.get("notice.reject")));
+            answer = addQuestion(null, getAnswers());
         }
+    }
+
+    // The node records the value of the selected answer, so the text of an answer must say what its value does
+    static List<Answer> getAnswers() {
+        return List.of(new Answer(true, Res.get("notice.accept")),
+                Answer.withReducedSupport(false, Res.get("notice.reject")));
     }
 
     private void addAddresses() {

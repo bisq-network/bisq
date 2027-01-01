@@ -20,10 +20,10 @@ package bisq.core.securityadvisory;
 import java.util.List;
 
 /**
- * A notice and its entries which wait for an answer of the user.
+ * A security advisory and its entries which wait for an answer of the user.
  *
- * @param id     changes with the notice and with the entries which wait, so that no entry is answered unseen
- * @param signer the key which has signed the notice
+ * @param id     changes with the security advisory and with the entries which wait, so that no entry is answered unseen
+ * @param signer the key which has signed the security advisory
  */
 public record PendingSecurityAdvisory(SecurityAdvisoryType type, String id, long date, SecurityAdvisorySigner signer, List<SecurityAdvisoryEntry> entries) {
 }
