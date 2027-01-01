@@ -18,8 +18,8 @@
 package bisq.core.securityadvisory;
 
 /**
- * What the node does when a notice arrives, as the user has chosen in advance. See
- * docs/specifications/application/notice-decisions.md.
+ * What the node does when a security advisory arrives, as the user has chosen in advance. See
+ * docs/specifications/application/security-advisory-decisions.md.
  */
 public enum ArrivalChoice {
     // The entries wait for an answer, and trading pauses until then

@@ -55,9 +55,9 @@ import lombok.extern.slf4j.Slf4j;
 import static com.google.common.base.Preconditions.checkArgument;
 
 /**
- * Receives, checks, stores and publishes notices. The node holds the newest valid notice of each type. Only a newer
- * notice of the same type ends it: a notice which leaves the P2P network stays, as any node which holds it could
- * remove its own copy, and an older notice cannot come back.
+ * Receives, checks, stores and publishes security advisories. The node holds the newest valid security advisory of each type. Only a newer
+ * security advisory of the same type ends it: a security advisory which leaves the P2P network stays, as any node which holds it could
+ * remove its own copy, and an older security advisory cannot come back.
  */
 @Slf4j
 @Singleton
@@ -100,7 +100,7 @@ public class SecurityAdvisoryService implements PersistedDataHost {
     // PersistedDataHost
     ///////////////////////////////////////////////////////////////////////////////////////////
 
-    // The signers can have changed with a new version. The age does not matter, as a notice applies until a newer one
+    // The signers can have changed with a new version. The age does not matter, as a security advisory applies until a newer one
     // replaces it.
     @Override
     public void readPersisted(Runnable completeHandler) {
@@ -138,13 +138,13 @@ public class SecurityAdvisoryService implements PersistedDataHost {
                 onEntriesArrived(protectedStorageEntries);
             }
 
-            // Any node can remove its own copy of a notice, so the notice stays
+            // Any node can remove its own copy of a security advisory, so the security advisory stays
             @Override
             public void onRemoved(Collection<ProtectedStorageEntry> protectedStorageEntries) {
             }
         });
         // A GetDataResponse adds its entries and immediately signals bootstrap completion within the same user-thread
-        // task. Flush any arrived notices before later BootstrapListeners resume trades or publish offers.
+        // task. Flush any arrived security advisories before later BootstrapListeners resume trades or publish offers.
         if (!p2PService.isBootstrapped()) {
             p2PService.addP2PServiceListener(new BootstrapListener() {
                 @Override
@@ -157,8 +157,8 @@ public class SecurityAdvisoryService implements PersistedDataHost {
     }
 
     /**
-     * @return false while the node holds only the notices of its earlier runs, as it has not applied the data which
-     * its peers send at the start. A notice of a type can have replaced the held one since.
+     * @return false while the node holds only the security advisories of its earlier runs, as it has not applied the data which
+     * its peers send at the start. A security advisory of a type can have replaced the held one since.
      */
     public boolean hasInitialData() {
         return started && p2PService.isInitialDataReceived();
@@ -169,13 +169,13 @@ public class SecurityAdvisoryService implements PersistedDataHost {
     }
 
     /**
-     * @return the key which has signed the notice of the type
+     * @return the key which has signed the security advisory of the type
      */
     public Optional<SecurityAdvisorySigner> getSigner(SecurityAdvisoryType type) {
         return getHeldSecurityAdvisory(type).map(HeldSecurityAdvisory::signer);
     }
 
-    // Unlike the date, it tells apart notices with the same date
+    // Unlike the date, it tells apart security advisories with the same date
     public Optional<String> getSecurityAdvisoryId(SecurityAdvisoryType type) {
         return getHeldSecurityAdvisory(type)
                 .map(heldSecurityAdvisory -> Hex.encode(Hash.getSha256Hash(heldSecurityAdvisory.signedSecurityAdvisory().getSecurityAdvisoryBytes())));
@@ -193,7 +193,7 @@ public class SecurityAdvisoryService implements PersistedDataHost {
         persistenceManager.requestPersistence();
     }
 
-    // Nodes ignore a notice which is not newer than the one they hold, also if the clock of its signer was ahead
+    // Nodes ignore a security advisory which is not newer than the one they hold, also if the clock of its signer was ahead
     public SecurityAdvisory newSecurityAdvisory(SecurityAdvisoryContent content) {
         applyArrivedEntries();
         long heldSecurityAdvisoryDate = getSecurityAdvisory(content.getType()).map(SecurityAdvisory::getDate).orElse(0L);
@@ -201,14 +201,14 @@ public class SecurityAdvisoryService implements PersistedDataHost {
     }
 
     /**
-     * @param baseSecurityAdvisoryId the ID of the notice of the type which the signer started from, empty if there was none
-     * @throws IllegalArgumentException with a message for the signer if other nodes would not accept the notice, if
-     *                                  the notice of the type has changed since, or if the node cannot publish yet
+     * @param baseSecurityAdvisoryId the ID of the security advisory of the type which the signer started from, empty if there was none
+     * @throws IllegalArgumentException with a message for the signer if other nodes would not accept the security advisory, if
+     *                                  the security advisory of the type has changed since, or if the node cannot publish yet
      */
     public void publish(SignedSecurityAdvisory signedSecurityAdvisory, Optional<String> baseSecurityAdvisoryId) {
         applyArrivedEntries();
         SecurityAdvisory securityAdvisory = readSecurityAdvisory(signedSecurityAdvisory);
-        // The notice replaces the current one with all its entries, so its signer must have seen the current one
+        // The security advisory replaces the current one with all its entries, so its signer must have seen the current one
         checkArgument(getSecurityAdvisoryId(securityAdvisory.getType()).equals(baseSecurityAdvisoryId),
                 "A new advisory of this type arrived. Review the changes and publish again.");
         verify(signedSecurityAdvisory, securityAdvisory);
@@ -228,7 +228,7 @@ public class SecurityAdvisoryService implements PersistedDataHost {
         removeMyOlderSecurityAdvisories(payload, securityAdvisory);
     }
 
-    // The node sends a notice once, and only to the peers which know notices
+    // The node sends a security advisory once, and only to the peers which know security advisories
     private boolean hasPeerWhichGets(SecurityAdvisoryPayload payload) {
         return p2PService.getNetworkNode().getConfirmedConnections().stream()
                 .anyMatch(connection -> connection.getCapabilities().containsAll(payload.getRequiredCapabilities()));
@@ -246,7 +246,7 @@ public class SecurityAdvisoryService implements PersistedDataHost {
         return Optional.ofNullable(heldSecurityAdvisoryByType.get(type));
     }
 
-    // A data response adds its entries one by one within one task of the user thread. The node applies the notices which
+    // A data response adds its entries one by one within one task of the user thread. The node applies the security advisories which
     // arrive within one task together after it.
     private void onEntriesArrived(Collection<ProtectedStorageEntry> entries) {
         boolean applyScheduled = !arrivedEntries.isEmpty();
@@ -267,11 +267,11 @@ public class SecurityAdvisoryService implements PersistedDataHost {
         onEntriesAdded(entriesToApply);
     }
 
-    // Newest first, so that the listeners do not get a notice which a newer one of the same batch replaces at once.
-    // All valid newer notices of a batch are held before listeners run, so policy consumers see the combined batch
-    // rather than an intermediate state between types. Any node can add notices without a valid signature, so each
-    // notice and its bytes are read once for the sorting. Only the date and the bytes are kept, as the entries of a
-    // read notice take much more memory.
+    // Newest first, so that the listeners do not get a security advisory which a newer one of the same batch replaces at once.
+    // All valid newer security advisories of a batch are held before listeners run, so policy consumers see the combined batch
+    // rather than an intermediate state between types. Any node can add security advisories without a valid signature, so each
+    // security advisory and its bytes are read once for the sorting. Only the date and the bytes are kept, as the entries of a
+    // read security advisory take much more memory.
     private void onEntriesAdded(Collection<ProtectedStorageEntry> entries) {
         List<SecurityAdvisory> changedSecurityAdvisories = new ArrayList<>();
         entries.stream()
@@ -283,7 +283,7 @@ public class SecurityAdvisoryService implements PersistedDataHost {
                         .thenComparing(ReceivedSecurityAdvisory::securityAdvisoryBytes, Arrays::compareUnsigned)
                         .reversed())
                 .forEach(receivedSecurityAdvisory -> {
-                    // As the P2P storage does per listener. It would not deliver the other notices again.
+                    // As the P2P storage does per listener. It would not deliver the other security advisories again.
                     try {
                         onSecurityAdvisoryReceived(receivedSecurityAdvisory.signedSecurityAdvisory()).ifPresent(changedSecurityAdvisories::add);
                     } catch (RuntimeException e) {
@@ -367,7 +367,7 @@ public class SecurityAdvisoryService implements PersistedDataHost {
         checkArgument(age >= -MAX_DATE_DRIFT && age <= SecurityAdvisoryPayload.TTL, "The advisory date is invalid.");
     }
 
-    // Other nodes would ignore it. A node can publish the current notice again.
+    // Other nodes would ignore it. A node can publish the current security advisory again.
     private void verifyIsNotOutdated(SignedSecurityAdvisory signedSecurityAdvisory, SecurityAdvisory securityAdvisory) {
         HeldSecurityAdvisory heldSecurityAdvisory = heldSecurityAdvisoryByType.get(securityAdvisory.getType());
         checkArgument(isNewerThanHeldSecurityAdvisory(signedSecurityAdvisory, securityAdvisory) ||
@@ -375,7 +375,7 @@ public class SecurityAdvisoryService implements PersistedDataHost {
                 "A newer advisory of this type already exists. Create a new advisory.");
     }
 
-    // The bytes decide between two notices with the same date, so that all nodes choose the same one
+    // The bytes decide between two security advisories with the same date, so that all nodes choose the same one
     private boolean isNewerThanHeldSecurityAdvisory(SignedSecurityAdvisory signedSecurityAdvisory, SecurityAdvisory securityAdvisory) {
         HeldSecurityAdvisory heldSecurityAdvisory = heldSecurityAdvisoryByType.get(securityAdvisory.getType());
         if (heldSecurityAdvisory == null) {
@@ -394,8 +394,8 @@ public class SecurityAdvisoryService implements PersistedDataHost {
         return Arrays.compareUnsigned(candidate.getSecurityAdvisoryBytes(), existing.getSecurityAdvisoryBytes()) > 0;
     }
 
-    // New nodes need only the newest notice which they can read. Those of an earlier version cannot read a later schema
-    // version, so the notices of an earlier one stay, for example the one which stops these nodes.
+    // New nodes need only the newest security advisory which they can read. Those of an earlier version cannot read a later schema
+    // version, so the security advisories of an earlier one stay, for example the one which stops these nodes.
     private void removeMyOlderSecurityAdvisories(SecurityAdvisoryPayload newPayload, SecurityAdvisory newSecurityAdvisory) {
         p2PService.getDataMap().values().stream()
                 .map(ProtectedStorageEntry::getProtectedStoragePayload)

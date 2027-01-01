@@ -253,7 +253,7 @@ twice when a run is retried or an issue is converted to a pull request.
      image. It holds the install distributions of seed node, daemon and CLI, the Linux JavaFX jars downloaded from
      Maven Central, and the app data directories of Alice and Bob. The seed node starts through
      `RegtestSeedNode.java`, which adds an HTTP server for the tests: it shows the blind votes of the seed node
-     and publishes a signed notice which a test sends.
+     and publishes a security advisory which a test sends.
 7. Runs `apitest/docker/run-e2e-tests.sh --skip-build --skip-docker-build` with `RUN_LONG_RUNNING_TESTS` set from
    the input. On a pull request the input is empty and the script uses `false`. See below.
 8. Always uploads `apitest/docker/logs` as `e2e-tests-logs` and `apitest/build/reports/tests` as

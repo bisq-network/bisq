@@ -37,7 +37,7 @@ import java.util.function.Consumer;
 import javax.annotation.Nullable;
 
 /**
- * Asks the user to accept or reject the pending entries of a notice together. Closing the window leaves them pending.
+ * Asks the user to accept or reject the pending entries of a security advisory together. Closing the window leaves them pending.
  * If the choice of the user has answered them already, the window informs about it.
  */
 class SecurityAdvisoryWindow extends QuestionWindow {

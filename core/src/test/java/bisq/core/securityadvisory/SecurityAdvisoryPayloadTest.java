@@ -108,8 +108,8 @@ public class SecurityAdvisoryPayloadTest {
                 () -> new SignedSecurityAdvisory(maxSecurityAdvisory, new byte[SignedSecurityAdvisory.MAX_SIGNATURE_SIZE + 1]));
     }
 
-    // Rule 10 of docs/specifications/application/signed-notices.md: no version can raise the two limits, as an earlier
-    // version cannot read a message which carries a larger notice or signature. A peer refuses a larger message.
+    // Rule 10 of docs/specifications/application/security-advisories.md: no version can raise the two limits, as an earlier
+    // version cannot read a message which carries a larger security advisory or signature. A peer refuses a larger message.
     @Test
     void theLargestSecurityAdvisoryFitsIntoAMessageAndItsLimitsStay() {
         assertEquals(150 * 1024, SignedSecurityAdvisory.MAX_SECURITY_ADVISORY_SIZE);

@@ -35,7 +35,7 @@ public record TradeSecurityAdvisory(List<String> nodeAddressesBannedFromTrading,
     // As the IDs of all payment methods are written. Another ID would match no account.
     private static final Pattern PAYMENT_METHOD_ID = Pattern.compile("[A-Z0-9_]{1,100}");
     private static final Pattern GETTER = Pattern.compile("get[A-Z][A-Za-z0-9]{0,60}");
-    // The fields which identify an account or its holder, see docs/specifications/application/notice-decisions.md
+    // The fields which identify an account or its holder, see docs/specifications/application/security-advisory-decisions.md
     private static final Set<String> IDENTIFYING_GETTERS = Set.of(
             "getAccountData", "getAccountHolderId", "getAccountHolderName", "getAccountId", "getAccountNr",
             "getAccountOwner", "getAddress", "getBankAccountName", "getBankAccountNumber", "getBeneficiaryAccountNr",
@@ -45,7 +45,7 @@ public record TradeSecurityAdvisory(List<String> nodeAddressesBannedFromTrading,
             "getPixKey", "getPostalAddress", "getPromptPayId", "getUserName", "getVenmoUserName",
             "getVirtualPaymentAddress");
 
-    // Its fields in schema version 1 of the notice
+    // Its fields in schema version 1 of the security advisory
     static final CanonicalSchema<TradeSecurityAdvisory> SCHEMA_V1 = CanonicalSchema.<TradeSecurityAdvisory>newBuilder()
             .repeatedString(1, TradeSecurityAdvisory::nodeAddressesBannedFromTrading)
             .repeatedCompose(2, TradeSecurityAdvisory::bannedPaymentAccounts, PaymentAccountFilter.SCHEMA)

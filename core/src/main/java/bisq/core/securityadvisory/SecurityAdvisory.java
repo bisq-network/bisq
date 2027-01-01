@@ -36,11 +36,11 @@ import static com.google.common.base.Preconditions.checkArgument;
 
 /**
  * What a signer signs. The schema version selects the fields and their encoding, see
- * docs/specifications/application/signed-notices.md.
+ * docs/specifications/application/security-advisories.md.
  */
 @Value
 public class SecurityAdvisory implements Canonical {
-    // The schema version of the notices which this version creates
+    // The schema version of the security advisories which this version creates
     public static final int SCHEMA_VERSION = 1;
 
     int schemaVersion;
@@ -75,7 +75,7 @@ public class SecurityAdvisory implements Canonical {
     // Canonical
     ///////////////////////////////////////////////////////////////////////////////////////////
 
-    // The schema version of a notice is its field 1. The version of a CanonicalSchema is another one: it selects rules
+    // The schema version of a security advisory is its field 1. The version of a CanonicalSchema is another one: it selects rules
     // of the encoder and is not written.
     static final CanonicalSchema<SecurityAdvisory> SCHEMA_V1 = CanonicalSchema.<SecurityAdvisory>newBuilder()
             .int32(1, SecurityAdvisory::getSchemaVersion)
@@ -86,8 +86,8 @@ public class SecurityAdvisory implements Canonical {
             .oneof(6, securityAdvisory -> as(securityAdvisory.getContent(), NodeSecurityAdvisory.class), NodeSecurityAdvisory.SCHEMA_V1)
             .build();
     // A version which adds a field adds a schema version with it and keeps the earlier ones, so that its nodes still
-    // accept the notices of the earlier versions, and the nodes of those refuse what they cannot check. It creates a
-    // notice in the earliest schema version which holds it, so that the earlier versions accept it if they can.
+    // accept the security advisories of the earlier versions, and the nodes of those refuse what they cannot check. It creates a
+    // security advisory in the earliest schema version which holds it, so that the earlier versions accept it if they can.
     private static final Map<Integer, CanonicalSchema<SecurityAdvisory>> SCHEMAS = Map.of(1, SCHEMA_V1);
 
     @Override
@@ -96,7 +96,7 @@ public class SecurityAdvisory implements Canonical {
     }
 
     /**
-     * @throws IllegalArgumentException if the bytes are not exactly the canonical encoding of a notice of a schema
+     * @throws IllegalArgumentException if the bytes are not exactly the canonical encoding of a security advisory of a schema
      *                                  version which this version knows
      */
     static SecurityAdvisory fromBytes(byte[] securityAdvisoryBytes) throws InvalidProtocolBufferException {

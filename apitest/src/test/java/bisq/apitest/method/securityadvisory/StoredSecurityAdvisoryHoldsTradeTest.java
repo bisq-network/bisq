@@ -44,12 +44,12 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 /**
- * A node keeps a notice until a newer one replaces it, also when the notice has left the P2P network. So a notice
+ * A node keeps a security advisory until a newer one replaces it, also when the security advisory has left the P2P network. So a security advisory
  * which a node has only in its own store holds a running trade from the start of the node on. See
- * docs/specifications/application/signed-notices.md and docs/specifications/trade/trade-holds.md.
+ * docs/specifications/application/security-advisories.md and docs/specifications/trade/trade-holds.md.
  * <p>
- * The notice of this test was never published, so only Alice has it. It is a software notice with a signature made
- * by GnuPG, while the other notice tests publish trade notices which they sign themselves. Alice buys BTC here, so
+ * The security advisory of this test was never published, so only Alice has it. It is a software security advisory with a signature made
+ * by GnuPG, while the other security advisory tests publish trade security advisories which they sign themselves. Alice buys BTC here, so
  * she is the trader whom the hold stops from paying.
  */
 @Tag("freshstack")
@@ -78,7 +78,7 @@ public class StoredSecurityAdvisoryHoldsTradeTest extends SecurityAdvisoryScenar
         assertRefusedByHold(aliceClient, tradeId, () -> aliceClient.confirmPaymentStarted(tradeId));
         assertFalse(aliceClient.getTrade(tradeId).getIsPaymentStartedMessageSent());
 
-        // Alice does not follow the notice, which would stop her API among others
+        // Alice does not follow the security advisory, which would stop her API among others
         answerSecurityAdvisory(aliceClient, "alice", false);
         awaitCond(() -> !isOnHold(aliceClient, tradeId), "the hold of alice has ended");
         aliceClient.confirmPaymentStarted(tradeId);
@@ -86,8 +86,8 @@ public class StoredSecurityAdvisoryHoldsTradeTest extends SecurityAdvisoryScenar
         confirmPaymentReceivedAndClose(tradeId, aliceClient, bobClient);
     }
 
-    // Writes a store with the notice of SecurityAdvisorySignersTest, which the developer key has signed for regtest, into the
-    // volume of the stopped node. A stored notice applies whatever its age, so the fixed date of the notice is fine.
+    // Writes a store with the security advisory of SecurityAdvisorySignersTest, which the developer key has signed for regtest, into the
+    // volume of the stopped node. A stored security advisory applies whatever its age, so the fixed date of the security advisory is fine.
     private static void storeSoftwareSecurityAdvisory() throws IOException {
         SecurityAdvisory securityAdvisory = new SecurityAdvisory("BTC_REGTEST", 1, new SoftwareSecurityAdvisory("99.0.0", "", true, false, true, false));
         SecurityAdvisoryStore store = new SecurityAdvisoryStore();

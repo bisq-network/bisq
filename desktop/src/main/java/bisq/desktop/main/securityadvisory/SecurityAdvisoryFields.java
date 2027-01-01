@@ -44,7 +44,7 @@ import java.util.stream.Stream;
 import static com.google.common.base.Preconditions.checkArgument;
 
 /**
- * The content of a notice as values per kind of entry, so that its signer can edit, check and compare it. A set flag
+ * The content of a security advisory as values per kind of entry, so that its signer can edit, check and compare it. A set flag
  * has one empty value.
  */
 final class SecurityAdvisoryFields {
@@ -147,7 +147,7 @@ final class SecurityAdvisoryFields {
                 .toList();
     }
 
-    // A removed entry no longer applies, so the signer sees what the new notice removes
+    // A removed entry no longer applies, so the signer sees what the new security advisory removes
     static Changes getChanges(SecurityAdvisoryContent currentContent, SecurityAdvisoryContent newContent) {
         List<SecurityAdvisoryEntry> currentEntries = toEntries(currentContent);
         List<SecurityAdvisoryEntry> newEntries = toEntries(newContent);
@@ -156,7 +156,7 @@ final class SecurityAdvisoryFields {
     }
 
     // Nodes accept an account which this version cannot match, as a later version can know its payment method or its
-    // field. An account of the current notice can come from such a version, so a signer of this version can keep it.
+    // field. An account of the current security advisory can come from such a version, so a signer of this version can keep it.
     static UnmatchedAccounts getUnmatchedAccounts(SecurityAdvisoryContent currentContent,
                                                   Map<SecurityAdvisoryEntry.Kind, List<String>> fields) {
         List<PaymentAccountFilter> currentAccounts = currentContent instanceof TradeSecurityAdvisory tradeSecurityAdvisory ?
@@ -209,12 +209,12 @@ final class SecurityAdvisoryFields {
         return flag ? List.of("") : List.of();
     }
 
-    // More than one version makes the notice invalid
+    // More than one version makes the security advisory invalid
     private static String toVersion(List<String> values) {
         return String.join(",", values);
     }
 
-    // The signer enters the account data. The current notice contains only its hash.
+    // The signer enters the account data. The current security advisory contains only its hash.
     private static PaymentAccountFilter toPaymentAccount(String value) {
         return toPaymentAccounts(List.of(value)).get(0);
     }
@@ -229,7 +229,7 @@ final class SecurityAdvisoryFields {
             String methodName = parts.get(1);
             String accountValue = parts.get(2);
             return new PaymentAccountFilter(paymentMethodId, methodName,
-                    // A hash in another spelling stays as it is, so that the check of the notice refuses it
+                    // A hash in another spelling stays as it is, so that the check of the security advisory refuses it
                     accountValue.toLowerCase(Locale.ROOT).startsWith(PaymentAccountFilterMatcher.HASH_PREFIX) ?
                             accountValue :
                             PaymentAccountFilterMatcher.hashValue(paymentMethodId, methodName, accountValue));

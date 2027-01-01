@@ -106,7 +106,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Startup reconciliation of initial P2P notices against persisted running trades, both when P2P is already
+ * Startup reconciliation of initial P2P security advisories against persisted running trades, both when P2P is already
  * bootstrapped and when initial data arrives in a GetDataResponse.
  */
 @SuppressWarnings("unchecked")
@@ -227,7 +227,7 @@ class StartupTradeHoldTest {
         when(p2PService.isBootstrapped()).thenReturn(true);
         dataMap.put(new P2PDataStorage.ByteArray(new byte[]{1}), toEntry(stopBelow("99.0.0")));
 
-        // Same order as DomainInitialisation: notices before TradeManager
+        // Same order as DomainInitialisation: security advisories before TradeManager
         securityAdvisoryService.onAllServicesInitialized();
         securityAdvisoryDecisionService.onAllServicesInitialized();
         tradeManager.onAllServicesInitialized();

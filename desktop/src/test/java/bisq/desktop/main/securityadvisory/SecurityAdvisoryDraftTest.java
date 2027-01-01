@@ -152,7 +152,7 @@ class SecurityAdvisoryDraftTest {
         assertTrue(draft.getSecurityAdvisory().isPresent());
     }
 
-    // A PGP key signs outside of Bisq, so a notice with a new date would need another signature
+    // A PGP key signs outside of Bisq, so a security advisory with a new date would need another signature
     @Test
     void theSecurityAdvisoryStaysTheSameUntilItsEntriesChange() {
         SecurityAdvisoryDraft draft = new SecurityAdvisoryDraft(securityAdvisoryService, SecurityAdvisoryType.SOFTWARE);
@@ -182,7 +182,7 @@ class SecurityAdvisoryDraftTest {
         assertSame(securityAdvisory, draft.getSecurityAdvisory().orElseThrow());
     }
 
-    // The new notice also replaces the one which has arrived, so its signer has to see the changes and to sign again
+    // The new security advisory also replaces the one which has arrived, so its signer has to see the changes and to sign again
     @Test
     void refersToTheSecurityAdvisoryWhichHasArrivedOnlyAfterARefusedPublication() {
         SecurityAdvisoryDraft draft = new SecurityAdvisoryDraft(securityAdvisoryService, SecurityAdvisoryType.SOFTWARE);
@@ -212,7 +212,7 @@ class SecurityAdvisoryDraftTest {
         assertEquals(Optional.empty(), new SecurityAdvisoryDraft(securityAdvisoryService, SecurityAdvisoryType.SOFTWARE).getWarning());
     }
 
-    // The held notice is one of an earlier run then, and another notice can have replaced it since
+    // The held security advisory is one of an earlier run then, and another security advisory can have replaced it since
     @Test
     void warnsIfTheNodeHasNotAppliedTheDataOfThisRun() {
         setCurrentSecurityAdvisory("id", new SoftwareSecurityAdvisory("", "", false, false, false, false));

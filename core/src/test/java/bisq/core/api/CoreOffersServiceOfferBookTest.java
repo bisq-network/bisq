@@ -165,7 +165,7 @@ class CoreOffersServiceOfferBookTest {
         assertSame(myOpenOffer, coreOffersService.findMyOpenOffer(OFFER_ID).orElseThrow());
     }
 
-    // A node does not publish its offers while it starts no new trades, for example while a notice waits for an
+    // A node does not publish its offers while it starts no new trades, for example while a security advisory waits for an
     // answer, so the offer book does not hold them then. The user still has to find and cancel them.
     @Test
     void theLookupsOfTheBsqSwapOffersOfTheUserReturnAnOfferWhichTheOfferBookDoesNotHold() {

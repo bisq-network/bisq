@@ -42,7 +42,7 @@ import lombok.extern.slf4j.Slf4j;
 
 /**
  * Writes the seed, Bitcoin and price relay nodes to avoid into the config file, which a node reads before it connects
- * at the next start. They are the bans of the network filter together with the accepted entries of the node notice.
+ * at the next start. They are the bans of the network filter together with the accepted entries of the node security advisory.
  * Only this class writes these options, so that one source cannot remove the bans of the other.
  */
 @Slf4j

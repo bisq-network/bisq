@@ -21,7 +21,7 @@ import java.util.List;
 import java.util.regex.Pattern;
 
 public sealed interface SecurityAdvisoryContent permits SoftwareSecurityAdvisory, TradeSecurityAdvisory, NodeSecurityAdvisory {
-    // A list in a notice has at most this many entries. Long entries reach the limit of the size of a notice before,
+    // A list in a security advisory has at most this many entries. Long entries reach the limit of the size of a security advisory before,
     // see SignedSecurityAdvisory.
     int MAX_ENTRIES = 2000;
     // Addresses are compared as text, so an entry in another spelling would have no effect

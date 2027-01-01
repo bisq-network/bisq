@@ -114,7 +114,7 @@ public class NodeBanServiceTest {
         order.verify(priceFeedNodeAddressProvider).applyBannedNodes(List.of("lastprice"));
     }
 
-    // The last run could not write them, or the notices were restored from a backup
+    // The last run could not write them, or the security advisories were restored from a backup
     @Test
     void addsTheRestoredNodeBansAtTheStart() throws IOException {
         securityAdvisoryPolicy.appliedValues.put(SecurityAdvisoryEntry.Kind.SEED_NODE, List.of("notice-seed.onion:8000"));

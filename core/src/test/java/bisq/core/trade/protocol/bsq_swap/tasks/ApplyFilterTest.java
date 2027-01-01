@@ -37,7 +37,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-// See docs/specifications/application/notice-effects.md and docs/specifications/offer/new-trade-stops.md
+// See docs/specifications/application/security-advisory-effects.md and docs/specifications/offer/new-trade-stops.md
 class ApplyFilterTest {
     private static final NodeAddress PEER = new NodeAddress("peer.onion:9999");
 

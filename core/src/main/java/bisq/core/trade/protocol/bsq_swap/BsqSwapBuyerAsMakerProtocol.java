@@ -80,7 +80,7 @@ public class BsqSwapBuyerAsMakerProtocol extends BsqSwapBuyerProtocol implements
     // Incoming message handling
     ///////////////////////////////////////////////////////////////////////////////////////////
 
-    // A notice can have arrived since the first step, and our signature completes the swap
+    // A security advisory can have arrived since the first step, and our signature completes the swap
     void handle(BsqSwapFinalizeTxRequest message, NodeAddress sender) {
         given(preCondition(canProcessFinalizeTxRequest())
                 .with(message)

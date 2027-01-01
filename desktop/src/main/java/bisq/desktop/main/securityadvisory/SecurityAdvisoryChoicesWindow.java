@@ -34,7 +34,7 @@ import java.util.Set;
 import javax.annotation.Nullable;
 
 /**
- * Asks for the choices which the user makes in advance, see docs/specifications/application/notice-decisions.md.
+ * Asks for the choices which the user makes in advance, see docs/specifications/application/security-advisory-decisions.md.
  */
 class SecurityAdvisoryChoicesWindow extends QuestionWindow {
     interface SaveHandler {

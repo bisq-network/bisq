@@ -22,7 +22,7 @@ import bisq.common.crypto.PgpPublicKey;
 import java.nio.charset.StandardCharsets;
 
 /**
- * A PGP key which can sign notices. Its owner signs with a PGP program, so Bisq never gets the private key.
+ * A PGP key which can sign security advisories. Its owner signs with a PGP program, so Bisq never gets the private key.
  */
 public record SecurityAdvisorySigner(PgpPublicKey publicKey) {
     /**

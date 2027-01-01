@@ -327,14 +327,14 @@ needs this order:
 2. Set `disableTradeBelowVersion` of the filter to that version, before the
    activation height of the vote. Versions without a hard cap (up to 1.9.22)
    follow the DAO value directly and are excluded by the same setting.
-   For versions which do not apply the filter, publish a software notice with
-   that version. It applies only to nodes that receive the notice and accept it
+   For versions which do not apply the filter, publish a software security advisory with
+   that version. It applies only to nodes that receive the security advisory and accept it
    (or pause by default while unanswered for affected trades); older nodes whose
-   operators reject the notice or never receive it keep their old hard cap and
+   operators reject the security advisory or never receive it keep their old hard cap and
    remain subject to the mismatch below.
 3. Activate the DAO vote. One vote can at most double the value.
 
-Without step 2 (or for older nodes that reject or do not receive the notice),
+Without step 2 (or for older nodes that reject or do not receive the security advisory),
 after the vote:
 
 - A seller maker of an older version rejects a BTC buyer in the half-limit stage

@@ -57,7 +57,7 @@ import java.util.Locale;
 import java.util.Objects;
 
 /**
- * A PGP key which signs notices as the command of the signer window does with GnuPG.
+ * A PGP key which signs security advisories as the command of the signer window does with GnuPG.
  */
 public final class PgpTestKey {
     private final PGPPublicKey publicKey;

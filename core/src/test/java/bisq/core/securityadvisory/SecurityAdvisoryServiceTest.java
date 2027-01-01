@@ -111,7 +111,7 @@ public class SecurityAdvisoryServiceTest {
 
     @BeforeEach
     void setUp() {
-        // The notices which arrive within a task of the user thread apply after it
+        // The security advisories which arrive within a task of the user thread apply after it
         previousExecutor = UserThread.getExecutor();
         UserThread.setExecutor(Runnable::run);
         when(p2PService.getDataMap()).thenReturn(dataMap);
@@ -171,7 +171,7 @@ public class SecurityAdvisoryServiceTest {
         queued.remove().run();
         Optional<String> baseId = securityAdvisoryService.getSecurityAdvisoryId(SecurityAdvisoryType.TRADE);
 
-        // A newer notice arrives, with its admission still queued behind publish
+        // A newer security advisory arrives, with its admission still queued behind publish
         SignedSecurityAdvisory concurrent = signedSecurityAdvisory(new TradeSecurityAdvisory(List.of("b.onion:9999"), List.of()), NOW - 10);
         receive(concurrent);
 
@@ -265,7 +265,7 @@ public class SecurityAdvisoryServiceTest {
         assertEquals(Optional.of(securityAdvisory(TRADE_SECURITY_ADVISORY, NOW)), securityAdvisoryService.getSecurityAdvisory(SecurityAdvisoryType.TRADE));
     }
 
-    // A peer can remove the newer notice and offer the older one again
+    // A peer can remove the newer security advisory and offer the older one again
     @Test
     void anOlderSecurityAdvisoryDoesNotComeBackAlsoAfterARestart() {
         SignedSecurityAdvisory older = signedSecurityAdvisory(TRADE_SECURITY_ADVISORY, NOW - 2);
@@ -296,7 +296,7 @@ public class SecurityAdvisoryServiceTest {
                 securityAdvisoryService.getSecurityAdvisory(SecurityAdvisoryType.TRADE));
     }
 
-    // A stored notice passes the checks of a notice from the network again, except for its age
+    // A stored security advisory passes the checks of a security advisory from the network again, except for its age
     @Test
     void dropsAStoredSecurityAdvisoryWhichIsNotValid() {
         String otherNetwork = Config.baseCurrencyNetwork().isMainnet() ? "BTC_REGTEST" : "BTC_MAINNET";
@@ -310,7 +310,7 @@ public class SecurityAdvisoryServiceTest {
                 .toByteArray();
         SignedSecurityAdvisory withFieldOutsideTheSchema = signBytes(bytesWithFieldOutsideTheSchema,
                 signerKey(SecurityAdvisoryType.SOFTWARE));
-        // The signature of the notice without that field
+        // The signature of the security advisory without that field
         SignedSecurityAdvisory changedWithFieldOutsideTheSchema = new SignedSecurityAdvisory(bytesWithFieldOutsideTheSchema,
                 signedSecurityAdvisory(SOFTWARE_SECURITY_ADVISORY, NOW).getSignature());
 
@@ -337,7 +337,7 @@ public class SecurityAdvisoryServiceTest {
         assertTrue(securityAdvisoryStore.getSignedSecurityAdvisories().isEmpty());
     }
 
-    // Each type has several signers, and the newest notice counts whoever of them has signed it
+    // Each type has several signers, and the newest security advisory counts whoever of them has signed it
     @Test
     void holdsTheNewestSecurityAdvisoryOfSeveralSignersAndItsSignerAlsoAfterARestart() {
         SignedSecurityAdvisory older = signedSecurityAdvisory(software("1.0.0"), NOW - 2, signerKey(SecurityAdvisoryType.SOFTWARE));
@@ -358,7 +358,7 @@ public class SecurityAdvisoryServiceTest {
         }
     }
 
-    // Two stored notices of one type can only come from an edited file
+    // Two stored security advisories of one type can only come from an edited file
     @Test
     void keepsTheNewestStoredSecurityAdvisoryOfEachType() throws Exception {
         SignedSecurityAdvisory older = signedSecurityAdvisory(TRADE_SECURITY_ADVISORY, NOW - 2);
@@ -554,7 +554,7 @@ public class SecurityAdvisoryServiceTest {
         assertEquals(1, changes.size());
     }
 
-    // Until then the node holds only the notices of its earlier runs, and a signer could start from a replaced one
+    // Until then the node holds only the security advisories of its earlier runs, and a signer could start from a replaced one
     @Test
     void hasInitialDataOnceItHasStartedAndThePeersHaveSentTheirData() {
         when(p2PService.isInitialDataReceived()).thenReturn(true);
@@ -568,10 +568,10 @@ public class SecurityAdvisoryServiceTest {
         assertFalse(securityAdvisoryService.hasInitialData());
     }
 
-    // The decisions drop the answers of the entries which a notice no longer has
+    // The decisions drop the answers of the entries which a security advisory no longer has
     @Test
     void appliesOnlyTheNewestSecurityAdvisoryOfATypeFromABatch() {
-        // The bytes of the older notice are last in unsigned order, so only its date makes it older
+        // The bytes of the older security advisory are last in unsigned order, so only its date makes it older
         long newerDate = (NOW - HOUR) / 128 * 128;
         SignedSecurityAdvisory older = signedSecurityAdvisory(new TradeSecurityAdvisory(List.of("other.onion:9999"), List.of()), newerDate - 1);
         SignedSecurityAdvisory newer = signedSecurityAdvisory(TRADE_SECURITY_ADVISORY, newerDate);
@@ -622,7 +622,7 @@ public class SecurityAdvisoryServiceTest {
         assertEquals(1, changes.size());
         for (SignedSecurityAdvisory signedSecurityAdvisory : signedSecurityAdvisories) {
             if (signedSecurityAdvisory != newest) {
-                // For sorting, and to compare it with the held notice
+                // For sorting, and to compare it with the held security advisory
                 verify(signedSecurityAdvisory, atMost(2)).getSecurityAdvisoryBytes();
             }
         }
@@ -655,7 +655,7 @@ public class SecurityAdvisoryServiceTest {
         }
     }
 
-    // Any node can add notices, so sorting must not read them for each comparison. A read notice takes much more memory
+    // Any node can add security advisories, so sorting must not read them for each comparison. A read security advisory takes much more memory
     // than its bytes, so it is not kept after the sorting but read again.
     @Test
     void readsEachSecurityAdvisoryOfABatchOnceForSortingAndKeepsNone() throws Exception {
@@ -698,7 +698,7 @@ public class SecurityAdvisoryServiceTest {
         assertEquals(List.of(securityAdvisory(TRADE_SECURITY_ADVISORY, NOW - 2)), changes);
     }
 
-    // The nodes of a later version can know the schema version. This one keeps its notice.
+    // The nodes of a later version can know the schema version. This one keeps its security advisory.
     @Test
     void keepsItsSecurityAdvisoryWhenASecurityAdvisoryOfAnUnknownSchemaVersionArrives() {
         start();
@@ -714,7 +714,7 @@ public class SecurityAdvisoryServiceTest {
         assertEquals(Optional.of(securityAdvisory(SOFTWARE_SECURITY_ADVISORY, NOW - 2)), securityAdvisoryService.getSecurityAdvisory(SecurityAdvisoryType.SOFTWARE));
     }
 
-    // A newer notice replaces the current one with all its entries
+    // A newer security advisory replaces the current one with all its entries
     @Test
     void refusesToPublishIfTheSecurityAdvisoryOfItsTypeChangedSinceTheSignerStarted() {
         start();
@@ -740,7 +740,7 @@ public class SecurityAdvisoryServiceTest {
         assertThrows(IllegalArgumentException.class, () -> publish(signedSecurityAdvisory(TRADE_SECURITY_ADVISORY, NOW)));
     }
 
-    // The node sends a notice once, and only to the peers which know notices. Peers of an earlier version and peers
+    // The node sends a security advisory once, and only to the peers which know security advisories. Peers of an earlier version and peers
     // which have not told their capabilities yet get none.
     @Test
     void tellsTheSignerIfNoPeerWouldGetTheSecurityAdvisory() {
@@ -770,7 +770,7 @@ public class SecurityAdvisoryServiceTest {
         return connection;
     }
 
-    // One oversized persisted entry must not cause the whole notice store to be discarded on startup
+    // One oversized persisted entry must not cause the whole security advisory store to be discarded on startup
     @Test
     void dropsOversizedStoredSecurityAdvisoryWithoutLosingValidSiblings() {
         SignedSecurityAdvisory software = signedSecurityAdvisory(SOFTWARE_SECURITY_ADVISORY, NOW - 2);

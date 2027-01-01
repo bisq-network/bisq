@@ -14,7 +14,7 @@ limits for the number of items in a response.
   `p2pDataStorageMaxSize`. The append-only payloads get 25% of it, the protected storage entries
   75%.
 - The limit applies to the items of the priority LOW. These are all items but the account age
-  witnesses and signed witnesses (MID) and the filters, alerts, signed notices and dispute agents
+  witnesses and signed witnesses (MID) and the filters, alerts, security advisories and dispute agents
   (HIGH). Items of the priorities MID and HIGH do not count for the limit.
 - The LOW items are added in the order of the storage while their total size stays within the
   limit. The first item that exceeds the limit and all items after it are left out, and the response
@@ -72,7 +72,7 @@ truncated response. Only a response which no requester of this version reads is 
 
 - Items of the priorities MID and HIGH do not count for the limit, and any peer can add large ones
   to the storage: an entry of a payload type with the priority HIGH, as only the nodes that use a
-  filter, an alert, a signed notice or a dispute agent check its privileged signature, and a signed
+  filter, an alert, a security advisory or a dispute agent check its privileged signature, and a signed
   witness, as the storage checks neither its signature nor the size of its key fields. The cut to
   the largest message keeps such a response readable, but the items use up responses and requests,
   and the witnesses of the last response of a requester, which is not marked as truncated, are not

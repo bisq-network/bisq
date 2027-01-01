@@ -112,7 +112,7 @@ DAEMON_ARGS=(
   --providers="http://127.0.0.1:${FEE_STUB_PORT}/"
 )
 # The command line rejects unknown options, so only a daemon which knows an option gets it. Older
-# releases, which the compat tests run, accept the terms without asking and know no notices.
+# releases, which the compat tests run, accept the terms without asking and know no security advisories.
 daemon_help="$(/bisq/daemon/bin/daemon --help 2>/dev/null || true)"
 if grep -qF -- '--acceptTerms' <<<"${daemon_help}"; then
   DAEMON_ARGS+=(--acceptTerms=true)

@@ -41,7 +41,7 @@ public class TradeUtilApplyFilterTest {
     private final FilterPolicyService filterPolicyService = mock(FilterPolicyService.class);
     private final Offer offer = mock(Offer.class);
 
-    // Whatever the state of the trade is, see notice-effects.md
+    // Whatever the state of the trade is, see security-advisory-effects.md
     @Test
     void aBanOfThePeerTheOfferOrTheAccountStopsTheTrade() {
         PaymentAccountPayload account = mock(PaymentAccountPayload.class);

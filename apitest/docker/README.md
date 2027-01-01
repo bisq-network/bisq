@@ -130,7 +130,7 @@ Passed to every Bisq daemon as CLI args (in `entrypoint.sh`):
 | `Dockerfile.bisq` | Base for all four Bisq roles; bakes install-dists + javafx-linux jars + dao-setup app dirs |
 | `bitcoind-entrypoint.sh` | seeds `/data/.bitcoin` + writes `bitcoin.conf` + blocknotify hook |
 | `entrypoint.sh` | Bisq daemon/seed launcher; seeds `${APP_DATA_DIR}/${APP_NAME}` |
-| `RegtestSeedNode.java` | Seed node with an HTTP server for the tests on `:5124` (host loopback only): it shows its blind-vote counts and publishes a signed notice which a test sends |
+| `RegtestSeedNode.java` | Seed node with an HTTP server for the tests on `:5124` (host loopback only): it shows its blind-vote counts and publishes a security advisory which a test sends |
 | `fee-stub.sh` | Fee data for the daemons (5 sat/vbyte, no market prices), served on `127.0.0.1:8080` in each daemon container; peers of different versions otherwise keep different default fee rates |
 | `dao-compose.yml` | 5-service stack with healthchecks |
 | `run-e2e-tests.sh` | Orchestrator: build → up → wait → test → down |
@@ -164,12 +164,12 @@ payloads, so the classes which wait for blind votes on both peers
 (`DaoTestUtils.awaitBlindVotePropagation`) time out with `RELEASE_PEER=bob`. This is the
 expected effect of the hard fork, not a compatibility defect.
 
-The notice classes (`bisq.apitest.method.securityadvisory`) sign a notice with the
+The security advisory classes (`bisq.apitest.method.securityadvisory`) sign a security advisory with the
 developer key and let the seed node publish it. `StoredSecurityAdvisoryHoldsTradeTest`
-publishes none: it writes a notice which a signer has signed with GnuPG into the store
-of alice while she is stopped. A notice stays in the P2P network of a stack and in the
+publishes none: it writes a security advisory which a signer has signed with GnuPG into the store
+of alice while she is stopped. A security advisory stays in the P2P network of a stack and in the
 store of a node, so each of them needs a fresh stack. Against a bob from before the
-notices they check what such a peer meets: a maker which has not answered a notice
+security advisories they check what such a peer meets: a maker which has not answered a security advisory
 refuses its take without a trade, and its running trade goes on while alice holds hers.
 
 ## Diagnostics

@@ -45,9 +45,9 @@ import java.util.stream.Stream;
 import static com.google.common.base.Preconditions.checkNotNull;
 
 /**
- * The PGP keys which can sign notices. Each type of notice has its own list of keys, and one signature of one of them
+ * The PGP keys which can sign security advisories. Each type of security advisory has its own list of keys, and one signature of one of them
  * is enough.
- * See docs/specifications/application/signed-notices.md.
+ * See docs/specifications/application/security-advisories.md.
  */
 @Singleton
 public class SecurityAdvisorySigners {
@@ -83,7 +83,7 @@ public class SecurityAdvisorySigners {
         return signersByType;
     }
 
-    // Also for the other networks, where the signers can practise. A notice names its network.
+    // Also for the other networks, where the signers can practise. A security advisory names its network.
     private static List<SecurityAdvisorySigner> getSignersOfRelease(SecurityAdvisoryType type) {
         return switch (type) {
             // For now the keys of the releases sign every type. The lists and directories are separate, so that each
@@ -120,7 +120,7 @@ public class SecurityAdvisorySigners {
     }
 
     /**
-     * @return the key which has signed the notice, empty if none of the keys for its type has
+     * @return the key which has signed the security advisory, empty if none of the keys for its type has
      */
     public Optional<SecurityAdvisorySigner> findSigner(SignedSecurityAdvisory signedSecurityAdvisory) {
         SecurityAdvisory securityAdvisory;
@@ -129,7 +129,7 @@ public class SecurityAdvisorySigners {
         } catch (InvalidProtocolBufferException | IllegalArgumentException e) {
             return Optional.empty();
         }
-        // Of the values which the node uses. The notice bytes are their encoding.
+        // Of the values which the node uses. The security advisory bytes are their encoding.
         String text = getTextToSign(securityAdvisory);
         byte[] signature = signedSecurityAdvisory.getSignature();
         return getSigners(securityAdvisory.getType()).stream()

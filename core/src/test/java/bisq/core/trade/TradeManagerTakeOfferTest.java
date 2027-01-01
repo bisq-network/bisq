@@ -351,7 +351,7 @@ class TradeManagerTakeOfferTest {
         }
     }
 
-    // New trades can stop while the maker is asked, for example when a notice arrives. The first step of the trade
+    // New trades can stop while the maker is asked, for example when a security advisory arrives. The first step of the trade
     // would fail then, and the offer could not be taken again after the stop.
     @Test
     void aTakeCreatesNoTradeIfNewTradesHaveStoppedWhileTheMakerWasAsked() {

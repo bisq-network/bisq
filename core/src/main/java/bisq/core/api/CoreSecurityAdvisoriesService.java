@@ -34,8 +34,8 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Lets the operator of a node without a user interface answer notices and decide about the ban list, see
- * docs/specifications/application/notice-decisions.md.
+ * Lets the operator of a node without a user interface answer security advisories and decide about the ban list, see
+ * docs/specifications/application/security-advisory-decisions.md.
  */
 @Singleton
 class CoreSecurityAdvisoriesService {
@@ -91,7 +91,7 @@ class CoreSecurityAdvisoriesService {
         securityAdvisoryDecisionService.setBanListAccepted(accept);
     }
 
-    // A trade notice names no traders and accounts to the user
+    // A trade security advisory names no traders and accounts to the user
     private static List<SecurityAdvisoryEntry> withoutTraders(List<SecurityAdvisoryEntry> entries) {
         return entries.stream()
                 .map(entry -> entry.getType() == SecurityAdvisoryType.TRADE ? new SecurityAdvisoryEntry(entry.kind(), "") : entry)

@@ -76,8 +76,8 @@ import java.util.Optional;
 import java.util.function.Function;
 
 /**
- * Here a signer creates a notice, signs it and publishes it. The notice replaces the current notice of its type, see
- * docs/specifications/application/signed-notices.md.
+ * Here a signer creates a security advisory, signs it and publishes it. The security advisory replaces the current security advisory of its type, see
+ * docs/specifications/application/security-advisories.md.
  */
 public class SecurityAdvisorySignerWindow extends Overlay<SecurityAdvisorySignerWindow> {
     private final SecurityAdvisoryService securityAdvisoryService;
@@ -234,7 +234,7 @@ public class SecurityAdvisorySignerWindow extends Overlay<SecurityAdvisorySigner
         return label;
     }
 
-    // The new notice replaces the current one, so it starts with its entries
+    // The new security advisory replaces the current one, so it starts with its entries
     private void showCurrentSecurityAdvisory(SecurityAdvisoryType type) {
         draft = new SecurityAdvisoryDraft(securityAdvisoryService, type);
         textInputByKind.clear();
@@ -353,7 +353,7 @@ public class SecurityAdvisorySignerWindow extends Overlay<SecurityAdvisorySigner
                 () -> publish(signedSecurityAdvisory.get()));
     }
 
-    // Empty without a signature of a key which can sign the notice
+    // Empty without a signature of a key which can sign the security advisory
     private Optional<SignedSecurityAdvisory> sign() {
         SecurityAdvisory securityAdvisory = draft.getSecurityAdvisory().orElseThrow();
         try {
@@ -370,7 +370,7 @@ public class SecurityAdvisorySignerWindow extends Overlay<SecurityAdvisorySigner
             hide();
             new Popup().feedback(Res.get("noticeSigner.published")).show();
         } catch (IllegalArgumentException e) {
-            // The typed entries stay, so the changes show what the new notice removes from one which has arrived
+            // The typed entries stay, so the changes show what the new security advisory removes from one which has arrived
             describeCurrentSecurityAdvisory();
             update();
             warn(e.getMessage());

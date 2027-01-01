@@ -304,7 +304,7 @@ class PgpPublicKeyTest {
     }
 
     // GnuPG refuses to sign a document with a primary key which only certifies its subkeys. A signer who lists such a
-    // key could sign no notice. The subkey for signing is the key to list.
+    // key could sign no security advisory. The subkey for signing is the key to list.
     @Test
     void refusesAKeyWhichIsNotForSigning() {
         byte[] publicKeys = read("certify-only-signer.asc");

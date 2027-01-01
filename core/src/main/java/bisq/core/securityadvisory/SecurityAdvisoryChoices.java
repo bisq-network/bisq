@@ -30,7 +30,7 @@ import lombok.Setter;
 import javax.annotation.Nullable;
 
 /**
- * What the user has decided about notices. A choice which is null is not made yet.
+ * What the user has decided about security advisories. A choice which is null is not made yet.
  */
 @Getter
 @Setter

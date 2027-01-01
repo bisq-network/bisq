@@ -57,7 +57,7 @@ public final class SignedSecurityAdvisory implements Canonical {
     }
 
     /**
-     * @throws IllegalArgumentException if the bytes are not exactly the canonical encoding of a notice of a schema
+     * @throws IllegalArgumentException if the bytes are not exactly the canonical encoding of a security advisory of a schema
      *                                  version which this version knows
      */
     public SecurityAdvisory getSecurityAdvisory() throws InvalidProtocolBufferException {

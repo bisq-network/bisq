@@ -64,7 +64,7 @@ class SecurityAdvisoryAnswersTest {
                 valueByText(SecurityAdvisoryChoicesWindow.getArrivalAnswers()));
     }
 
-    // Rule 15 of docs/specifications/application/notice-decisions.md
+    // Rule 15 of docs/specifications/application/security-advisory-decisions.md
     @Test
     void onlyTheAnswersWhichRejectWarnAboutReducedSupport() {
         assertEquals(List.of(false), valuesWithWarning(SecurityAdvisoryWindow.getAnswers()));
@@ -73,7 +73,7 @@ class SecurityAdvisoryAnswersTest {
                 valuesWithWarning(SecurityAdvisoryChoicesWindow.getArrivalAnswers()));
     }
 
-    // Rule 15 of docs/specifications/application/notice-decisions.md
+    // Rule 15 of docs/specifications/application/security-advisory-decisions.md
     @Test
     void theChoiceToAcceptAutomaticallySaysThatABanCanHaltAnOpenTrade() {
         Answer accept = SecurityAdvisoryChoicesWindow.getArrivalAnswers().stream()

@@ -234,7 +234,7 @@ class TradeHoldProtocolTest {
         assertEquals(List.of(), executedTasks);
     }
 
-    // The answer to a notice can end the hold or bring another reason. An error of the trade itself stays.
+    // The answer to a security advisory can end the hold or bring another reason. An error of the trade itself stays.
     @Test
     void theErrorFollowsTheReasonOfTheHold() {
         createProtocol(Role.SELLER_AS_MAKER, Trade.State.TAKER_PUBLISHED_TAKER_FEE_TX);

@@ -28,7 +28,7 @@ import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * The newest valid notice of each type and what the user has decided about notices. A notice stays until a newer one
+ * The newest valid security advisory of each type and what the user has decided about security advisories. A security advisory stays until a newer one
  * replaces it, also if it has left the P2P network.
  */
 @Slf4j

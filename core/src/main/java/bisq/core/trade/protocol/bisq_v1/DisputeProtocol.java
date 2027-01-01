@@ -141,7 +141,7 @@ public class DisputeProtocol extends TradeProtocol {
     // Hold, see docs/specifications/trade/trade-holds.md
     ///////////////////////////////////////////////////////////////////////////////////////////
 
-    // Called when a ban, a notice or a decision about notices has changed
+    // Called when a ban, a security advisory or a decision about security advisories has changed
     public void onPolicyChanged() {
         updateHold();
         if (isMediatedPayoutHeld && trade.getHoldOfMediatedPayout().isEmpty()) {
@@ -480,7 +480,7 @@ public class DisputeProtocol extends TradeProtocol {
                 return;
             }
 
-            // A notice can have been accepted since our own acceptance
+            // A security advisory can have been accepted since our own acceptance
             if (trade.getHoldOfMediatedPayout().isPresent()) {
                 log.warn("We have both signatures of the mediated payout and publish it only after the hold of the " +
                         "trade. tradeId={}", trade.getId());

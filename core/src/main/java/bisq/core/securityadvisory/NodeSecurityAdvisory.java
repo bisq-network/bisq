@@ -24,7 +24,7 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 /**
- * Nodes to avoid. A notice cannot add a node.
+ * Nodes to avoid. A security advisory cannot add a node.
  */
 public record NodeSecurityAdvisory(List<String> mediators,
                          List<String> refundAgents,
@@ -34,7 +34,7 @@ public record NodeSecurityAdvisory(List<String> mediators,
     // A price relay node is compared without the protocol, the slashes and .onion
     private static final Pattern PRICE_RELAY_NODE = Pattern.compile("[a-z0-9.:-]{1,100}");
 
-    // Its fields in schema version 1 of the notice
+    // Its fields in schema version 1 of the security advisory
     static final CanonicalSchema<NodeSecurityAdvisory> SCHEMA_V1 = CanonicalSchema.<NodeSecurityAdvisory>newBuilder()
             .repeatedString(1, NodeSecurityAdvisory::mediators)
             .repeatedString(2, NodeSecurityAdvisory::refundAgents)

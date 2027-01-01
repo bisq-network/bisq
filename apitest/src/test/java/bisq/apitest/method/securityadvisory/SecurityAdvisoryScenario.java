@@ -42,7 +42,7 @@ import static protobuf.OfferDirection.BUY;
 import static protobuf.OfferDirection.SELL;
 
 /**
- * Base of the tests with a signed notice. A notice stays in the P2P network until its expiry, so each such test
+ * Base of the tests with a security advisory. A security advisory stays in the P2P network until its expiry, so each such test
  * needs a fresh stack. The nodes of the stack start with the option onNotice=pause, see apitest/docker/entrypoint.sh.
  */
 abstract class SecurityAdvisoryScenario extends DockerTradeTest {
@@ -55,7 +55,7 @@ abstract class SecurityAdvisoryScenario extends DockerTradeTest {
     protected static final SecurityAdvisoryPublisher securityAdvisoryPublisher = new SecurityAdvisoryPublisher();
 
     /**
-     * A trade notice with a banned trader who takes no part in the test. Each node asks its operator about it.
+     * A trade security advisory with a banned trader who takes no part in the test. Each node asks its operator about it.
      */
     protected static void publishTradeSecurityAdvisory() {
         securityAdvisoryPublisher.publish(new TradeSecurityAdvisory(List.of("unrelated-trader.onion:9999"), List.of()));
@@ -84,7 +84,7 @@ abstract class SecurityAdvisoryScenario extends DockerTradeTest {
     }
 
     /**
-     * @return the entries of the notice which wait for the answer of the operator, once the notice has arrived
+     * @return the entries of the security advisory which wait for the answer of the operator, once the security advisory has arrived
      */
     protected static PendingSecurityAdvisory awaitPendingSecurityAdvisory(GrpcClient client, String label) {
         awaitCond(() -> client.getSecurityAdvisories().getPendingSecurityAdvisoriesCount() == 1, label + " asks about the notice");
@@ -98,7 +98,7 @@ abstract class SecurityAdvisoryScenario extends DockerTradeTest {
     }
 
     /**
-     * In the compat run Bob runs a release. A release from before the notices takes no notice from the network and
+     * In the compat run Bob runs a release. A release from before the security advisories takes no security advisory from the network and
      * has no API for them.
      */
     protected static boolean knowsSecurityAdvisories(GrpcClient client) {

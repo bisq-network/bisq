@@ -28,7 +28,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class BisqHeadlessAppMainTest {
-    // Nobody sees a question of a node without the desktop application, see notice-decisions.md
+    // Nobody sees a question of a node without the desktop application, see security-advisory-decisions.md
     @Test
     void theStartIsRefusedWithoutTheOptionForSecurityAdvisories() {
         List<String> errors = new ArrayList<>();

@@ -43,10 +43,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * A signed notice reaches the trading nodes through the P2P network and pauses their new trades until their
+ * A security advisory reaches the trading nodes through the P2P network and pauses their new trades until their
  * operators have answered it with the API. The answers are kept over a restart, and the operator can withdraw them.
- * See docs/specifications/application/notice-decisions.md. In the compat run Bob is a release from before the
- * notices, which gets none and whose take a paused maker refuses.
+ * See docs/specifications/application/security-advisory-decisions.md. In the compat run Bob is a release from before the
+ * security advisories, which gets none and whose take a paused maker refuses.
  */
 @Tag("freshstack")
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
@@ -76,7 +76,7 @@ public class SecurityAdvisoryPausesNewTradesTest extends SecurityAdvisoryScenari
         assertOfferRefusedByPause();
 
         // An answer is for the entries which the operator has read, so it names them. The node refuses an answer
-        // which names another state of the notice, and the entries wait on.
+        // which names another state of the security advisory, and the entries wait on.
         StatusRuntimeException staleAnswer = assertThrows(StatusRuntimeException.class,
                 () -> aliceClient.answerSecurityAdvisory(alicesSecurityAdvisory.getType(), "0".repeat(64), false));
         assertEquals(Status.Code.FAILED_PRECONDITION, staleAnswer.getStatus().getCode(), staleAnswer.getMessage());
@@ -92,7 +92,7 @@ public class SecurityAdvisoryPausesNewTradesTest extends SecurityAdvisoryScenari
         }
 
         // Alice has not answered, so her node tells the taker that it starts no trades. A release from before the
-        // notices does not know that answer and gives up the take as well.
+        // security advisories does not know that answer and gives up the take as well.
         String reason = assertRefused(() -> takeOffer(offer));
         if (bobKnowsSecurityAdvisories) {
             assertTrue(reason.contains("the maker does not start new trades at the moment"), reason);
@@ -113,7 +113,7 @@ public class SecurityAdvisoryPausesNewTradesTest extends SecurityAdvisoryScenari
         assertEquals(List.of(), aliceClient.getSecurityAdvisories().getPendingSecurityAdvisoriesList());
         assertEquals(List.of(), aliceClient.getSecurityAdvisories().getPausedTradesList());
 
-        // The node holds the notice still, so its entries wait again once the answers are withdrawn
+        // The node holds the security advisory still, so its entries wait again once the answers are withdrawn
         aliceClient.withdrawSecurityAdvisoryAnswers();
         assertEquals(securityAdvisoryId, awaitPendingSecurityAdvisory(aliceClient, "alice").getId());
         assertOfferRefusedByPause();

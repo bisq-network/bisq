@@ -38,7 +38,7 @@ import lombok.EqualsAndHashCode;
 import lombok.Getter;
 
 /**
- * Carries a signed notice through the P2P network. Any node can publish a notice which a signer has signed, so the
+ * Carries a signed security advisory through the P2P network. Any node can publish a security advisory which a signer has signed, so the
  * owner of the storage entry has no say over it.
  */
 @Getter

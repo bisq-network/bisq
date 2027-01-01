@@ -5,10 +5,10 @@ Bisq has these policy sources for emergency bans and feature switches:
 * The signed network `Filter`, managed by `FilterManager` and distributed over P2P. This release has turned it off, so only
   older versions apply it.
 * The static startup `DenyList`, loaded from `core/src/main/resources/denylist/<network>.denylist`.
-* The [signed notices](specifications/application/signed-notices.md), of which only the entries apply which the
-  user has accepted, see [notice-effects.md](specifications/application/notice-effects.md).
+* The [security advisories](specifications/application/security-advisories.md), of which only the entries apply which the
+  user has accepted, see [security-advisory-effects.md](specifications/application/security-advisory-effects.md).
 
-Use `FilterPolicyService` for policy decisions in application code. It merges the static deny-list, the active signed filter, if the release applies it, and the accepted entries of the notices where these sources apply. Direct `FilterManager` usage should be limited to filter lifecycle concerns, filter property listeners, developer filter publishing, and compatibility paths where the signed filter object itself is required.
+Use `FilterPolicyService` for policy decisions in application code. It merges the static deny-list, the active signed filter, if the release applies it, and the accepted entries of the security advisories where these sources apply. Direct `FilterManager` usage should be limited to filter lifecycle concerns, filter property listeners, developer filter publishing, and compatibility paths where the signed filter object itself is required.
 
 ## Signed network filter
 
@@ -44,7 +44,7 @@ data directory if there is no active filter. Older versions continue to apply th
 * `delayedPayoutPaymentAccounts`: the seller's application no longer delays the release of the bitcoin for buyers
   whose account is on this list.
 * `bannedAutoConfExplorers`: which block explorers the auto-confirmation of XMR trades does not use is decided by
-  a release, so these bans come from the deny-list only. If an explorer misbehaves, publish a software notice to stop
+  a release, so these bans come from the deny-list only. If an explorer misbehaves, publish a software security advisory to stop
   auto-confirm for this release (and set `disableAutoConf` in the network filter for older versions) until a release
   bans the explorer.
 * `addedSeedNodes` and `addedBtcNodes`: the node connects only to the seed nodes and Bitcoin nodes of the release
@@ -78,15 +78,15 @@ warns its user at every start if it receives none.
 
 Before the first release with the filter turned off:
 
-* Publish a software notice with the stops of the active filter which are still needed, for example of the API or of
-  the auto-confirmation. They end for the nodes of this release unless their users accept such a notice.
-* Take the bans of the active filter which are still needed over into the deny-list, or into a trade or node notice.
+* Publish a software security advisory with the stops of the active filter which are still needed, for example of the API or of
+  the auto-confirmation. They end for the nodes of this release unless their users accept such a security advisory.
+* Take the bans of the active filter which are still needed over into the deny-list, or into a trade or node security advisory.
   Network peer bans (`nodeAddressesBannedFromNetwork`) and account witness signer bans
-  (`bannedAccountWitnessSignerPubKeys`) have no notice entry and can only be carried over into the deny-list of the
+  (`bannedAccountWitnessSignerPubKeys`) have no security advisory entry and can only be carried over into the deny-list of the
   release.
 * Keep the minimum version for trading (`disableTradeBelowVersion`) in the published filter, also if it is otherwise
   empty. Older versions apply that field of the filter, so removing it would let versions trade again that do not
-  know notices.
+  know security advisories.
 
 Only one active network filter is used. `FilterManager` accepts signed filters from trusted developer keys, rejects signatures that do not verify, rejects filters too far in the future, and prefers the newest valid filter by creation date, whichever trusted key signed it.
 
@@ -96,7 +96,7 @@ Some filter node settings are persisted into the local options file because they
 * `bannedBtcNodes`
 * `bannedPriceRelayNodes`
 
-Those persisted values are the bans of the filter together with the accepted entries of the node notice, not user preferences. `NodeBanService` is the only writer of these options. It writes them when the filter arrives or is removed, when the node has received the data of the network without a filter, and when a decision about a notice changes. Until the node knows whether there is a filter, it keeps the values of the last start and only adds accepted entries, also those which the options lack at the start. With `--ignoreNetworkFilter=true` it removes the bans of the filter at the start and keeps the accepted ones. Explicitly configured `bannedSeedNodes` and `bannedBtcNodes` values that are present in the runtime config are still honored by the seed and Bitcoin node startup providers.
+Those persisted values are the bans of the filter together with the accepted entries of the node security advisory, not user preferences. `NodeBanService` is the only writer of these options. It writes them when the filter arrives or is removed, when the node has received the data of the network without a filter, and when a decision about a security advisory changes. Until the node knows whether there is a filter, it keeps the values of the last start and only adds accepted entries, also those which the options lack at the start. With `--ignoreNetworkFilter=true` it removes the bans of the filter at the start and keeps the accepted ones. Explicitly configured `bannedSeedNodes` and `bannedBtcNodes` values that are present in the runtime config are still honored by the seed and Bitcoin node startup providers.
 
 First-run lag: `NodeBanService` rewrites the options file *during* the current startup, after `WalletsSetup` and `DefaultSeedNodeRepository` have already read `config.bannedBtcNodes` / `config.bannedSeedNodes`. The keys are dual-purpose (used both for filter-persisted state and for operator-supplied bans). This release ignores the filter on every node, so at its first start the seed and Bitcoin node bans which the filter persisted with an earlier version still apply for this run. The persisted state is cleared from the options file before the next run. The price relay bans of the filter end during that first start, as they apply at once.
 
@@ -123,45 +123,45 @@ The deny-list currently supports:
 * banned auto-confirm explorers
 
 The bans of offers, trading nodes and payment accounts apply only if the user has accepted the ban list or has
-not decided yet, see [notice-decisions.md](specifications/application/notice-decisions.md). The other bans always
+not decided yet, see [security-advisory-decisions.md](specifications/application/security-advisory-decisions.md). The other bans always
 apply.
 
 The deny-list does not hold a required trading version. The resource ships inside the release that
 reads it, and the value would only be compared with the version of that same release, so it could
-never require an update. A required trading version belongs to a software notice, and for older
+never require an update. A required trading version belongs to a software security advisory, and for older
 versions to the signed network filter, as both can be published after a release.
 
 Set `--ignoreDenyList=true` to skip loading the bundled resource. This is intended for development and controlled recovery scenarios.
 Set `--denyListResource=<classpath-resource>` only for tests or controlled recovery when a non-network-specific resource must be loaded explicitly.
 
-## Signed notices
+## Security Advisories
 
-A signer publishes a notice with the notice window of the desktop application (`Cmd + P` on macOS,
-`Ctrl + P` or `Alt + P` on Linux and Windows). Each type of notice has its
+A signer publishes a security advisory with the security advisory window of the desktop application (`Cmd + P` on macOS,
+`Ctrl + P` or `Alt + P` on Linux and Windows). Each type of security advisory has its
 own list of keys in `SecurityAdvisorySigners`, and one signature of one of them is enough. The rules are in
-[signed-notices.md](specifications/application/signed-notices.md); for the signers this means:
+[security-advisories.md](specifications/application/security-advisories.md); for the signers this means:
 
-* For now, every type of notice is signed with one of the PGP keys of the releases. Choose the key in the window, copy
+* For now, every type of security advisory is signed with one of the PGP keys of the releases. Choose the key in the window, copy
   the command, run it where the private key is, and paste its output into the window. Bisq never needs the private key.
   The command changes with the entries, so complete them first. Use the window of your own
   Bisq application for this, as the signed text contains only a hash of the entries. The command sets the hash and
   the kind of signature which the nodes require, also if the configuration of GnuPG sets others. A `local-user`
   setting in `gpg.conf` still adds the signature of a second key, and the window refuses the output then: run the
   command without that setting.
-* Sign with the latest release. A later release can add a schema version of notices. Its window creates a notice in
-  that schema version only if the notice needs it, and earlier versions refuse such a notice. Before you use its fields,
-  require that release for trading and for the DAO with a software notice without these fields, signed with a key which
+* Sign with the latest release. A later release can add a schema version of security advisories. Its window creates a security advisory in
+  that schema version only if the security advisory needs it, and earlier versions refuse such a security advisory. Before you use its fields,
+  require that release for trading and for the DAO with a software security advisory without these fields, signed with a key which
   the earlier versions list as well. Once its user has accepted it, an earlier version does neither, so it is not at
-  risk there if it misses a notice.
-* If the earlier versions need a notice of the same type next to one with such a field, for example the software notice
+  risk there if it misses a security advisory.
+* If the earlier versions need a security advisory of the same type next to one with such a field, for example the software security advisory
   which requires the release, publish it with a release from before the one which adds the field. That release needs its
-  own data directory. A node which can read both notices follows the one with the later date, so that has to be the one
+  own data directory. A node which can read both security advisories follows the one with the later date, so that has to be the one
   with the field, and it has to arrive first:
-  1. Complete and sign the notice for the earlier versions in the window of the earlier release. Do not publish it yet
+  1. Complete and sign the security advisory for the earlier versions in the window of the earlier release. Do not publish it yet
      and leave the window open. Closing it or changing something in it, also the type, sets a new date.
-  2. Only then open the window of the latest release. Check that it has every entry of the notice with the field, as it
-     can start with the entries of another notice. Then sign and publish it.
-  3. Once a second node of the latest release holds that notice, wait some minutes and publish the first one. If you
+  2. Only then open the window of the latest release. Check that it has every entry of the security advisory with the field, as it
+     can start with the entries of another security advisory. Then sign and publish it.
+  3. Once a second node of the latest release holds that security advisory, wait some minutes and publish the first one. If you
      have to sign the first one again, start again with step 1, as it has a later date then.
   4. Some minutes later, check on a second node of the earlier release that it holds the first one, and open the window
      of the latest release again. If the entry in the new field is missing there, the dates were in the wrong order. Do
@@ -175,9 +175,9 @@ own list of keys in `SecurityAdvisorySigners`, and one signature of one of them 
   it. Save the public key as `<last 8 digits of this fingerprint>.asc` in the directory of the type below
   `core/src/main/resources/keys/notices/` (`software`, `trade` or `node`) and add the full fingerprint to the list of
   the type in `SecurityAdvisorySigners`. Update the expected signers in `SecurityAdvisorySignersTest`, which names every key of each
-  type. Only PGP keys sign notices, and only RSA and Ed25519 keys of version 4, as GnuPG creates them. Use a new key
+  type. Only PGP keys sign security advisories, and only RSA and Ed25519 keys of version 4, as GnuPG creates them. Use a new key
   for each type, and none of the network filter. The files directly in `core/src/main/resources/keys/` verify the in-app
-  update and sign no notices.
+  update and sign no security advisories.
 * On testnet and regtest, also those of the DAO, a node which runs with `--useDevPrivilegeKeys=true` also accepts the
   developer key `5559F1C2EB08B1B9F22CF7A4B682233DAB2E96D7` for every type, and the window chooses it. Anyone can sign
   with it, so mainnet and the DAO beta network, which uses real bitcoin, never accept it. Its secret key has no
@@ -185,38 +185,38 @@ own list of keys in `SecurityAdvisorySigners`, and one signature of one of them 
   `export GNUPGHOME=$(mktemp -d)` and `gpg --import core/src/test/resources/notices/developer-secret-key.asc`, and run
   the command of the window in the same shell.
 * Publish with a separate data directory (`--appName` or `--userDataDir`) which you do not use for trading. The entry of
-  a notice in the P2P network carries the public key of the node which published it, and the offers of that node carry
+  a security advisory in the P2P network carries the public key of the node which published it, and the offers of that node carry
   the same key.
-* A notice replaces the current notice of its type entirely. The window starts with the entries of the current
-  notice and shows what the new one adds and removes. An entry which is left out no longer applies. Publish after
+* A security advisory replaces the current security advisory of its type entirely. The window starts with the entries of the current
+  security advisory and shows what the new one adds and removes. An entry which is left out no longer applies. Publish after
   Bisq has finished its start and has received the data of the network: before that the window starts from the
-  notice of the last run and asks you to confirm.
-* A trade or node notice carries the bans added since the ban list of the latest release. Add its entries to the
-  deny-list of the next release, and keep them in the notice until that release is required for trading.
-* A notice leaves the P2P network 180 days after it was published. Publish the current entries again before, which
-  the window does when nothing is changed. A node keeps a notice also after that, but a node which starts later
-  does not receive it. Keep a notice without entries which has lifted another one published in the same way: a node
-  which was offline since keeps the lifted notice until it receives the empty one.
-* Check the clock of the computer before you publish. Nodes refuse a notice whose date is more than 2 hours ahead of
+  security advisory of the last run and asks you to confirm.
+* A trade or node security advisory carries the bans added since the ban list of the latest release. Add its entries to the
+  deny-list of the next release, and keep them in the security advisory until that release is required for trading.
+* A security advisory leaves the P2P network 180 days after it was published. Publish the current entries again before, which
+  the window does when nothing is changed. A node keeps a security advisory also after that, but a node which starts later
+  does not receive it. Keep a security advisory without entries which has lifted another one published in the same way: a node
+  which was offline since keeps the lifted security advisory until it receives the empty one.
+* Check the clock of the computer before you publish. Nodes refuse a security advisory whose date is more than 2 hours ahead of
   their clock and do not check it again when that time has come: they accept it at their next start after that. If
-  your clock was ahead, your node can publish no notice of this type which others accept until that date is at most
-  2 hours ahead, as a new notice gets a later date than the one which the node holds. Publish again then, with the
-  entries which are to apply. If another signer has published meanwhile, your node has not taken that notice, and
-  the window starts with the entries of your own one: take the entries of the other notice from its signer, or from
-  a second node which holds it, and enter them. Publish also in that case, as the refused notice has the later date
+  your clock was ahead, your node can publish no security advisory of this type which others accept until that date is at most
+  2 hours ahead, as a new security advisory gets a later date than the one which the node holds. Publish again then, with the
+  entries which are to apply. If another signer has published meanwhile, your node has not taken that security advisory, and
+  the window starts with the entries of your own one: take the entries of the other security advisory from its signer, or from
+  a second node which holds it, and enter them. Publish also in that case, as the refused security advisory has the later date
   and replaces the other one at the next start of each node. After publishing, check on a second node that it holds
-  the new notice.
-* Your node sends a notice once, to its peers which know notices. It refuses to publish while it has no such peer,
+  the new security advisory.
+* Your node sends a security advisory once, to its peers which know security advisories. It refuses to publish while it has no such peer,
   for example while most nodes still run an earlier release. Keep the window open and publish again some minutes
   later, with the same signature. The node looks at its peers at the moment when you publish and does not learn
-  whether one of them has received the notice, so check on a second node after each publication that it holds the
-  new notice.
-* Every newer software notice, also one with the same entries, asks the users again who have rejected a stop without a
+  whether one of them has received the security advisory, so check on a second node after each publication that it holds the
+  new security advisory.
+* Every newer software security advisory, also one with the same entries, asks the users again who have rejected a stop without a
   version. The trades which such a stop concerns pause until they answer, unless they have chosen to accept or
-  reject notices automatically.
-* Before a release removes a key from `SecurityAdvisorySigners`, publish every current notice which that key has signed again
-  with another key of its type. A node of the new release drops a stored notice whose signer is no longer listed,
-  and would then accept an older notice of a remaining signer which is still in the P2P network.
+  reject security advisories automatically.
+* Before a release removes a key from `SecurityAdvisorySigners`, publish every current security advisory which that key has signed again
+  with another key of its type. A node of the new release drops a stored security advisory whose signer is no longer listed,
+  and would then accept an older security advisory of a remaining signer which is still in the P2P network.
 
 ## Startup behavior
 
@@ -224,16 +224,16 @@ Startup policy is split by timing:
 
 * Seed nodes are selected before a live network filter can arrive. `DefaultSeedNodeRepository` applies the static deny-list and configured seed-node bans.
 * Bitcoin nodes are selected during wallet setup. `BtcNodesSetupPreferences` applies the static deny-list and configured Bitcoin-node bans.
-* Price relay nodes are initialized before live filter updates. `PriceFeedNodeAddressProvider` applies the static deny-list and the persisted price-relay bans, then `NodeBanService` updates the runtime price relay bans when a valid network filter arrives or the user accepts an entry of a node notice.
+* Price relay nodes are initialized before live filter updates. `PriceFeedNodeAddressProvider` applies the static deny-list and the persisted price-relay bans, then `NodeBanService` updates the runtime price relay bans when a valid network filter arrives or the user accepts an entry of a node security advisory.
 * P2P network peer bans use the `BanFilter` predicate registered by `FilterManager`, which includes static deny-list network-peer bans and active signed-filter network-peer bans.
 
 A ban option on the command line replaces the value of the config file for that run. The node then selects the seed
 nodes or Bitcoin nodes of that option without the bans of the file, also without the accepted entries of a node
-notice, and it applies price relay bans of the command line only until it knows whether there is a network filter.
-Accepted price relay entries of a node notice apply in that run as well. It does not write the value of the command
+security advisory, and it applies price relay bans of the command line only until it knows whether there is a network filter.
+Accepted price relay entries of a node security advisory apply in that run as well. It does not write the value of the command
 line into the file.
 
-When `--ignoreNetworkFilter=true` is set, live network filters are not loaded. Static deny-list bans (including deny-list seed, Bitcoin, and price-relay nodes) remain in effect; use `--ignoreDenyList=true` to skip the static resource instead. The options `bannedSeedNodes` and `bannedBtcNodes` apply as local operator bans if the command line sets them. In the config file they count as bans of the filter: the node uses them at that start and then removes them from the file, except for the accepted entries of a node notice. Manual user options such as custom seed nodes or custom Bitcoin nodes are not part of signed-filter state and are not disabled by that flag.
+When `--ignoreNetworkFilter=true` is set, live network filters are not loaded. Static deny-list bans (including deny-list seed, Bitcoin, and price-relay nodes) remain in effect; use `--ignoreDenyList=true` to skip the static resource instead. The options `bannedSeedNodes` and `bannedBtcNodes` apply as local operator bans if the command line sets them. In the config file they count as bans of the filter: the node uses them at that start and then removes them from the file, except for the accepted entries of a node security advisory. Manual user options such as custom seed nodes or custom Bitcoin nodes are not part of signed-filter state and are not disabled by that flag.
 
 ## Payment account filters
 
@@ -318,11 +318,11 @@ If filters remove all mediators or refund agents after an offer has already been
 
 When adding a policy category, prefer this order:
 
-1. Add an entry to a signed notice if the policy must be updateable over P2P. A new kind of entry needs a new schema version of the notice, see rule 10 of [signed-notices.md](specifications/application/signed-notices.md), and it applies only after the user has accepted it. Do not add a filter field: this release ignores the filter, and the released versions which still apply it do not know a new field.
-2. Add the deny-list field only if the policy must apply before a notice can arrive or must be bundled with a release.
+1. Add an entry to a security advisory if the policy must be updateable over P2P. A new kind of entry needs a new schema version of the security advisory, see rule 10 of [security-advisories.md](specifications/application/security-advisories.md), and it applies only after the user has accepted it. Do not add a filter field: this release ignores the filter, and the released versions which still apply it do not know a new field.
+2. Add the deny-list field only if the policy must apply before a security advisory can arrive or must be bundled with a release.
 3. Expose the decision through `FilterPolicyService`.
 4. Route consumers through `FilterPolicyService`, not directly through `FilterManager`.
-5. Add tests for the notice behavior, the deny-list behavior, and the merged behavior when both sources exist.
+5. Add tests for the security advisory behavior, the deny-list behavior, and the merged behavior when both sources exist.
 6. If the policy persists filter-derived node state to config, let `NodeBanService` write it, so that the removal of the filter, `--ignoreNetworkFilter=true` and the filter switch of the release remove it. A startup reader cannot see that switch.
 
 Keep deny-list values normalized to the format expected by the consuming component. Node-address lists use `host:port`. Price relay bans use the bare onion service id without protocol, slash, or `.onion`.

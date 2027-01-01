@@ -184,7 +184,7 @@ class SecurityAdvisoryPresentationTest {
         presentation.showAllChoices();
         assertEquals(1, discardedWindows);
 
-        // The window with the choices is not the one of the notice, so a newer notice does not replace it
+        // The window with the choices is not the one of the security advisory, so a newer security advisory does not replace it
         setPending(TRADE_SECURITY_ADVISORY, SOFTWARE_SECURITY_ADVISORY);
         presentation.askNext();
         assertEquals(1, discardedWindows);
@@ -214,7 +214,7 @@ class SecurityAdvisoryPresentationTest {
         verify(service).updateChoices(null, ArrivalChoice.ACCEPT, false);
     }
 
-    // Rejecting the release ban list while withdrawing a rejected notice answer under PAUSE must not expose an
+    // Rejecting the release ban list while withdrawing a rejected security advisory answer under PAUSE must not expose an
     // unheld intermediate policy state between the two changes
     @Test
     @SuppressWarnings("unchecked")
@@ -253,7 +253,7 @@ class SecurityAdvisoryPresentationTest {
         realSecurityAdvisoryService.onAllServicesInitialized();
         realDecisionService.onAllServicesInitialized();
 
-        // Start held by the accepted release ban while the trade notice entry is rejected
+        // Start held by the accepted release ban while the trade security advisory entry is rejected
         realDecisionService.setBanListAccepted(true);
         realDecisionService.setArrivalChoice(ArrivalChoice.PAUSE);
         assertTrue(realDecisionService.answer(realDecisionService.getPendingSecurityAdvisories().get(0), false));
@@ -275,8 +275,8 @@ class SecurityAdvisoryPresentationTest {
         assertEquals(1, policyChanges.get());
     }
 
-    // Closing an older automatic information window after a newer software notice with the same unversioned stop
-    // has arrived must still inform the user about the newer notice
+    // Closing an older automatic information window after a newer software security advisory with the same unversioned stop
+    // has arrived must still inform the user about the newer security advisory
     @Test
     @SuppressWarnings("unchecked")
     void closingAnOlderInformationWindowStillShowsANewerSoftwareStop() {
@@ -343,7 +343,7 @@ class SecurityAdvisoryPresentationTest {
                 assertEquals(1, shownInfos.size(), choice.name());
                 realDecisionService.onInformationOpened(shownInfos.get(0));
 
-                // Newer software notice arrives while the older information window is still open
+                // Newer software security advisory arrives while the older information window is still open
                 ArgumentCaptor<HashMapChangedListener> mapListener = ArgumentCaptor.forClass(HashMapChangedListener.class);
                 verify(p2PService).addHashSetChangedListener(mapListener.capture());
                 mapListener.getValue().onAdded(List.of(secondEntry));
@@ -381,7 +381,7 @@ class SecurityAdvisoryPresentationTest {
         assertEquals(1, informations.size());
     }
 
-    // Only the newest notice is shown. An older one follows when the user has answered or closed it.
+    // Only the newest security advisory is shown. An older one follows when the user has answered or closed it.
     @Test
     void asksAboutOneSecurityAdvisoryAfterTheOtherTheNewestOneFirst() {
         setPending(TRADE_SECURITY_ADVISORY, SOFTWARE_SECURITY_ADVISORY);
@@ -419,7 +419,7 @@ class SecurityAdvisoryPresentationTest {
         closeWindow();
         assertEquals(List.of(SOFTWARE_SECURITY_ADVISORY, TRADE_SECURITY_ADVISORY), shownWindows);
 
-        // Also if it lifts the notice of the window
+        // Also if it lifts the security advisory of the window
         setPending(SOFTWARE_SECURITY_ADVISORY);
         presentation.askNext();
         assertEquals(2, discardedWindows);
@@ -463,7 +463,7 @@ class SecurityAdvisoryPresentationTest {
         assertEquals(0, discardedWindows);
     }
 
-    // The signers can add an entry again for another reason, see rule 4 of notice-decisions.md
+    // The signers can add an entry again for another reason, see rule 4 of security-advisory-decisions.md
     @Test
     void asksAgainAboutAPostponedEntryWhichTheSignersWithdrawAndAddAgain() {
         setPending(SOFTWARE_SECURITY_ADVISORY);
@@ -502,7 +502,7 @@ class SecurityAdvisoryPresentationTest {
         assertEquals(List.of(SOFTWARE_SECURITY_ADVISORY, withOtherEntry, afterAnswer), shownWindows);
     }
 
-    // The user can postpone the newest notice and answer an older one
+    // The user can postpone the newest security advisory and answer an older one
     @Test
     void aPostponedSecurityAdvisoryDoesNotHideAnOlderOne() {
         setPending(TRADE_SECURITY_ADVISORY, SOFTWARE_SECURITY_ADVISORY);

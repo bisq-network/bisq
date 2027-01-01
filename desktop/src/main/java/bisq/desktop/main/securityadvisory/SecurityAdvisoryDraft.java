@@ -36,8 +36,8 @@ import java.util.stream.Stream;
 import javax.annotation.Nullable;
 
 /**
- * The notice which a signer creates. It replaces the current notice of its type with all its entries, so it refers to
- * the one from which the signer has started. See docs/specifications/application/signed-notices.md.
+ * The security advisory which a signer creates. It replaces the current security advisory of its type with all its entries, so it refers to
+ * the one from which the signer has started. See docs/specifications/application/security-advisories.md.
  */
 class SecurityAdvisoryDraft {
     private final SecurityAdvisoryService securityAdvisoryService;
@@ -99,10 +99,10 @@ class SecurityAdvisoryDraft {
     }
 
     /**
-     * @return what the signer has to confirm before the notice is published
+     * @return what the signer has to confirm before the security advisory is published
      */
     Optional<String> getWarning() {
-        // The node can have missed the current notice
+        // The node can have missed the current security advisory
         if (baseSecurityAdvisoryId.isEmpty()) {
             return Optional.of(Res.get("noticeSigner.noCurrentNotice"));
         }
@@ -112,7 +112,7 @@ class SecurityAdvisoryDraft {
     }
 
     /**
-     * @throws IllegalArgumentException with a message for the signer if the notice was not published. If another notice
+     * @throws IllegalArgumentException with a message for the signer if the security advisory was not published. If another security advisory
      *                                  has arrived since the signer started, the draft refers to that one from now on,
      *                                  and the signer has to check the changes and to sign again.
      */
@@ -123,7 +123,7 @@ class SecurityAdvisoryDraft {
             Optional<String> currentSecurityAdvisoryId = securityAdvisoryService.getSecurityAdvisoryId(type);
             if (!currentSecurityAdvisoryId.equals(baseSecurityAdvisoryId)) {
                 baseSecurityAdvisoryId = currentSecurityAdvisoryId;
-                // The new notice needs a later date than the one which has arrived
+                // The new security advisory needs a later date than the one which has arrived
                 securityAdvisory = null;
             }
             throw e;

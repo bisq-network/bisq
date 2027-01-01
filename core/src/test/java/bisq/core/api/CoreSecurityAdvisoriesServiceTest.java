@@ -68,7 +68,7 @@ class CoreSecurityAdvisoriesServiceTest {
         when(securityAdvisoryDecisionService.answer(any(PendingSecurityAdvisory.class), anyBoolean())).thenReturn(true);
     }
 
-    // A trade notice names no traders and accounts to the user, also not with the API
+    // A trade security advisory names no traders and accounts to the user, also not with the API
     @Test
     void theStatusListsTheSecurityAdvisoriesWithPendingEntriesWithoutTheTraders() {
         when(securityAdvisoryDecisionService.getArrivalChoice()).thenReturn(Optional.of(ArrivalChoice.ACCEPT));
@@ -105,7 +105,7 @@ class CoreSecurityAdvisoriesServiceTest {
                 new PendingSecurityAdvisory(SecurityAdvisoryType.TRADE, "trade-id", DATE + 1, SIGNER, List.of(TRADER)), false);
     }
 
-    // The operator has not seen a newer notice or other entries, so the answer must not apply to them
+    // The operator has not seen a newer security advisory or other entries, so the answer must not apply to them
     @Test
     void anAnswerWithAnOlderIdIsRefused() {
         assertThrows(FailedPreconditionException.class, () -> service.answerSecurityAdvisory("SOFTWARE", "older-id", true));

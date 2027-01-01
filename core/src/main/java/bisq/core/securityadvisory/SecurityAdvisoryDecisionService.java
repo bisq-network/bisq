@@ -52,8 +52,8 @@ import lombok.extern.slf4j.Slf4j;
 import javax.annotation.Nullable;
 
 /**
- * What the user has decided about notices and which entries of the notices the node follows. See
- * docs/specifications/application/notice-decisions.md.
+ * What the user has decided about security advisories and which entries of the security advisories the node follows. See
+ * docs/specifications/application/security-advisory-decisions.md.
  */
 @Slf4j
 @Singleton
@@ -80,7 +80,7 @@ public class SecurityAdvisoryDecisionService implements SecurityAdvisoryPolicy {
         securityAdvisoryService.addListener(securityAdvisories -> {
             securityAdvisories.forEach(this::dropAnswersOfStopsWithoutVersion);
             dropAnswersOfWithdrawnEntries();
-            // The start logs the notices of the initial P2P data together with those of the last run
+            // The start logs the security advisories of the initial P2P data together with those of the last run
             if (initialized) {
                 logSecurityAdvisories(securityAdvisories.stream().map(SecurityAdvisory::getType).toArray(SecurityAdvisoryType[]::new));
             }
@@ -187,7 +187,7 @@ public class SecurityAdvisoryDecisionService implements SecurityAdvisoryPolicy {
     }
 
     /**
-     * @return the notices with entries which wait for an answer, the newest one first
+     * @return the security advisories with entries which wait for an answer, the newest one first
      */
     public List<PendingSecurityAdvisory> getPendingSecurityAdvisories() {
         securityAdvisoryService.applyArrivedEntries();
@@ -195,7 +195,7 @@ public class SecurityAdvisoryDecisionService implements SecurityAdvisoryPolicy {
     }
 
     /**
-     * @return the notices with entries which the choice of the user has answered and about which the user was not
+     * @return the security advisories with entries which the choice of the user has answered and about which the user was not
      * informed yet, the newest one first
      */
     public List<PendingSecurityAdvisory> getSecurityAdvisoriesToInformAbout() {
@@ -246,10 +246,10 @@ public class SecurityAdvisoryDecisionService implements SecurityAdvisoryPolicy {
     }
 
     /**
-     * Records the answer only if the notice and its waiting entries still match the current pending question for its
-     * type, so a stale question cannot answer a newer notice or a reissued unversioned stop.
+     * Records the answer only if the security advisory and its waiting entries still match the current pending question for its
+     * type, so a stale question cannot answer a newer security advisory or a reissued unversioned stop.
      *
-     * @return whether the notice was still current and the answer was recorded
+     * @return whether the security advisory was still current and the answer was recorded
      */
     public boolean answer(PendingSecurityAdvisory securityAdvisory, boolean accepted) {
         securityAdvisoryService.applyArrivedEntries();
@@ -264,8 +264,8 @@ public class SecurityAdvisoryDecisionService implements SecurityAdvisoryPolicy {
     }
 
     /**
-     * @param entries what the user has seen. A newer notice can have arrived meanwhile. An answer about an entry which
-     *                it has withdrawn would otherwise apply when a later notice adds it again.
+     * @param entries what the user has seen. A newer security advisory can have arrived meanwhile. An answer about an entry which
+     *                it has withdrawn would otherwise apply when a later security advisory adds it again.
      */
     void answer(Collection<SecurityAdvisoryEntry> entries, boolean accepted) {
         Set<SecurityAdvisoryEntry> currentEntries = getCurrentEntries().collect(Collectors.toSet());
@@ -285,7 +285,7 @@ public class SecurityAdvisoryDecisionService implements SecurityAdvisoryPolicy {
     }
 
     /**
-     * The node asks again about every entry of the current notices, or the choice of the user answers them.
+     * The node asks again about every entry of the current security advisories, or the choice of the user answers them.
      */
     public void withdrawAnswers() {
         securityAdvisoryService.applyArrivedEntries();
@@ -365,7 +365,7 @@ public class SecurityAdvisoryDecisionService implements SecurityAdvisoryPolicy {
                 .toList();
     }
 
-    // Changes with the notice, and also if the user withdraws the answers about other entries of the same notice
+    // Changes with the security advisory, and also if the user withdraws the answers about other entries of the same security advisory
     private String getId(SecurityAdvisoryType type, List<SecurityAdvisoryEntry> entries) {
         String securityAdvisoryId = securityAdvisoryService.getSecurityAdvisoryId(type).orElseThrow();
         String keys = entries.stream().map(SecurityAdvisoryEntry::getKey).collect(Collectors.joining("\n"));
@@ -384,7 +384,7 @@ public class SecurityAdvisoryDecisionService implements SecurityAdvisoryPolicy {
                 .filter(SecurityAdvisoryEntry::isStopWithoutVersion)
                 .map(SecurityAdvisoryEntry::getKey)
                 .collect(Collectors.toSet());
-        // Persisted together with the newer notice
+        // Persisted together with the newer security advisory
         choices.getAnswerByEntry().entrySet()
                 .removeIf(answer -> !answer.getValue() && keys.contains(answer.getKey()));
         choices.getInformedEntries().removeAll(keys);
@@ -421,7 +421,7 @@ public class SecurityAdvisoryDecisionService implements SecurityAdvisoryPolicy {
     }
 
     // A node without a user interface has no other way to tell it. Like the user interface, it names no traders or
-    // accounts of a trade notice.
+    // accounts of a trade security advisory.
     private void logSecurityAdvisories(SecurityAdvisoryType... types) {
         getSecurityAdvisories(this::getAutomaticallyAnsweredEntries).stream()
                 .filter(securityAdvisory -> List.of(types).contains(securityAdvisory.type()))

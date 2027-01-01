@@ -144,7 +144,7 @@ public class PriceFeedNodeAddressProvider {
                 .filter(e -> !normalizedBannedNodes.contains(normalizeForBanComparison(e)))
                 .collect(Collectors.toList());
         if (filtered.isEmpty() && !allowedByDenyList.isEmpty()) {
-            // Rule 5 of notice-effects.md: avoid an accepted price relay node unless no other one is left
+            // Rule 5 of security-advisory-effects.md: avoid an accepted price relay node unless no other one is left
             log.warn("All remaining price relay nodes are banned by policy, keeping fallback providers: {}",
                     allowedByDenyList);
             filtered = allowedByDenyList;

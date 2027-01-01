@@ -37,7 +37,7 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * The seed node of the Docker test stack. It shows its blind votes, taken on its DAO parsing thread, and publishes a
- * signed notice which a test sends, as the desktop application of a signer does.
+ * security advisory which a test sends, as the desktop application of a signer does.
  */
 public class RegtestSeedNode extends SeedNodeMain {
     public static void main(String[] args) {
@@ -81,7 +81,7 @@ public class RegtestSeedNode extends SeedNodeMain {
         }
     }
 
-    // Returns the reason why the notice was not published, or an empty text
+    // Returns the reason why the security advisory was not published, or an empty text
     private String publish(byte[] serializedSignedSecurityAdvisory) {
         try {
             SignedSecurityAdvisory signedSecurityAdvisory = SignedSecurityAdvisory.fromProto(protobuf.SignedSecurityAdvisory.parseFrom(serializedSignedSecurityAdvisory));

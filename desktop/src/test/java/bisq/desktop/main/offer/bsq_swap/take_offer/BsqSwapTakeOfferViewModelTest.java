@@ -54,7 +54,7 @@ class BsqSwapTakeOfferViewModelTest {
         model.isOfferAvailable.set(true);
     }
 
-    // A pause of new trades ends when the user answers the notice
+    // A pause of new trades ends when the user answers the security advisory
     @Test
     void userCanTryAgainAfterARefusalBeforeTheMakerIsAsked() {
         doAnswer(invocation -> {

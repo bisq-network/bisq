@@ -51,7 +51,7 @@ public class SecurityAdvisoryFixtures {
             .addField(1000, UnknownFieldSet.Field.newBuilder().addVarint(1).build())
             .build();
 
-    // The first of the two keys which can sign notices of the type
+    // The first of the two keys which can sign security advisories of the type
     public static PgpTestKey signerKey(SecurityAdvisoryType type) {
         return KEYS_BY_TYPE.get(type).get(0);
     }

@@ -37,7 +37,7 @@ import java.util.stream.Collectors;
 import javax.annotation.Nullable;
 
 /**
- * The texts are fixed for each type of notice, as a notice carries no message of the signers.
+ * The texts are fixed for each type of security advisory, as a security advisory carries no message of the signers.
  */
 class SecurityAdvisoryTexts {
     static String getHeadline(SecurityAdvisoryType type) {
@@ -55,7 +55,7 @@ class SecurityAdvisoryTexts {
             case SOFTWARE -> Res.get("notice.software") + "\n" + entries.stream()
                     .map(entry -> "- " + getStop(entry, stopsWhichGoOn.contains(entry), isInformation))
                     .collect(Collectors.joining("\n"));
-            // No details, so that the notice does not expose the traders
+            // No details, so that the security advisory does not expose the traders
             case TRADE -> isInformation ?
                     Res.get("notice.trade") :
                     Res.get("notice.trade") + " " + Res.get("notice.trade.question");
