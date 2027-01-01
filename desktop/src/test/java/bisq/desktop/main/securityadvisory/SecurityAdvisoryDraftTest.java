@@ -46,7 +46,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -198,8 +198,9 @@ class SecurityAdvisoryDraftTest {
         assertTrue(draft.update(STOP_BELOW_VERSION).contains(Res.get("noticeSigner.field.DAO")));
         assertTrue(draft.getSecurityAdvisory().orElseThrow().getDate() > securityAdvisory.getDate());
 
-        doNothing().when(securityAdvisoryService).publish(any(), any());
-        draft.publish(signedSecurityAdvisory);
+        // The window says how many older security advisories of this node the publication has removed
+        doReturn(2).when(securityAdvisoryService).publish(any(), any());
+        assertEquals(2, draft.publish(signedSecurityAdvisory));
         verify(securityAdvisoryService).publish(signedSecurityAdvisory, Optional.of("other"));
     }
 

@@ -88,7 +88,10 @@ public class SecurityAdvisorySignerWindow extends Overlay<SecurityAdvisorySigner
     private final Map<SecurityAdvisoryEntry.Kind, CheckBox> checkBoxByKind = new EnumMap<>(SecurityAdvisoryEntry.Kind.class);
     private ScrollPane scrollPane;
     private ComboBox<SecurityAdvisoryType> typeComboBox;
-    private Label currentSecurityAdvisoryLabel, formatLabel, checkLabel;
+    private Label currentSecurityAdvisoryLabel, olderSecurityAdvisoriesLabel, formatLabel, checkLabel;
+    private Button removeOlderButton;
+    // What the window shows of the chosen type, so that the signer removes exactly the ones which they have seen
+    private List<SecurityAdvisoryService.OlderSecurityAdvisory> olderSecurityAdvisories = List.of();
     private SecurityAdvisoryDraft draft;
     private ComboBox<SecurityAdvisorySigner> signerComboBox;
     private Region signerBox, pgpBox;
@@ -162,6 +165,10 @@ public class SecurityAdvisorySignerWindow extends Overlay<SecurityAdvisorySigner
         typeComboBox.getItems().setAll(SecurityAdvisoryType.values());
         typeComboBox.setConverter(toStringConverter(SecurityAdvisoryTexts::getHeadline));
         currentSecurityAdvisoryLabel = addLabel();
+        olderSecurityAdvisoriesLabel = addLabel();
+        removeOlderButton = new AutoTooltipButton(Res.get("noticeSigner.older.remove"));
+        removeOlderButton.setOnAction(event -> removeOlderSecurityAdvisories());
+        content.getChildren().add(removeOlderButton);
         formatLabel = addLabel();
         content.getChildren().add(fieldBox);
         checkLabel = addLabel();
@@ -242,7 +249,7 @@ public class SecurityAdvisorySignerWindow extends Overlay<SecurityAdvisorySigner
                 .map(kind -> createInput(kind, fields.getOrDefault(kind, List.of())))
                 .toList());
         formatLabel.setText(Res.get("noticeSigner.format." + type.name()));
-        describeCurrentSecurityAdvisory();
+        describeExistingSecurityAdvisories();
         update();
 
         List<SecurityAdvisorySigner> signers = securityAdvisorySigners.getSigners(type);
@@ -253,7 +260,8 @@ public class SecurityAdvisorySignerWindow extends Overlay<SecurityAdvisorySigner
         updateSigning();
     }
 
-    private void describeCurrentSecurityAdvisory() {
+    // The current one of the type, and the older ones of this node which its P2P data still contain
+    private void describeExistingSecurityAdvisories() {
         securityAdvisoryService.getSecurityAdvisory(getType()).ifPresentOrElse(current -> {
             SecurityAdvisorySigner signer = securityAdvisoryService.getSigner(getType()).orElseThrow();
             currentSecurityAdvisoryLabel.setText(SecurityAdvisoryTexts.getCurrent(current.getDate(), signer));
@@ -262,6 +270,38 @@ public class SecurityAdvisorySignerWindow extends Overlay<SecurityAdvisorySigner
             currentSecurityAdvisoryLabel.setText(Res.get("noticeSigner.current.none"));
             FingerprintCopy.attach(currentSecurityAdvisoryLabel, null);
         });
+        describeOlderSecurityAdvisories();
+    }
+
+    private void describeOlderSecurityAdvisories() {
+        olderSecurityAdvisories = securityAdvisoryService.getMyOlderSecurityAdvisories(getType());
+        boolean hasOlder = !olderSecurityAdvisories.isEmpty();
+        olderSecurityAdvisoriesLabel.setText(hasOlder ?
+                SecurityAdvisoryTexts.getOlderSecurityAdvisories(olderSecurityAdvisories,
+                        securityAdvisoryService.getSigner(getType()).orElseThrow()) :
+                "");
+        setShown(removeOlderButton, hasOlder);
+    }
+
+    private void removeOlderSecurityAdvisories() {
+        try {
+            int numRemoved = securityAdvisoryService.removeMyOlderSecurityAdvisories(getType(),
+                    draft.getBaseSecurityAdvisoryId(),
+                    olderSecurityAdvisories);
+            describeOlderSecurityAdvisories();
+            if (!olderSecurityAdvisories.isEmpty()) {
+                warn(Res.get("noticeSigner.older.notRemoved"));
+            } else if (numRemoved > 0) {
+                olderSecurityAdvisoriesLabel.setText(Res.get("noticeSigner.older.removed", numRemoved));
+            }
+        } catch (IllegalArgumentException e) {
+            // Another security advisory can have arrived, so the window shows the current ones and the draft starts
+            // from the current one before the signer tries again
+            draft.startFromCurrentSecurityAdvisory();
+            describeExistingSecurityAdvisories();
+            update();
+            warn(e.getMessage());
+        }
     }
 
     private Region createInput(SecurityAdvisoryEntry.Kind kind, List<String> values) {
@@ -363,18 +403,24 @@ public class SecurityAdvisorySignerWindow extends Overlay<SecurityAdvisorySigner
 
     private void publish(SignedSecurityAdvisory signedSecurityAdvisory) {
         try {
-            draft.publish(signedSecurityAdvisory);
+            int numRemoved = draft.publish(signedSecurityAdvisory);
             hide();
-            new Popup().feedback(Res.get("noticeSigner.published")).show();
+            confirm(SecurityAdvisoryTexts.getPublished(numRemoved));
         } catch (IllegalArgumentException e) {
             // The typed entries stay, so the changes show what the new security advisory removes from one which has arrived
-            describeCurrentSecurityAdvisory();
+            describeExistingSecurityAdvisories();
             update();
             warn(e.getMessage());
         }
     }
 
-    private void warn(String text) {
+    @VisibleForTesting
+    void confirm(String text) {
+        new Popup().feedback(text).show();
+    }
+
+    @VisibleForTesting
+    void warn(String text) {
         new Popup().warning(text).onClose(this::blurAgain).show();
     }
 

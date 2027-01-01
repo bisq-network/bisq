@@ -187,6 +187,17 @@ own list of keys in `SecurityAdvisorySigners`, and one signature of one of them 
 * Publish with a separate data directory (`--appName` or `--userDataDir`) which you do not use for trading. The entry of
   a security advisory in the P2P network carries the public key of the node which published it, and the offers of that node carry
   the same key.
+* When you publish, your node removes the older security advisories of the same type which it has published itself, and
+  the window says for how many it has sent the removal. Only the node which has published an entry can remove it,
+  whichever key has signed the security advisory, so always publish with the same data directory. An older one stays in
+  the P2P network if another signer has published the newer one, or if your node had not received the data of the
+  network when you published. The window then lists the older security advisories of your node below the current one,
+  and a button removes them. Your node sends a removal once and does not learn whether the other nodes have received
+  it. The window never offers the current one: a removal withdraws nothing, as every node keeps the security advisory
+  which it holds. To withdraw a security advisory, publish one without entries.
+* A version of Bisq which does not list the key of the current security advisory refuses it and follows the newest one of
+  a key which it lists. The window says so if another key has signed one of the listed older security advisories. Remove
+  such a security advisory only when no version which needs it is in use.
 * A security advisory replaces the current security advisory of its type entirely. The window starts with the entries of the current
   security advisory and shows what the new one adds and removes. An entry which is left out no longer applies. Publish after
   Bisq has finished its start and has received the data of the network: before that the window starts from the

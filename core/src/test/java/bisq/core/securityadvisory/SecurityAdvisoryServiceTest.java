@@ -32,9 +32,11 @@ import bisq.common.UserThread;
 import bisq.common.app.Capabilities;
 import bisq.common.app.Capability;
 import bisq.common.config.Config;
+import bisq.common.crypto.Hash;
 import bisq.common.crypto.KeyRing;
 import bisq.common.crypto.Sig;
 import bisq.common.persistence.PersistenceManager;
+import bisq.common.util.Hex;
 
 import com.google.protobuf.ByteString;
 import com.google.protobuf.InvalidProtocolBufferException;
@@ -58,6 +60,7 @@ import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 
 import org.mockito.ArgumentCaptor;
 
@@ -488,8 +491,14 @@ public class SecurityAdvisoryServiceTest {
         when(securityAdvisory.getSchemaVersion()).thenReturn(schemaVersion);
         when(securityAdvisory.getType()).thenReturn(SecurityAdvisoryType.SOFTWARE);
         when(securityAdvisory.getDate()).thenReturn(NOW - 1);
+        when(securityAdvisory.encodeCanonical()).thenReturn(new byte[]{(byte) schemaVersion});
         SignedSecurityAdvisory signedSecurityAdvisory = mock(SignedSecurityAdvisory.class);
         when(signedSecurityAdvisory.getSecurityAdvisory()).thenReturn(securityAdvisory);
+        byte[] bytes = {(byte) schemaVersion};
+        when(signedSecurityAdvisory.getSecurityAdvisoryBytes()).thenReturn(bytes);
+        when(signedSecurityAdvisory.getSignature()).thenReturn(new byte[0]);
+        byte[] encoded = new SignedSecurityAdvisory(bytes, new byte[0]).encodeCanonical();
+        when(signedSecurityAdvisory.encodeCanonical()).thenReturn(encoded);
         SecurityAdvisoryPayload payload = new SecurityAdvisoryPayload(signedSecurityAdvisory, MY_KEY_PAIR.getPublic());
         add(payload);
         return payload;
@@ -511,6 +520,260 @@ public class SecurityAdvisoryServiceTest {
 
         verify(p2PService).removeData(myOlderSameDate);
         verify(p2PService, never()).removeData(mySameSecurityAdvisory);
+    }
+
+    @Test
+    void publishingReportsHowManyOfMyOlderSecurityAdvisoriesItRemoved() {
+        SecurityAdvisoryPayload removed = myPayload(signedSecurityAdvisory(TRADE_SECURITY_ADVISORY, NOW - 1));
+        SecurityAdvisoryPayload alsoRemoved = myPayload(signedSecurityAdvisory(TRADE_SECURITY_ADVISORY, NOW - 2));
+        SecurityAdvisoryPayload notRemoved = myPayload(signedSecurityAdvisory(TRADE_SECURITY_ADVISORY, NOW - 3));
+        List.of(removed, alsoRemoved, notRemoved).forEach(this::add);
+        when(p2PService.removeData(removed)).thenReturn(true);
+        when(p2PService.removeData(alsoRemoved)).thenReturn(true);
+
+        SignedSecurityAdvisory trade = signedSecurityAdvisory(TRADE_SECURITY_ADVISORY, NOW);
+        assertEquals(2, securityAdvisoryService.publish(trade, Optional.empty()));
+        assertEquals(0, securityAdvisoryService.publish(signedSecurityAdvisory(NODE_SECURITY_ADVISORY, NOW), Optional.empty()));
+    }
+
+    // The node of another signer has published the newer one, or this node has published it before the older ones
+    // arrived, so the publication has not removed them
+    @Test
+    void listsMySecurityAdvisoriesWhichAreOlderThanTheHeldOne() {
+        OlderSecurityAdvisories older = addOlderSecurityAdvisories();
+
+        assertEquals(List.of(
+                        older(older.mine().get(0), NOW - 3, Optional.of(toSigner(signerKey(SecurityAdvisoryType.TRADE)))),
+                        older(older.mine().get(1), NOW - 4, Optional.of(toSigner(otherSignerKey(SecurityAdvisoryType.TRADE))))),
+                securityAdvisoryService.getMyOlderSecurityAdvisories(SecurityAdvisoryType.TRADE));
+        assertEquals(List.of(), securityAdvisoryService.getMyOlderSecurityAdvisories(SecurityAdvisoryType.NODE));
+        assertEquals(List.of(), securityAdvisoryService.getMyOlderSecurityAdvisories(SecurityAdvisoryType.SOFTWARE));
+        verify(p2PService, never()).removeData(any());
+    }
+
+    // A removal ends no security advisory, so the one which the node holds has to stay for the nodes which start
+    @Test
+    void removesOnlyMySecurityAdvisoriesWhichAreOlderThanTheHeldOne() {
+        OlderSecurityAdvisories older = addOlderSecurityAdvisories();
+        when(p2PService.removeData(any())).thenReturn(true);
+
+        assertEquals(2, removeWhatTheWindowLists(SecurityAdvisoryType.TRADE));
+
+        older.mine().forEach(payload -> verify(p2PService).removeData(payload));
+        older.others().forEach(payload -> verify(p2PService, never()).removeData(payload));
+        assertEquals(0, removeWhatTheWindowLists(SecurityAdvisoryType.NODE));
+        assertEquals(0, removeWhatTheWindowLists(SecurityAdvisoryType.SOFTWARE));
+        verify(p2PService, times(2)).removeData(any());
+    }
+
+    @Test
+    void countsOnlyTheOlderSecurityAdvisoriesWhichTheNodeHasRemoved() {
+        OlderSecurityAdvisories older = addOlderSecurityAdvisories();
+        when(p2PService.removeData(older.mine().get(0))).thenReturn(true);
+
+        assertEquals(1, removeWhatTheWindowLists(SecurityAdvisoryType.TRADE));
+    }
+
+    @Test
+    void refusesToRemoveMyOlderSecurityAdvisoriesWhileTheNodeIsNotConnected() {
+        addOlderSecurityAdvisories();
+        when(p2PService.removeData(any())).thenThrow(new NetworkNotReadyException());
+
+        String message = assertThrows(IllegalArgumentException.class,
+                () -> removeWhatTheWindowLists(SecurityAdvisoryType.TRADE)).getMessage();
+        assertEquals("Wait for Bisq to connect to the P2P network and try again.", message);
+    }
+
+    // The node forgets an entry which it removes, so it could not repeat a removal which has reached no peer
+    @Test
+    void keepsMyOlderSecurityAdvisoriesWhileNoPeerWouldGetTheirRemoval() {
+        addOlderSecurityAdvisories();
+        when(p2PService.isBootstrapped()).thenReturn(true);
+        NetworkNode networkNode = mock(NetworkNode.class);
+        when(p2PService.getNetworkNode()).thenReturn(networkNode);
+        Connection peerOfEarlierVersion = connection(new Capabilities(Capability.BSQ_SWAP_OFFER));
+        Connection peer = connection(new Capabilities(Capability.SIGNED_SECURITY_ADVISORY));
+        when(networkNode.getConfirmedConnections()).thenReturn(Set.of(peerOfEarlierVersion));
+        when(p2PService.removeData(any())).thenReturn(true);
+
+        String message = assertThrows(IllegalArgumentException.class,
+                () -> removeWhatTheWindowLists(SecurityAdvisoryType.TRADE)).getMessage();
+        assertEquals("No connected peer supports Security Advisories. Try again later.", message);
+        verify(p2PService, never()).removeData(any());
+        // Nothing to remove, so nothing to send
+        assertEquals(0, removeWhatTheWindowLists(SecurityAdvisoryType.NODE));
+
+        when(networkNode.getConfirmedConnections()).thenReturn(Set.of(peerOfEarlierVersion, peer));
+        assertEquals(2, removeWhatTheWindowLists(SecurityAdvisoryType.TRADE));
+    }
+
+    // The list above the button is what the signer agrees to
+    @Test
+    void refusesToRemoveOtherOlderSecurityAdvisoriesThanTheOnesWhichTheSignerHasSeen() {
+        OlderSecurityAdvisories older = addOlderSecurityAdvisories();
+        when(p2PService.removeData(any())).thenReturn(true);
+        Optional<String> baseId = securityAdvisoryService.getSecurityAdvisoryId(SecurityAdvisoryType.TRADE);
+        List<SecurityAdvisoryService.OlderSecurityAdvisory> seen = securityAdvisoryService.getMyOlderSecurityAdvisories(SecurityAdvisoryType.TRADE);
+
+        // Another older one of this node arrives
+        add(myPayload(signedSecurityAdvisory(TRADE_SECURITY_ADVISORY, NOW - 6)));
+
+        String message = assertThrows(IllegalArgumentException.class,
+                () -> securityAdvisoryService.removeMyOlderSecurityAdvisories(SecurityAdvisoryType.TRADE, baseId, seen)).getMessage();
+        assertEquals("The advisories of this type have changed. Check the older advisories again.", message);
+        // One which the signer has seen is gone
+        assertThrows(IllegalArgumentException.class, () -> securityAdvisoryService.removeMyOlderSecurityAdvisories(SecurityAdvisoryType.TRADE,
+                baseId, Stream.concat(seen.stream(), Stream.of(older(older.others().get(1), NOW - 2, Optional.empty()))).toList()));
+        verify(p2PService, never()).removeData(any());
+
+        assertEquals(3, removeWhatTheWindowLists(SecurityAdvisoryType.TRADE));
+    }
+
+    // The P2P data hold each of them as an entry of its own, and the window names the key of each
+    @Test
+    void refusesToRemoveAnOlderSecurityAdvisoryWithAnotherSignatureThanTheOneWhichTheSignerHasSeen() {
+        add(signedSecurityAdvisory(TRADE_SECURITY_ADVISORY, NOW));
+        add(myPayload(signedSecurityAdvisory(TRADE_SECURITY_ADVISORY, NOW - 1)));
+        start();
+        when(p2PService.removeData(any())).thenReturn(true);
+        Optional<String> baseId = securityAdvisoryService.getSecurityAdvisoryId(SecurityAdvisoryType.TRADE);
+        List<SecurityAdvisoryService.OlderSecurityAdvisory> seen = securityAdvisoryService.getMyOlderSecurityAdvisories(SecurityAdvisoryType.TRADE);
+        assertEquals(1, seen.size());
+
+        add(myPayload(signedSecurityAdvisory(TRADE_SECURITY_ADVISORY, NOW - 1, otherSignerKey(SecurityAdvisoryType.TRADE))));
+
+        assertThrows(IllegalArgumentException.class,
+                () -> securityAdvisoryService.removeMyOlderSecurityAdvisories(SecurityAdvisoryType.TRADE, baseId, seen));
+        verify(p2PService, never()).removeData(any());
+        assertEquals(2, removeWhatTheWindowLists(SecurityAdvisoryType.TRADE));
+    }
+
+    // The signer has to see the security advisory which has replaced the one that the window names
+    @Test
+    void refusesToRemoveAfterANewerSecurityAdvisoryHasReplacedTheOneWhichTheSignerHasSeen() {
+        add(signedSecurityAdvisory(TRADE_SECURITY_ADVISORY, NOW - 1));
+        add(myPayload(signedSecurityAdvisory(TRADE_SECURITY_ADVISORY, NOW - 3)));
+        start();
+        when(p2PService.removeData(any())).thenReturn(true);
+        Optional<String> baseId = securityAdvisoryService.getSecurityAdvisoryId(SecurityAdvisoryType.TRADE);
+        List<SecurityAdvisoryService.OlderSecurityAdvisory> seen = securityAdvisoryService.getMyOlderSecurityAdvisories(SecurityAdvisoryType.TRADE);
+        assertEquals(1, seen.size());
+
+        // The node has not applied it yet
+        Queue<Runnable> queued = new ArrayDeque<>();
+        UserThread.setExecutor(queued::add);
+        SignedSecurityAdvisory newer = signedSecurityAdvisory(TRADE_SECURITY_ADVISORY, NOW);
+        add(newer);
+        receive(newer);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> securityAdvisoryService.removeMyOlderSecurityAdvisories(SecurityAdvisoryType.TRADE, baseId, seen));
+        verify(p2PService, never()).removeData(any());
+        assertEquals(Optional.of(securityAdvisory(TRADE_SECURITY_ADVISORY, NOW)), securityAdvisoryService.getSecurityAdvisory(SecurityAdvisoryType.TRADE));
+        // The older ones of this node are the same, and the signer has now seen the new one
+        assertEquals(seen, securityAdvisoryService.getMyOlderSecurityAdvisories(SecurityAdvisoryType.TRADE));
+        assertEquals(1, removeWhatTheWindowLists(SecurityAdvisoryType.TRADE));
+    }
+
+    // Nothing replaces them, for example if the release has removed the key of the only one
+    @Test
+    void keepsMySecurityAdvisoriesOfATypeWithoutAHeldOne() {
+        start();
+        add(myPayload(signedSecurityAdvisory(TRADE_SECURITY_ADVISORY, NOW - 1, PgpTestKey.generate())));
+
+        assertEquals(List.of(), securityAdvisoryService.getMyOlderSecurityAdvisories(SecurityAdvisoryType.TRADE));
+        assertEquals(0, removeWhatTheWindowLists(SecurityAdvisoryType.TRADE));
+        verify(p2PService, never()).removeData(any());
+    }
+
+    // Its publisher has removed the held one, or it has left the P2P network after its 180 days. A node which starts
+    // then gets the newest one which is left.
+    @Test
+    void keepsMyOlderSecurityAdvisoriesWhileTheP2PDataDoNotContainTheHeldOne() {
+        start();
+        SignedSecurityAdvisory held = signedSecurityAdvisory(TRADE_SECURITY_ADVISORY, NOW - 1);
+        receive(held);
+        SecurityAdvisoryPayload myOlder = myPayload(signedSecurityAdvisory(TRADE_SECURITY_ADVISORY, NOW - 2));
+        add(myOlder);
+        // Any node can add these bytes without the signature
+        add(new SignedSecurityAdvisory(held.getSecurityAdvisoryBytes(), new byte[]{1}));
+
+        assertEquals(List.of(), securityAdvisoryService.getMyOlderSecurityAdvisories(SecurityAdvisoryType.TRADE));
+        assertEquals(0, removeWhatTheWindowLists(SecurityAdvisoryType.TRADE));
+        verify(p2PService, never()).removeData(any());
+
+        add(held);
+        assertEquals(List.of(older(myOlder, NOW - 2, Optional.of(toSigner(signerKey(SecurityAdvisoryType.TRADE))))),
+                securityAdvisoryService.getMyOlderSecurityAdvisories(SecurityAdvisoryType.TRADE));
+    }
+
+    // The release can have removed the key of an older security advisory since this node has published it
+    @Test
+    void listsMyOlderSecurityAdvisoryOfAKeyWhichIsNoLongerListedWithoutSigner() {
+        add(signedSecurityAdvisory(TRADE_SECURITY_ADVISORY, NOW - 1));
+        SecurityAdvisoryPayload myOlder = myPayload(signedSecurityAdvisory(TRADE_SECURITY_ADVISORY, NOW - 2, PgpTestKey.generate()));
+        add(myOlder);
+        start();
+
+        assertEquals(List.of(older(myOlder, NOW - 2, Optional.empty())),
+                securityAdvisoryService.getMyOlderSecurityAdvisories(SecurityAdvisoryType.TRADE));
+    }
+
+    // The nodes of an earlier version cannot read the held one
+    @Test
+    void keepsMyOlderSecurityAdvisoryOfAnEarlierSchemaVersionThanTheHeldOne() throws Exception {
+        add(signedSecurityAdvisory(SOFTWARE_SECURITY_ADVISORY, NOW));
+        start();
+        SecurityAdvisoryPayload ofEarlierSchemaVersion = myOlderSecurityAdvisoryOfSchemaVersion(SecurityAdvisory.SCHEMA_VERSION - 1);
+        SecurityAdvisoryPayload ofLaterSchemaVersion = myOlderSecurityAdvisoryOfSchemaVersion(SecurityAdvisory.SCHEMA_VERSION + 1);
+        when(p2PService.removeData(any())).thenReturn(true);
+
+        assertEquals(1, removeWhatTheWindowLists(SecurityAdvisoryType.SOFTWARE));
+
+        verify(p2PService, never()).removeData(ofEarlierSchemaVersion);
+        verify(p2PService).removeData(ofLaterSchemaVersion);
+    }
+
+    /**
+     * @param mine   the trade security advisories of this node which are older than the held one, the newest one first
+     * @param others what the node must not remove
+     */
+    private record OlderSecurityAdvisories(List<SecurityAdvisoryPayload> mine, List<SecurityAdvisoryPayload> others) {
+    }
+
+    private OlderSecurityAdvisories addOlderSecurityAdvisories() {
+        SecurityAdvisoryPayload myOlder = myPayload(signedSecurityAdvisory(TRADE_SECURITY_ADVISORY, NOW - 3));
+        SecurityAdvisoryPayload myOldest = myPayload(
+                signedSecurityAdvisory(TRADE_SECURITY_ADVISORY, NOW - 4, otherSignerKey(SecurityAdvisoryType.TRADE)));
+        SignedSecurityAdvisory held = signedSecurityAdvisory(TRADE_SECURITY_ADVISORY, NOW - 1, otherSignerKey(SecurityAdvisoryType.TRADE));
+        SecurityAdvisoryPayload myCopyOfTheHeldOne = myPayload(held);
+        SecurityAdvisoryPayload ofOtherNode = new SecurityAdvisoryPayload(signedSecurityAdvisory(TRADE_SECURITY_ADVISORY, NOW - 2),
+                Sig.generateKeyPair().getPublic());
+        SecurityAdvisoryPayload myHeldOneOfOtherType = myPayload(signedSecurityAdvisory(NODE_SECURITY_ADVISORY, NOW - 5));
+        // The oldest one first, so that the order of the entries does not give the order of the result
+        List<SecurityAdvisoryPayload> others = List.of(myCopyOfTheHeldOne, ofOtherNode, myHeldOneOfOtherType);
+        Stream.concat(Stream.of(myOldest, myOlder), others.stream()).forEach(this::add);
+        start();
+        assertEquals(Optional.of(securityAdvisory(TRADE_SECURITY_ADVISORY, NOW - 1)), securityAdvisoryService.getSecurityAdvisory(SecurityAdvisoryType.TRADE));
+        return new OlderSecurityAdvisories(List.of(myOlder, myOldest), others);
+    }
+
+    // As the window of the signers does
+    private int removeWhatTheWindowLists(SecurityAdvisoryType type) {
+        return securityAdvisoryService.removeMyOlderSecurityAdvisories(type,
+                securityAdvisoryService.getSecurityAdvisoryId(type),
+                securityAdvisoryService.getMyOlderSecurityAdvisories(type));
+    }
+
+    private static SecurityAdvisoryService.OlderSecurityAdvisory older(SecurityAdvisoryPayload payload,
+                                                                       long date,
+                                                                       Optional<SecurityAdvisorySigner> signer) {
+        String id = Hex.encode(Hash.getSha256Hash(payload.getSignedSecurityAdvisory().encodeCanonical()));
+        return new SecurityAdvisoryService.OlderSecurityAdvisory(id, date, signer);
+    }
+
+    private static SecurityAdvisoryPayload myPayload(SignedSecurityAdvisory signedSecurityAdvisory) {
+        return new SecurityAdvisoryPayload(signedSecurityAdvisory, MY_KEY_PAIR.getPublic());
     }
 
     @Test

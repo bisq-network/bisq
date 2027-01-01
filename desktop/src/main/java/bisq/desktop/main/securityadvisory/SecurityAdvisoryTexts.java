@@ -21,6 +21,7 @@ import bisq.desktop.util.DisplayUtils;
 
 import bisq.core.locale.Res;
 import bisq.core.securityadvisory.SecurityAdvisoryEntry;
+import bisq.core.securityadvisory.SecurityAdvisoryService;
 import bisq.core.securityadvisory.SecurityAdvisorySigner;
 import bisq.core.securityadvisory.SecurityAdvisoryType;
 import bisq.core.securityadvisory.PendingSecurityAdvisory;
@@ -143,6 +144,38 @@ class SecurityAdvisoryTexts {
     // so that it can be compared by eye.
     static String getFingerprint(SecurityAdvisorySigner signer) {
         return signer.getId().replaceAll("(.{4})(?=.)", "$1 ");
+    }
+
+    /**
+     * @param olderSecurityAdvisories those of this node which its P2P data still contain
+     * @param signerOfCurrent         the key which has signed the current security advisory of their type
+     * @return what the signer has to know to remove them
+     */
+    static String getOlderSecurityAdvisories(List<SecurityAdvisoryService.OlderSecurityAdvisory> olderSecurityAdvisories,
+                                             SecurityAdvisorySigner signerOfCurrent) {
+        String list = Res.get("noticeSigner.older") + "\n" + olderSecurityAdvisories.stream()
+                .map(older -> "- " + getIssued(older))
+                .collect(Collectors.joining("\n"));
+        // A version of Bisq which does not list the key of the current security advisory refuses that one and needs an older one
+        boolean hasOtherKey = olderSecurityAdvisories.stream()
+                .anyMatch(older -> older.signer().filter(signer -> signer.getId().equals(signerOfCurrent.getId())).isEmpty());
+        return hasOtherKey ? list + "\n" + Res.get("noticeSigner.older.otherKey") : list;
+    }
+
+    private static String getIssued(SecurityAdvisoryService.OlderSecurityAdvisory older) {
+        String date = DisplayUtils.formatDateTime(new Date(older.date()));
+        return older.signer()
+                .map(signer -> Res.get("noticeSigner.older.signed", date, getName(signer)))
+                .orElse(Res.get("noticeSigner.older.unknownKey", date));
+    }
+
+    /**
+     * @param numRemoved for how many older security advisories of this node the publication has sent a removal
+     */
+    static String getPublished(int numRemoved) {
+        return numRemoved == 0 ?
+                Res.get("noticeSigner.published") :
+                Res.get("noticeSigner.published") + " " + Res.get("noticeSigner.published.removedOlder", numRemoved);
     }
 
     private static Map<SecurityAdvisoryEntry.Kind, List<String>> groupByKind(List<SecurityAdvisoryEntry> entries) {

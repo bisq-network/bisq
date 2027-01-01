@@ -61,6 +61,26 @@ class SecurityAdvisoryDraft {
     }
 
     /**
+     * @return the ID of the security advisory which the draft replaces, empty if there is none
+     */
+    Optional<String> getBaseSecurityAdvisoryId() {
+        return baseSecurityAdvisoryId;
+    }
+
+    /**
+     * Lets the draft replace the current security advisory. If that is another one than before, the signer has to check the
+     * changes and to sign again. Otherwise the draft stays the same.
+     */
+    void startFromCurrentSecurityAdvisory() {
+        Optional<String> currentSecurityAdvisoryId = securityAdvisoryService.getSecurityAdvisoryId(type);
+        if (!currentSecurityAdvisoryId.equals(baseSecurityAdvisoryId)) {
+            baseSecurityAdvisoryId = currentSecurityAdvisoryId;
+            // The new security advisory needs a later date than the one which has arrived
+            securityAdvisory = null;
+        }
+    }
+
+    /**
      * @return what the signer signs, empty while other nodes would refuse it
      */
     Optional<SecurityAdvisory> getSecurityAdvisory() {
@@ -112,20 +132,16 @@ class SecurityAdvisoryDraft {
     }
 
     /**
+     * @return for how many older security advisories of this node the publication has sent a removal
      * @throws IllegalArgumentException with a message for the signer if the security advisory was not published. If another security advisory
      *                                  has arrived since the signer started, the draft refers to that one from now on,
      *                                  and the signer has to check the changes and to sign again.
      */
-    void publish(SignedSecurityAdvisory signedSecurityAdvisory) {
+    int publish(SignedSecurityAdvisory signedSecurityAdvisory) {
         try {
-            securityAdvisoryService.publish(signedSecurityAdvisory, baseSecurityAdvisoryId);
+            return securityAdvisoryService.publish(signedSecurityAdvisory, baseSecurityAdvisoryId);
         } catch (IllegalArgumentException e) {
-            Optional<String> currentSecurityAdvisoryId = securityAdvisoryService.getSecurityAdvisoryId(type);
-            if (!currentSecurityAdvisoryId.equals(baseSecurityAdvisoryId)) {
-                baseSecurityAdvisoryId = currentSecurityAdvisoryId;
-                // The new security advisory needs a later date than the one which has arrived
-                securityAdvisory = null;
-            }
+            startFromCurrentSecurityAdvisory();
             throw e;
         }
     }

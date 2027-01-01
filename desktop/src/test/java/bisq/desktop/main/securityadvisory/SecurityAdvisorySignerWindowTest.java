@@ -30,6 +30,7 @@ import bisq.core.securityadvisory.SecurityAdvisorySigners;
 import bisq.core.securityadvisory.SecurityAdvisoryType;
 import bisq.core.securityadvisory.SignedSecurityAdvisory;
 import bisq.core.securityadvisory.SoftwareSecurityAdvisory;
+import bisq.core.securityadvisory.TradeSecurityAdvisory;
 
 import bisq.common.config.Config;
 import bisq.common.util.Utilities;
@@ -47,6 +48,7 @@ import javafx.scene.layout.GridPane;
 
 import javafx.geometry.Insets;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
@@ -64,12 +66,18 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 class SecurityAdvisorySignerWindowTest {
+    private static final String CURRENT_ID = "ID of current one";
+
     @BeforeAll
     static void setUp() {
         Res.setup();
@@ -153,24 +161,284 @@ class SecurityAdvisorySignerWindowTest {
         });
     }
 
-    // With the real controls, but without a stage
+    // Another node has published the current trade security advisory, so the one of this node is still in the P2P network
+    @Test
+    void offersToRemoveTheOlderSecurityAdvisoriesOfThisNodeOnlyForATypeWhichHasSome() throws Exception {
+        onFxThread(() -> {
+            SecurityAdvisoryService service = createService();
+            Publisher publisher = showPublisherWithOlderTradeSecurityAdvisory(service, 0);
+
+            assertFalse(publisher.removeButton().isVisible());
+            assertFalse(publisher.removeButton().isManaged());
+            assertTrue(publisher.findLabel(Res.get("noticeSigner.older")).isEmpty());
+
+            publisher.select(SecurityAdvisoryType.TRADE);
+
+            assertTrue(publisher.removeButton().isVisible());
+            assertTrue(publisher.removeButton().isManaged());
+            Label older = publisher.findLabel(Res.get("noticeSigner.older")).orElseThrow();
+            assertTrue(older.isManaged());
+            // The same key has signed the current one
+            assertEquals(List.of(Res.get("noticeSigner.older"),
+                            "- " + Res.get("noticeSigner.older.signed", DisplayUtils.formatDateTime(new Date(7)),
+                                    Res.get("notice.pgpKey", "B8A5 D214 ADFA A387 A14C 8BCF 02AA 2BAE 387C 8307"))),
+                    older.getText().lines().toList());
+            verify(service, never()).removeMyOlderSecurityAdvisories(any(), any(), any());
+
+            publisher.select(SecurityAdvisoryType.NODE);
+
+            assertFalse(publisher.removeButton().isVisible());
+            assertTrue(publisher.findLabel(Res.get("noticeSigner.older")).isEmpty());
+        });
+    }
+
+    // A version of Bisq which does not list the key of the current one still needs the older one
+    @Test
+    void saysIfAnotherKeyHasSignedAnOlderSecurityAdvisoryThanTheCurrentOne() throws Exception {
+        onFxThread(() -> {
+            Publisher publisher = showPublisherWithOlderTradeSecurityAdvisory(createService(), 1);
+
+            publisher.select(SecurityAdvisoryType.TRADE);
+
+            String older = publisher.findLabel(Res.get("noticeSigner.older")).orElseThrow().getText();
+            assertTrue(older.endsWith("\n" + Res.get("noticeSigner.older.otherKey")), older);
+        });
+    }
+
+    @Test
+    void removesTheOlderSecurityAdvisoriesWhichItListsOnRequest() throws Exception {
+        onFxThread(() -> {
+            SecurityAdvisoryService service = createService();
+            Publisher publisher = showPublisherWithOlderTradeSecurityAdvisory(service, 0);
+            publisher.select(SecurityAdvisoryType.TRADE);
+            List<SecurityAdvisoryService.OlderSecurityAdvisory> listed = service.getMyOlderSecurityAdvisories(SecurityAdvisoryType.TRADE);
+            when(service.removeMyOlderSecurityAdvisories(SecurityAdvisoryType.TRADE, Optional.of(CURRENT_ID), listed)).thenAnswer(invocation -> {
+                when(service.getMyOlderSecurityAdvisories(SecurityAdvisoryType.TRADE)).thenReturn(List.of());
+                return 1;
+            });
+            // What the node holds by now is for the node to compare
+            when(service.getSecurityAdvisoryId(SecurityAdvisoryType.TRADE)).thenReturn(Optional.of("ID of one which has arrived"));
+            when(service.getMyOlderSecurityAdvisories(SecurityAdvisoryType.TRADE)).thenReturn(List.of(
+                    new SecurityAdvisoryService.OlderSecurityAdvisory("ID of another older one", 5, Optional.empty())));
+
+            publisher.removeButton().fire();
+
+            verify(service).removeMyOlderSecurityAdvisories(SecurityAdvisoryType.TRADE, Optional.of(CURRENT_ID), listed);
+            assertFalse(publisher.removeButton().isVisible());
+            assertFalse(publisher.removeButton().isManaged());
+            assertTrue(publisher.findLabel(Res.get("noticeSigner.older.removed", 1)).isPresent());
+            assertEquals(List.of(), publisher.warnings());
+
+            // The confirmation is about the removal, not about the type
+            publisher.select(SecurityAdvisoryType.NODE);
+            publisher.select(SecurityAdvisoryType.TRADE);
+            assertTrue(publisher.findLabel(Res.get("noticeSigner.older.removed", 1)).isEmpty());
+        });
+    }
+
+    @Test
+    void keepsOfferingTheOlderSecurityAdvisoriesWhichItCouldNotRemove() throws Exception {
+        onFxThread(() -> {
+            SecurityAdvisoryService service = createService();
+            Publisher publisher = showPublisherWithOlderTradeSecurityAdvisory(service, 0);
+            publisher.select(SecurityAdvisoryType.TRADE);
+
+            publisher.removeButton().fire();
+
+            assertEquals(List.of(Res.get("noticeSigner.older.notRemoved")), publisher.warnings());
+            assertTrue(publisher.removeButton().isVisible());
+            assertTrue(publisher.findLabel(Res.get("noticeSigner.older")).isPresent());
+        });
+    }
+
+    // For example after a newer security advisory has arrived, or while the node is not connected
+    @Test
+    void showsTheCurrentSecurityAdvisoriesAfterARefusedRemoval() throws Exception {
+        onFxThread(() -> {
+            SecurityAdvisoryService service = createService();
+            Publisher publisher = showPublisherWithOlderTradeSecurityAdvisory(service, 0);
+            publisher.select(SecurityAdvisoryType.TRADE);
+            SecurityAdvisorySigner signer = service.getSigner(SecurityAdvisoryType.TRADE).orElseThrow();
+            List<SecurityAdvisoryService.OlderSecurityAdvisory> arrived = List.of(
+                    new SecurityAdvisoryService.OlderSecurityAdvisory("ID of older one", 9, Optional.of(signer)),
+                    new SecurityAdvisoryService.OlderSecurityAdvisory("ID of oldest one", 7, Optional.of(signer)));
+            when(service.removeMyOlderSecurityAdvisories(any(), any(), any())).thenAnswer(invocation -> {
+                when(service.getSecurityAdvisoryId(SecurityAdvisoryType.TRADE)).thenReturn(Optional.of("ID of newer one"));
+                when(service.getSecurityAdvisory(SecurityAdvisoryType.TRADE)).thenReturn(Optional.of(new SecurityAdvisory("BTC_REGTEST", 11,
+                        new TradeSecurityAdvisory(List.of("a.onion:9999"), List.of()))));
+                when(service.getMyOlderSecurityAdvisories(SecurityAdvisoryType.TRADE)).thenReturn(arrived);
+                throw new IllegalArgumentException("changed");
+            });
+            assertTrue(publisher.findLabel(Res.get("noticeSigner.changes.none")).isPresent());
+
+            publisher.removeButton().fire();
+
+            assertEquals(List.of("changed"), publisher.warnings());
+            assertTrue(publisher.findLabel(Res.get("noticeSigner.current", DisplayUtils.formatDateTime(new Date(11)))).isPresent());
+            // The entries of the window are those of the replaced one, so a new one would lose the entry of the one which has arrived
+            assertTrue(publisher.findLabel(Res.get("noticeSigner.changes.removed")).orElseThrow().getText().contains("a.onion:9999"));
+            assertEquals(3, publisher.findLabel(Res.get("noticeSigner.older")).orElseThrow().getText().lines().count());
+            assertTrue(publisher.removeButton().isVisible());
+
+            // The signer has seen them now
+            publisher.removeButton().fire();
+
+            verify(service).removeMyOlderSecurityAdvisories(SecurityAdvisoryType.TRADE, Optional.of("ID of newer one"), arrived);
+        });
+    }
+
+    // The window shows the one which has arrived, so the signer signs once for it and not again after a refused publication
+    @Test
+    void publishesFromTheSecurityAdvisoryWhichItShowsAfterARefusedRemoval() throws Exception {
+        onFxThread(() -> {
+            SecurityAdvisorySigners realSigners = new SecurityAdvisorySigners(new Config());
+            SecurityAdvisorySigners signers = mock(SecurityAdvisorySigners.class);
+            when(signers.getSigners(any())).thenAnswer(invocation -> realSigners.getSigners(invocation.getArgument(0)));
+            when(signers.findSigner(any())).thenReturn(Optional.of(realSigners.getSigners(SecurityAdvisoryType.TRADE).get(0)));
+            SecurityAdvisoryService service = createService();
+            when(service.hasInitialData()).thenReturn(true);
+            SignedSecurityAdvisory signedSecurityAdvisory = mock(SignedSecurityAdvisory.class);
+
+            try (var signing = mockStatic(SecurityAdvisorySigners.class, CALLS_REAL_METHODS)) {
+                signing.when(() -> SecurityAdvisorySigners.withPgpSignature(any(), any())).thenReturn(signedSecurityAdvisory);
+                Publisher publisher = showPublisherWithOlderTradeSecurityAdvisory(service, signers, 0);
+                publisher.select(SecurityAdvisoryType.TRADE);
+                when(service.removeMyOlderSecurityAdvisories(any(), any(), any())).thenAnswer(invocation -> {
+                    when(service.getSecurityAdvisoryId(SecurityAdvisoryType.TRADE)).thenReturn(Optional.of("ID of newer one"));
+                    when(service.getSecurityAdvisory(SecurityAdvisoryType.TRADE)).thenReturn(Optional.of(tradeSecurityAdvisory(11)));
+                    when(service.newSecurityAdvisory(any())).thenReturn(tradeSecurityAdvisory(12));
+                    throw new IllegalArgumentException("changed");
+                });
+                publisher.removeButton().fire();
+
+                publisher.signatureInput().setText("signature");
+                publisher.button(Res.get("noticeSigner.publish")).fire();
+
+                // The new one is later than the one which has arrived
+                signing.verify(() -> SecurityAdvisorySigners.withPgpSignature(eq(tradeSecurityAdvisory(12)), any()), atLeastOnce());
+                signing.verify(() -> SecurityAdvisorySigners.withPgpSignature(eq(tradeSecurityAdvisory(1)), any()), never());
+                verify(service).publish(signedSecurityAdvisory, Optional.of("ID of newer one"));
+                assertEquals(List.of("changed"), publisher.warnings());
+            }
+        });
+    }
+
+    // The node removes its older security advisories of the type when it publishes, and the signer wants to know that
+    @Test
+    void saysAfterThePublicationHowManyOlderSecurityAdvisoriesTheNodeHasRemoved() throws Exception {
+        onFxThread(() -> {
+            SecurityAdvisorySigners realSigners = new SecurityAdvisorySigners(new Config());
+            SecurityAdvisorySigner signer = realSigners.getSigners(SecurityAdvisoryType.SOFTWARE).get(0);
+            SecurityAdvisorySigners signers = mock(SecurityAdvisorySigners.class);
+            when(signers.getSigners(any())).thenAnswer(invocation -> realSigners.getSigners(invocation.getArgument(0)));
+            when(signers.findSigner(any())).thenReturn(Optional.of(signer));
+            SecurityAdvisoryService service = createService();
+            // Without a current security advisory, and before the data of the start, the window asks to confirm
+            SecurityAdvisory current = new SecurityAdvisory("BTC_REGTEST", 1,
+                    new SoftwareSecurityAdvisory("", "", false, true, false, false));
+            when(service.getSecurityAdvisory(SecurityAdvisoryType.SOFTWARE)).thenReturn(Optional.of(current));
+            when(service.getSecurityAdvisoryId(SecurityAdvisoryType.SOFTWARE)).thenReturn(Optional.of("id"));
+            when(service.getSigner(SecurityAdvisoryType.SOFTWARE)).thenReturn(Optional.of(signer));
+            when(service.hasInitialData()).thenReturn(true);
+            SignedSecurityAdvisory signedSecurityAdvisory = mock(SignedSecurityAdvisory.class);
+            when(service.publish(signedSecurityAdvisory, Optional.of("id"))).thenReturn(2);
+
+            try (var signing = mockStatic(SecurityAdvisorySigners.class, CALLS_REAL_METHODS)) {
+                signing.when(() -> SecurityAdvisorySigners.withPgpSignature(any(), any())).thenReturn(signedSecurityAdvisory);
+                Publisher publisher = showPublisher(service, signers);
+                publisher.signatureInput().setText("signature");
+
+                publisher.button(Res.get("noticeSigner.publish")).fire();
+
+                verify(service).publish(signedSecurityAdvisory, Optional.of("id"));
+                assertEquals(List.of(SecurityAdvisoryTexts.getPublished(2)), publisher.confirmations());
+                assertEquals(List.of(), publisher.warnings());
+            }
+        });
+    }
+
+    /**
+     * @param signerOfCurrent which of the keys for trade security advisories has signed the current one. The first one has
+     *                        signed the older one.
+     */
+    private static Publisher showPublisherWithOlderTradeSecurityAdvisory(SecurityAdvisoryService service, int signerOfCurrent) {
+        return showPublisherWithOlderTradeSecurityAdvisory(service, new SecurityAdvisorySigners(new Config()), signerOfCurrent);
+    }
+
+    private static Publisher showPublisherWithOlderTradeSecurityAdvisory(SecurityAdvisoryService service,
+                                                                         SecurityAdvisorySigners signers,
+                                                                         int signerOfCurrent) {
+        List<SecurityAdvisorySigner> tradeSigners = signers.getSigners(SecurityAdvisoryType.TRADE);
+        when(service.getSecurityAdvisoryId(SecurityAdvisoryType.TRADE)).thenReturn(Optional.of(CURRENT_ID));
+        when(service.getSecurityAdvisory(SecurityAdvisoryType.TRADE)).thenReturn(Optional.of(tradeSecurityAdvisory(9)));
+        when(service.getSigner(SecurityAdvisoryType.TRADE)).thenReturn(Optional.of(tradeSigners.get(signerOfCurrent)));
+        when(service.getMyOlderSecurityAdvisories(SecurityAdvisoryType.TRADE)).thenReturn(List.of(
+                new SecurityAdvisoryService.OlderSecurityAdvisory("ID of older one", 7, Optional.of(tradeSigners.get(0)))));
+        return showPublisher(service, signers);
+    }
+
+    private static SecurityAdvisory tradeSecurityAdvisory(long date) {
+        return new SecurityAdvisory("BTC_REGTEST", date, new TradeSecurityAdvisory(List.of(), List.of()));
+    }
+
+    // With the real controls, but without a stage and without the windows which tell the signer something
     private static Publisher showPublisher(SecurityAdvisoryService service, SecurityAdvisorySigners signers) {
+        List<String> confirmations = new ArrayList<>();
+        List<String> warnings = new ArrayList<>();
         SecurityAdvisorySignerWindow window = new SecurityAdvisorySignerWindow(service, signers, false) {
             @Override
             public void display() {
             }
+
+            @Override
+            public void hide() {
+            }
+
+            @Override
+            void confirm(String text) {
+                confirmations.add(text);
+            }
+
+            @Override
+            void warn(String text) {
+                warnings.add(text);
+            }
         };
         window.show();
-        return new Publisher(window);
+        return new Publisher(window, confirmations, warnings);
     }
 
-    private record Publisher(SecurityAdvisorySignerWindow window) {
+    private record Publisher(SecurityAdvisorySignerWindow window, List<String> confirmations, List<String> warnings) {
+        @SuppressWarnings("unchecked")
+        void select(SecurityAdvisoryType type) {
+            ComboBox<SecurityAdvisoryType> types = descendants()
+                    .filter(ComboBox.class::isInstance)
+                    .map(node -> (ComboBox<SecurityAdvisoryType>) node)
+                    .filter(comboBox -> comboBox.getItems().contains(type))
+                    .findFirst()
+                    .orElseThrow();
+            types.getSelectionModel().select(type);
+        }
+
         // The last text area of the window
         TextArea signatureInput() {
             return descendants()
                     .filter(TextArea.class::isInstance)
                     .map(TextArea.class::cast)
                     .reduce((first, second) -> second)
+                    .orElseThrow();
+        }
+
+        Button removeButton() {
+            return button(Res.get("noticeSigner.older.remove"));
+        }
+
+        Button button(String text) {
+            return descendants()
+                    .filter(Button.class::isInstance)
+                    .map(Button.class::cast)
+                    .filter(button -> text.equalsIgnoreCase(button.getText()))
+                    .findFirst()
                     .orElseThrow();
         }
 

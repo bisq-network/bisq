@@ -21,6 +21,7 @@ import bisq.desktop.util.DisplayUtils;
 
 import bisq.core.locale.Res;
 import bisq.core.securityadvisory.SecurityAdvisoryEntry;
+import bisq.core.securityadvisory.SecurityAdvisoryService;
 import bisq.core.securityadvisory.SecurityAdvisorySigner;
 import bisq.core.securityadvisory.SecurityAdvisorySigners;
 import bisq.core.securityadvisory.SecurityAdvisoryType;
@@ -41,6 +42,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SecurityAdvisoryTextsTest {
@@ -178,6 +180,61 @@ class SecurityAdvisoryTextsTest {
                 .forEach(text -> assertTrue(text.lines().findFirst().orElseThrow().contains(date), text));
         List.of(Res.get("notice.signedWithPgpKey", date), Res.get("noticeSigner.current", date), Res.get("noticeSigner.pgp.valid"))
                 .forEach(text -> assertFalse(text.contains("{") || text.contains("\n") || text.startsWith("notice"), text));
+    }
+
+    @Test
+    void listsTheOlderSecurityAdvisoriesOfThisNodeWithTheirDateAndKey() {
+        SecurityAdvisorySigner pgpKey = new SecurityAdvisorySigners(new Config()).getSigners(SecurityAdvisoryType.SOFTWARE).get(1);
+
+        List<String> lines = SecurityAdvisoryTexts.getOlderSecurityAdvisories(List.of(
+                new SecurityAdvisoryService.OlderSecurityAdvisory("ID of older one", 7, Optional.of(pgpKey)),
+                // The release no longer lists its key
+                new SecurityAdvisoryService.OlderSecurityAdvisory("ID of oldest one", 3, Optional.empty())), pgpKey).lines().toList();
+
+        assertEquals(List.of(Res.get("noticeSigner.older"),
+                "- " + Res.get("noticeSigner.older.signed", DisplayUtils.formatDateTime(new Date(7)),
+                        Res.get("notice.pgpKey", "B493 3191 06CC 3D1F 252E 19CB F806 F422 E222 AA02")),
+                "- " + Res.get("noticeSigner.older.unknownKey", DisplayUtils.formatDateTime(new Date(3))),
+                Res.get("noticeSigner.older.otherKey")), lines);
+        assertFalse(String.join("", lines).contains("noticeSigner."), String.join("\n", lines));
+    }
+
+    // A version of Bisq which does not list the key of the current security advisory does not accept that one, so it
+    // still needs an older one of a key which it lists
+    @Test
+    void saysIfAnOlderSecurityAdvisoryOfThisNodeHasAnotherKeyThanTheCurrentOne() {
+        List<SecurityAdvisorySigner> signers = new SecurityAdvisorySigners(new Config()).getSigners(SecurityAdvisoryType.SOFTWARE);
+        var ofFirstKey = new SecurityAdvisoryService.OlderSecurityAdvisory("ID of older one", 7, Optional.of(signers.get(0)));
+        var ofSecondKey = new SecurityAdvisoryService.OlderSecurityAdvisory("ID of oldest one", 5, Optional.of(signers.get(1)));
+        var ofUnlistedKey = new SecurityAdvisoryService.OlderSecurityAdvisory("ID of first one", 3, Optional.empty());
+        String otherKey = "\n" + Res.get("noticeSigner.older.otherKey");
+
+        assertFalse(SecurityAdvisoryTexts.getOlderSecurityAdvisories(List.of(ofFirstKey), signers.get(0)).endsWith(otherKey));
+        // Its fingerprint tells whether it is the same key
+        SecurityAdvisorySigner firstKeyAgain = new SecurityAdvisorySigners(new Config()).getSigners(SecurityAdvisoryType.SOFTWARE).get(0);
+        assertFalse(SecurityAdvisoryTexts.getOlderSecurityAdvisories(List.of(ofFirstKey), firstKeyAgain).endsWith(otherKey));
+        assertTrue(SecurityAdvisoryTexts.getOlderSecurityAdvisories(List.of(ofFirstKey), signers.get(1)).endsWith(otherKey));
+        assertTrue(SecurityAdvisoryTexts.getOlderSecurityAdvisories(List.of(ofFirstKey, ofSecondKey), signers.get(0)).endsWith(otherKey));
+        assertTrue(SecurityAdvisoryTexts.getOlderSecurityAdvisories(List.of(ofUnlistedKey), signers.get(0)).endsWith(otherKey));
+    }
+
+    // A text which is missing shows as its key
+    @Test
+    void everyTextAboutTheOlderSecurityAdvisoriesOfThisNodeExists() {
+        List.of("noticeSigner.older", "noticeSigner.older.signed", "noticeSigner.older.unknownKey", "noticeSigner.older.otherKey",
+                        "noticeSigner.older.remove", "noticeSigner.older.removed", "noticeSigner.older.notRemoved",
+                        "noticeSigner.published.removedOlder")
+                .forEach(key -> assertFalse(Res.get(key).startsWith("noticeSigner."), key));
+    }
+
+    @Test
+    void saysHowManyOlderSecurityAdvisoriesThePublicationHasRemoved() {
+        assertEquals(Res.get("noticeSigner.published"), SecurityAdvisoryTexts.getPublished(0));
+
+        String published = SecurityAdvisoryTexts.getPublished(2);
+        assertEquals(Res.get("noticeSigner.published") + " " + Res.get("noticeSigner.published.removedOlder", 2), published);
+        // The text names the number
+        assertNotEquals(published, SecurityAdvisoryTexts.getPublished(3));
     }
 
     private static PendingSecurityAdvisory signedWith(SecurityAdvisorySigner signer) {
