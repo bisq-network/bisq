@@ -163,7 +163,8 @@ public class DisputeProtocol extends TradeProtocol {
             if (continuation != null) {
                 continuation.run();
             }
-            if (handler != null) {
+            // A failure of the continuation stops the timeout, and the take offer process has ended then
+            if (handler != null && isTimeoutRunning()) {
                 handler.run();
             }
         } else {

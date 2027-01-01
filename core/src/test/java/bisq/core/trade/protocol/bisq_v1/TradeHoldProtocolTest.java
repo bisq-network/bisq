@@ -399,6 +399,41 @@ class TradeHoldProtocolTest {
         assertTrue(executedTasks.contains(BuyerProcessDelayedPayoutTxSignatureRequest.class), executedTasks.toString());
     }
 
+    // A failed step ends the take offer process. This test uses the real timeout, which the failure stops.
+    @Test
+    void aMessageDoesNotContinueTheTakeOfferProcessAfterTheWaitingStepOfTheTakerHasFailed() {
+        BuyerAsTakerTrade buyerAsTakerTrade = mockTrade(BuyerAsTakerTrade.class, Trade.State.TAKER_PUBLISHED_TAKER_FEE_TX);
+        var takerProtocol = new BuyerAsTakerProtocol(buyerAsTakerTrade) {
+            @Override
+            protected FluentProtocol expect(FluentProtocol.Condition condition) {
+                return record(this, condition);
+            }
+
+            void startTakeOfferTimeout() {
+                startTimeout(120);
+            }
+
+            void failTakeOffer() {
+                handleTaskRunnerFault(TakerEvent.TAKE_OFFER, "The step has failed");
+            }
+        };
+        protocol = takerProtocol;
+        takerProtocol.startTakeOfferTimeout();
+        setPaused(true);
+        List<String> failedSteps = new ArrayList<>();
+        assertTrue(takerProtocol.holdContinuation(() -> {
+            failedSteps.add("step of the taker");
+            takerProtocol.failTakeOffer();
+        }));
+        receive(mockMessage(DelayedPayoutTxSignatureRequest.class));
+
+        setPaused(false);
+
+        assertEquals(List.of("step of the taker"), failedSteps);
+        assertTrue(ManualTimer.latest().isStopped());
+        assertEquals(List.of(), executedTasks);
+    }
+
     // The peer has given up as well
     @Test
     void aStepOfTheTakeOfferProcessDoesNotContinueAfterTheTimeout() {

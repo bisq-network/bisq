@@ -28,9 +28,9 @@ continues. What stops new trades is defined in
    - The steps of the take offer process after the taker fee is published wait: the next step of the
      taker after the publication of its fee, the answer to the deposit transaction of the taker, to
      the request to sign the delayed payout transaction, and to that signature. They continue if the
-     hold ends before the take offer process times out, the step of the taker first. After the
-     timeout they do not continue, and the trade fails without a deposit. The taker fee is then
-     lost.
+     hold ends before the take offer process times out, the step of the taker first. If that step
+     fails at once, the node does not process a message which has waited with it. After the timeout
+     they do not continue, and the trade fails without a deposit. The taker fee is then lost.
    - The seller of a fiat trade does not publish the deposit transaction. The trade shows the reason
      as its error, so the user can move it to the failed trades. The error goes when the hold ends,
      also if the language or the version of the application has changed meanwhile. It does not replace
