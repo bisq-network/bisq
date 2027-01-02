@@ -140,7 +140,7 @@ class OfferBookChartViewModel extends ActivatableViewModel {
                 list.addAll(c.getAddedSubList());
                 if (list.stream()
                         .map(OfferBookListItem::getOffer)
-                        .anyMatch(e -> e.getCurrencyCode().equals(selectedTradeCurrencyProperty.get().getCode())))
+                        .anyMatch(e -> e.getCurrencyCode().equals(getCurrencyCode())))
                     updateChartData();
             }
 
@@ -250,7 +250,9 @@ class OfferBookChartViewModel extends ActivatableViewModel {
     }
 
     public String getCurrencyCode() {
-        return selectedTradeCurrencyProperty.get().getCode();
+        return selectedTradeCurrencyProperty.get() != null
+            ? selectedTradeCurrencyProperty.get().getCode()
+            : "";
     }
 
     public ObservableList<OfferBookListItem> getOfferBookListItems() {
@@ -352,7 +354,7 @@ class OfferBookChartViewModel extends ActivatableViewModel {
 
         List<Offer> allBuyOffers = offerBookListItems.stream()
                 .map(OfferBookListItem::getOffer)
-                .filter(e -> e.getCurrencyCode().equals(selectedTradeCurrencyProperty.get().getCode())
+                .filter(e -> e.getCurrencyCode().equals(getCurrencyCode())
                         && e.getDirection().equals(buyOfferDirection)
                         && isShown.test(e))
                 .sorted(buyOfferSortComparator)
@@ -384,7 +386,7 @@ class OfferBookChartViewModel extends ActivatableViewModel {
 
         List<Offer> allSellOffers = offerBookListItems.stream()
                 .map(OfferBookListItem::getOffer)
-                .filter(e -> e.getCurrencyCode().equals(selectedTradeCurrencyProperty.get().getCode())
+                .filter(e -> e.getCurrencyCode().equals(getCurrencyCode())
                         && e.getDirection().equals(sellOfferDirection)
                         && isShown.test(e))
                 .sorted(sellOfferSortComparator)
@@ -414,7 +416,7 @@ class OfferBookChartViewModel extends ActivatableViewModel {
                 topSellOfferList.isEmpty() &&
                 offerBookListItems.stream()
                         .map(OfferBookListItem::getOffer)
-                        .anyMatch(e -> e.getCurrencyCode().equals(selectedTradeCurrencyProperty.get().getCode())
+                        .anyMatch(e -> e.getCurrencyCode().equals(getCurrencyCode())
                                 && !isShown.test(e)));
     }
 

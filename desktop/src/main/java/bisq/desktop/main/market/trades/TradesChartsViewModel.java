@@ -415,7 +415,9 @@ class TradesChartsViewModel extends ActivatableViewModel {
     ///////////////////////////////////////////////////////////////////////////////////////////
 
     public String getCurrencyCode() {
-        return selectedTradeCurrencyProperty.get().getCode();
+        return selectedTradeCurrencyProperty.get() != null
+                ? selectedTradeCurrencyProperty.get().getCode()
+                : "";
     }
 
     // The trades of a currency can be filtered by their payment methods only if the currency has stablecoins
@@ -468,7 +470,7 @@ class TradesChartsViewModel extends ActivatableViewModel {
 
     private void syncPriceFeedCurrency() {
         if (selectedTabIndex == TAB_INDEX)
-            priceFeedService.setCurrencyCode(selectedTradeCurrencyProperty.get().getCode());
+            priceFeedService.setCurrencyCode(getCurrencyCode());
     }
 
     private boolean isShowAllEntry(@Nullable String id) {
