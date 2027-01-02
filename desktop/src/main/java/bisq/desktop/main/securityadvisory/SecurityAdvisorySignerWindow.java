@@ -24,6 +24,7 @@ import bisq.desktop.components.BisqScrollPane;
 import bisq.desktop.components.BisqTextArea;
 import bisq.desktop.components.InputTextField;
 import bisq.desktop.components.TextFieldWithCopyIcon;
+import bisq.desktop.main.MainView;
 import bisq.desktop.main.overlays.Overlay;
 import bisq.desktop.main.overlays.popups.Popup;
 import bisq.desktop.util.FormBuilder;
@@ -38,6 +39,7 @@ import bisq.core.securityadvisory.SecurityAdvisorySigners;
 import bisq.core.securityadvisory.SecurityAdvisoryType;
 import bisq.core.securityadvisory.SignedSecurityAdvisory;
 
+import bisq.common.UserThread;
 import bisq.common.config.Config;
 import bisq.common.util.Tuple3;
 
@@ -64,6 +66,9 @@ import javafx.scene.layout.VBox;
 import javafx.geometry.HPos;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+
+import javafx.beans.binding.Bindings;
+import javafx.beans.property.ReadOnlyDoubleProperty;
 
 import javafx.util.StringConverter;
 
@@ -122,8 +127,7 @@ public class SecurityAdvisorySignerWindow extends Overlay<SecurityAdvisorySigner
         scrollPane = new BisqScrollPane();
         scrollPane.setContent(gridPane);
         scrollPane.setFitToWidth(true);
-        scrollPane.setFitToHeight(true);
-        scrollPane.setMaxHeight(Layout.MIN_WINDOW_HEIGHT - 3 * Layout.PADDING_WINDOW);
+        bindMaxHeight();
         scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
 
         addHeadLine();
@@ -135,6 +139,36 @@ public class SecurityAdvisorySignerWindow extends Overlay<SecurityAdvisorySigner
     @Override
     protected Region getRootContainer() {
         return scrollPane;
+    }
+
+    // The window gets as high as its content, up to the height of the main window. The content changes with the type and
+    // with what the signer enters.
+    private void bindMaxHeight() {
+        if (owner == null) {
+            owner = MainView.getRootContainer();
+        }
+        if (owner == null || owner.getScene() == null) {
+            scrollPane.setMaxHeight(getMaxHeight(0));
+        } else {
+            ReadOnlyDoubleProperty mainWindowHeight = owner.getScene().heightProperty();
+            scrollPane.maxHeightProperty().bind(Bindings.createDoubleBinding(() -> getMaxHeight(mainWindowHeight.get()), mainWindowHeight));
+        }
+        scrollPane.maxHeightProperty().addListener((observable, oldValue, newValue) -> UserThread.execute(this::resize));
+        gridPane.heightProperty().addListener((observable, oldValue, newValue) -> UserThread.execute(this::resize));
+    }
+
+    @VisibleForTesting
+    static double getMaxHeight(double mainWindowHeight) {
+        return Math.max(mainWindowHeight, Layout.MIN_WINDOW_HEIGHT) - 3 * Layout.PADDING_WINDOW;
+    }
+
+    private void resize() {
+        if (stage != null && stage.isShowing()) {
+            // The scroll pane itself would not consider that the texts wrap
+            scrollPane.setPrefHeight(gridPane.prefHeight(width));
+            stage.sizeToScene();
+            layout();
+        }
     }
 
     @Override

@@ -39,12 +39,15 @@ import javafx.application.Platform;
 
 import javafx.scene.Node;
 import javafx.scene.Parent;
+import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextArea;
 import javafx.scene.layout.GridPane;
+import javafx.scene.layout.Pane;
+import javafx.scene.layout.StackPane;
 
 import javafx.geometry.Insets;
 
@@ -101,6 +104,20 @@ class SecurityAdvisorySignerWindowTest {
             GridPane grid = (GridPane) scrollPane.getContent();
             assertTrue(scrollPane.maxHeight(-1) <= Layout.MIN_WINDOW_HEIGHT);
             assertEquals(new Insets(32, 64, 32, 64), grid.getPadding());
+        });
+    }
+
+    @Test
+    void publisherGetsHigherWithTheMainWindow() throws Exception {
+        onFxThread(() -> {
+            StackPane mainWindow = new StackPane();
+            new Scene(mainWindow, 1200, 1100);
+            SecurityAdvisorySignerWindow window = createPublisher(mainWindow);
+            window.show();
+
+            assertEquals(1040, window.getRootContainer().getMaxHeight());
+            // Also in a main window which is smaller than its minimum, as its title bar takes a part of the height
+            assertEquals(560, SecurityAdvisorySignerWindow.getMaxHeight(590));
         });
     }
 
@@ -490,7 +507,15 @@ class SecurityAdvisorySignerWindowTest {
     }
 
     private static SecurityAdvisorySignerWindow createPublisher() {
+        return createPublisher(null);
+    }
+
+    private static SecurityAdvisorySignerWindow createPublisher(Pane mainWindow) {
         return new SecurityAdvisorySignerWindow(createService(), new SecurityAdvisorySigners(new Config()), false) {
+            {
+                owner = mainWindow;
+            }
+
             @Override
             public void display() {
                 // Build the real controls without opening a modal stage.

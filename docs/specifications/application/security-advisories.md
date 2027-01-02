@@ -123,8 +123,8 @@ list.
     security advisory only if the list for the type contains that key and if the signature is for
     exactly this security advisory. It never asks for a private key.
 
-    The signing window fits within the minimum desktop window and scrolls for longer forms. It
-    names a key by its whole fingerprint in groups of four characters. Where a sentence names the
+    The signing window fits within the minimum desktop window. It gets as high as its form needs, up
+    to the height of the main window, and scrolls only for longer forms. It names a key by its whole fingerprint in groups of four characters. Where a sentence names the
     key which has signed, the fingerprint has a line of its own. Each copy button copies the
     fingerprint of the key beside it without the spaces. The signing command uses the fingerprint
     of the selected key, even when a different key signed the current security advisory. If a
