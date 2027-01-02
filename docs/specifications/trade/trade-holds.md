@@ -73,6 +73,9 @@ continues. What stops new trades is defined in
    - An entry of a security advisory which waits for an answer does not hold the mediated payout. The ban of a
      currency or payment method does not hold it either.
    - A payout which the peer publishes is processed, by rule 5.
+
+   The ban of a dispute agent is no hold of the trade. It stops only what depends on this agent, see
+   [`../dispute/suspended-dispute-agents.md`](../dispute/suspended-dispute-agents.md).
 7. The trade shows the reason of the hold, and asks a buyer who has not reported the payment not to
    send it. Before the deposit is published, the desktop application has no step of the trade to
    show. The user then sees the hold in the details of the trade, and a seller whose deposit waits

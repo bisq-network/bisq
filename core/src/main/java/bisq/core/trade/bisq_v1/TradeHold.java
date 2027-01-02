@@ -36,7 +36,9 @@ public enum TradeHold {
     BANNED,
     TRADING_STOPPED,
     UPDATE_REQUIRED,
-    SECURITY_ADVISORY_WAITS;
+    SECURITY_ADVISORY_WAITS,
+    // Only for the payout of a mediation
+    MEDIATOR_BANNED;
 
     public static Optional<TradeHold> find(Trade trade, FilterPolicyService filterPolicyService) {
         if (trade.isPayoutPublished()) {
@@ -65,8 +67,13 @@ public enum TradeHold {
         if (isPeerOrOfferBanned(trade, filterPolicyService)) {
             return Optional.of(BANNED);
         }
-        return filterPolicyService.isTradingDisabled() ?
-                Optional.of(getReasonOfStop(filterPolicyService)) :
+        if (filterPolicyService.isTradingDisabled()) {
+            return Optional.of(getReasonOfStop(filterPolicyService));
+        }
+        // Once we have signed, the peer can publish the payout anyway
+        return trade.getProcessModel().getMediatedPayoutTxSignature() == null &&
+                filterPolicyService.isMediatorBanned(trade.getMediatorNodeAddress()) ?
+                Optional.of(MEDIATOR_BANNED) :
                 Optional.empty();
     }
 
@@ -115,6 +122,9 @@ public enum TradeHold {
      * @return the reason, and for a buyer who has not paid yet the request not to pay
      */
     public String getDescription(Trade trade) {
+        if (this == MEDIATOR_BANNED) {
+            return Res.get("trade.hold.MEDIATOR_BANNED");
+        }
         // Without a deposit, no bitcoin is locked
         String description = this == BANNED && !trade.isDepositPublished() ?
                 Res.get("trade.hold.BANNED.noDeposit") :
