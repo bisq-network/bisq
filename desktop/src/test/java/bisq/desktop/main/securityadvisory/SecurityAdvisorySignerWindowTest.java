@@ -31,6 +31,9 @@ import bisq.core.securityadvisory.SecurityAdvisoryType;
 import bisq.core.securityadvisory.SignedSecurityAdvisory;
 import bisq.core.securityadvisory.SoftwareSecurityAdvisory;
 import bisq.core.securityadvisory.TradeSecurityAdvisory;
+import bisq.core.user.Cookie;
+import bisq.core.user.CookieKey;
+import bisq.core.user.User;
 
 import bisq.common.config.Config;
 import bisq.common.util.Utilities;
@@ -360,6 +363,40 @@ class SecurityAdvisorySignerWindowTest {
         });
     }
 
+    @Test
+    void selectsTheKeyWhichTheSignerHasChosenLast() throws Exception {
+        onFxThread(() -> {
+            SecurityAdvisorySigners realSigners = new SecurityAdvisorySigners(new Config());
+            SecurityAdvisorySigner first = realSigners.getSigners(SecurityAdvisoryType.SOFTWARE).get(0);
+            SecurityAdvisorySigner second = realSigners.getSigners(SecurityAdvisoryType.SOFTWARE).get(1);
+            SecurityAdvisorySigners signers = mock(SecurityAdvisorySigners.class);
+            when(signers.getSigners(any())).thenReturn(List.of(first, second));
+            // The list of this type lacks the second key
+            when(signers.getSigners(SecurityAdvisoryType.NODE)).thenReturn(List.of(first));
+            Cookie cookie = new Cookie();
+            User user = createUser(cookie);
+
+            Publisher publisher = showPublisher(createService(), signers, user);
+            assertEquals(first, publisher.signerInput().getValue());
+            publisher.select(SecurityAdvisoryType.TRADE);
+            // The signer has chosen nothing yet
+            assertEquals(new Cookie(), cookie);
+
+            publisher.signerInput().getSelectionModel().select(second);
+            assertEquals(second.getId(), cookie.get(CookieKey.SECURITY_ADVISORY_SIGNER_KEY));
+            verify(user).requestPersistence();
+
+            publisher.select(SecurityAdvisoryType.NODE);
+            assertEquals(first, publisher.signerInput().getValue());
+            publisher.select(SecurityAdvisoryType.TRADE);
+            assertEquals(second, publisher.signerInput().getValue());
+            assertEquals(second, showPublisher(createService(), signers, user).signerInput().getValue());
+
+            publisher.signerInput().getSelectionModel().select(first);
+            assertEquals(first, showPublisher(createService(), signers, user).signerInput().getValue());
+        });
+    }
+
     // The node removes its older security advisories of the type when it publishes, and the signer wants to know that
     @Test
     void saysAfterThePublicationHowManyOlderSecurityAdvisoriesTheNodeHasRemoved() throws Exception {
@@ -420,9 +457,19 @@ class SecurityAdvisorySignerWindowTest {
 
     // With the real controls, but without a stage and without the windows which tell the signer something
     private static Publisher showPublisher(SecurityAdvisoryService service, SecurityAdvisorySigners signers) {
+        return showPublisher(service, signers, createUser(new Cookie()));
+    }
+
+    private static User createUser(Cookie cookie) {
+        User user = mock(User.class);
+        when(user.getCookie()).thenReturn(cookie);
+        return user;
+    }
+
+    private static Publisher showPublisher(SecurityAdvisoryService service, SecurityAdvisorySigners signers, User user) {
         List<String> confirmations = new ArrayList<>();
         List<String> warnings = new ArrayList<>();
-        SecurityAdvisorySignerWindow window = new SecurityAdvisorySignerWindow(service, signers, false) {
+        SecurityAdvisorySignerWindow window = new SecurityAdvisorySignerWindow(service, signers, user, false) {
             @Override
             public void display() {
             }
@@ -455,6 +502,15 @@ class SecurityAdvisorySignerWindowTest {
                     .findFirst()
                     .orElseThrow();
             types.getSelectionModel().select(type);
+        }
+
+        @SuppressWarnings("unchecked")
+        ComboBox<SecurityAdvisorySigner> signerInput() {
+            return descendants()
+                    .filter(ComboBox.class::isInstance)
+                    .map(node -> (ComboBox<SecurityAdvisorySigner>) node)
+                    .reduce((first, second) -> second)
+                    .orElseThrow();
         }
 
         // The last text area of the window
@@ -511,7 +567,7 @@ class SecurityAdvisorySignerWindowTest {
     }
 
     private static SecurityAdvisorySignerWindow createPublisher(Pane mainWindow) {
-        return new SecurityAdvisorySignerWindow(createService(), new SecurityAdvisorySigners(new Config()), false) {
+        return new SecurityAdvisorySignerWindow(createService(), new SecurityAdvisorySigners(new Config()), createUser(new Cookie()), false) {
             {
                 owner = mainWindow;
             }

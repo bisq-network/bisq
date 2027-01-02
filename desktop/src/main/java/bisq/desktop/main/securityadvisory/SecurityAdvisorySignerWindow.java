@@ -38,6 +38,8 @@ import bisq.core.securityadvisory.SecurityAdvisorySigner;
 import bisq.core.securityadvisory.SecurityAdvisorySigners;
 import bisq.core.securityadvisory.SecurityAdvisoryType;
 import bisq.core.securityadvisory.SignedSecurityAdvisory;
+import bisq.core.user.CookieKey;
+import bisq.core.user.User;
 
 import bisq.common.UserThread;
 import bisq.common.config.Config;
@@ -69,6 +71,8 @@ import javafx.geometry.Pos;
 
 import javafx.beans.binding.Bindings;
 import javafx.beans.property.ReadOnlyDoubleProperty;
+import javafx.beans.property.ReadOnlyObjectProperty;
+import javafx.beans.value.ChangeListener;
 
 import javafx.util.StringConverter;
 
@@ -85,6 +89,7 @@ import java.util.function.Function;
 public class SecurityAdvisorySignerWindow extends Overlay<SecurityAdvisorySignerWindow> {
     private final SecurityAdvisoryService securityAdvisoryService;
     private final SecurityAdvisorySigners securityAdvisorySigners;
+    private final User user;
     private final boolean useDevPrivilegeKeys;
 
     private final VBox content = new VBox(10);
@@ -99,6 +104,8 @@ public class SecurityAdvisorySignerWindow extends Overlay<SecurityAdvisorySigner
     private List<SecurityAdvisoryService.OlderSecurityAdvisory> olderSecurityAdvisories = List.of();
     private SecurityAdvisoryDraft draft;
     private ComboBox<SecurityAdvisorySigner> signerComboBox;
+    private final ChangeListener<SecurityAdvisorySigner> signerListener =
+            (observable, oldValue, newValue) -> onSignerSelected(newValue);
     private Region signerBox, pgpBox;
     private TextFieldWithCopyIcon pgpCommandTextField;
     private TextArea pgpSignatureTextArea;
@@ -108,9 +115,11 @@ public class SecurityAdvisorySignerWindow extends Overlay<SecurityAdvisorySigner
     @Inject
     public SecurityAdvisorySignerWindow(SecurityAdvisoryService securityAdvisoryService,
                               SecurityAdvisorySigners securityAdvisorySigners,
+                              User user,
                               @Named(Config.USE_DEV_PRIVILEGE_KEYS) boolean useDevPrivilegeKeys) {
         this.securityAdvisoryService = securityAdvisoryService;
         this.securityAdvisorySigners = securityAdvisorySigners;
+        this.user = user;
         this.useDevPrivilegeKeys = useDevPrivilegeKeys;
         type = Type.Attention;
     }
@@ -230,8 +239,6 @@ public class SecurityAdvisorySignerWindow extends Overlay<SecurityAdvisorySigner
         signerRow.setAlignment(Pos.BOTTOM_LEFT);
         signerBox = signerRow;
         signerComboBox.setConverter(toStringConverter(SecurityAdvisoryTexts::getName));
-        signerComboBox.getSelectionModel().selectedItemProperty()
-                .addListener((observable, oldValue, newValue) -> updateSigning());
 
         pgpCommandTextField = new TextFieldWithCopyIcon();
         pgpSignatureTextArea = new BisqTextArea();
@@ -286,11 +293,31 @@ public class SecurityAdvisorySignerWindow extends Overlay<SecurityAdvisorySigner
         describeExistingSecurityAdvisories();
         update();
 
-        List<SecurityAdvisorySigner> signers = securityAdvisorySigners.getSigners(type);
+        showSigners(securityAdvisorySigners.getSigners(type));
+        updateSigning();
+    }
+
+    // Only a choice of the signer is stored, and not the one which the window makes for a type without the stored key
+    private void showSigners(List<SecurityAdvisorySigner> signers) {
+        ReadOnlyObjectProperty<SecurityAdvisorySigner> selectedSigner = signerComboBox.getSelectionModel().selectedItemProperty();
+        selectedSigner.removeListener(signerListener);
         signerComboBox.getSelectionModel().clearSelection();
         signerComboBox.getItems().setAll(signers);
-        // The developer key is the last one
-        signerComboBox.getSelectionModel().select(useDevPrivilegeKeys ? signers.size() - 1 : 0);
+        String storedKey = user.getCookie().get(CookieKey.SECURITY_ADVISORY_SIGNER_KEY);
+        signers.stream()
+                .filter(signer -> signer.getId().equals(storedKey))
+                .findFirst()
+                .ifPresentOrElse(signer -> signerComboBox.getSelectionModel().select(signer),
+                        // The developer key is the last one
+                        () -> signerComboBox.getSelectionModel().select(useDevPrivilegeKeys ? signers.size() - 1 : 0));
+        selectedSigner.addListener(signerListener);
+    }
+
+    private void onSignerSelected(SecurityAdvisorySigner signer) {
+        if (signer != null) {
+            user.getCookie().put(CookieKey.SECURITY_ADVISORY_SIGNER_KEY, signer.getId());
+            user.requestPersistence();
+        }
         updateSigning();
     }
 

@@ -117,7 +117,8 @@ list.
     says when the security advisory has too many entries, and it shows which entries the new
     security advisory adds and removes. It does not publish a security advisory which other nodes
     would refuse, nor such a payment account if the signer adds it. It publishes a payment account
-    only as the hash of its data. The signer chooses one of the keys for the type. The window shows
+    only as the hash of its data. The signer chooses one of the keys for the type. The window
+    selects the key which the signer has chosen last, if the list for the type contains it. It shows
     the command which signs the security advisory with that key, and the signer enters the resulting
     signature. The window names the key which has created the signature, and it publishes the
     security advisory only if the list for the type contains that key and if the signature is for
