@@ -837,6 +837,7 @@ message SoftwareSecurityAdvisory {
     bool disable_bsq_swap = 4;
     bool disable_api = 5;
     bool disable_auto_conf = 6;
+    bool disable_trading = 7;
 }
 
 message TradeSecurityAdvisory {
@@ -1618,6 +1619,7 @@ message PersistableEnvelope {
         BsqBlockStore bsq_block_store = 35;
         BurningManAccountingStore burning_man_accounting_store = 36;
         SecurityAdvisoryStore security_advisory_store = 37;
+        HeldAgentMessageList held_agent_message_list = 38;
     }
 }
 
@@ -2170,6 +2172,10 @@ message AccountingBlock {
 
 message BurningManAccountingStore {
     repeated AccountingBlock blocks = 1;
+}
+
+message HeldAgentMessageList {
+    repeated DecryptedMessageWithPubKey messages = 1; // In the order of their arrival
 }
 
 message SecurityAdvisoryStore {

@@ -37,6 +37,7 @@ import bisq.core.dao.state.unconfirmed.UnconfirmedBsqChangeOutputList;
 import bisq.core.securityadvisory.SecurityAdvisoryStore;
 import bisq.core.payment.PaymentAccountList;
 import bisq.core.proto.CoreProtoResolver;
+import bisq.core.support.dispute.HeldAgentMessageList;
 import bisq.core.support.dispute.arbitration.ArbitrationDisputeList;
 import bisq.core.support.dispute.mediation.MediationDisputeList;
 import bisq.core.support.dispute.refund.RefundDisputeList;
@@ -144,6 +145,8 @@ public class CorePersistenceProtoResolver extends CoreProtoResolver implements P
                     return BurningManAccountingStore.fromProto(proto.getBurningManAccountingStore());
                 case SECURITY_ADVISORY_STORE:
                     return SecurityAdvisoryStore.fromProto(proto.getSecurityAdvisoryStore());
+                case HELD_AGENT_MESSAGE_LIST:
+                    return HeldAgentMessageList.fromProto(proto.getHeldAgentMessageList(), networkProtoResolver);
                 default:
                     throw new ProtobufferRuntimeException("Unknown proto message case(PB.PersistableEnvelope). " +
                             "messageCase=" + proto.getMessageCase() + "; proto raw data=" + proto.toString());

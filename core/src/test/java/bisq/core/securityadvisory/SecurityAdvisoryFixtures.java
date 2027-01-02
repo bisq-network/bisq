@@ -38,7 +38,7 @@ public class SecurityAdvisoryFixtures {
             .collect(Collectors.toMap(Map.Entry::getKey,
                     entry -> entry.getValue().stream().map(SecurityAdvisoryFixtures::toSigner).toList())));
 
-    public static final SoftwareSecurityAdvisory SOFTWARE_SECURITY_ADVISORY = new SoftwareSecurityAdvisory("99.0.0", "", true, false, true, false);
+    public static final SoftwareSecurityAdvisory SOFTWARE_SECURITY_ADVISORY = new SoftwareSecurityAdvisory("99.0.0", "", true, false, true, false, false);
     public static final TradeSecurityAdvisory TRADE_SECURITY_ADVISORY = new TradeSecurityAdvisory(List.of("trader.onion:9999"),
             List.of(accountFilter("DE123")));
     public static final NodeSecurityAdvisory NODE_SECURITY_ADVISORY = new NodeSecurityAdvisory(List.of("mediator.onion:9999"),

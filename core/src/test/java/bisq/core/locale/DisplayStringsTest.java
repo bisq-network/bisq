@@ -17,6 +17,9 @@
 
 package bisq.core.locale;
 
+import bisq.core.securityadvisory.SecurityAdvisoryEntry;
+import bisq.core.trade.bisq_v1.TradeHold;
+
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -51,7 +54,8 @@ class DisplayStringsTest {
     // An odd number of apostrophes in a row, of which one starts a quoted part
     private static final Pattern SINGLE_APOSTROPHE = Pattern.compile("(?<!')'(?:'')*(?!')");
     // The reasons which OpenOfferManager gives for a stop of new trades
-    private static final List<String> STOP_REASONS = List.of("popup.warning.mandatoryUpdate.trading",
+    private static final List<String> STOP_REASONS = List.of("popup.warning.tradingStopped",
+            "popup.warning.mandatoryUpdate.trading",
             "popup.warning.newTradesPaused",
             "offerbook.warning.bsqSwapsStopped");
 
@@ -132,6 +136,19 @@ class DisplayStringsTest {
 
         STOP_REASONS.forEach(key -> assertNotNull(english.getProperty(key), key));
         assertEquals(List.of(), reasonsOfSeveralLines(english));
+    }
+
+    // The code builds these keys from the names
+    @Test
+    void eachHoldAndEachEntryOfASecurityAdvisoryHasItsTexts() throws Exception {
+        Properties english = load("displayStrings.properties");
+        for (TradeHold hold : TradeHold.values()) {
+            assertNotNull(english.getProperty("trade.hold." + hold.name()), hold.name());
+            assertNotNull(english.getProperty("tradeDetailsWindow.holds." + hold.name()), hold.name());
+        }
+        for (SecurityAdvisoryEntry.Kind kind : SecurityAdvisoryEntry.Kind.values()) {
+            assertNotNull(english.getProperty("noticeSigner.field." + kind.name()), kind.name());
+        }
     }
 
     @ParameterizedTest

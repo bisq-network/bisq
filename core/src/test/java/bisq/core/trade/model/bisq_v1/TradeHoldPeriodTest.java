@@ -71,9 +71,9 @@ class TradeHoldPeriodTest {
         assertTrue(trade.recordHold(1000));
         assertFalse(trade.recordHold(1500));
 
-        when(filterPolicyService.requireUpdateToNewVersionForTrading()).thenReturn(true);
+        when(filterPolicyService.isTradingDisabled()).thenReturn(true);
         assertTrue(trade.recordHold(2000));
-        when(filterPolicyService.requireUpdateToNewVersionForTrading()).thenReturn(false);
+        when(filterPolicyService.isTradingDisabled()).thenReturn(false);
         when(filterPolicyService.isNewTradePaused(any())).thenReturn(false);
         // The clock was set back
         assertTrue(trade.recordHold(1800));
@@ -81,6 +81,20 @@ class TradeHoldPeriodTest {
 
         assertEquals(List.of(new TradeHoldPeriod(TradeHold.SECURITY_ADVISORY_WAITS.name(), 1000, 2000),
                 new TradeHoldPeriod(TradeHold.UPDATE_REQUIRED.name(), 2000, 2000)), trade.getHoldPeriods());
+    }
+
+    // The update ends the hold only once the stop on all versions has ended
+    @Test
+    void recordsAStopOnAllVersionsBeforeARequiredUpdate() {
+        when(filterPolicyService.isTradingDisabled()).thenReturn(true);
+        trade.recordHold(1000);
+        when(filterPolicyService.isTradingDisabledOnAllVersions()).thenReturn(true);
+        trade.recordHold(2000);
+        when(filterPolicyService.isTradingDisabledOnAllVersions()).thenReturn(false);
+        trade.recordHold(3000);
+
+        assertEquals(List.of(TradeHold.UPDATE_REQUIRED.name(), TradeHold.TRADING_STOPPED.name(), TradeHold.UPDATE_REQUIRED.name()),
+                trade.getHoldPeriods().stream().map(TradeHoldPeriod::reason).toList());
     }
 
     @Test

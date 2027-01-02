@@ -130,6 +130,8 @@ import static org.mockito.Mockito.when;
 class TradeHoldProtocolTest {
     private static final String TRADE_ID = "trade-id";
     private static final NodeAddress PEER = new NodeAddress("peer.onion:9999");
+    private static final NodeAddress MEDIATOR = new NodeAddress("mediator.onion:9999");
+    private static final NodeAddress REFUND_AGENT = new NodeAddress("refundagent.onion:9999");
 
     private static final NodeAddress OTHER_ADDRESS_OF_PEER = new NodeAddress("other.onion:9999");
     private static final NodeAddress FIRST_ADDRESS_OF_PEER = new NodeAddress("first.onion:9999");
@@ -239,11 +241,11 @@ class TradeHoldProtocolTest {
     void theErrorFollowsTheReasonOfTheHold() {
         createProtocol(Role.SELLER_AS_MAKER, Trade.State.TAKER_PUBLISHED_TAKER_FEE_TX);
         when(trade.isHoldError()).thenReturn(true);
-        when(filterPolicyService.requireUpdateToNewVersionForTrading()).thenReturn(true);
+        when(filterPolicyService.isTradingDisabled()).thenReturn(true);
         protocol.onPolicyChanged();
         verify(trade).setHoldError(Res.get("trade.hold.UPDATE_REQUIRED"));
 
-        when(filterPolicyService.requireUpdateToNewVersionForTrading()).thenReturn(false);
+        when(filterPolicyService.isTradingDisabled()).thenReturn(false);
         protocol.onPolicyChanged();
         verify(trade).setHoldError(null);
 
@@ -624,12 +626,62 @@ class TradeHoldProtocolTest {
     @Test
     void aRequiredUpdateHoldsTheMediatedPayout() {
         createProtocol(Role.SELLER_AS_MAKER, Trade.State.DEPOSIT_CONFIRMED_IN_BLOCK_CHAIN);
-        when(filterPolicyService.requireUpdateToNewVersionForTrading()).thenReturn(true);
+        when(filterPolicyService.isTradingDisabled()).thenReturn(true);
 
         acceptMediationResult();
 
         assertEquals(List.of(), executedTasks);
         assertEquals(List.of(Res.get("trade.hold.UPDATE_REQUIRED"), Res.get("trade.hold.UPDATE_REQUIRED")), errors);
+    }
+
+    @Test
+    void aStopOnAllVersionsHoldsTheMediatedPayout() {
+        createProtocol(Role.SELLER_AS_MAKER, Trade.State.DEPOSIT_CONFIRMED_IN_BLOCK_CHAIN);
+        when(filterPolicyService.isTradingDisabled()).thenReturn(true);
+        when(filterPolicyService.isTradingDisabledOnAllVersions()).thenReturn(true);
+
+        acceptMediationResult();
+
+        assertEquals(List.of(), executedTasks);
+        assertEquals(List.of(Res.get("trade.hold.TRADING_STOPPED"), Res.get("trade.hold.TRADING_STOPPED")), errors);
+    }
+
+    // The result can be the one of somebody else who has the key of the mediator
+    @Test
+    void aBanOfTheMediatorHoldsOnlyTheAcceptanceOfItsResult() {
+        createProtocol(Role.BUYER_AS_TAKER, Trade.State.DEPOSIT_CONFIRMED_IN_BLOCK_CHAIN);
+        setBannableAgents();
+        when(filterPolicyService.isMediatorBanned(MEDIATOR)).thenReturn(true);
+        assertEquals(java.util.Optional.empty(), trade.getHold());
+
+        acceptMediationResult();
+        assertEquals(List.of(), executedTasks);
+        assertEquals(List.of(Res.get("trade.hold.MEDIATOR_BANNED"), Res.get("trade.hold.MEDIATOR_BANNED")), errors);
+
+        // The peer has the signature of the user already
+        ProcessModel processModel = trade.getProcessModel();
+        when(processModel.getMediatedPayoutTxSignature()).thenReturn(new byte[]{1});
+        assertEquals(java.util.Optional.empty(), trade.getHoldOfMediatedPayout());
+    }
+
+    @Test
+    void aBanOfTheRefundAgentHoldsOnlyTheDelayedPayout() {
+        createProtocol(Role.BUYER_AS_TAKER, Trade.State.DEPOSIT_CONFIRMED_IN_BLOCK_CHAIN);
+        setBannableAgents();
+        when(trade.getDelayedPayoutTx()).thenReturn(mock(Transaction.class));
+        when(filterPolicyService.isRefundAgentBanned(REFUND_AGENT)).thenReturn(true);
+
+        protocol.onPublishDelayedPayoutTx(() -> {
+        }, errors::add);
+        assertEquals(List.of(), executedTasks);
+        assertEquals(List.of(Res.get("trade.suspendedAgent.refundAgent")), errors);
+        assertEquals(java.util.Optional.empty(), trade.getHold());
+        assertEquals(java.util.Optional.empty(), trade.getHoldOfMediatedPayout());
+
+        when(filterPolicyService.isRefundAgentBanned(REFUND_AGENT)).thenReturn(false);
+        protocol.onPublishDelayedPayoutTx(() -> {
+        }, errors::add);
+        assertTrue(executedTasks.contains(PublishedDelayedPayoutTx.class));
     }
 
     // Nothing is left to hold
@@ -753,6 +805,11 @@ class TradeHoldProtocolTest {
     }
 
     // Before and after the signature of the peer has arrived
+    private void setBannableAgents() {
+        when(trade.getMediatorNodeAddress()).thenReturn(MEDIATOR);
+        when(trade.getRefundAgentNodeAddress()).thenReturn(REFUND_AGENT);
+    }
+
     private void acceptMediationResult() {
         protocol.onAcceptMediationResult(() -> {
         }, errors::add);
@@ -777,10 +834,21 @@ class TradeHoldProtocolTest {
     @ParameterizedTest
     @EnumSource(Role.class)
     void aRequiredUpdateHoldsEachTrade(Role role) {
+        holdsEachTrade(role, "trade.hold.UPDATE_REQUIRED");
+    }
+
+    @ParameterizedTest
+    @EnumSource(Role.class)
+    void aStopOnAllVersionsHoldsEachTrade(Role role) {
+        when(filterPolicyService.isTradingDisabledOnAllVersions()).thenReturn(true);
+        holdsEachTrade(role, "trade.hold.TRADING_STOPPED");
+    }
+
+    private void holdsEachTrade(Role role, String reasonKey) {
         createProtocol(role, role.isBuyer() ?
                 Trade.State.DEPOSIT_CONFIRMED_IN_BLOCK_CHAIN :
                 Trade.State.SELLER_RECEIVED_FIAT_PAYMENT_INITIATED_MSG);
-        when(filterPolicyService.requireUpdateToNewVersionForTrading()).thenReturn(true);
+        when(filterPolicyService.isTradingDisabled()).thenReturn(true);
 
         if (role.isBuyer()) {
             onPaymentStarted();
@@ -789,7 +857,7 @@ class TradeHoldProtocolTest {
         }
 
         assertEquals(List.of(), executedTasks);
-        String reason = Res.get("trade.hold.UPDATE_REQUIRED");
+        String reason = Res.get(reasonKey);
         assertEquals(List.of(role.isBuyer() ? reason + " " + Res.get("trade.hold.doNotPay") : reason), errors);
         when(offer.getCurrencyCode()).thenReturn("XMR");
         assertTrue(trade.getHold().isPresent());

@@ -24,6 +24,7 @@ import bisq.common.app.Version;
 
 import java.util.Collections;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Set;
 
 /**
@@ -31,11 +32,17 @@ import java.util.Set;
  * see docs/specifications/application/security-advisory-decisions.md for the exceptions.
  */
 public record SecurityAdvisoryEntry(Kind kind, String value) {
+    // The signers can stop a feature on all versions or below one, and change from one to the other
+    private static final List<Set<Kind>> STOPS_OF_ONE_FEATURE = List.of(
+            EnumSet.of(Kind.TRADING, Kind.TRADE_BELOW_VERSION),
+            EnumSet.of(Kind.DAO, Kind.DAO_BELOW_VERSION));
+
     /**
      * What an entry is about, and which trades pause while it waits for an answer. Seed, Bitcoin and price nodes pause
      * none, see docs/specifications/application/security-advisory-decisions.md.
      */
     public enum Kind {
+        TRADING(SecurityAdvisoryType.SOFTWARE),
         TRADE_BELOW_VERSION(SecurityAdvisoryType.SOFTWARE),
         DAO_BELOW_VERSION(SecurityAdvisoryType.SOFTWARE),
         DAO(SecurityAdvisoryType.SOFTWARE),
@@ -90,21 +97,22 @@ public record SecurityAdvisoryEntry(Kind kind, String value) {
         return getType() == SecurityAdvisoryType.SOFTWARE && value.isEmpty();
     }
 
-    boolean isStopBelowVersion() {
-        return getType() == SecurityAdvisoryType.SOFTWARE && !value.isEmpty();
+    boolean isStopWhichCanChange() {
+        return STOPS_OF_ONE_FEATURE.stream().anyMatch(kinds -> kinds.contains(kind));
     }
 
     /**
      * @param key the key of an answer
-     * @return whether the answer is about this stop with a version which the node has not reached
+     * @return whether the answer is about a stop of the same feature, on all versions or below one which the node has
+     * not reached
      */
-    boolean isStopBelowVersionOf(String key) {
-        String prefix = kind.name() + "/";
-        if (!isStopBelowVersion() || !key.startsWith(prefix)) {
-            return false;
-        }
-        String version = key.substring(prefix.length());
-        return Version.isValid(version) && Version.isNewVersion(version);
+    boolean isStopOfSameFeature(String key) {
+        return STOPS_OF_ONE_FEATURE.stream()
+                .filter(kinds -> kinds.contains(kind))
+                .flatMap(Set::stream)
+                .filter(otherKind -> key.startsWith(otherKind.name() + "/"))
+                .map(otherKind -> key.substring(otherKind.name().length() + 1))
+                .anyMatch(version -> version.isEmpty() || (Version.isValid(version) && Version.isNewVersion(version)));
     }
 
     // Identifies the answer of the user in the persisted data

@@ -19,12 +19,15 @@ package bisq.desktop.main.securityadvisory;
 
 import bisq.desktop.util.DisplayUtils;
 
+import bisq.core.filter.PaymentAccountFilter;
 import bisq.core.locale.Res;
+import bisq.core.securityadvisory.NodeSecurityAdvisory;
 import bisq.core.securityadvisory.SecurityAdvisoryEntry;
+import bisq.core.securityadvisory.SecurityAdvisoryService;
 import bisq.core.securityadvisory.SecurityAdvisorySigner;
 import bisq.core.securityadvisory.SecurityAdvisorySigners;
 import bisq.core.securityadvisory.SecurityAdvisoryType;
-import bisq.core.securityadvisory.PendingSecurityAdvisory;
+import bisq.core.securityadvisory.TradeSecurityAdvisory;
 import bisq.core.offer.TradeKind;
 
 import bisq.common.config.Config;
@@ -41,6 +44,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SecurityAdvisoryTextsTest {
@@ -152,20 +156,99 @@ class SecurityAdvisoryTextsTest {
                 new SecurityAdvisoryEntry(SecurityAdvisoryEntry.Kind.MEDIATOR, "b.onion:9999"))));
     }
 
+    // Anyone can create a key whose fingerprint ends with given characters, so the end alone does not name a key
     @Test
-    void namesTheDateAndTheKeyWhichHasSigned() {
+    void namesTheKeyWhichHasSignedWithItsWholeFingerprint() {
         SecurityAdvisorySigner pgpKey = new SecurityAdvisorySigners(new Config()).getSigners(SecurityAdvisoryType.SOFTWARE).get(0);
-        String date = DisplayUtils.formatDateTime(new Date(7));
 
-        String name = Res.get("notice.pgpKey", "387C 8307");
-        assertEquals(name, SecurityAdvisoryTexts.getName(pgpKey));
-        assertEquals(Res.get("notice.signedWithPgpKey", date, name), SecurityAdvisoryTexts.getSigned(signedWith(pgpKey)));
-        assertTrue(SecurityAdvisoryTexts.getSigned(signedWith(pgpKey)).contains(date));
-        assertTrue(SecurityAdvisoryTexts.getSigned(signedWith(pgpKey)).contains("387C 8307"));
-        assertEquals("B8A5D214ADFAA387A14C8BCF02AA2BAE387C8307", pgpKey.getId());
+        String fingerprint = "B8A5 D214 ADFA A387 A14C 8BCF 02AA 2BAE 387C 8307";
+        assertEquals(fingerprint, SecurityAdvisoryTexts.getFingerprint(pgpKey));
+        assertEquals(fingerprint.replace(" ", ""), pgpKey.getId());
+        assertEquals(Res.get("notice.pgpKey", fingerprint), SecurityAdvisoryTexts.getName(pgpKey));
     }
 
-    private static PendingSecurityAdvisory signedWith(SecurityAdvisorySigner signer) {
-        return new PendingSecurityAdvisory(SecurityAdvisoryType.NODE, "id", 7, signer, List.of());
+    // The fingerprint follows each of these texts on a line of its own
+    @Test
+    void theTextsBeforeAFingerprintNameTheDate() {
+        String date = DisplayUtils.formatDateTime(new Date(7));
+
+        assertEquals(Res.get("notice.signedWithPgpKey", date), SecurityAdvisoryTexts.getSigned(7));
+        assertEquals(Res.get("noticeSigner.current", date), SecurityAdvisoryTexts.getCurrent(7));
+        assertEquals(Res.get("noticeSigner.current.removed", date), SecurityAdvisoryTexts.getRemoved(7));
+        List.of(SecurityAdvisoryTexts.getSigned(7), SecurityAdvisoryTexts.getCurrent(7), SecurityAdvisoryTexts.getRemoved(7))
+                .forEach(text -> assertTrue(text.contains(date), text));
+        List.of(SecurityAdvisoryTexts.getSigned(7), SecurityAdvisoryTexts.getCurrent(7), SecurityAdvisoryTexts.getRemoved(7),
+                        Res.get("noticeSigner.pgp.valid"))
+                .forEach(text -> assertFalse(text.contains("{") || text.contains("\n") || text.startsWith("notice"), text));
+    }
+
+    @Test
+    void listsTheOlderSecurityAdvisoriesOfThisNodeWithTheirDateAndKey() {
+        SecurityAdvisorySigner pgpKey = new SecurityAdvisorySigners(new Config()).getSigners(SecurityAdvisoryType.SOFTWARE).get(1);
+
+        List<String> lines = SecurityAdvisoryTexts.getOlderSecurityAdvisories(List.of(
+                new SecurityAdvisoryService.OlderSecurityAdvisory("ID of older one", 7, Optional.of(pgpKey)),
+                // The release no longer lists its key
+                new SecurityAdvisoryService.OlderSecurityAdvisory("ID of oldest one", 3, Optional.empty())), pgpKey).lines().toList();
+
+        assertEquals(List.of(Res.get("noticeSigner.older"),
+                "- " + Res.get("noticeSigner.older.signed", DisplayUtils.formatDateTime(new Date(7)),
+                        Res.get("notice.pgpKey", "B493 3191 06CC 3D1F 252E 19CB F806 F422 E222 AA02")),
+                "- " + Res.get("noticeSigner.older.unknownKey", DisplayUtils.formatDateTime(new Date(3))),
+                Res.get("noticeSigner.older.otherKey")), lines);
+        assertFalse(String.join("", lines).contains("noticeSigner."), String.join("\n", lines));
+    }
+
+    // A version of Bisq which does not list the key of the current security advisory does not accept that one, so it
+    // still needs an older one of a key which it lists
+    @Test
+    void saysIfAnOlderSecurityAdvisoryOfThisNodeHasAnotherKeyThanTheCurrentOne() {
+        List<SecurityAdvisorySigner> signers = new SecurityAdvisorySigners(new Config()).getSigners(SecurityAdvisoryType.SOFTWARE);
+        var ofFirstKey = new SecurityAdvisoryService.OlderSecurityAdvisory("ID of older one", 7, Optional.of(signers.get(0)));
+        var ofSecondKey = new SecurityAdvisoryService.OlderSecurityAdvisory("ID of oldest one", 5, Optional.of(signers.get(1)));
+        var ofUnlistedKey = new SecurityAdvisoryService.OlderSecurityAdvisory("ID of first one", 3, Optional.empty());
+        String otherKey = "\n" + Res.get("noticeSigner.older.otherKey");
+
+        assertFalse(SecurityAdvisoryTexts.getOlderSecurityAdvisories(List.of(ofFirstKey), signers.get(0)).endsWith(otherKey));
+        // Its fingerprint tells whether it is the same key
+        SecurityAdvisorySigner firstKeyAgain = new SecurityAdvisorySigners(new Config()).getSigners(SecurityAdvisoryType.SOFTWARE).get(0);
+        assertFalse(SecurityAdvisoryTexts.getOlderSecurityAdvisories(List.of(ofFirstKey), firstKeyAgain).endsWith(otherKey));
+        assertTrue(SecurityAdvisoryTexts.getOlderSecurityAdvisories(List.of(ofFirstKey), signers.get(1)).endsWith(otherKey));
+        assertTrue(SecurityAdvisoryTexts.getOlderSecurityAdvisories(List.of(ofFirstKey, ofSecondKey), signers.get(0)).endsWith(otherKey));
+        assertTrue(SecurityAdvisoryTexts.getOlderSecurityAdvisories(List.of(ofUnlistedKey), signers.get(0)).endsWith(otherKey));
+    }
+
+    // A text which is missing shows as its key
+    @Test
+    void everyTextAboutTheOlderSecurityAdvisoriesOfThisNodeExists() {
+        List.of("noticeSigner.older", "noticeSigner.older.signed", "noticeSigner.older.unknownKey", "noticeSigner.older.otherKey",
+                        "noticeSigner.older.remove", "noticeSigner.older.removed", "noticeSigner.older.notRemoved",
+                        "noticeSigner.published.removedOlder")
+                .forEach(key -> assertFalse(Res.get(key).startsWith("noticeSigner."), key));
+    }
+
+    @Test
+    void saysHowManyOlderSecurityAdvisoriesThePublicationHasRemoved() {
+        String removedOlder = Res.get("noticeSigner.published.removedOlder", 2);
+        // The text names the number
+        assertNotEquals(removedOlder, Res.get("noticeSigner.published.removedOlder", 3));
+        assertEquals(Res.get("noticeSigner.published"), SecurityAdvisoryTexts.getPublished(false, 0));
+        assertEquals(Res.get("noticeSigner.published") + " " + removedOlder, SecurityAdvisoryTexts.getPublished(false, 2));
+        assertEquals(Res.get("noticeSigner.remove.published"), SecurityAdvisoryTexts.getPublished(true, 0));
+        assertEquals(Res.get("noticeSigner.remove.published") + " " + removedOlder, SecurityAdvisoryTexts.getPublished(true, 2));
+    }
+
+    // Nodes accept a security advisory which names a value twice, and take it for one entry
+    @Test
+    void countsARepeatedValueOnce() {
+        PaymentAccountFilter account = new PaymentAccountFilter("SEPA", "getIban", "ab".repeat(32));
+        assertEquals(Res.get("notice.trade") +
+                        "\n- " + Res.get("notice.active.TRADER", 1) +
+                        "\n- " + Res.get("notice.active.PAYMENT_ACCOUNT", 1),
+                SecurityAdvisoryTexts.getFields(new TradeSecurityAdvisory(
+                        List.of("trader.onion:9999", "trader.onion:9999"), List.of(account, account))));
+        assertEquals(Res.get("notice.node") + "\n- " + Res.get("notice.node.MEDIATOR", 2),
+                SecurityAdvisoryTexts.getFields(new NodeSecurityAdvisory(
+                        List.of("a.onion:9999", "b.onion:9999", "a.onion:9999"), List.of(), List.of(), List.of(), List.of())));
     }
 }

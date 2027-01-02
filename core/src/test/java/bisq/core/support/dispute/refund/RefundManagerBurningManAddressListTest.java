@@ -25,10 +25,12 @@ import bisq.core.dao.burningman.BurningManAddressListService;
 import bisq.core.dao.burningman.BurningManService;
 import bisq.core.dao.burningman.DelayedPayoutTxReceiverService;
 import bisq.core.dao.state.DaoStateService;
+import bisq.core.filter.FilterPolicyService;
 import bisq.core.offer.OpenOfferManager;
 import bisq.core.provider.mempool.MempoolService;
 import bisq.core.provider.price.PriceFeedService;
 import bisq.core.support.dispute.Dispute;
+import bisq.core.support.dispute.HeldAgentMessageService;
 import bisq.core.trade.ClosedTradableManager;
 import bisq.core.trade.TradeManager;
 import bisq.core.trade.bisq_v1.FailedTradesManager;
@@ -103,6 +105,8 @@ class RefundManagerBurningManAddressListTest {
                 mock(Config.class),
                 mock(PriceFeedService.class),
                 mock(MempoolService.class),
-                mock(RefundPayoutReceiptService.class));
+                mock(RefundPayoutReceiptService.class),
+                mock(FilterPolicyService.class),
+                mock(HeldAgentMessageService.class));
     }
 }

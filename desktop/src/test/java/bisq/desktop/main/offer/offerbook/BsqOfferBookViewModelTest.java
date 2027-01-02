@@ -262,14 +262,14 @@ public class BsqOfferBookViewModelTest {
         User user = mock(User.class);
         when(user.getPaymentAccounts()).thenReturn(Set.of(mock(PaymentAccount.class)));
         FilterPolicyService policy = mock(FilterPolicyService.class);
-        when(policy.requireUpdateToNewVersionForTrading()).thenReturn(true);
+        when(policy.isTradingDisabled()).thenReturn(true);
         OfferFilterService offerFilterService = offerFilter(policy);
         BsqOfferBookViewModel model = activatedModel(bsqStatisticAt(AVERAGE_PRICE), user, offerFilterService);
         assertEquals(List.of(), shownOfferIds(model));
         ArgumentCaptor<Runnable> policyListener = ArgumentCaptor.forClass(Runnable.class);
         verify(offerFilterService).addPolicyListener(policyListener.capture());
 
-        when(policy.requireUpdateToNewVersionForTrading()).thenReturn(false);
+        when(policy.isTradingDisabled()).thenReturn(false);
         policyListener.getValue().run();
 
         assertEquals(List.of("offer"), shownOfferIds(model));

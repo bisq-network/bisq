@@ -20,7 +20,7 @@ list.
 
    | Type | Content |
    | --- | --- |
-   | Software | The version below which trading stops, the version below which the DAO stops, and whether the DAO, BSQ swaps, the API and the auto-confirmation of XMR trades stop |
+   | Software | The version below which trading stops, the version below which the DAO stops, and whether trading, the DAO, BSQ swaps, the API and the auto-confirmation of XMR trades stop on all versions |
    | Trade | Traders, by the address of their node, and payment accounts, by the hash of their data, which are banned from trading |
    | Node | Mediators, refund agents, seed nodes, Bitcoin nodes and price relay nodes to avoid |
 
@@ -96,8 +96,11 @@ list.
 
 11. Any node can publish a security advisory, as only the signature counts. It refuses a security
     advisory which other nodes would not accept by rule 7. When it publishes a security advisory, it
-    removes its own older security advisories of the same type from the P2P network, except for
-    those of an earlier schema version than the new one.
+    removes its own older security advisories of the same type which the same key has signed from
+    the P2P network, except for those of an earlier schema version than the new one. Its own
+    security advisories are those which it has published with the same data directory: the P2P
+    network lets only the node which has added an entry remove it, whichever key has signed the
+    security advisory.
 12. A security advisory leaves the P2P network 180 days after it was published. Nodes which start
     after that do not receive it. Before a security advisory is 180 days old, the signers sign its
     content again with a new date and publish it. This also holds for a security advisory without
@@ -114,16 +117,22 @@ list.
     says when the security advisory has too many entries, and it shows which entries the new
     security advisory adds and removes. It does not publish a security advisory which other nodes
     would refuse, nor such a payment account if the signer adds it. It publishes a payment account
-    only as the hash of its data. The signer chooses one of the keys for the type. The window shows
+    only as the hash of its data. The signer chooses one of the keys for the type. The window
+    selects the key which the signer has chosen last, if the list for the type contains it. It shows
     the command which signs the security advisory with that key, and the signer enters the resulting
-    signature. The window names the key which has created the signature, and it publishes the
-    security advisory only if the list for the type contains that key and if the signature is for
-    exactly this security advisory. It never asks for a private key.
+    signature. The window says whether the chosen key has signed the current security advisory. It
+    names the key which has created the signature, and it publishes the security advisory only if the
+    list for the type contains that key and if the signature is for exactly this security advisory.
+    It never asks for a private key.
 
-    The signing window fits within the minimum desktop window and scrolls for longer forms.
-    Key labels show the last eight characters of the fingerprint in two groups of four. Each copy
-    button copies the full fingerprint of the key beside it. The signing command uses the full
-    fingerprint of the selected key, even when a different key signed the current security advisory.
+    The signing window fits within the minimum desktop window. It gets as high as its form needs, up
+    to the height of the main window, and scrolls only for longer forms. It names a key by its whole
+    fingerprint in groups of four characters. Where a sentence names the key which has signed, the
+    fingerprint has a line of its own. Each copy button copies the
+    fingerprint of the key beside it without the spaces. The signing command uses the fingerprint
+    of the selected key, even when a different key signed the current security advisory. If a
+    publication removes older security advisories (rule 11), the window says for how many the node
+    has sent the removal.
 16. The node of the signer refuses to publish a security advisory if the current security advisory
     of its type has changed since the signer started from it. The window then shows the changes
     against the new current security advisory. The window asks the signer to confirm if the node
@@ -141,6 +150,36 @@ list.
     field, the signers publish it with a version which does not know the field. It needs an earlier
     date than the one with the field, and they publish it only after that one has spread. A node
     which can read both then keeps the one with the field (rule 7).
+18. The publication of rule 11 leaves an older security advisory of the node in the P2P network if
+    another key has signed it, if another node has published the newer one, or if the older one
+    reaches the node only afterwards. For the chosen type, the window of rule 15 therefore lists the
+    security advisories which the node has published itself, which its P2P data still contain and
+    which are older than the security advisory that it holds. Each one has a line with its date and
+    the key which has signed it. The window lists them only while the P2P data of the node also
+    contain the held security advisory. As in rule 11, it leaves out those of an earlier schema
+    version than the held one. It lists neither the held security advisory nor one of a type of
+    which the node holds none. If it holds one and there is nothing to list, the window says so, and
+    that a publication removes the older ones of the same key.
+
+    The signer can remove the listed security advisories together. If a key other than that of the
+    held security advisory has signed one of them, the window says that the versions which do not
+    list the key of the held one still use it. The node refuses the removal if the held security
+    advisory or the list has changed since the window has shown them, and the window then shows the
+    new ones. A security advisory which the signer creates from then on starts from the held one
+    that the window shows (rule 16). The node also refuses the removal while it is not connected and
+    while none of its peers knows security advisories. Otherwise it drops the entries from its P2P
+    data and sends the removal once to the peers which know security advisories. It does not learn
+    whether a peer has received it. The removal of rule 11 works the same way. A security advisory
+    which was published with another data directory can be removed only with that one.
+19. If the chosen key has signed the current security advisory and that one has a field set, the window
+    offers to remove it, whichever node has published it. This includes a stop below a version which
+    the node of the signer has reached, as it still concerns other nodes. The signer then does not edit the entries:
+    the window hides them, shows which entries end, and lets the signer sign and publish a security
+    advisory of the type without entries. Rules 11 to 16 apply to it. Until it is published, the
+    signer can go back to the entries as they were. The window also goes back if the current
+    security advisory is no longer one which it offers to remove. If the current security advisory
+    has no entries, the window says that none of the type applies, and when the last one was
+    removed.
 
 ## Signed format
 
@@ -182,6 +221,9 @@ most 10,000 bytes.
   contains only what a user can judge and what protects them. Values which both traders need to be
   the same, such as fees and fee receivers, come from the DAO or from the release. Without text of
   the signers, a security advisory cannot carry instructions which a user cannot check.
+- Rule 1, trading on all versions: in an emergency there is no version yet which solves the problem.
+  Without this stop the signers would have to require a version which does not exist, and the
+  application would ask its users for an update which they cannot make.
 - Rule 3: a node which missed a security advisory while it was offline still gets every entry from
   the newest one.
 - Rules 4 and 6: the powers of the network filter were in one key. With separate lists, other people
@@ -234,6 +276,14 @@ most 10,000 bytes.
 - Rule 11: the nodes of an earlier version cannot read a security advisory of a later schema
   version. If such a node starts without a security advisory, it still needs the one of the earlier
   schema version, for example the one which requires a later release.
+- Rule 11, own security advisories: the entry in the P2P network belongs to the key of the node
+  which has added it. The key which has signed the security advisory is no part of that, and its
+  private key stays outside of Bisq (rule 4).
+- Rule 11, same key: every release has its own lists of keys (rule 4). A version which does not
+  list the key of the new security advisory refuses it and follows the newest one of a key which it
+  lists. A version which accepts an older security advisory of the same key also accepts the new
+  one. The node does not know the lists of the other releases, so its publication removes only
+  the older ones of the same key. The signer can remove the others by rule 18.
 - Rule 13: an earlier version does not have the ban list of the later release. Once the later release
   is required for trading, the earlier version no longer trades.
 - Rule 14: nodes ignore a security advisory which is not newer than the one they hold (rule 7).
@@ -245,6 +295,8 @@ most 10,000 bytes.
   both, as a later version can know the payment method or the field. A signer of an earlier version
   can therefore keep such an account of the current security advisory, while an added one is more
   likely a typing error.
+- Rule 15, fingerprint: see rule 13 of
+  [`security-advisory-decisions.md`](security-advisory-decisions.md).
 - Signed format, key: a node must verify the signature with the listed keys anyway. A key which the
   security advisory named would only be another value which can be wrong.
 - Signed format, encoding of the signature: OpenPGP allows several encodings of one signature, and
@@ -265,6 +317,21 @@ most 10,000 bytes.
   ([`security-advisory-decisions.md`](security-advisory-decisions.md), rule 4). A node which knows
   the field refuses to publish a security advisory which is older than the one it holds (rule 11),
   while a node which does not know the field has not taken that one.
+- Rule 18: a removal ends no security advisory (rule 8), so it cannot withdraw one, and a node
+  which starts later needs the newest security advisory of each type. The window therefore offers
+  only the replaced ones, and only while a starting node can still get the one which has replaced
+  them. A version which does not list the key of the held security advisory refuses that one and
+  follows the newest one of a key which it lists, so the signer has to know which keys have signed
+  the listed ones. The list above the button is what the signer agrees to, so the node refuses the
+  whole removal if the list has changed. An accepted removal can still leave entries, and the
+  window then says so. A node forgets an entry which it removes, so it could not repeat a removal
+  which has reached no peer.
+- Rule 19: to remove the entry from the P2P network would withdraw nothing (rule 8), and a node which
+  is offline at that time would never learn about it. The signature shows that a signer wants to end
+  the security advisory, and the security advisory without entries stays in the P2P network for the
+  nodes which start later. Bisq does not know which private keys a signer has, so the chosen key
+  decides whether the current security advisory is theirs. Another signer can still publish a
+  security advisory without the entries (rule 15).
 - Signed format, bytes: the security advisory travels as its bytes, so that an earlier version can
   store and relay a security advisory of a later schema version unchanged. The key of the entry in
   the P2P network covers these bytes, so a copy with other bytes is another entry and cannot take
@@ -320,6 +387,8 @@ node of the signer needs at least one peer with such a version when it publishes
   again with another key, see the guide for signers.
 - A peer that is the only source of a node can withhold a security advisory. The node then keeps the
   older one.
+- A signer cannot remove a security advisory which was published with a data directory that they no
+  longer have (rules 11 and 18). It stays in the P2P network for its 180 days.
 - An earlier version cannot check a field of a later schema version, so its nodes miss the security
   advisories with such a field and keep the last security advisory of the type which they can read
   (rule 8). The software security advisory which requires the later release (rule 17) does not stop

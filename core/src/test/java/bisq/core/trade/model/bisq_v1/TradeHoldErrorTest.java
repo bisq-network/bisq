@@ -95,7 +95,7 @@ class TradeHoldErrorTest {
     }
 
     private void setUpdateRequired(boolean isRequired) {
-        when(filterPolicyService.requireUpdateToNewVersionForTrading()).thenReturn(isRequired);
+        when(filterPolicyService.isTradingDisabled()).thenReturn(isRequired);
     }
 
     private Trade initialize(Trade trade) {

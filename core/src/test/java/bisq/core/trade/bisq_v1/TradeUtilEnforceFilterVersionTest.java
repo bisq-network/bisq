@@ -39,7 +39,7 @@ public class TradeUtilEnforceFilterVersionTest {
 
     @Test
     void aNewTradeFailsWhileAnUpdateIsRequired() {
-        when(filterPolicyService.requireUpdateToNewVersionForTrading()).thenReturn(true);
+        when(filterPolicyService.isTradingDisabled()).thenReturn(true);
         AtomicBoolean completed = new AtomicBoolean();
         List<String> errors = new ArrayList<>();
 
@@ -48,6 +48,19 @@ public class TradeUtilEnforceFilterVersionTest {
         assertFalse(completed.get());
         assertEquals(1, errors.size());
         assertTrue(errors.get(0).startsWith("Your version of Bisq is not compatible for trading anymore."));
+    }
+
+    @Test
+    void aNewTradeFailsWhileTradingIsStoppedOnAllVersions() {
+        when(filterPolicyService.isTradingDisabled()).thenReturn(true);
+        when(filterPolicyService.isTradingDisabledOnAllVersions()).thenReturn(true);
+        AtomicBoolean completed = new AtomicBoolean();
+        List<String> errors = new ArrayList<>();
+
+        TradeUtil.enforceFilterVersion(filterPolicyService, offer, () -> completed.set(true), errors::add);
+
+        assertFalse(completed.get());
+        assertEquals(List.of("Trading is currently stopped on all versions of Bisq, following a Security Advisory."), errors);
     }
 
     @Test

@@ -42,7 +42,7 @@ public class OfferBookServiceTest {
         p2PService = mock(P2PService.class);
         PriceFeedService priceFeedService = mock(PriceFeedService.class);
         filterPolicyService = mock(FilterPolicyService.class);
-        when(filterPolicyService.requireUpdateToNewVersionForTrading()).thenReturn(false);
+        when(filterPolicyService.isTradingDisabled()).thenReturn(false);
         service = new OfferBookService(p2PService,
                 priceFeedService,
                 filterPolicyService,
@@ -134,7 +134,7 @@ public class OfferBookServiceTest {
     @Test
     public void testAddOfferAndRefreshTTLAreRefusedWhileAnUpdateIsRequired() {
         Res.setup();
-        when(filterPolicyService.requireUpdateToNewVersionForTrading()).thenReturn(true);
+        when(filterPolicyService.isTradingDisabled()).thenReturn(true);
         AtomicReference<String> addError = new AtomicReference<>();
         AtomicReference<String> refreshError = new AtomicReference<>();
 
@@ -144,6 +144,26 @@ public class OfferBookServiceTest {
 
         assertEquals(Res.get("popup.warning.mandatoryUpdate.trading"), addError.get());
         assertEquals(Res.get("popup.warning.mandatoryUpdate.trading"), refreshError.get());
+        assertTrue(service.isPublicationStopped(make(btcUsdOffer)));
+        verify(p2PService, never()).addProtectedStorageEntry(any());
+        verify(p2PService, never()).refreshTTL(any());
+    }
+
+    // No update ends this stop, so the reason does not ask for one
+    @Test
+    public void testAddOfferAndRefreshTTLAreRefusedWhileTradingIsStoppedOnAllVersions() {
+        Res.setup();
+        when(filterPolicyService.isTradingDisabled()).thenReturn(true);
+        when(filterPolicyService.isTradingDisabledOnAllVersions()).thenReturn(true);
+        AtomicReference<String> addError = new AtomicReference<>();
+        AtomicReference<String> refreshError = new AtomicReference<>();
+
+        service.addOffer(make(btcUsdOffer), () -> fail("offer was added"), addError::set);
+        service.refreshTTL(make(btcUsdOffer).getOfferPayloadBase(), () -> fail("offer was refreshed"),
+                refreshError::set);
+
+        assertEquals(Res.get("popup.warning.tradingStopped"), addError.get());
+        assertEquals(Res.get("popup.warning.tradingStopped"), refreshError.get());
         assertTrue(service.isPublicationStopped(make(btcUsdOffer)));
         verify(p2PService, never()).addProtectedStorageEntry(any());
         verify(p2PService, never()).refreshTTL(any());

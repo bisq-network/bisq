@@ -20,18 +20,19 @@ which entries of the security advisories their node follows.
 2. The user accepts or rejects each entry once. A newer security advisory which contains an answered entry again
    does not ask about it again, unless rule 4 or 16 has ended the answer.
 3. An answer counts only for an entry which the user has seen and which a current security advisory still
-   contains. The accepted stop below a version of rule 4 is the one exception.
+   contains. The accepted stop which goes on by rule 4 is the one exception.
 4. When a newer security advisory no longer contains an entry, the node drops the answer about it. If a later
    security advisory contains the entry again, the node asks again. A node which has not received the security advisory
    without the entry keeps its answer. The node also drops the rejection of a stop without a
    version, such as the one of BSQ swaps, when a newer software security advisory arrives, and asks again if
    that security advisory contains the stop. The desktop application also informs again about an automatic
    answer to it. An accepted stop goes on.
-   - When a newer software security advisory names another version for a stop below a version, the node asks
-     about the new entry. If the user has accepted the stop with the earlier version, and the node
-     is still below that version, the stop goes on until the user has answered. The answer about the
-     new version then replaces the earlier one. A stop which the user has rejected does not apply
-     meanwhile.
+   - Trading and the DAO can each be stopped below a version or on all versions. When a newer
+     software security advisory names another version for such a stop, or changes it from one to the
+     other, the node asks about the new entry. If the user has accepted the earlier stop, and the
+     node has not reached its version, the stop goes on until the user has answered. The answer
+     about the new stop then replaces the earlier one. A stop which the user has rejected does not
+     apply meanwhile.
 5. Only accepted entries apply, by an answer of the user or by the arrival choice of rule 6. An
    entry which is rejected or not answered yet does not apply, except for the stop which goes on by
    rule 4.
@@ -87,8 +88,8 @@ which entries of the security advisories their node follows.
     entry and later add it again, the application informs the user again, even if the first window
     was still open when the entry returned.
 
-    The desktop window shows the last eight characters of the signing key fingerprint in two
-    groups of four. Its copy button copies the full fingerprint for comparison.
+    The desktop window names the key which has signed by its whole fingerprint, in groups of four
+    characters on a line of its own. Its copy button copies the fingerprint without the spaces.
 
     The window of a node security advisory, also the one which only informs about an accepted security advisory, says that
     a restart is needed for a seed node or Bitcoin node which it names. So does the log of rule 17.
@@ -101,6 +102,14 @@ which entries of the security advisories their node follows.
     also withdraw their answers. The arrival choice then decides about every entry of the current
     security advisories as if it had just arrived. Node bans which the config file contained at the start can
     stay longer, see rule 9 of [security-advisory-effects.md](security-advisory-effects.md).
+
+    Settings/General also opens a window with the active security advisories, the newest one first.
+    These are the held ones of which at least one field is set, also a stop below a version which the
+    node has reached. The window says that such a stop does not affect this version. It shows what
+    each one recommends, whether the node follows its entries or waits for an answer, its date and
+    the key which has signed it. It names no traders or accounts (rule 14). If there is none, the
+    window says so. It also says if the node has not yet applied the data which other nodes send at
+    the start.
 17. A node without the desktop application logs the entries which wait for an answer, those of a
     trade security advisory only as their number per kind. With them it logs which trades they pause and which
     stops go on by rule 4. It also logs the entries with an automatic answer and this answer. Its
@@ -123,7 +132,7 @@ which entries of the security advisories their node follows.
 
     | Entry | Paused trades |
     | --- | --- |
-    | Trading below a version, trader, payment account, API, DAO, DAO below a version, mediator, refund agent | all |
+    | Trading on all versions, trading below a version, trader, payment account, API, DAO, DAO below a version, mediator, refund agent | all |
     | BSQ swaps | BSQ swaps |
     | Auto-confirmation | trades with XMR, for the buyer and the seller, while XMR auto-confirmation is enabled in Settings/Trading |
     | Seed node, Bitcoin node, price relay node | none |
@@ -145,9 +154,10 @@ which entries of the security advisories their node follows.
   which the user was asked. An accepted stop goes on, as the protection must not end while a question
   waits.
 - Rule 4, versions: the signers change the version of a stop when the release with the correction
-  gets another number or a later release is needed. The user has agreed to stop until they have
-  updated, so the stop must not end because the question about the new version waits. The new
-  version is still a new entry: the window names it, and the user may reject the longer stop.
+  gets another number or a later release is needed. They change a stop on all versions to one below a
+  version when that release is available. The user has agreed to stop, so the stop must not end
+  because the question about the new one waits. The new stop is still a new entry: the window names
+  it, and the user may reject it.
 - Rule 6: a user who is away cannot answer, while their node answers take requests on its own. A
   security advisory tells everyone that there is a risk. The user decides in advance whether their node pauses
   until they are back or follows or ignores the security advisory. The default lets no decision be made without
@@ -175,10 +185,14 @@ which entries of the security advisories their node follows.
 - Rule 13: one answer for all entries of a security advisory keeps the friction low, as the security advisories exist mainly
   to make the decision one of the user. The newest security advisory is the most relevant one. An older security advisory
   of another type still needs an answer, as its entries otherwise keep new trades paused (rule 6).
-  With the public key, a user can check who stands behind the security advisory.
+  With the public key, a user can check who stands behind the security advisory. The window shows its whole
+  fingerprint, as anyone can create a key whose fingerprint ends with given characters, and on one line, as a
+  fingerprint which is broken into two lines is hard to compare.
 - Rule 14: details about the traders and the reasons for their bans would publish data about other
   users. The user decides about the kind of violation, not about a person.
 - Rule 16: a user can answer by mistake, or learn later that a security advisory was signed with a stolen key.
+- Rule 16, active security advisories: after an answer no window shows the security advisory again, so
+  the user could not check what their node follows and why.
 - Rule 17, the ID: a newer security advisory can arrive between the request of the operator and the answer, or
   another client can withdraw the answers, so that more entries of the same security advisory wait.
   The operator must not answer entries which they have not seen. The date of a security advisory is not enough,

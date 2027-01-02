@@ -27,6 +27,7 @@ import bisq.common.UserThread;
 import bisq.common.config.Config;
 import bisq.common.crypto.Hash;
 import bisq.common.crypto.KeyRing;
+import bisq.common.crypto.Sig;
 import bisq.common.persistence.PersistenceManager;
 import bisq.common.proto.persistable.PersistedDataHost;
 import bisq.common.util.Hex;
@@ -47,8 +48,11 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -64,9 +68,20 @@ import static com.google.common.base.Preconditions.checkArgument;
 public class SecurityAdvisoryService implements PersistedDataHost {
     // The clocks of the signers and of this node may differ
     private static final long MAX_DATE_DRIFT = TimeUnit.HOURS.toMillis(2);
+    private static final String NOT_CONNECTED = "Wait for Bisq to connect to the P2P network and try again.";
 
     public interface Listener {
         void onSecurityAdvisoriesChanged(List<SecurityAdvisory> securityAdvisories);
+    }
+
+    /**
+     * A security advisory which this node has published and which is older than the one that the node holds.
+     *
+     * @param id     tells its entry of the P2P data apart from the others, also from one with the same content and another
+     *               signature
+     * @param signer the key which has signed it, empty if the release no longer lists that key
+     */
+    public record OlderSecurityAdvisory(String id, long date, Optional<SecurityAdvisorySigner> signer) {
     }
 
     private final P2PService p2PService;
@@ -177,8 +192,16 @@ public class SecurityAdvisoryService implements PersistedDataHost {
 
     // Unlike the date, it tells apart security advisories with the same date
     public Optional<String> getSecurityAdvisoryId(SecurityAdvisoryType type) {
-        return getHeldSecurityAdvisory(type)
-                .map(heldSecurityAdvisory -> Hex.encode(Hash.getSha256Hash(heldSecurityAdvisory.signedSecurityAdvisory().getSecurityAdvisoryBytes())));
+        return getHeldSecurityAdvisory(type).map(heldSecurityAdvisory -> getId(heldSecurityAdvisory.signedSecurityAdvisory()));
+    }
+
+    private static String getId(SignedSecurityAdvisory signedSecurityAdvisory) {
+        return Hex.encode(Hash.getSha256Hash(signedSecurityAdvisory.getSecurityAdvisoryBytes()));
+    }
+
+    // The P2P data can contain the same security advisory with several signatures, each as an entry of its own
+    private static String getEntryId(SignedSecurityAdvisory signedSecurityAdvisory) {
+        return Hex.encode(Hash.getSha256Hash(signedSecurityAdvisory.encodeCanonical()));
     }
 
     public void addListener(Listener listener) {
@@ -202,33 +225,94 @@ public class SecurityAdvisoryService implements PersistedDataHost {
 
     /**
      * @param baseSecurityAdvisoryId the ID of the security advisory of the type which the signer started from, empty if there was none
+     * @return how many older security advisories of the type, which this node had published and which the same key has
+     * signed, it has removed from its P2P data. It has sent their removal once to its peers and does not learn whether a
+     * peer has received it.
      * @throws IllegalArgumentException with a message for the signer if other nodes would not accept the security advisory, if
      *                                  the security advisory of the type has changed since, or if the node cannot publish yet
      */
-    public void publish(SignedSecurityAdvisory signedSecurityAdvisory, Optional<String> baseSecurityAdvisoryId) {
+    public int publish(SignedSecurityAdvisory signedSecurityAdvisory, Optional<String> baseSecurityAdvisoryId) {
         applyArrivedEntries();
         SecurityAdvisory securityAdvisory = readSecurityAdvisory(signedSecurityAdvisory);
         // The security advisory replaces the current one with all its entries, so its signer must have seen the current one
         checkArgument(getSecurityAdvisoryId(securityAdvisory.getType()).equals(baseSecurityAdvisoryId),
                 "A new advisory of this type arrived. Review the changes and publish again.");
-        verify(signedSecurityAdvisory, securityAdvisory);
+        SecurityAdvisorySigner signer = verify(signedSecurityAdvisory, securityAdvisory);
         verifyDate(securityAdvisory);
         verifyIsNotOutdated(signedSecurityAdvisory, securityAdvisory);
 
         SecurityAdvisoryPayload payload = new SecurityAdvisoryPayload(signedSecurityAdvisory, keyRing.getSignatureKeyPair().getPublic());
-        // A node which is not connected yet is refused below
-        checkArgument(!p2PService.isBootstrapped() || hasPeerWhichGets(payload),
-                "No connected peer supports Security Advisories. " +
-                        "Try again later.");
+        checkHasPeerWhichGets(payload);
         try {
             checkArgument(p2PService.addProtectedStorageEntry(payload), "Bisq could not publish the advisory.");
         } catch (NetworkNotReadyException e) {
-            throw new IllegalArgumentException("Wait for Bisq to connect to the P2P network and try again.");
+            throw new IllegalArgumentException(NOT_CONNECTED);
         }
-        removeMyOlderSecurityAdvisories(payload, securityAdvisory);
+        // A version which does not list the key of the new security advisory refuses it and still needs the older one of a
+        // key which it lists. The node does not know the lists of the other versions, so it removes only those of the same key.
+        return remove(getMyOlderPayloads(signedSecurityAdvisory, securityAdvisory).stream()
+                .filter(older -> securityAdvisorySigners.findSigner(older.getSignedSecurityAdvisory())
+                        .filter(signerOfOlder -> signerOfOlder.getId().equals(signer.getId()))
+                        .isPresent())
+                .toList());
     }
 
-    // The node sends a security advisory once, and only to the peers which know security advisories
+    /**
+     * @return the security advisories of the type which this node has published, which its P2P data still contain and
+     * which are older than the one that the node holds, the newest one first. The publication of the held one has not
+     * removed them if another key has signed them, if another node has published it, or if they have arrived after it.
+     * Empty while the P2P data do not contain the held one: the nodes which start later then get the newest one which is
+     * left.
+     */
+    public List<OlderSecurityAdvisory> getMyOlderSecurityAdvisories(SecurityAdvisoryType type) {
+        return getMyOlderPayloads(type).stream()
+                .map(SecurityAdvisoryPayload::getSignedSecurityAdvisory)
+                .map(signedSecurityAdvisory -> new OlderSecurityAdvisory(getEntryId(signedSecurityAdvisory),
+                        readSecurityAdvisory(signedSecurityAdvisory).getDate(),
+                        securityAdvisorySigners.findSigner(signedSecurityAdvisory)))
+                .sorted(Comparator.comparingLong(OlderSecurityAdvisory::date).reversed())
+                .toList();
+    }
+
+    /**
+     * Removes the security advisories of {@link #getMyOlderSecurityAdvisories} from the P2P data of the node and sends their
+     * removal once to its peers. The node does not learn whether a peer has received it. The security advisory which the
+     * node holds stays: a removal ends no security advisory, and the nodes which start later would miss it.
+     *
+     * @param baseSecurityAdvisoryId  the ID of the security advisory of the type which the signer has seen, empty if there
+     *                                was none
+     * @param olderSecurityAdvisories the older ones which the signer has seen
+     * @return how many of them the node has removed from its P2P data
+     * @throws IllegalArgumentException with a message for the signer if the security advisory of the type or the older
+     *                                  ones have changed since, or if the node cannot remove them yet
+     */
+    public int removeMyOlderSecurityAdvisories(SecurityAdvisoryType type,
+                                               Optional<String> baseSecurityAdvisoryId,
+                                               List<OlderSecurityAdvisory> olderSecurityAdvisories) {
+        applyArrivedEntries();
+        List<SecurityAdvisoryPayload> payloads = getMyOlderPayloads(type);
+        Set<String> ids = payloads.stream().map(payload -> getEntryId(payload.getSignedSecurityAdvisory())).collect(Collectors.toSet());
+        Set<String> seenIds = olderSecurityAdvisories.stream().map(OlderSecurityAdvisory::id).collect(Collectors.toSet());
+        // The signer removes what the window lists, so nothing else may have become removable since
+        checkArgument(getSecurityAdvisoryId(type).equals(baseSecurityAdvisoryId) && ids.equals(seenIds),
+                "The advisories of this type have changed. Check the older advisories again.");
+        // The node forgets an entry which it removes, so it could not repeat a removal which has reached no peer
+        payloads.stream().findFirst().ifPresent(this::checkHasPeerWhichGets);
+        try {
+            return remove(payloads);
+        } catch (NetworkNotReadyException e) {
+            throw new IllegalArgumentException(NOT_CONNECTED);
+        }
+    }
+
+    // The P2P network refuses a node which is not connected yet
+    private void checkHasPeerWhichGets(SecurityAdvisoryPayload payload) {
+        checkArgument(!p2PService.isBootstrapped() || hasPeerWhichGets(payload),
+                "No connected peer supports Security Advisories. " +
+                        "Try again later.");
+    }
+
+    // The node sends a security advisory and its removal once, and only to the peers which know security advisories
     private boolean hasPeerWhichGets(SecurityAdvisoryPayload payload) {
         return p2PService.getNetworkNode().getConfirmedConnections().stream()
                 .anyMatch(connection -> connection.getCapabilities().containsAll(payload.getRequiredCapabilities()));
@@ -394,25 +478,50 @@ public class SecurityAdvisoryService implements PersistedDataHost {
         return Arrays.compareUnsigned(candidate.getSecurityAdvisoryBytes(), existing.getSecurityAdvisoryBytes()) > 0;
     }
 
-    // New nodes need only the newest security advisory which they can read. Those of an earlier version cannot read a later schema
-    // version, so the security advisories of an earlier one stay, for example the one which stops these nodes.
-    private void removeMyOlderSecurityAdvisories(SecurityAdvisoryPayload newPayload, SecurityAdvisory newSecurityAdvisory) {
-        p2PService.getDataMap().values().stream()
+    // The held security advisory replaces the older ones only for the nodes which can still get it, so the P2P data must
+    // contain it
+    private List<SecurityAdvisoryPayload> getMyOlderPayloads(SecurityAdvisoryType type) {
+        return getHeldSecurityAdvisory(type)
+                .filter(held -> getPayloads().anyMatch(payload -> payload.getSignedSecurityAdvisory().equals(held.signedSecurityAdvisory())))
+                .map(held -> getMyOlderPayloads(held.signedSecurityAdvisory(), held.securityAdvisory()))
+                .orElse(List.of());
+    }
+
+    private Stream<SecurityAdvisoryPayload> getPayloads() {
+        return p2PService.getDataMap().values().stream()
                 .map(ProtectedStorageEntry::getProtectedStoragePayload)
                 .filter(SecurityAdvisoryPayload.class::isInstance)
-                .map(SecurityAdvisoryPayload.class::cast)
-                .filter(payload -> Arrays.equals(payload.getOwnerPubKeyBytes(), newPayload.getOwnerPubKeyBytes()))
+                .map(SecurityAdvisoryPayload.class::cast);
+    }
+
+    // The P2P network lets only the node which has added an entry remove it, whichever key has signed the security advisory, so
+    // the entries of this node are the ones with its key. New nodes need only the newest security advisory which they can read.
+    // Those of an earlier version cannot read a later schema version, so the security advisories of an earlier one stay, for
+    // example the one which stops these nodes.
+    private List<SecurityAdvisoryPayload> getMyOlderPayloads(SignedSecurityAdvisory newer, SecurityAdvisory newerSecurityAdvisory) {
+        byte[] myPubKeyBytes = Sig.getPublicKeyBytes(keyRing.getSignatureKeyPair().getPublic());
+        return getPayloads()
+                .filter(payload -> Arrays.equals(payload.getOwnerPubKeyBytes(), myPubKeyBytes))
                 .filter(payload -> {
                     try {
                         SecurityAdvisory securityAdvisory = payload.getSignedSecurityAdvisory().getSecurityAdvisory();
-                        return securityAdvisory.getType() == newSecurityAdvisory.getType() &&
-                                securityAdvisory.getSchemaVersion() >= newSecurityAdvisory.getSchemaVersion() &&
-                                isNewer(newPayload.getSignedSecurityAdvisory(), newSecurityAdvisory, payload.getSignedSecurityAdvisory(), securityAdvisory);
+                        return securityAdvisory.getType() == newerSecurityAdvisory.getType() &&
+                                securityAdvisory.getSchemaVersion() >= newerSecurityAdvisory.getSchemaVersion() &&
+                                isNewer(newer, newerSecurityAdvisory, payload.getSignedSecurityAdvisory(), securityAdvisory);
                     } catch (InvalidProtocolBufferException | IllegalArgumentException e) {
                         return false;
                     }
                 })
-                .toList()
-                .forEach(p2PService::removeData);
+                .toList();
+    }
+
+    private int remove(List<SecurityAdvisoryPayload> payloads) {
+        int numRemoved = 0;
+        for (SecurityAdvisoryPayload payload : payloads) {
+            if (p2PService.removeData(payload)) {
+                numRemoved++;
+            }
+        }
+        return numRemoved;
     }
 }

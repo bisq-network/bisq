@@ -62,6 +62,7 @@ import org.fxmisc.easybind.monadic.MonadicBinding;
 
 import javafx.beans.property.BooleanProperty;
 import javafx.beans.property.IntegerProperty;
+import javafx.beans.property.ReadOnlyBooleanProperty;
 import javafx.beans.property.ReadOnlyIntegerProperty;
 import javafx.beans.property.SimpleBooleanProperty;
 import javafx.beans.property.SimpleIntegerProperty;
@@ -114,9 +115,8 @@ public class P2PService implements SetupListener, MessageListener, ConnectionLis
     private final Subscription networkReadySubscription;
     private boolean isBootstrapped;
     // For services which start later, as a listener which they add is not called any more. The node can be bootstrapped
-    // without the data if no seed node is available.
-    @Getter
-    private boolean initialDataReceived;
+    // without the data if no seed node is available. If another peer sends the data afterwards, no listener is called.
+    private final BooleanProperty initialDataReceived = new SimpleBooleanProperty();
     private final KeepAliveManager keepAliveManager;
     private final Socks5ProxyProvider socks5ProxyProvider;
 
@@ -332,7 +332,7 @@ public class P2PService implements SetupListener, MessageListener, ConnectionLis
 
     @Override
     public void onDataReceived() {
-        initialDataReceived = true;
+        initialDataReceived.set(true);
         applyIsBootstrapped(P2PServiceListener::onDataReceived);
 
     }
@@ -660,6 +660,14 @@ public class P2PService implements SetupListener, MessageListener, ConnectionLis
 
     public boolean isBootstrapped() {
         return isBootstrapped;
+    }
+
+    public boolean isInitialDataReceived() {
+        return initialDataReceived.get();
+    }
+
+    public ReadOnlyBooleanProperty initialDataReceivedProperty() {
+        return initialDataReceived;
     }
 
     public NetworkNode getNetworkNode() {

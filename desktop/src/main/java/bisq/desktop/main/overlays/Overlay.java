@@ -156,6 +156,7 @@ public abstract class Overlay<T extends Overlay<T>> {
     }
 
     protected final static double DEFAULT_WIDTH = 668;
+    protected static final double HEADLINE_BOTTOM_MARGIN = 10;
     private static final Pattern HYPERLINK_PATTERN = Pattern.compile("\\[HYPERLINK:(.*?)\\]");
     // The link tags of our own texts, for the resource bundle they were collected from
     private static ResourceBundle resourceBundleOfLinkTags;
@@ -920,6 +921,7 @@ public abstract class Overlay<T extends Overlay<T>> {
             GridPane.setHalignment(hBox, HPos.LEFT);
             GridPane.setRowIndex(hBox, rowIndex);
             GridPane.setColumnSpan(hBox, 2);
+            GridPane.setMargin(hBox, new Insets(0, 0, HEADLINE_BOTTOM_MARGIN, 0));
             gridPane.getChildren().addAll(hBox);
         }
     }

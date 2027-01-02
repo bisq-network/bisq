@@ -26,9 +26,9 @@ import bisq.core.securityadvisory.SecurityAdvisoryType;
 import bisq.core.securityadvisory.PendingSecurityAdvisory;
 import bisq.core.offer.TradeKind;
 
-import javafx.scene.control.Label;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.ToggleGroup;
+import javafx.scene.layout.Region;
 
 import java.util.List;
 import java.util.Set;
@@ -104,18 +104,19 @@ class SecurityAdvisoryWindow extends QuestionWindow {
     }
 
     private void addAddresses() {
-        String addresses = SecurityAdvisoryTexts.getAddresses(securityAdvisory.entries());
+        addParagraph(createAddresses(securityAdvisory.entries()));
+    }
+
+    static Region createAddresses(List<SecurityAdvisoryEntry> nodes) {
+        String addresses = SecurityAdvisoryTexts.getAddresses(nodes);
         TextArea textArea = new BisqTextArea();
         textArea.setEditable(false);
         textArea.setText(addresses);
         textArea.setPrefRowCount((int) Math.min(addresses.lines().count(), MAX_VISIBLE_LINES));
-        addParagraph(FormBuilder.getTopLabelWithVBox(Res.get("notice.node.addresses"), textArea).second);
+        return FormBuilder.getTopLabelWithVBox(Res.get("notice.node.addresses"), textArea).second;
     }
 
     private void addSigner() {
-        Label label = new Label(SecurityAdvisoryTexts.getSigned(securityAdvisory));
-        label.setWrapText(true);
-        FingerprintCopy.attach(label, securityAdvisory.signer());
-        addParagraph(label);
+        addParagraph(new SignerText(SecurityAdvisoryTexts.getSigned(securityAdvisory.date()), securityAdvisory.signer()));
     }
 }

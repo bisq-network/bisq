@@ -91,6 +91,7 @@ import org.bouncycastle.crypto.params.KeyParameter;
 
 import java.util.Date;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
@@ -550,13 +551,24 @@ public class PendingTradesDataModel extends ActivatableDataModel {
         DisputeManager<? extends DisputeList<Dispute>> disputeManager;
         long lockTime = trade.getDelayedPayoutTx() == null ? trade.getLockTime() : trade.getDelayedPayoutTx().getLockTime();
         long remainingLockTime = lockTime - btcWalletService.getBestChainHeight();
+        boolean isMediatorSuspended = mediationManager.isAgentSuspended(trade);
         // In case we re-open a dispute we allow Trade.DisputeState.MEDIATION_REQUESTED
-        boolean useMediation = disputeState == Trade.DisputeState.NO_DISPUTE ||
-                (disputeState == Trade.DisputeState.MEDIATION_REQUESTED && remainingLockTime > 0);
+        boolean useMediation = !isMediatorSuspended && (disputeState == Trade.DisputeState.NO_DISPUTE ||
+                (disputeState == Trade.DisputeState.MEDIATION_REQUESTED && remainingLockTime > 0));
         // In case we re-open a dispute we allow Trade.DisputeState.REFUND_REQUESTED
         boolean useRefundAgent = disputeState == Trade.DisputeState.MEDIATION_CLOSED ||
                 disputeState == Trade.DisputeState.REFUND_REQUESTED ||
                 disputeState == Trade.DisputeState.REFUND_REQUEST_STARTED_BY_PEER || remainingLockTime <= 0;
+
+        if (!useMediation && (useRefundAgent ? refundManager.isAgentSuspended(trade) : isMediatorSuspended)) {
+            String info = getSuspendedAgentInfo(trade);
+            new Popup().information(useRefundAgent || refundManager.isAgentSuspended(trade) ?
+                            info :
+                            info + "\n\n" + Res.get("portfolio.pending.timeLockNotOver",
+                                    FormattingUtils.getDateFromBlockHeight(remainingLockTime), remainingLockTime))
+                    .show();
+            return;
+        }
 
         AtomicReference<String> donationAddressString = new AtomicReference<>(null);
         Transaction delayedPayoutTx = trade.getDelayedPayoutTx();
@@ -712,6 +724,25 @@ public class PendingTradesDataModel extends ActivatableDataModel {
             log.warn("Invalid dispute state {}", disputeState.name());
         }
         tradeManager.requestPersistence();
+    }
+
+    /**
+     * @return what the ban of a dispute agent means for the open trade, or empty if none is banned
+     */
+    public Optional<String> findSuspendedAgentInfo(Trade trade) {
+        return !trade.isPayoutPublished() &&
+                (mediationManager.isAgentSuspended(trade) || refundManager.isAgentSuspended(trade)) ?
+                Optional.of(getSuspendedAgentInfo(trade)) :
+                Optional.empty();
+    }
+
+    private String getSuspendedAgentInfo(Trade trade) {
+        if (!refundManager.isAgentSuspended(trade)) {
+            return Res.get("trade.suspendedAgent.mediator");
+        }
+        return Res.get(mediationManager.isAgentSuspended(trade) ?
+                "trade.suspendedAgent.both" :
+                "trade.suspendedAgent.refundAgent");
     }
 
     public boolean isReadyForTxBroadcast() {

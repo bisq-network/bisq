@@ -25,14 +25,16 @@ import java.util.List;
 import java.util.regex.Pattern;
 
 /**
- * Features which have a security problem. An empty version means that no version is stopped.
+ * Features which have a security problem. An empty version means that no version is stopped. The flags stop a feature
+ * on every version, also while there is no version yet which solves the problem.
  */
 public record SoftwareSecurityAdvisory(String disableTradeBelowVersion,
                              String disableDaoBelowVersion,
                              boolean disableDao,
                              boolean disableBsqSwap,
                              boolean disableApi,
-                             boolean disableAutoConf) implements SecurityAdvisoryContent {
+                             boolean disableAutoConf,
+                             boolean disableTrading) implements SecurityAdvisoryContent {
     private static final Pattern VERSION = Pattern.compile("[0-9]{1,3}\\.[0-9]{1,3}\\.[0-9]{1,3}");
 
     // Its fields in schema version 1 of the security advisory
@@ -43,6 +45,7 @@ public record SoftwareSecurityAdvisory(String disableTradeBelowVersion,
             .bool(4, SoftwareSecurityAdvisory::disableBsqSwap)
             .bool(5, SoftwareSecurityAdvisory::disableApi)
             .bool(6, SoftwareSecurityAdvisory::disableAutoConf)
+            .bool(7, SoftwareSecurityAdvisory::disableTrading)
             .build();
 
     static SoftwareSecurityAdvisory fromProto(protobuf.SoftwareSecurityAdvisory proto) {
@@ -51,7 +54,8 @@ public record SoftwareSecurityAdvisory(String disableTradeBelowVersion,
                 proto.getDisableDao(),
                 proto.getDisableBsqSwap(),
                 proto.getDisableApi(),
-                proto.getDisableAutoConf());
+                proto.getDisableAutoConf(),
+                proto.getDisableTrading());
     }
 
     @Override
@@ -72,6 +76,7 @@ public record SoftwareSecurityAdvisory(String disableTradeBelowVersion,
     @Override
     public List<SecurityAdvisoryEntry> getEntries() {
         List<SecurityAdvisoryEntry> entries = new ArrayList<>();
+        addIf(entries, disableTrading, SecurityAdvisoryEntry.Kind.TRADING);
         if (isBelow(disableTradeBelowVersion)) {
             entries.add(new SecurityAdvisoryEntry(SecurityAdvisoryEntry.Kind.TRADE_BELOW_VERSION, disableTradeBelowVersion));
         }
@@ -103,6 +108,7 @@ public record SoftwareSecurityAdvisory(String disableTradeBelowVersion,
                 .setDisableDao(disableDao)
                 .setDisableBsqSwap(disableBsqSwap)
                 .setDisableApi(disableApi)
-                .setDisableAutoConf(disableAutoConf));
+                .setDisableAutoConf(disableAutoConf)
+                .setDisableTrading(disableTrading));
     }
 }

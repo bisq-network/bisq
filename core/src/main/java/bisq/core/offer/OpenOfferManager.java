@@ -303,7 +303,10 @@ public class OpenOfferManager implements PeerManager.Listener, DecryptedDirectMe
 
     // See docs/specifications/offer/new-trade-stops.md
     private Optional<String> getNewTradeStopKey(TradeKind tradeKind) {
-        if (filterPolicyService.requireUpdateToNewVersionForTrading()) {
+        if (filterPolicyService.isTradingDisabledOnAllVersions()) {
+            return Optional.of("popup.warning.tradingStopped");
+        }
+        if (filterPolicyService.isTradingDisabled()) {
             return Optional.of("popup.warning.mandatoryUpdate.trading");
         }
         if (filterPolicyService.isNewTradePaused(tradeKind)) {

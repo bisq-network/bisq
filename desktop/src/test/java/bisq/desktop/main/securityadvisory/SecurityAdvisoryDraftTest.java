@@ -46,7 +46,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -94,7 +94,7 @@ class SecurityAdvisoryDraftTest {
 
     @Test
     void aFlagIsNamedWithoutAValue() {
-        setCurrentSecurityAdvisory("id", new SoftwareSecurityAdvisory("", "", true, false, false, false));
+        setCurrentSecurityAdvisory("id", new SoftwareSecurityAdvisory("", "", true, false, false, false, false));
 
         assertEquals(Res.get("noticeSigner.changes.removed") + "\n- " + Res.get("noticeSigner.field.DAO"),
                 new SecurityAdvisoryDraft(securityAdvisoryService, SecurityAdvisoryType.SOFTWARE).update(Map.of()));
@@ -105,7 +105,7 @@ class SecurityAdvisoryDraftTest {
         assertEquals(Res.get("noticeSigner.changes.noEntries"),
                 new SecurityAdvisoryDraft(securityAdvisoryService, SecurityAdvisoryType.TRADE).update(Map.of()));
 
-        setCurrentSecurityAdvisory("id", new SoftwareSecurityAdvisory("1.10.14", "", false, false, false, false));
+        setCurrentSecurityAdvisory("id", new SoftwareSecurityAdvisory("1.10.14", "", false, false, false, false, false));
         SecurityAdvisoryDraft draft = new SecurityAdvisoryDraft(securityAdvisoryService, SecurityAdvisoryType.SOFTWARE);
 
         assertEquals(Res.get("noticeSigner.changes.none"),
@@ -169,7 +169,7 @@ class SecurityAdvisoryDraftTest {
     // For example while the node is not connected to the P2P network yet
     @Test
     void theSecurityAdvisoryStaysTheSameWhenItsPublicationIsRefused() {
-        setCurrentSecurityAdvisory("id", new SoftwareSecurityAdvisory("", "", false, false, false, false));
+        setCurrentSecurityAdvisory("id", new SoftwareSecurityAdvisory("", "", false, false, false, false, false));
         SecurityAdvisoryDraft draft = new SecurityAdvisoryDraft(securityAdvisoryService, SecurityAdvisoryType.SOFTWARE);
         draft.update(STOP_BELOW_VERSION);
         SecurityAdvisory securityAdvisory = draft.getSecurityAdvisory().orElseThrow();
@@ -188,7 +188,7 @@ class SecurityAdvisoryDraftTest {
         SecurityAdvisoryDraft draft = new SecurityAdvisoryDraft(securityAdvisoryService, SecurityAdvisoryType.SOFTWARE);
         draft.update(STOP_BELOW_VERSION);
         SecurityAdvisory securityAdvisory = draft.getSecurityAdvisory().orElseThrow();
-        setCurrentSecurityAdvisory("other", new SoftwareSecurityAdvisory("", "", true, false, false, false));
+        setCurrentSecurityAdvisory("other", new SoftwareSecurityAdvisory("", "", true, false, false, false, false));
         doThrow(new IllegalArgumentException()).when(securityAdvisoryService).publish(any(), any());
 
         assertThrows(IllegalArgumentException.class, () -> draft.publish(signedSecurityAdvisory));
@@ -198,8 +198,9 @@ class SecurityAdvisoryDraftTest {
         assertTrue(draft.update(STOP_BELOW_VERSION).contains(Res.get("noticeSigner.field.DAO")));
         assertTrue(draft.getSecurityAdvisory().orElseThrow().getDate() > securityAdvisory.getDate());
 
-        doNothing().when(securityAdvisoryService).publish(any(), any());
-        draft.publish(signedSecurityAdvisory);
+        // The window says how many older security advisories of this node the publication has removed
+        doReturn(2).when(securityAdvisoryService).publish(any(), any());
+        assertEquals(2, draft.publish(signedSecurityAdvisory));
         verify(securityAdvisoryService).publish(signedSecurityAdvisory, Optional.of("other"));
     }
 
@@ -208,14 +209,14 @@ class SecurityAdvisoryDraftTest {
         assertEquals(Optional.of(Res.get("noticeSigner.noCurrentNotice")),
                 new SecurityAdvisoryDraft(securityAdvisoryService, SecurityAdvisoryType.SOFTWARE).getWarning());
 
-        setCurrentSecurityAdvisory("id", new SoftwareSecurityAdvisory("", "", false, false, false, false));
+        setCurrentSecurityAdvisory("id", new SoftwareSecurityAdvisory("", "", false, false, false, false, false));
         assertEquals(Optional.empty(), new SecurityAdvisoryDraft(securityAdvisoryService, SecurityAdvisoryType.SOFTWARE).getWarning());
     }
 
     // The held security advisory is one of an earlier run then, and another security advisory can have replaced it since
     @Test
     void warnsIfTheNodeHasNotAppliedTheDataOfThisRun() {
-        setCurrentSecurityAdvisory("id", new SoftwareSecurityAdvisory("", "", false, false, false, false));
+        setCurrentSecurityAdvisory("id", new SoftwareSecurityAdvisory("", "", false, false, false, false, false));
         when(securityAdvisoryService.hasInitialData()).thenReturn(false);
 
         assertEquals(Optional.of(Res.get("noticeSigner.noInitialData")),

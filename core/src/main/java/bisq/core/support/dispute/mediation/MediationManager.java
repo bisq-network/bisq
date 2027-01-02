@@ -21,6 +21,7 @@ import bisq.core.btc.setup.WalletsSetup;
 import bisq.core.btc.wallet.BtcWalletService;
 import bisq.core.btc.wallet.TradeWalletService;
 import bisq.core.dao.DaoFacade;
+import bisq.core.filter.FilterPolicyService;
 import bisq.core.locale.Res;
 import bisq.core.offer.OpenOffer;
 import bisq.core.offer.OpenOfferManager;
@@ -29,6 +30,7 @@ import bisq.core.support.SupportType;
 import bisq.core.support.dispute.Dispute;
 import bisq.core.support.dispute.DisputeManager;
 import bisq.core.support.dispute.DisputeResult;
+import bisq.core.support.dispute.HeldAgentMessageService;
 import bisq.core.support.dispute.agent.DisputeAgentLookupMap;
 import bisq.core.support.dispute.messages.DisputeResultMessage;
 import bisq.core.support.dispute.messages.OpenNewDisputeMessage;
@@ -48,8 +50,6 @@ import bisq.network.p2p.AckMessageSourceType;
 import bisq.network.p2p.NodeAddress;
 import bisq.network.p2p.P2PService;
 
-import bisq.common.Timer;
-import bisq.common.UserThread;
 import bisq.common.app.Version;
 import bisq.common.config.Config;
 import bisq.common.crypto.KeyRing;
@@ -94,9 +94,12 @@ public final class MediationManager extends DisputeManager<MediationDisputeList>
                             KeyRing keyRing,
                             MediationDisputeListService mediationDisputeListService,
                             Config config,
-                            PriceFeedService priceFeedService) {
+                            PriceFeedService priceFeedService,
+                            FilterPolicyService filterPolicyService,
+                            HeldAgentMessageService heldAgentMessageService) {
         super(p2PService, tradeWalletService, walletService, walletsSetup, tradeManager, closedTradableManager, failedTradesManager,
-                openOfferManager, daoFacade, keyRing, mediationDisputeListService, config, priceFeedService);
+                openOfferManager, daoFacade, keyRing, mediationDisputeListService, config, priceFeedService,
+                filterPolicyService, heldAgentMessageService);
     }
 
 
@@ -198,8 +201,7 @@ public final class MediationManager extends DisputeManager<MediationDisputeList>
                     "We try again after 2 sec. to apply the disputeResultMessage. TradeId = " + tradeId);
             if (!delayMsgMap.containsKey(uid)) {
                 // We delay 2 sec. to be sure the comm. msg gets added first
-                Timer timer = UserThread.runAfter(() -> onDisputeResultMessage(disputeResultMessage, senderSignaturePubKey), 2);
-                delayMsgMap.put(uid, timer);
+                applyLater(disputeResultMessage, senderSignaturePubKey, 2);
             } else {
                 log.warn("We got a dispute result msg after we already repeated to apply the message after a delay. " +
                         "That should never happen. TradeId = " + tradeId);
@@ -331,6 +333,17 @@ public final class MediationManager extends DisputeManager<MediationDisputeList>
     @Override
     protected PubKeyRing getExpectedAgentPubKeyRing(Trade trade) {
         return trade.getMediatorPubKeyRing();
+    }
+
+    @Nullable
+    @Override
+    protected NodeAddress getAgentNodeAddress(Trade trade) {
+        return trade.getMediatorNodeAddress();
+    }
+
+    @Override
+    protected boolean isAgentBanned(@Nullable NodeAddress agentNodeAddress) {
+        return filterPolicyService.isMediatorBanned(agentNodeAddress);
     }
 
     public void onAcceptMediationResult(Trade trade,

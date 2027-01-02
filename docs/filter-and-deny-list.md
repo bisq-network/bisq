@@ -187,6 +187,29 @@ own list of keys in `SecurityAdvisorySigners`, and one signature of one of them 
 * Publish with a separate data directory (`--appName` or `--userDataDir`) which you do not use for trading. The entry of
   a security advisory in the P2P network carries the public key of the node which published it, and the offers of that node carry
   the same key.
+* When you publish, your node removes the older security advisories of the same type which it has published itself and
+  which the same key has signed, and the window says for how many it has sent the removal. Only the node which has
+  published an entry can remove it, whichever key has signed the security advisory, so always publish with the same
+  data directory. An older one stays in the P2P network if another key has signed it, if another signer has published
+  the newer one, or if your node had not received the data of the network when you published. The window then lists
+  the older security advisories of your node below the current one, and a button removes them. If you always publish
+  with the same key and data directory, there is usually nothing left to remove, and the window says so. Your node
+  sends a removal once and does not learn whether the other nodes have received it. This button never removes the
+  current one, as every node keeps the security advisory which it holds.
+* To withdraw the current security advisory, select the key which has signed it and press "Remove this advisory". The
+  window then says that the security advisory is yours. Sign the command which it shows and press "Publish removal".
+  You do not have to clear the fields: the window publishes a security advisory without entries, which replaces the
+  current one on every node. To withdraw the security advisory of another signer, clear the fields and publish.
+* A version of Bisq which does not list the key of the current security advisory refuses it and follows the newest one of
+  a key which it lists. The window says so if another key has signed one of the listed older security advisories. Remove
+  such a security advisory only when no version which needs it is in use.
+* To stop trading in an emergency, select "Stop trading on all versions" in a software security advisory. Do not enter a
+  version which does not exist: the application would ask its users for an update which they cannot make. When the release
+  which solves the problem is available, publish a software security advisory which requires its version for trading and no
+  longer contains the stop on all versions. Bisq asks the users about it, and for those who have accepted the stop it goes
+  on until they answer or update. Do not set both at the same time: Bisq would tell its users that the update to the
+  required version resumes trading, while the stop on all versions goes on. Versions up to 1.10.13 do not know security advisories. They follow only the
+  network filter, which can stop trading only with a required version.
 * A security advisory replaces the current security advisory of its type entirely. The window starts with the entries of the current
   security advisory and shows what the new one adds and removes. An entry which is left out no longer applies. Publish after
   Bisq has finished its start and has received the data of the network: before that the window starts from the
@@ -304,6 +327,8 @@ versions can no longer trade.
 ## Dispute agent filters
 
 Mediator and refund-agent filters are applied by their dispute-agent services before managers refresh their observable maps. On each refresh, managers rebuild the user's accepted dispute-agent lists from the filtered maps. This keeps offer payload creation and later trade validation from using agents that were removed only by policy and not by P2P storage removal.
+
+A banned agent is also suspended for the open trades which name it, see [suspended-dispute-agents.md](specifications/dispute/suspended-dispute-agents.md). Ban an agent only if it must not be trusted anymore, not if it retires. An agent on the deny-list is suspended from the start of the release on, and its users have no answer which they could withdraw.
 
 Arbitrator filters are legacy. The `Filter.arbitrators` protobuf field is deprecated so old protobuf payloads can still be deserialized, but runtime policy ignores those values and new `Filter` serialization does not emit them.
 

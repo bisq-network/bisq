@@ -253,8 +253,13 @@ class BsqSwapTakeOfferModelValidationTest {
                 (policy, trades) -> when(policy.isNodeAddressBanned(MAKER)).thenReturn(true)),
         BSQ_SWAPS_STOPPED("offerbook.warning.bsqSwapsStopped",
                 (policy, trades) -> when(policy.isBsqSwapDisabled()).thenReturn(true)),
+        TRADING_STOPPED("popup.warning.tradingStopped",
+                (policy, trades) -> {
+                    when(policy.isTradingDisabled()).thenReturn(true);
+                    when(policy.isTradingDisabledOnAllVersions()).thenReturn(true);
+                }),
         UPDATE_REQUIRED("offerbook.warning.requireUpdateToNewVersion",
-                (policy, trades) -> when(policy.requireUpdateToNewVersionForTrading()).thenReturn(true)),
+                (policy, trades) -> when(policy.isTradingDisabled()).thenReturn(true)),
         NEW_TRADES_PAUSED("offerbook.warning.newTradesPaused",
                 (policy, trades) -> when(policy.isNewTradePaused(TradeKind.BSQ_SWAP)).thenReturn(true)),
         USED_OFFER("offerbook.warning.offerWasAlreadyUsedInTrade",

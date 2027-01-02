@@ -27,6 +27,7 @@ import bisq.core.dao.governance.proposal.MyProposalListService;
 import bisq.core.dao.state.unconfirmed.UnconfirmedBsqChangeOutputListService;
 import bisq.core.securityadvisory.SecurityAdvisoryService;
 import bisq.core.offer.OpenOfferManager;
+import bisq.core.support.dispute.HeldAgentMessageService;
 import bisq.core.support.dispute.arbitration.ArbitrationDisputeListService;
 import bisq.core.support.dispute.mediation.MediationDisputeListService;
 import bisq.core.support.dispute.refund.RefundDisputeListService;
@@ -69,6 +70,7 @@ public class CorePersistedDataHost {
         persistedDataHosts.add(injector.getInstance(ArbitrationDisputeListService.class));
         persistedDataHosts.add(injector.getInstance(MediationDisputeListService.class));
         persistedDataHosts.add(injector.getInstance(RefundDisputeListService.class));
+        persistedDataHosts.add(injector.getInstance(HeldAgentMessageService.class));
         persistedDataHosts.add(injector.getInstance(P2PDataStorage.class));
         persistedDataHosts.add(injector.getInstance(PeerManager.class));
         persistedDataHosts.add(injector.getInstance(MailboxMessageService.class));

@@ -468,6 +468,14 @@ public class ChatView extends AnchorPane {
 
     private void onTrySendMessage() {
         if (supportManager.isBootstrapped()) {
+            // A message which is not sent must not get into the chat
+            Optional<String> reasonNotToSend = optionalSupportSession
+                    .flatMap(supportSession -> supportManager.findReasonNotToSend(supportSession.getTradeId()));
+            if (reasonNotToSend.isPresent()) {
+                new Popup().information(reasonNotToSend.get()).show();
+                return;
+            }
+
             String text = inputTextArea.getText();
             if (!text.isEmpty()) {
                 if (text.length() < 5_000) {

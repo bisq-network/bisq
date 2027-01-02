@@ -60,6 +60,8 @@ import org.mockito.ArgumentCaptor;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import static bisq.core.securityadvisory.SecurityAdvisoryFixtures.NODE_SECURITY_ADVISORY;
 import static bisq.core.securityadvisory.SecurityAdvisoryFixtures.accountFilter;
@@ -144,7 +146,7 @@ public class SecurityAdvisoryDecisionServiceTest {
         autoConfirmSettings.setEnabled(true);
         for (SecurityAdvisoryEntry.Kind kind : SecurityAdvisoryEntry.Kind.values()) {
             Set<TradeKind> expected = switch (kind) {
-                case TRADE_BELOW_VERSION, TRADER, PAYMENT_ACCOUNT, API, DAO, DAO_BELOW_VERSION, MEDIATOR,
+                case TRADING, TRADE_BELOW_VERSION, TRADER, PAYMENT_ACCOUNT, API, DAO, DAO_BELOW_VERSION, MEDIATOR,
                      REFUND_AGENT -> ALL_TRADES;
                 case BSQ_SWAP -> Set.of(TradeKind.BSQ_SWAP);
                 case AUTO_CONF -> Set.of(TradeKind.XMR);
@@ -159,7 +161,7 @@ public class SecurityAdvisoryDecisionServiceTest {
     void theWaitingEntriesPauseTogether() {
         autoConfirmSettings.setEnabled(true);
         SecurityAdvisoryEntry bsqSwap = new SecurityAdvisoryEntry(SecurityAdvisoryEntry.Kind.BSQ_SWAP, "");
-        receive(new SoftwareSecurityAdvisory("", "", false, true, false, true));
+        receive(new SoftwareSecurityAdvisory("", "", false, true, false, true, false));
         assertEquals(Set.of(TradeKind.BSQ_SWAP, TradeKind.XMR), decisionService.getPausedTrades());
 
         decisionService.answer(List.of(bsqSwap), true);
@@ -172,7 +174,7 @@ public class SecurityAdvisoryDecisionServiceTest {
     // Without the auto-confirmation, its problem does not concern the user
     @Test
     void aWaitingStopOfTheAutoConfirmationPausesXmrTradesOnlyWhileItIsEnabled() {
-        receive(new SoftwareSecurityAdvisory("", "", false, false, false, true));
+        receive(new SoftwareSecurityAdvisory("", "", false, false, false, true, false));
         assertEquals(Set.of(), decisionService.getPausedTrades());
         AtomicInteger changes = new AtomicInteger();
         decisionService.addListener(changes::incrementAndGet);
@@ -189,7 +191,7 @@ public class SecurityAdvisoryDecisionServiceTest {
     @Test
     void theLogNamesTheTradesWhichPause() {
         List<String> messages = LogCapture.captureMessages(SecurityAdvisoryDecisionService.class,
-                () -> receive(new SoftwareSecurityAdvisory("", "", false, true, false, false)));
+                () -> receive(new SoftwareSecurityAdvisory("", "", false, true, false, false, false)));
         assertTrue(messages.get(0).endsWith("Trades paused until you respond: [BSQ_SWAP]."),
                 messages.get(0));
 
@@ -385,12 +387,12 @@ public class SecurityAdvisoryDecisionServiceTest {
     void listsTheSecurityAdvisoriesWhichWaitWithTheirSignersTheNewestOneFirst() {
         assertEquals(List.of(), decisionService.getPendingSecurityAdvisories());
 
-        receive(new SoftwareSecurityAdvisory("99.0.0", "", false, false, false, false));
+        receive(new SoftwareSecurityAdvisory("99.0.0", "", false, false, false, false, false));
         receive(NODE_SECURITY_ADVISORY);
         receive(traders("a.onion:9999"));
         assertEquals(List.of(SecurityAdvisoryType.TRADE, SecurityAdvisoryType.NODE, SecurityAdvisoryType.SOFTWARE), getPendingTypes());
 
-        receive(new SoftwareSecurityAdvisory("99.0.1", "", false, false, false, false));
+        receive(new SoftwareSecurityAdvisory("99.0.1", "", false, false, false, false, false));
         assertEquals(List.of(SecurityAdvisoryType.SOFTWARE, SecurityAdvisoryType.TRADE, SecurityAdvisoryType.NODE), getPendingTypes());
         PendingSecurityAdvisory newest = decisionService.getPendingSecurityAdvisories().get(0);
         assertEquals(new PendingSecurityAdvisory(SecurityAdvisoryType.SOFTWARE,
@@ -462,7 +464,7 @@ public class SecurityAdvisoryDecisionServiceTest {
         SecurityAdvisoryEntry version = new SecurityAdvisoryEntry(SecurityAdvisoryEntry.Kind.TRADE_BELOW_VERSION, "99.0.0");
         SecurityAdvisoryEntry bsqSwap = new SecurityAdvisoryEntry(SecurityAdvisoryEntry.Kind.BSQ_SWAP, "");
         SecurityAdvisoryEntry autoConf = new SecurityAdvisoryEntry(SecurityAdvisoryEntry.Kind.AUTO_CONF, "");
-        receive(new SoftwareSecurityAdvisory("99.0.0", "", false, true, false, true));
+        receive(new SoftwareSecurityAdvisory("99.0.0", "", false, true, false, true, false));
         decisionService.answer(List.of(version, bsqSwap), false);
         decisionService.answer(List.of(autoConf), true);
 
@@ -472,7 +474,7 @@ public class SecurityAdvisoryDecisionServiceTest {
         receive(traders("a.onion:9999"));
         assertEquals(List.of(), decisionService.getPendingEntries(SecurityAdvisoryType.SOFTWARE));
 
-        receive(new SoftwareSecurityAdvisory("99.0.0", "", false, true, false, true));
+        receive(new SoftwareSecurityAdvisory("99.0.0", "", false, true, false, true, false));
 
         assertEquals(List.of(bsqSwap), decisionService.getPendingEntries(SecurityAdvisoryType.SOFTWARE));
         assertEquals(Optional.of(false), decisionService.getAnswer(version));
@@ -485,12 +487,12 @@ public class SecurityAdvisoryDecisionServiceTest {
         SecurityAdvisoryEntry version = new SecurityAdvisoryEntry(SecurityAdvisoryEntry.Kind.TRADE_BELOW_VERSION, "99.0.0");
         SecurityAdvisoryEntry bsqSwap = new SecurityAdvisoryEntry(SecurityAdvisoryEntry.Kind.BSQ_SWAP, "");
         decisionService.setArrivalChoice(ArrivalChoice.REJECT);
-        receive(new SoftwareSecurityAdvisory("99.0.0", "", false, true, false, false));
+        receive(new SoftwareSecurityAdvisory("99.0.0", "", false, true, false, false, false));
         decisionService.onInformationOpened(decisionService.getSecurityAdvisoriesToInformAbout().get(0));
         decisionService.onInformationClosed();
         assertEquals(List.of(), decisionService.getSecurityAdvisoriesToInformAbout());
 
-        receive(new SoftwareSecurityAdvisory("99.0.0", "", false, true, false, false));
+        receive(new SoftwareSecurityAdvisory("99.0.0", "", false, true, false, false, false));
 
         assertEquals(List.of(List.of(bsqSwap)),
                 decisionService.getSecurityAdvisoriesToInformAbout().stream().map(PendingSecurityAdvisory::entries).toList());
@@ -505,10 +507,10 @@ public class SecurityAdvisoryDecisionServiceTest {
             securityAdvisoryService.onAllServicesInitialized();
             decisionService.onAllServicesInitialized();
             decisionService.setArrivalChoice(choice);
-            receive(new SoftwareSecurityAdvisory("99.0.0", "", false, true, false, false));
+            receive(new SoftwareSecurityAdvisory("99.0.0", "", false, true, false, false, false));
             decisionService.onInformationOpened(decisionService.getSecurityAdvisoriesToInformAbout().get(0));
 
-            receive(new SoftwareSecurityAdvisory("99.0.0", "", false, true, false, false));
+            receive(new SoftwareSecurityAdvisory("99.0.0", "", false, true, false, false, false));
             decisionService.onInformationClosed();
 
             assertEquals(List.of(List.of(bsqSwap)),
@@ -553,11 +555,11 @@ public class SecurityAdvisoryDecisionServiceTest {
 
     @Test
     void aStopBelowAVersionConcernsOnlyOlderVersions() {
-        receive(new SoftwareSecurityAdvisory("0.0.1", "0.0.1", false, false, false, false));
+        receive(new SoftwareSecurityAdvisory("0.0.1", "0.0.1", false, false, false, false, false));
         assertEquals(List.of(), decisionService.getPendingEntries(SecurityAdvisoryType.SOFTWARE));
         assertEquals(Set.of(), decisionService.getPausedTrades());
 
-        receive(new SoftwareSecurityAdvisory("99.0.0", "", false, true, false, false));
+        receive(new SoftwareSecurityAdvisory("99.0.0", "", false, true, false, false, false));
         assertEquals(List.of(new SecurityAdvisoryEntry(SecurityAdvisoryEntry.Kind.TRADE_BELOW_VERSION, "99.0.0"),
                         new SecurityAdvisoryEntry(SecurityAdvisoryEntry.Kind.BSQ_SWAP, "")),
                 decisionService.getPendingEntries(SecurityAdvisoryType.SOFTWARE));
@@ -612,6 +614,87 @@ public class SecurityAdvisoryDecisionServiceTest {
 
         assertTrue(decisionService.isApplied(TRADE_STOP));
         assertFalse(decisionService.isApplied(DAO_STOP));
+    }
+
+    // In an emergency the signers stop a feature on all versions, and below the version with the correction once it is
+    // available. Another problem can need the change back.
+    @ParameterizedTest
+    @EnumSource(names = {"TRADING", "DAO"})
+    void anAcceptedStopGoesOnWhileItsChangeFromOrToAllVersionsWaits(SecurityAdvisoryEntry.Kind stopOnAllVersions) {
+        boolean isTrading = stopOnAllVersions == SecurityAdvisoryEntry.Kind.TRADING;
+        SecurityAdvisoryEntry.Kind stopBelowVersion = isTrading ? TRADE_STOP : DAO_STOP;
+        SecurityAdvisoryContent onAllVersions = new SoftwareSecurityAdvisory("", "", !isTrading, false, false, false, isTrading);
+        SecurityAdvisoryContent belowVersion = new SoftwareSecurityAdvisory(isTrading ? "99.0.0" : "", isTrading ? "" : "99.0.0",
+                false, false, false, false, false);
+
+        receive(onAllVersions);
+        decisionService.answer(onAllVersions.getEntries(), true);
+        receive(belowVersion);
+        assertEquals(belowVersion.getEntries(), decisionService.getPendingEntries(SecurityAdvisoryType.SOFTWARE));
+        assertEquals(belowVersion.getEntries(), decisionService.getStopsWhichGoOn(belowVersion.getEntries()));
+        assertTrue(decisionService.isApplied(stopBelowVersion));
+        assertFalse(decisionService.isApplied(stopOnAllVersions));
+        // As after a restart
+        decisionService.onAllServicesInitialized();
+        assertTrue(decisionService.isApplied(stopBelowVersion));
+
+        decisionService.answer(belowVersion.getEntries(), true);
+        receive(onAllVersions);
+        assertEquals(onAllVersions.getEntries(), decisionService.getPendingEntries(SecurityAdvisoryType.SOFTWARE));
+        assertEquals(onAllVersions.getEntries(), decisionService.getStopsWhichGoOn(onAllVersions.getEntries()));
+        assertTrue(decisionService.isApplied(stopOnAllVersions));
+
+        // The answer about the new stop ends the accepted one
+        decisionService.answer(onAllVersions.getEntries(), false);
+        assertFalse(decisionService.isApplied(stopOnAllVersions));
+        assertEquals(Map.of(onAllVersions.getEntries().get(0).getKey(), false),
+                securityAdvisoryService.getChoices().getAnswerByEntry());
+    }
+
+    // The accepted stop applies by its own answer, and a rejection of the other one would not lift it
+    @Test
+    void aStopWhichTheSecurityAdvisoryStillContainsIsNotHeldOver() {
+        SecurityAdvisoryEntry onAllVersions = new SecurityAdvisoryEntry(SecurityAdvisoryEntry.Kind.TRADING, "");
+        SecurityAdvisoryEntry belowVersion = new SecurityAdvisoryEntry(TRADE_STOP, "99.0.0");
+        receive(new SoftwareSecurityAdvisory("99.0.0", "", false, false, false, false, false));
+        decisionService.answer(List.of(belowVersion), true);
+
+        receive(new SoftwareSecurityAdvisory("99.0.0", "", false, false, false, false, true));
+        assertEquals(List.of(), decisionService.getStopsWhichGoOn(List.of(onAllVersions)));
+        assertFalse(decisionService.isApplied(SecurityAdvisoryEntry.Kind.TRADING));
+        assertTrue(decisionService.isApplied(TRADE_STOP));
+
+        decisionService.answer(List.of(onAllVersions), false);
+        assertTrue(decisionService.isApplied(TRADE_STOP));
+    }
+
+    // The update to the version with the correction ends the stop, without another question
+    @Test
+    void theStopOnAllVersionsEndsOnTheVersionWhichTheSignersRequireNext() {
+        receive(new SoftwareSecurityAdvisory("", "", false, false, false, false, true));
+        decisionService.answer(decisionService.getPendingEntries(SecurityAdvisoryType.SOFTWARE), true);
+        assertTrue(decisionService.isApplied(SecurityAdvisoryEntry.Kind.TRADING));
+
+        // This node has the version already
+        receive(new SoftwareSecurityAdvisory("0.0.1", "", false, false, false, false, false));
+
+        assertFalse(decisionService.isApplied(SecurityAdvisoryEntry.Kind.TRADING));
+        assertFalse(decisionService.isApplied(TRADE_STOP));
+        assertFalse(decisionService.hasAnswers());
+        assertEquals(Set.of(), decisionService.getPausedTrades());
+    }
+
+    // Trading and the DAO are two features
+    @Test
+    void anAcceptedStopOfAnotherFeatureDoesNotGoOn() {
+        receive(new SoftwareSecurityAdvisory("", "", false, true, false, false, true));
+        decisionService.answer(decisionService.getPendingEntries(SecurityAdvisoryType.SOFTWARE), true);
+
+        receive(new SoftwareSecurityAdvisory("", "99.0.0", false, false, true, false, false));
+
+        assertFalse(decisionService.isApplied(DAO_STOP));
+        assertFalse(decisionService.isApplied(SecurityAdvisoryEntry.Kind.API));
+        assertFalse(decisionService.hasAnswers());
     }
 
     // The window and the log tell the user that such a stop stays in force until the answer
@@ -693,7 +776,7 @@ public class SecurityAdvisoryDecisionServiceTest {
     void anAcceptedEntryAppliesOnlyForItsKind() {
         receive(NODE_SECURITY_ADVISORY);
         decisionService.answer(decisionService.getPendingEntries(SecurityAdvisoryType.NODE), true);
-        receive(new SoftwareSecurityAdvisory("", "", false, true, false, true));
+        receive(new SoftwareSecurityAdvisory("", "", false, true, false, true, false));
         decisionService.answer(List.of(new SecurityAdvisoryEntry(SecurityAdvisoryEntry.Kind.AUTO_CONF, "")), true);
         decisionService.answer(List.of(new SecurityAdvisoryEntry(SecurityAdvisoryEntry.Kind.BSQ_SWAP, "")), false);
 
@@ -862,7 +945,7 @@ public class SecurityAdvisoryDecisionServiceTest {
 
         // A stop below a later version concerns this version
         messages = LogCapture.captureMessages(SecurityAdvisoryDecisionService.class,
-                () -> receive(new SoftwareSecurityAdvisory("99.0.0", "", false, false, false, false)));
+                () -> receive(new SoftwareSecurityAdvisory("99.0.0", "", false, false, false, false, false)));
 
         assertEquals(1, messages.size());
         assertTrue(messages.get(0).contains("99.0.0"), messages.get(0));
@@ -871,7 +954,7 @@ public class SecurityAdvisoryDecisionServiceTest {
     // Nobody sees the security advisories of a daemon whose answers were withdrawn with the API
     @Test
     void logsTheEntriesWhichWaitAgainAfterTheAnswersWereWithdrawn() {
-        receive(new SoftwareSecurityAdvisory("99.0.0", "", false, false, false, false));
+        receive(new SoftwareSecurityAdvisory("99.0.0", "", false, false, false, false, false));
         decisionService.answer(decisionService.getEntries(SecurityAdvisoryType.SOFTWARE), true);
 
         List<String> messages = LogCapture.captureMessages(SecurityAdvisoryDecisionService.class,
@@ -913,8 +996,8 @@ public class SecurityAdvisoryDecisionServiceTest {
                 () -> receive(stopsBelow("99.0.1")));
 
         assertEquals(1, messages.size(), messages.toString());
-        assertTrue(messages.get(0).endsWith("Trading is paused until you respond. Restrictions accepted for another " +
-                "version remain in effect until you respond: [SecurityAdvisoryEntry[kind=TRADE_BELOW_VERSION, value=99.0.1]]."),
+        assertTrue(messages.get(0).endsWith("Trading is paused until you respond. Restrictions accepted from an earlier " +
+                "advisory remain in effect until you respond: [SecurityAdvisoryEntry[kind=TRADE_BELOW_VERSION, value=99.0.1]]."),
                 messages.get(0));
     }
 
@@ -960,11 +1043,11 @@ public class SecurityAdvisoryDecisionServiceTest {
 
     @Test
     void stalePendingSecurityAdvisoryAnswerDoesNotAnswerAReissuedUnversionedStop() {
-        receive(new SoftwareSecurityAdvisory("", "", false, true, false, false));
+        receive(new SoftwareSecurityAdvisory("", "", false, true, false, false, false));
         PendingSecurityAdvisory firstQuestion = decisionService.getPendingSecurityAdvisories().get(0);
 
         // A newer software security advisory reissues the same unversioned BSQ swap stop
-        receive(new SoftwareSecurityAdvisory("", "", false, true, false, false));
+        receive(new SoftwareSecurityAdvisory("", "", false, true, false, false, false));
         PendingSecurityAdvisory secondQuestion = decisionService.getPendingSecurityAdvisories().get(0);
         assertNotEquals(firstQuestion.id(), secondQuestion.id());
 
@@ -996,14 +1079,14 @@ public class SecurityAdvisoryDecisionServiceTest {
         Deque<Runnable> queuedTasks = new ArrayDeque<>();
         UserThread.setExecutor(queuedTasks::add);
 
-        receive(new SoftwareSecurityAdvisory("", "", false, true, false, false));
+        receive(new SoftwareSecurityAdvisory("", "", false, true, false, false, false));
         while (!queuedTasks.isEmpty()) {
             queuedTasks.poll().run();
         }
         PendingSecurityAdvisory firstQuestion = decisionService.getPendingSecurityAdvisories().get(0);
 
         // A newer security advisory arrives, but its deferred UserThread batch task has not run yet
-        receive(new SoftwareSecurityAdvisory("", "", false, true, false, false));
+        receive(new SoftwareSecurityAdvisory("", "", false, true, false, false, false));
         assertFalse(queuedTasks.isEmpty());
 
         AtomicInteger unpausedSnapshots = new AtomicInteger();
@@ -1079,7 +1162,7 @@ public class SecurityAdvisoryDecisionServiceTest {
     }
 
     private static SoftwareSecurityAdvisory stopsBelow(String version) {
-        return new SoftwareSecurityAdvisory(version, version, false, false, false, false);
+        return new SoftwareSecurityAdvisory(version, version, false, false, false, false, false);
     }
 
     private static TradeSecurityAdvisory traders(String... addresses) {

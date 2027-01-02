@@ -59,6 +59,7 @@ class GrpcErrorMessageHandlerTest {
             "takeOffer.failed.tradeTxFeeTooLow",
             "takeOffer.failed.disputeAgentNotAccepted",
             "offerbook.warning.offerWasAlreadyUsedInTrade",
+            "popup.warning.tradingStopped",
             "popup.warning.mandatoryUpdate.trading",
             "popup.warning.newTradesPaused",
             "offerbook.warning.bsqSwapsStopped"
@@ -85,6 +86,7 @@ class GrpcErrorMessageHandlerTest {
     @ValueSource(strings = {
             "offerbook.warning.offerWasAlreadyUsedInTrade",
             "takeOffer.failed.disputeAgentNotAccepted",
+            "popup.warning.tradingStopped",
             "popup.warning.mandatoryUpdate.trading",
             "popup.warning.newTradesPaused",
             "offerbook.warning.bsqSwapsStopped"

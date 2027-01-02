@@ -18,6 +18,7 @@
 package bisq.core.trade.protocol.bisq_v1;
 
 import bisq.core.btc.wallet.BtcWalletService;
+import bisq.core.locale.Res;
 import bisq.core.trade.bisq_v1.TradeHold;
 import bisq.core.trade.model.bisq_v1.Trade;
 import bisq.core.trade.protocol.FluentProtocol;
@@ -538,6 +539,12 @@ public class DisputeProtocol extends TradeProtocol {
     ///////////////////////////////////////////////////////////////////////////////////////////
 
     public void onPublishDelayedPayoutTx(ResultHandler resultHandler, ErrorMessageHandler errorMessageHandler) {
+        // Only the refund agent can reimburse the bitcoin which this transaction pays out
+        if (processModel.getFilterPolicyService().isRefundAgentBanned(trade.getRefundAgentNodeAddress())) {
+            errorMessageHandler.handleErrorMessage(Res.get("trade.suspendedAgent.refundAgent"));
+            return;
+        }
+
         DisputeEvent event = DisputeEvent.ARBITRATION_REQUESTED;
         expect(anyPhase(Trade.Phase.DEPOSIT_CONFIRMED,
                 Trade.Phase.FIAT_SENT,

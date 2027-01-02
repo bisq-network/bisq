@@ -21,6 +21,7 @@ import bisq.core.btc.setup.WalletsSetup;
 import bisq.core.btc.wallet.BtcWalletService;
 import bisq.core.btc.wallet.TradeWalletService;
 import bisq.core.dao.DaoFacade;
+import bisq.core.filter.FilterPolicyService;
 import bisq.core.locale.Res;
 import bisq.core.offer.OfferDirection;
 import bisq.core.offer.OpenOffer;
@@ -1092,7 +1093,9 @@ class DisputeManagerAuthTest {
                     new KeyRing(new KeyStorage(keyStorageDir)),
                     disputeListService,
                     config,
-                    mock(PriceFeedService.class));
+                    mock(PriceFeedService.class),
+                    mock(FilterPolicyService.class),
+                    mock(HeldAgentMessageService.class));
         }
 
         private boolean isAgentSignatureValid(Dispute dispute,
@@ -1135,6 +1138,16 @@ class DisputeManagerAuthTest {
         @Override
         protected PubKeyRing getExpectedAgentPubKeyRing(Trade trade) {
             return trade.getMediatorPubKeyRing();
+        }
+
+        @Override
+        protected NodeAddress getAgentNodeAddress(Trade trade) {
+            return trade.getMediatorNodeAddress();
+        }
+
+        @Override
+        protected boolean isAgentBanned(NodeAddress agentNodeAddress) {
+            return false;
         }
 
         @Override

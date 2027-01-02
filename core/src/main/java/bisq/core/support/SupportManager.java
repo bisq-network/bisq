@@ -121,6 +121,7 @@ public abstract class SupportManager {
 
     public void tryApplyMessages() {
         if (isReady()) {
+            applyHeldMessages();
             applyMessages(decryptedDirectMessageWithPubKeys, false);
             applyMessages(decryptedMailboxMessageWithPubKeys, true);
         }
@@ -138,8 +139,7 @@ public abstract class SupportManager {
         if (!channelOpen) {
             log.debug("We got a chatMessage but we don't have a matching chat. TradeId = " + tradeId);
             if (!delayMsgMap.containsKey(uid)) {
-                Timer timer = UserThread.runAfter(() -> onChatMessage(chatMessage, senderSignaturePubKey), 1);
-                delayMsgMap.put(uid, timer);
+                applyLater(chatMessage, senderSignaturePubKey, 1);
             } else {
                 String msg = "We got a chatMessage after we already repeated to apply the message after a delay. That should never happen. TradeId = " + tradeId;
                 log.warn(msg);
@@ -327,6 +327,39 @@ public abstract class SupportManager {
         return true;
     }
 
+    /**
+     * @return why the user cannot write to the other party of the trade, or empty if they can
+     */
+    public Optional<String> findReasonNotToSend(String tradeId) {
+        return Optional.empty();
+    }
+
+    /**
+     * @return whether the message waits, in which case the implementation has stored it
+     */
+    protected boolean holdMessage(DecryptedMessageWithPubKey message) {
+        return false;
+    }
+
+    /**
+     * Applies the stored messages which wait no longer. They have arrived before the queued ones.
+     */
+    protected void applyHeldMessages() {
+    }
+
+    /**
+     * For a message which arrives before its dispute. The agent can have been suspended when the delay is over.
+     */
+    protected void applyLater(SupportMessage message, PublicKey senderSignaturePubKey, long delayInSec) {
+        Timer timer = UserThread.runAfter(() -> {
+            if (!applyOrHold(new DecryptedMessageWithPubKey(message, senderSignaturePubKey))) {
+                // Its dispute can still be missing when it waits no longer, then it needs another delay
+                cleanupRetryMap(message.getUid());
+            }
+        }, delayInSec);
+        delayMsgMap.put(message.getUid(), timer);
+    }
+
     protected void cleanupRetryMap(String uid) {
         if (delayMsgMap.containsKey(uid)) {
             Timer timer = delayMsgMap.remove(uid);
@@ -346,6 +379,17 @@ public abstract class SupportManager {
     ///////////////////////////////////////////////////////////////////////////////////////////
     // Private
     ///////////////////////////////////////////////////////////////////////////////////////////
+
+    /**
+     * @return false if the message waits
+     */
+    private boolean applyOrHold(DecryptedMessageWithPubKey message) {
+        if (holdMessage(message)) {
+            return false;
+        }
+        onSupportMessage((SupportMessage) message.getNetworkEnvelope(), message.getSignaturePubKey());
+        return true;
+    }
 
     private void queueMessage(DecryptedMessageWithPubKey message, List<DecryptedMessageWithPubKey> queue) {
         NetworkEnvelope envelope = message.getNetworkEnvelope();
@@ -369,8 +413,8 @@ public abstract class SupportManager {
         for (DecryptedMessageWithPubKey message : pending) {
             NetworkEnvelope envelope = message.getNetworkEnvelope();
             try {
-                if (envelope instanceof SupportMessage support) {
-                    onSupportMessage(support, message.getSignaturePubKey());
+                if (envelope instanceof SupportMessage) {
+                    applyOrHold(message);
                 } else if (envelope instanceof AckMessage ack) {
                     onAckMessage(ack, message.getSignaturePubKey());
                 }

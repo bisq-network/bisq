@@ -74,6 +74,7 @@ specification says so explicitly instead of describing the implementation as if 
 | [`dispute/dispute-opener-identity.md`](dispute/dispute-opener-identity.md) | Which identity the opener of a dispute shows to the agent, and why the agent refuses a dispute under the trader ID of another key ring. |
 | [`dispute/dispute-message-sender-key.md`](dispute/dispute-message-sender-key.md) | The sender key that dispute messages carry, and why a message without it is dropped. |
 | [`dispute/contract-dispute-agents.md`](dispute/contract-dispute-agents.md) | The mediator and refund agent named in the contract, and why a dispute for another agent or with a contract without them is refused. |
+| [`dispute/suspended-dispute-agents.md`](dispute/suspended-dispute-agents.md) | What the node does with a banned mediator or refund agent of an open trade: no contact, messages which wait, held payouts, and arbitration without a mediation. |
 | [`dispute/mediation-result-confirmation.md`](dispute/mediation-result-confirmation.md) | Rejecting stale Accept/Reject actions and requiring fresh review of a replacement mediation result with the same payout. |
 | [`dispute/refund-claimant-authentication.md`](dispute/refund-claimant-authentication.md) | Escrow-key proof that a refund claimant participated in the trade, including normal and exceptional payout authorization. |
 | [`dispute/refund-direct-payout.md`](dispute/refund-direct-payout.md) | One-time refund receipt consumption, durable payout reservation, amount limits, and inbound refund state. |

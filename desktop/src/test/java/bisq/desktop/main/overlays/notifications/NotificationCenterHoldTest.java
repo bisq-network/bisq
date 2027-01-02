@@ -169,8 +169,10 @@ class NotificationCenterHoldTest {
                     FXCollections.observableArrayList(confirmFirst, bannedAfterConfirm, screenFirst));
             MediationManager mediationManager = mock(MediationManager.class);
             when(mediationManager.getTradeIdsOfRefusedPeerDisputes()).thenReturn(FXCollections.observableArrayList());
+            when(mediationManager.getTradeIdsOfHeldMessages()).thenReturn(FXCollections.observableArrayList());
             RefundManager refundManager = mock(RefundManager.class);
             when(refundManager.getTradeIdsOfRefusedPeerDisputes()).thenReturn(FXCollections.observableArrayList());
+            when(refundManager.getTradeIdsOfHeldMessages()).thenReturn(FXCollections.observableArrayList());
             Navigation navigation = mock(Navigation.class);
             when(navigation.getCurrentPath()).thenReturn(mock(ViewPath.class));
             FilterPolicyService filterPolicyService = mock(FilterPolicyService.class);
@@ -235,8 +237,10 @@ class NotificationCenterHoldTest {
             when(tradeManager.getObservableList()).thenReturn(trades);
             MediationManager mediationManager = mock(MediationManager.class);
             when(mediationManager.getTradeIdsOfRefusedPeerDisputes()).thenReturn(FXCollections.observableArrayList());
+            when(mediationManager.getTradeIdsOfHeldMessages()).thenReturn(FXCollections.observableArrayList());
             RefundManager refundManager = mock(RefundManager.class);
             when(refundManager.getTradeIdsOfRefusedPeerDisputes()).thenReturn(FXCollections.observableArrayList());
+            when(refundManager.getTradeIdsOfHeldMessages()).thenReturn(FXCollections.observableArrayList());
             Navigation navigation = mock(Navigation.class);
             when(navigation.getCurrentPath()).thenReturn(mock(ViewPath.class));
             FilterPolicyService filterPolicyService = mock(FilterPolicyService.class);
@@ -248,8 +252,8 @@ class NotificationCenterHoldTest {
             Field mapField = NotificationCenter.class.getDeclaredField("paymentNotificationsByTradeId");
             mapField.setAccessible(true);
             @SuppressWarnings("unchecked")
-            Map<String, NotificationCenter.PaymentNotification> notifications =
-                    (Map<String, NotificationCenter.PaymentNotification>) mapField.get(center);
+            Map<String, NotificationCenter.DismissibleNotification> notifications =
+                    (Map<String, NotificationCenter.DismissibleNotification>) mapField.get(center);
 
             Field errSubsField = NotificationCenter.class.getDeclaredField("errorMessageSubscriptionsMap");
             errSubsField.setAccessible(true);
@@ -452,8 +456,10 @@ class NotificationCenterHoldTest {
         when(tradeManager.getObservableList()).thenReturn(FXCollections.observableArrayList(trade));
         MediationManager mediationManager = mock(MediationManager.class);
         when(mediationManager.getTradeIdsOfRefusedPeerDisputes()).thenReturn(FXCollections.observableArrayList());
+        when(mediationManager.getTradeIdsOfHeldMessages()).thenReturn(FXCollections.observableArrayList());
         RefundManager refundManager = mock(RefundManager.class);
         when(refundManager.getTradeIdsOfRefusedPeerDisputes()).thenReturn(FXCollections.observableArrayList());
+        when(refundManager.getTradeIdsOfHeldMessages()).thenReturn(FXCollections.observableArrayList());
         Navigation navigation = mock(Navigation.class);
         currentPath = mock(ViewPath.class);
         when(navigation.getCurrentPath()).thenReturn(currentPath);
@@ -492,7 +498,7 @@ class NotificationCenterHoldTest {
         RecordingNotification first = new RecordingNotification();
         AtomicBoolean paymentDisplayed = new AtomicBoolean();
         AtomicBoolean paymentFinished = new AtomicBoolean();
-        NotificationCenter.PaymentNotification payment = new NotificationCenter.PaymentNotification(
+        NotificationCenter.DismissibleNotification payment = new NotificationCenter.DismissibleNotification(
                 () -> true,
                 ignored -> paymentFinished.set(true)) {
             @Override
@@ -527,7 +533,7 @@ class NotificationCenterHoldTest {
         AtomicBoolean canDisplay = new AtomicBoolean(true);
         AtomicBoolean paymentDisplayed = new AtomicBoolean();
         AtomicBoolean paymentFinished = new AtomicBoolean();
-        NotificationCenter.PaymentNotification payment = new NotificationCenter.PaymentNotification(
+        NotificationCenter.DismissibleNotification payment = new NotificationCenter.DismissibleNotification(
                 canDisplay::get,
                 ignored -> paymentFinished.set(true)) {
             @Override

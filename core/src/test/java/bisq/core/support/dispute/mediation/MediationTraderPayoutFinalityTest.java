@@ -21,6 +21,7 @@ import bisq.core.btc.setup.WalletsSetup;
 import bisq.core.btc.wallet.BtcWalletService;
 import bisq.core.btc.wallet.TradeWalletService;
 import bisq.core.dao.DaoFacade;
+import bisq.core.filter.FilterPolicyService;
 import bisq.core.locale.Res;
 import bisq.core.offer.Offer;
 import bisq.core.offer.OfferDirection;
@@ -30,6 +31,7 @@ import bisq.core.provider.price.PriceFeedService;
 import bisq.core.support.SupportType;
 import bisq.core.support.dispute.Dispute;
 import bisq.core.support.dispute.DisputeResult;
+import bisq.core.support.dispute.HeldAgentMessageService;
 import bisq.core.support.dispute.messages.DisputeResultMessage;
 import bisq.core.support.dispute.messages.PeerOpenedDisputeMessage;
 import bisq.core.support.messages.ChatMessage;
@@ -477,7 +479,9 @@ class MediationTraderPayoutFinalityTest {
                 keyRing,
                 disputeListService,
                 mock(Config.class),
-                mock(PriceFeedService.class));
+                mock(PriceFeedService.class),
+                mock(FilterPolicyService.class),
+                mock(HeldAgentMessageService.class));
     }
 
     private Dispute dispute(int traderId, PubKeyRing traderPubKeyRing) {

@@ -28,11 +28,13 @@ are accepted is defined in [security-advisory-decisions.md](security-advisory-de
 ### Entries
 
 3. An accepted stop of a software security advisory has the same effect as the corresponding field of the
-   network filter:
+   network filter. The filter has no field for the stop of trading on all versions, which has the
+   same effect as a required version which the node does not have:
 
    | Entry | Effect |
    | --- | --- |
    | Trading below a version | New trades stop, see [`../offer/new-trade-stops.md`](../offer/new-trade-stops.md), and running trades are on hold until the update, see [`../trade/trade-holds.md`](../trade/trade-holds.md). The windows say that an update is needed to continue them |
+   | Trading on all versions | As trading below a version, but until the signers end the stop or the user withdraws the answer. The windows and the API do not ask for an update. They name this stop also if a newer version is required as well |
    | DAO below a version, or the DAO | The DAO stops |
    | BSQ swaps | BSQ swaps stop, as maker and as taker, see [`../offer/new-trade-stops.md`](../offer/new-trade-stops.md) |
    | API | Offers cannot be taken with the API |
@@ -41,7 +43,9 @@ are accepted is defined in [security-advisory-decisions.md](security-advisory-de
 4. An accepted trader or payment account of a trade security advisory is banned from trading, as the traders
    and payment accounts of the network filter are. A ban of any source matches no account which has
    no value in the field of the ban. For trades which are running, see rule 7.
-5. An accepted mediator or refund agent of a node security advisory is not selected for new trades. If the maker
+5. An accepted mediator or refund agent of a node security advisory is not selected for new trades. For open
+   trades with this agent, see
+   [`../dispute/suspended-dispute-agents.md`](../dispute/suspended-dispute-agents.md). If the maker
    of an offer has selected it, the taker starts no trade, see rule 6 of "Offer and wallet" of
    [`../offer/take-offer-preconditions.md`](../offer/take-offer-preconditions.md). An accepted seed
    node or Bitcoin node is avoided among the default nodes of the release from the next start,
@@ -98,6 +102,8 @@ are accepted is defined in [security-advisory-decisions.md](security-advisory-de
 - Rule 2: the bans of network peers, agents, signers and nodes protect the network or values which
   both traders need to be the same. A node which ignored them would fail trades with others or put
   other users at risk.
+- Rule 3, both stops of trading: an update does not end the stop on all versions, so a user who
+  updates because the application asked for it would still not be able to trade.
 - Rule 4: a ban names one account or its holder, and an empty field names none.
 - Rule 5: the node selects seed and Bitcoin nodes at the start, before security advisories arrive. Manual custom
   seed nodes and custom Bitcoin nodes already bypassed persisted filter bans; the maintainers have

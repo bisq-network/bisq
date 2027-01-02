@@ -161,9 +161,15 @@ public class FilterPolicyService {
                 securityAdvisoryPolicy.isApplied(SecurityAdvisoryEntry.Kind.DAO_BELOW_VERSION);
     }
 
-    public boolean requireUpdateToNewVersionForTrading() {
-        return filterManager.requireUpdateToNewVersionForTrading() ||
+    public boolean isTradingDisabled() {
+        return isTradingDisabledOnAllVersions() ||
+                filterManager.requireUpdateToNewVersionForTrading() ||
                 securityAdvisoryPolicy.isApplied(SecurityAdvisoryEntry.Kind.TRADE_BELOW_VERSION);
+    }
+
+    // An update does not help then, so the node must not ask for one
+    public boolean isTradingDisabledOnAllVersions() {
+        return securityAdvisoryPolicy.isApplied(SecurityAdvisoryEntry.Kind.TRADING);
     }
 
     // While a security advisory which concerns the trade waits for an answer
@@ -182,11 +188,19 @@ public class FilterPolicyService {
                 securityAdvisoryPolicy.getAppliedValues(SecurityAdvisoryEntry.Kind.MEDIATOR));
     }
 
+    public boolean isMediatorBanned(@Nullable NodeAddress nodeAddress) {
+        return nodeAddress != null && getBannedMediators().contains(nodeAddress.getFullAddress());
+    }
+
     public List<String> getBannedRefundAgents() {
         Filter filter = filterManager.getFilter();
         return merge(denyList.getBannedRefundAgents(),
                 filter != null ? filter.getRefundAgents() : List.of(),
                 securityAdvisoryPolicy.getAppliedValues(SecurityAdvisoryEntry.Kind.REFUND_AGENT));
+    }
+
+    public boolean isRefundAgentBanned(@Nullable NodeAddress nodeAddress) {
+        return nodeAddress != null && getBannedRefundAgents().contains(nodeAddress.getFullAddress());
     }
 
     @SafeVarargs

@@ -99,12 +99,19 @@ public class FilterPolicyServiceSecurityAdvisoryTests {
 
         assertEquals(List.of("mediator1.onion:9999", "mediator2.onion:9999"), policy.getBannedMediators());
         assertEquals(List.of("agent.onion:9999"), policy.getBannedRefundAgents());
+        assertTrue(policy.isMediatorBanned(new NodeAddress("mediator1.onion:9999")));
+        assertTrue(policy.isMediatorBanned(new NodeAddress("mediator2.onion:9999")));
+        assertFalse(policy.isMediatorBanned(new NodeAddress("agent.onion:9999")));
+        assertTrue(policy.isRefundAgentBanned(new NodeAddress("agent.onion:9999")));
+        assertFalse(policy.isRefundAgentBanned(new NodeAddress("mediator2.onion:9999")));
+        assertFalse(policy.isMediatorBanned(null));
+        assertFalse(policy.isRefundAgentBanned(null));
     }
 
     @Test
     void acceptedStopsOfASoftwareSecurityAdvisoryStop() {
         FilterPolicyService policy = new FilterPolicyService(DenyList.empty(), filterManager, securityAdvisoryPolicy);
-        assertFalse(policy.requireUpdateToNewVersionForTrading());
+        assertFalse(policy.isTradingDisabled());
         assertFalse(policy.isDaoDisabled());
         assertFalse(policy.isBsqSwapDisabled());
         assertFalse(policy.isApiDisabled());
@@ -116,7 +123,7 @@ public class FilterPolicyServiceSecurityAdvisoryTests {
         securityAdvisoryPolicy.apply(SecurityAdvisoryEntry.Kind.AUTO_CONF, "");
         securityAdvisoryPolicy.apply(SecurityAdvisoryEntry.Kind.DAO_BELOW_VERSION, "99.0.0");
 
-        assertTrue(policy.requireUpdateToNewVersionForTrading());
+        assertTrue(policy.isTradingDisabled());
         assertTrue(policy.isDaoDisabled());
         assertTrue(policy.isBsqSwapDisabled());
         assertTrue(policy.isApiDisabled());
@@ -125,6 +132,23 @@ public class FilterPolicyServiceSecurityAdvisoryTests {
         securityAdvisoryPolicy.appliedValues.clear();
         securityAdvisoryPolicy.apply(SecurityAdvisoryEntry.Kind.DAO, "");
         assertTrue(policy.isDaoDisabled());
+    }
+
+    // Both stop the same, but an update ends only the one below a version
+    @Test
+    void tradingStopsBelowAVersionOrOnAllVersions() {
+        FilterPolicyService policy = new FilterPolicyService(DenyList.empty(), filterManager, securityAdvisoryPolicy);
+        assertFalse(policy.isTradingDisabledOnAllVersions());
+
+        securityAdvisoryPolicy.apply(SecurityAdvisoryEntry.Kind.TRADE_BELOW_VERSION, "99.0.0");
+        assertTrue(policy.isTradingDisabled());
+        assertFalse(policy.isTradingDisabledOnAllVersions());
+
+        securityAdvisoryPolicy.appliedValues.clear();
+        securityAdvisoryPolicy.apply(SecurityAdvisoryEntry.Kind.TRADING, "");
+        assertTrue(policy.isTradingDisabled());
+        assertTrue(policy.isTradingDisabledOnAllVersions());
+        assertFalse(policy.isDaoDisabled());
     }
 
     @Test
