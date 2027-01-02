@@ -114,8 +114,6 @@ public class ActiveSecurityAdvisoriesWindow extends ScrollingWindow<ActiveSecuri
         SecurityAdvisorySigner signer = securityAdvisoryService.getSigner(type).orElseThrow();
         Label headline = createLabel(SecurityAdvisoryTexts.getHeadline(type));
         headline.getStyleClass().add("bold-text");
-        Label signed = createLabel(SecurityAdvisoryTexts.getSigned(securityAdvisory.getDate(), signer));
-        FingerprintCopy.attach(signed, signer);
 
         VBox box = new VBox(10, headline, createLabel(SecurityAdvisoryTexts.getFields(securityAdvisory.getContent())));
         if (type == SecurityAdvisoryType.NODE) {
@@ -123,7 +121,7 @@ public class ActiveSecurityAdvisoriesWindow extends ScrollingWindow<ActiveSecuri
         }
         SecurityAdvisoryTexts.getDecision(securityAdvisory.getContent().getEntries(), securityAdvisoryDecisionService)
                 .ifPresent(decision -> box.getChildren().add(createLabel(decision)));
-        box.getChildren().add(signed);
+        box.getChildren().add(new SignerText(SecurityAdvisoryTexts.getSigned(securityAdvisory.getDate()), signer));
         return box;
     }
 }

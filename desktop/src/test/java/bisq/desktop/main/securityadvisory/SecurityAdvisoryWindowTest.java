@@ -31,7 +31,6 @@ import javafx.application.Platform;
 
 import javafx.scene.Node;
 import javafx.scene.Parent;
-import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.layout.Region;
 
@@ -54,8 +53,8 @@ class SecurityAdvisoryWindowTest {
         Res.setup();
     }
 
-    // A window which gets less height than it needs shortens the labels which can shrink to one line. The label of the
-    // signer must not be one of them, as its second line is the fingerprint.
+    // A window which gets less height than it needs shortens the nodes which can shrink. The line with the fingerprint
+    // must not be one of them.
     @Test
     void theLineWithTheFingerprintOfTheSignerKeepsItsHeight() throws Exception {
         onFxThread(() -> {
@@ -63,10 +62,11 @@ class SecurityAdvisoryWindowTest {
             PendingSecurityAdvisory securityAdvisory = new PendingSecurityAdvisory(SecurityAdvisoryType.TRADE, "id", 7, signer,
                     List.of(new SecurityAdvisoryEntry(SecurityAdvisoryEntry.Kind.TRADER, "trader.onion:9999")));
 
-            Label signed = new TestWindow(securityAdvisory).findLabel(SecurityAdvisoryTexts.getSigned(securityAdvisory));
+            Label fingerprint = new TestWindow(securityAdvisory).findLabel(SecurityAdvisoryTexts.getFingerprint(signer));
 
-            assertEquals(Region.USE_PREF_SIZE, signed.getMinHeight());
-            assertInstanceOf(Button.class, signed.getGraphic());
+            assertEquals(Region.USE_PREF_SIZE, fingerprint.getMinHeight());
+            SignerText signerText = assertInstanceOf(SignerText.class, fingerprint.getParent().getParent());
+            assertEquals(Region.USE_PREF_SIZE, signerText.getMinHeight());
         });
     }
 

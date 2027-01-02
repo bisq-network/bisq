@@ -116,9 +116,7 @@ class SecurityAdvisoryWindow extends QuestionWindow {
         return FormBuilder.getTopLabelWithVBox(Res.get("notice.node.addresses"), textArea).second;
     }
 
-    // As every text of the window, so that a window which gets less height than it needs does not cut the line with the
-    // fingerprint
     private void addSigner() {
-        FingerprintCopy.attach(addText(SecurityAdvisoryTexts.getSigned(securityAdvisory)), securityAdvisory.signer());
+        addParagraph(new SignerText(SecurityAdvisoryTexts.getSigned(securityAdvisory.date()), securityAdvisory.signer()));
     }
 }

@@ -24,7 +24,6 @@ import bisq.core.securityadvisory.SecurityAdvisoryEntry;
 import bisq.core.securityadvisory.SecurityAdvisoryService;
 import bisq.core.securityadvisory.SecurityAdvisorySigner;
 import bisq.core.securityadvisory.SecurityAdvisoryType;
-import bisq.core.securityadvisory.PendingSecurityAdvisory;
 import bisq.core.securityadvisory.SecurityAdvisoryContent;
 import bisq.core.securityadvisory.SecurityAdvisoryDecisionService;
 import bisq.core.offer.TradeKind;
@@ -156,40 +155,27 @@ class SecurityAdvisoryTexts {
         return Res.get("notice.node." + kind.name(), addresses.size());
     }
 
-    static String getSigned(PendingSecurityAdvisory securityAdvisory) {
-        return getSigned(securityAdvisory.date(), securityAdvisory.signer());
-    }
-
-    static String getSigned(long date, SecurityAdvisorySigner signer) {
-        return getSigned("notice.signedWithPgpKey", date, signer);
+    // The fingerprint of the key follows each of these texts, see SignerText
+    static String getSigned(long date) {
+        return Res.get("notice.signedWithPgpKey", format(date));
     }
 
     /**
-     * @param date   when the current security advisory of the type was issued
-     * @param signer the key which has signed it
+     * @param date when the current security advisory of the type was issued
      */
-    static String getCurrent(long date, SecurityAdvisorySigner signer) {
-        return getSigned("noticeSigner.current", date, signer);
+    static String getCurrent(long date) {
+        return Res.get("noticeSigner.current", format(date));
     }
 
     /**
-     * @param date   when the security advisory without entries was issued which has withdrawn the one before
-     * @param signer the key which has signed it
+     * @param date when the security advisory without entries was issued which has withdrawn the one before
      */
-    static String getRemoved(long date, SecurityAdvisorySigner signer) {
-        return getSigned("noticeSigner.current.removed", date, signer);
+    static String getRemoved(long date) {
+        return Res.get("noticeSigner.current.removed", format(date));
     }
 
-    /**
-     * @param signer the key which has made the signature that the signer has entered
-     */
-    static String getValidSignature(SecurityAdvisorySigner signer) {
-        return Res.get("noticeSigner.pgp.valid") + "\n" + getFingerprint(signer);
-    }
-
-    // The fingerprint has a line of its own, so that no window breaks it
-    private static String getSigned(String key, long date, SecurityAdvisorySigner signer) {
-        return Res.get(key, DisplayUtils.formatDateTime(new Date(date))) + "\n" + getFingerprint(signer);
+    private static String format(long date) {
+        return DisplayUtils.formatDateTime(new Date(date));
     }
 
     // Where the text has one line, as in a list
@@ -220,7 +206,7 @@ class SecurityAdvisoryTexts {
     }
 
     private static String getIssued(SecurityAdvisoryService.OlderSecurityAdvisory older) {
-        String date = DisplayUtils.formatDateTime(new Date(older.date()));
+        String date = format(older.date());
         return older.signer()
                 .map(signer -> Res.get("noticeSigner.older.signed", date, getName(signer)))
                 .orElse(Res.get("noticeSigner.older.unknownKey", date));

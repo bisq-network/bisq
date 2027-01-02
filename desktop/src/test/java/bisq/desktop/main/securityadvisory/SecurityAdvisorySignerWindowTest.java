@@ -54,6 +54,7 @@ import javafx.scene.control.TextArea;
 import javafx.scene.control.TextInputControl;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.Pane;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 
 import javafx.geometry.Insets;
@@ -77,7 +78,6 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import static org.mockito.ArgumentMatchers.any;
@@ -225,28 +225,31 @@ class SecurityAdvisorySignerWindowTest {
     }
 
     @Test
-    void eachCopyButtonUsesTheFullFingerprintOfItsOwnSigner() throws Exception {
+    void theCopyButtonBesideTheSigningKeysCopiesTheSelectedOneAndIsCenteredWithThem() throws Exception {
         onFxThread(() -> {
-            List<SecurityAdvisorySigner> signers = new SecurityAdvisorySigners(new Config()).getSigners(SecurityAdvisoryType.SOFTWARE);
-            SecurityAdvisorySigner first = signers.get(0);
-            SecurityAdvisorySigner second = signers.get(1);
-            Label signedBy = new Label();
-            FingerprintCopy.attach(signedBy, first);
-            ComboBox<SecurityAdvisorySigner> selection = new ComboBox<>();
-            selection.setValue(first);
-            Button copySelection = FingerprintCopy.button(selection::getValue);
-            selection.setValue(second);
+            SecurityAdvisorySigners signers = new SecurityAdvisorySigners(new Config());
+            Publisher publisher = showPublisher(createService(), signers);
+            SecurityAdvisorySigner second = signers.getSigners(SecurityAdvisoryType.SOFTWARE).get(1);
+            ComboBox<SecurityAdvisorySigner> selection = publisher.signerInput();
+            selection.getSelectionModel().select(second);
+            Button copySelection = (Button) selection.getParent().getChildrenUnmodifiable().get(1);
 
             try (var clipboard = mockStatic(Utilities.class)) {
                 copySelection.fire();
                 clipboard.verify(() -> Utilities.copyToClipboard(second.getId()));
-                ((Button) signedBy.getGraphic()).fire();
-                clipboard.verify(() -> Utilities.copyToClipboard(first.getId()));
             }
 
-            FingerprintCopy.attach(signedBy, null);
-            assertNull(signedBy.getGraphic());
+            Region root = publisher.window().getRootContainer();
+            new Scene(root, 1000, 900);
+            root.applyCss();
+            root.layout();
+            assertTrue(selection.getHeight() > 0);
+            assertEquals(getCenterY(selection), getCenterY(copySelection), SignerTextTest.MAX_DISTANCE);
         });
+    }
+
+    private static double getCenterY(Node node) {
+        return node.localToScene(node.getLayoutBounds()).getCenterY();
     }
 
     // The signer compares the key of the current security advisory and the key of a signature with the one they expect
@@ -270,13 +273,15 @@ class SecurityAdvisorySignerWindowTest {
                 Publisher publisher = showPublisher(service, signers);
 
                 String date = DisplayUtils.formatDateTime(new Date(7));
-                assertEquals(List.of(Res.get("noticeSigner.current", date), "B8A5 D214 ADFA A387 A14C 8BCF 02AA 2BAE 387C 8307"),
-                        publisher.findLabel(Res.get("noticeSigner.current", date)).orElseThrow().getText().lines().toList());
+                assertTrue(publisher.findLabel(Res.get("noticeSigner.current", date)).isPresent());
+                assertTrue(publisher.findLabel("B8A5 D214 ADFA A387 A14C 8BCF 02AA 2BAE 387C 8307").isPresent());
+                String fingerprintOfSignature = "B493 3191 06CC 3D1F 252E 19CB F806 F422 E222 AA02";
+                assertTrue(publisher.findLabel(fingerprintOfSignature).isEmpty());
 
                 publisher.signatureInput().setText("signature");
 
-                assertEquals(List.of(Res.get("noticeSigner.pgp.valid"), "B493 3191 06CC 3D1F 252E 19CB F806 F422 E222 AA02"),
-                        publisher.findLabel(Res.get("noticeSigner.pgp.valid")).orElseThrow().getText().lines().toList());
+                assertTrue(publisher.findLabel(Res.get("noticeSigner.pgp.valid")).isPresent());
+                assertTrue(publisher.findLabel(fingerprintOfSignature).isPresent());
             }
         });
     }

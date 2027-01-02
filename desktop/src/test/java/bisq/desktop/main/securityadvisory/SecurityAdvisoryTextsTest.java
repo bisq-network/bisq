@@ -27,7 +27,6 @@ import bisq.core.securityadvisory.SecurityAdvisoryService;
 import bisq.core.securityadvisory.SecurityAdvisorySigner;
 import bisq.core.securityadvisory.SecurityAdvisorySigners;
 import bisq.core.securityadvisory.SecurityAdvisoryType;
-import bisq.core.securityadvisory.PendingSecurityAdvisory;
 import bisq.core.securityadvisory.TradeSecurityAdvisory;
 import bisq.core.offer.TradeKind;
 
@@ -168,20 +167,18 @@ class SecurityAdvisoryTextsTest {
         assertEquals(Res.get("notice.pgpKey", fingerprint), SecurityAdvisoryTexts.getName(pgpKey));
     }
 
-    // A window which breaks the line inside the fingerprint makes it hard to compare
+    // The fingerprint follows each of these texts on a line of its own
     @Test
-    void givesTheFingerprintOfTheKeyWhichHasSignedALineOfItsOwn() {
-        SecurityAdvisorySigner pgpKey = new SecurityAdvisorySigners(new Config()).getSigners(SecurityAdvisoryType.SOFTWARE).get(0);
-        String fingerprint = "B8A5 D214 ADFA A387 A14C 8BCF 02AA 2BAE 387C 8307";
+    void theTextsBeforeAFingerprintNameTheDate() {
         String date = DisplayUtils.formatDateTime(new Date(7));
 
-        assertEquals(Res.get("notice.signedWithPgpKey", date) + "\n" + fingerprint,
-                SecurityAdvisoryTexts.getSigned(signedWith(pgpKey)));
-        assertEquals(Res.get("noticeSigner.current", date) + "\n" + fingerprint, SecurityAdvisoryTexts.getCurrent(7, pgpKey));
-        assertEquals(Res.get("noticeSigner.pgp.valid") + "\n" + fingerprint, SecurityAdvisoryTexts.getValidSignature(pgpKey));
-        List.of(SecurityAdvisoryTexts.getSigned(signedWith(pgpKey)), SecurityAdvisoryTexts.getCurrent(7, pgpKey))
-                .forEach(text -> assertTrue(text.lines().findFirst().orElseThrow().contains(date), text));
-        List.of(Res.get("notice.signedWithPgpKey", date), Res.get("noticeSigner.current", date), Res.get("noticeSigner.pgp.valid"))
+        assertEquals(Res.get("notice.signedWithPgpKey", date), SecurityAdvisoryTexts.getSigned(7));
+        assertEquals(Res.get("noticeSigner.current", date), SecurityAdvisoryTexts.getCurrent(7));
+        assertEquals(Res.get("noticeSigner.current.removed", date), SecurityAdvisoryTexts.getRemoved(7));
+        List.of(SecurityAdvisoryTexts.getSigned(7), SecurityAdvisoryTexts.getCurrent(7), SecurityAdvisoryTexts.getRemoved(7))
+                .forEach(text -> assertTrue(text.contains(date), text));
+        List.of(SecurityAdvisoryTexts.getSigned(7), SecurityAdvisoryTexts.getCurrent(7), SecurityAdvisoryTexts.getRemoved(7),
+                        Res.get("noticeSigner.pgp.valid"))
                 .forEach(text -> assertFalse(text.contains("{") || text.contains("\n") || text.startsWith("notice"), text));
     }
 
@@ -253,9 +250,5 @@ class SecurityAdvisoryTextsTest {
         assertEquals(Res.get("notice.node") + "\n- " + Res.get("notice.node.MEDIATOR", 2),
                 SecurityAdvisoryTexts.getFields(new NodeSecurityAdvisory(
                         List.of("a.onion:9999", "b.onion:9999", "a.onion:9999"), List.of(), List.of(), List.of(), List.of())));
-    }
-
-    private static PendingSecurityAdvisory signedWith(SecurityAdvisorySigner signer) {
-        return new PendingSecurityAdvisory(SecurityAdvisoryType.NODE, "id", 7, signer, List.of());
     }
 }

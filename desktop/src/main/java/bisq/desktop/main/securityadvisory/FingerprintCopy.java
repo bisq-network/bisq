@@ -27,20 +27,11 @@ import bisq.common.util.Utilities;
 import de.jensd.fx.glyphs.materialdesignicons.MaterialDesignIcon;
 
 import javafx.scene.control.Button;
-import javafx.scene.control.ContentDisplay;
-import javafx.scene.control.Label;
 import javafx.scene.control.Tooltip;
 
 import java.util.function.Supplier;
 
-import javax.annotation.Nullable;
-
 class FingerprintCopy {
-    static void attach(Label label, @Nullable SecurityAdvisorySigner signer) {
-        label.setContentDisplay(ContentDisplay.RIGHT);
-        label.setGraphic(signer == null ? null : button(() -> signer));
-    }
-
     static Button button(Supplier<SecurityAdvisorySigner> signer) {
         Button button = FormBuilder.getRegularIconButton(MaterialDesignIcon.CONTENT_COPY);
         String title = Res.get("notice.copyFingerprint");

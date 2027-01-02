@@ -138,15 +138,18 @@ class ActiveSecurityAdvisoriesWindowTest {
                             Res.get("notice.node") + "\n- " + Res.get("notice.node.MEDIATOR", 1),
                             Res.get("notice.node.addresses"),
                             applied,
-                            SecurityAdvisoryTexts.getSigned(3, SIGNER),
+                            SecurityAdvisoryTexts.getSigned(3),
+                            SecurityAdvisoryTexts.getFingerprint(SIGNER),
                             Res.get("notice.headline.TRADE"),
                             Res.get("notice.trade") + "\n- " + Res.get("notice.active.TRADER", 1),
                             applied,
-                            SecurityAdvisoryTexts.getSigned(2, SIGNER),
+                            SecurityAdvisoryTexts.getSigned(2),
+                            SecurityAdvisoryTexts.getFingerprint(SIGNER),
                             Res.get("notice.headline.SOFTWARE"),
                             Res.get("notice.software") + "\n- " + Res.get("notice.software.DAO"),
                             applied,
-                            SecurityAdvisoryTexts.getSigned(1, SIGNER)),
+                            SecurityAdvisoryTexts.getSigned(1),
+                            SecurityAdvisoryTexts.getFingerprint(SIGNER)),
                     getTexts(window));
             assertTrue(descendants(window).filter(TextArea.class::isInstance).map(TextArea.class::cast)
                     .allMatch(textArea -> textArea.getText().contains("mediator.onion:9999") && !textArea.getText().contains("trader.onion")));
@@ -161,7 +164,8 @@ class ActiveSecurityAdvisoriesWindowTest {
                         Res.get("notice.software") +
                                 "\n- " + Res.get("notice.active.versionReached.TRADE_BELOW_VERSION", "1.10.0") +
                                 "\n- " + Res.get("notice.active.versionReached.DAO_BELOW_VERSION", "1.10.1"),
-                        SecurityAdvisoryTexts.getSigned(1, SIGNER)),
+                        SecurityAdvisoryTexts.getSigned(1),
+                        SecurityAdvisoryTexts.getFingerprint(SIGNER)),
                 getTexts(show())));
     }
 

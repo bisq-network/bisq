@@ -23,6 +23,7 @@ import bisq.desktop.components.AutoTooltipCheckBox;
 import bisq.desktop.components.BisqTextArea;
 import bisq.desktop.components.InputTextField;
 import bisq.desktop.components.TextFieldWithCopyIcon;
+import bisq.desktop.components.controls.BisqJfxComboBox;
 import bisq.desktop.main.overlays.popups.Popup;
 import bisq.desktop.util.FormBuilder;
 import bisq.desktop.util.Layout;
@@ -85,7 +86,8 @@ public class SecurityAdvisorySignerWindow extends ScrollingWindow<SecurityAdviso
     private final Map<SecurityAdvisoryEntry.Kind, TextInputControl> textInputByKind = new EnumMap<>(SecurityAdvisoryEntry.Kind.class);
     private final Map<SecurityAdvisoryEntry.Kind, CheckBox> checkBoxByKind = new EnumMap<>(SecurityAdvisoryEntry.Kind.class);
     private ComboBox<SecurityAdvisoryType> typeComboBox;
-    private Label currentSecurityAdvisoryLabel, ownershipLabel, olderSecurityAdvisoriesLabel, formatLabel, checkLabel;
+    private final SignerText currentSecurityAdvisoryText = new SignerText();
+    private Label ownershipLabel, olderSecurityAdvisoriesLabel, formatLabel, checkLabel;
     private Button removeButton, removeOlderButton;
     // The signer withdraws the current security advisory with a new one without entries. What they have entered stays in
     // the hidden fields.
@@ -103,7 +105,7 @@ public class SecurityAdvisorySignerWindow extends ScrollingWindow<SecurityAdviso
     private Region signerBox, pgpBox;
     private TextFieldWithCopyIcon pgpCommandTextField;
     private TextArea pgpSignatureTextArea;
-    private Label signatureLabel;
+    private final SignerText signatureText = new SignerText();
     private Button publishButton;
 
     @Inject
@@ -155,7 +157,7 @@ public class SecurityAdvisorySignerWindow extends ScrollingWindow<SecurityAdviso
         typeComboBox = typeTuple.third;
         typeComboBox.getItems().setAll(SecurityAdvisoryType.values());
         typeComboBox.setConverter(toStringConverter(SecurityAdvisoryTexts::getHeadline));
-        currentSecurityAdvisoryLabel = addLabel();
+        content.getChildren().add(currentSecurityAdvisoryText);
         ownershipLabel = addLabel();
         removeButton = new AutoTooltipButton();
         removeButton.setOnAction(event -> setRemoving(!isRemoving));
@@ -183,13 +185,11 @@ public class SecurityAdvisorySignerWindow extends ScrollingWindow<SecurityAdviso
     }
 
     private void addSigning() {
-        Tuple3<VBox, Label, ComboBox<SecurityAdvisorySigner>> signerTuple =
-                FormBuilder.addTopLabelComboBox(Res.get("noticeSigner.signer"), "");
-        signerComboBox = signerTuple.third;
-        HBox signerRow = new HBox(10, signerTuple.first, FingerprintCopy.button(signerComboBox::getValue));
-        signerRow.setAlignment(Pos.BOTTOM_LEFT);
-        signerBox = signerRow;
+        signerComboBox = new BisqJfxComboBox<>();
         signerComboBox.setConverter(toStringConverter(SecurityAdvisoryTexts::getName));
+        HBox signerRow = new HBox(10, signerComboBox, FingerprintCopy.button(signerComboBox::getValue));
+        signerRow.setAlignment(Pos.CENTER_LEFT);
+        signerBox = FormBuilder.getTopLabelWithVBox(Res.get("noticeSigner.signer"), signerRow).second;
 
         pgpCommandTextField = new TextFieldWithCopyIcon();
         pgpSignatureTextArea = new BisqTextArea();
@@ -199,8 +199,7 @@ public class SecurityAdvisorySignerWindow extends ScrollingWindow<SecurityAdviso
                 FormBuilder.getTopLabelWithVBox(Res.get("noticeSigner.pgp.command"), pgpCommandTextField).second,
                 FormBuilder.getTopLabelWithVBox(Res.get("noticeSigner.pgp.signature"), pgpSignatureTextArea).second);
 
-        content.getChildren().addAll(signerBox, pgpBox);
-        signatureLabel = addLabel();
+        content.getChildren().addAll(signerBox, pgpBox, signatureText);
     }
 
     private static void setShown(Region region, boolean isShown) {
@@ -285,14 +284,10 @@ public class SecurityAdvisorySignerWindow extends ScrollingWindow<SecurityAdviso
     private void describeExistingSecurityAdvisories() {
         securityAdvisoryService.getSecurityAdvisory(getType()).ifPresentOrElse(current -> {
             SecurityAdvisorySigner signer = securityAdvisoryService.getSigner(getType()).orElseThrow();
-            currentSecurityAdvisoryLabel.setText(hasFields(current) ?
-                    SecurityAdvisoryTexts.getCurrent(current.getDate(), signer) :
-                    SecurityAdvisoryTexts.getRemoved(current.getDate(), signer));
-            FingerprintCopy.attach(currentSecurityAdvisoryLabel, signer);
-        }, () -> {
-            currentSecurityAdvisoryLabel.setText(Res.get("noticeSigner.current.none"));
-            FingerprintCopy.attach(currentSecurityAdvisoryLabel, null);
-        });
+            currentSecurityAdvisoryText.set(hasFields(current) ?
+                    SecurityAdvisoryTexts.getCurrent(current.getDate()) :
+                    SecurityAdvisoryTexts.getRemoved(current.getDate()), signer);
+        }, () -> currentSecurityAdvisoryText.set(Res.get("noticeSigner.current.none"), null));
         describeOwnership();
         describeOlderSecurityAdvisories();
     }
@@ -399,8 +394,7 @@ public class SecurityAdvisorySignerWindow extends ScrollingWindow<SecurityAdviso
         setShown(signerBox, signer != null);
         setShown(pgpBox, signer != null);
         if (signer == null) {
-            signatureLabel.setText(Res.get("noticeSigner.noSigner"));
-            FingerprintCopy.attach(signatureLabel, null);
+            signatureText.set(Res.get("noticeSigner.noSigner"), null);
             publishButton.setDisable(true);
             return;
         }
@@ -412,10 +406,8 @@ public class SecurityAdvisorySignerWindow extends ScrollingWindow<SecurityAdviso
         Optional<SecurityAdvisorySigner> signerOfSignature = hasSignature ?
                 sign().flatMap(securityAdvisorySigners::findSigner) :
                 Optional.empty();
-        signatureLabel.setText(!hasSignature ? "" : signerOfSignature
-                .map(SecurityAdvisoryTexts::getValidSignature)
-                .orElse(Res.get("noticeSigner.pgp.invalid")));
-        FingerprintCopy.attach(signatureLabel, signerOfSignature.orElse(null));
+        String signatureKey = signerOfSignature.isPresent() ? "noticeSigner.pgp.valid" : "noticeSigner.pgp.invalid";
+        signatureText.set(hasSignature ? Res.get(signatureKey) : "", signerOfSignature.orElse(null));
         publishButton.setDisable(signerOfSignature.isEmpty());
     }
 
