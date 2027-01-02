@@ -149,13 +149,14 @@ list.
     which can read both then keeps the one with the field (rule 7).
 18. The publication of rule 11 leaves an older security advisory of the node in the P2P network if
     another key has signed it, if another node has published the newer one, or if the older one
-    reaches the node only afterwards. For the chosen type, the window of rule 15 therefore lists
-    the security advisories which the node has published itself, which its P2P data still contain
-    and which are older than the security advisory that it holds. Each one has a line with its date
-    and the key which has signed it. The window lists them only while the P2P data of the node also
+    reaches the node only afterwards. For the chosen type, the window of rule 15 therefore lists the
+    security advisories which the node has published itself, which its P2P data still contain and
+    which are older than the security advisory that it holds. Each one has a line with its date and
+    the key which has signed it. The window lists them only while the P2P data of the node also
     contain the held security advisory. As in rule 11, it leaves out those of an earlier schema
     version than the held one. It lists neither the held security advisory nor one of a type of
-    which the node holds none.
+    which the node holds none. If it holds one and there is nothing to list, the window says so, and
+    that a publication removes the older ones of the same key.
 
     The signer can remove the listed security advisories together. If a key other than that of the
     held security advisory has signed one of them, the window says that the versions which do not

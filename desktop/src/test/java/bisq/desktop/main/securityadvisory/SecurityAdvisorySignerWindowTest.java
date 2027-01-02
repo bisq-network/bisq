@@ -192,6 +192,26 @@ class SecurityAdvisorySignerWindowTest {
         });
     }
 
+    // The node has removed them when it published the current one, and without a word the signer would look for them
+    @Test
+    void saysIfThereAreNoOlderSecurityAdvisoriesThanTheCurrentOne() throws Exception {
+        onFxThread(() -> {
+            SecurityAdvisoryService service = createService();
+            Publisher publisher = showPublisherWithOlderTradeSecurityAdvisory(service, 0);
+            // There is no current one of the first type
+            assertTrue(publisher.findLabel(Res.get("noticeSigner.older.none")).isEmpty());
+
+            publisher.select(SecurityAdvisoryType.TRADE);
+            assertTrue(publisher.findLabel(Res.get("noticeSigner.older.none")).isEmpty());
+
+            when(service.getMyOlderSecurityAdvisories(SecurityAdvisoryType.TRADE)).thenReturn(List.of());
+            publisher.select(SecurityAdvisoryType.NODE);
+            publisher.select(SecurityAdvisoryType.TRADE);
+            assertTrue(publisher.findLabel(Res.get("noticeSigner.older.none")).orElseThrow().isManaged());
+            assertFalse(publisher.removeButton().isVisible());
+        });
+    }
+
     // A version of Bisq which does not list the key of the current one still needs the older one
     @Test
     void saysIfAnotherKeyHasSignedAnOlderSecurityAdvisoryThanTheCurrentOne() throws Exception {

@@ -192,10 +192,11 @@ own list of keys in `SecurityAdvisorySigners`, and one signature of one of them 
   published an entry can remove it, whichever key has signed the security advisory, so always publish with the same
   data directory. An older one stays in the P2P network if another key has signed it, if another signer has published
   the newer one, or if your node had not received the data of the network when you published. The window then lists
-  the older security advisories of your node below the current one, and a button removes them. Your node sends a
-  removal once and does not learn whether the other nodes have received it. The window never offers the current one: a
-  removal withdraws nothing, as every node keeps the security advisory which it holds. To withdraw a security advisory,
-  publish one without entries.
+  the older security advisories of your node below the current one, and a button removes them. If you always publish
+  with the same key and data directory, there is usually nothing left to remove, and the window says so. Your node
+  sends a removal once and does not learn whether the other nodes have received it. The window never offers the
+  current one: a removal withdraws nothing, as every node keeps the security advisory which it holds. To withdraw a
+  security advisory, publish one without entries.
 * A version of Bisq which does not list the key of the current security advisory refuses it and follows the newest one of
   a key which it lists. The window says so if another key has signed one of the listed older security advisories. Remove
   such a security advisory only when no version which needs it is in use.

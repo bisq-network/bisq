@@ -279,7 +279,9 @@ public class SecurityAdvisorySignerWindow extends Overlay<SecurityAdvisorySigner
         olderSecurityAdvisoriesLabel.setText(hasOlder ?
                 SecurityAdvisoryTexts.getOlderSecurityAdvisories(olderSecurityAdvisories,
                         securityAdvisoryService.getSigner(getType()).orElseThrow()) :
-                "");
+                securityAdvisoryService.getSecurityAdvisory(getType())
+                        .map(current -> Res.get("noticeSigner.older.none"))
+                        .orElse(""));
         setShown(removeOlderButton, hasOlder);
     }
 

@@ -24,9 +24,17 @@ import bisq.network.p2p.P2PService;
 import bisq.network.p2p.P2PServiceListener;
 import bisq.network.p2p.network.Connection;
 import bisq.network.p2p.network.NetworkNode;
+import bisq.network.p2p.peers.Broadcaster;
 import bisq.network.p2p.storage.HashMapChangedListener;
 import bisq.network.p2p.storage.P2PDataStorage;
+import bisq.network.p2p.storage.messages.AddDataMessage;
+import bisq.network.p2p.storage.messages.BroadcastMessage;
+import bisq.network.p2p.storage.messages.RemoveDataMessage;
 import bisq.network.p2p.storage.payload.ProtectedStorageEntry;
+import bisq.network.p2p.storage.persistence.AppendOnlyDataStoreService;
+import bisq.network.p2p.storage.persistence.ProtectedDataStoreService;
+import bisq.network.p2p.storage.persistence.RemovedPayloadsService;
+import bisq.network.p2p.storage.persistence.ResourceDataStoreService;
 
 import bisq.common.UserThread;
 import bisq.common.app.Capabilities;
@@ -60,9 +68,11 @@ import java.util.Set;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import java.util.stream.LongStream;
 import java.util.stream.Stream;
 
 import org.mockito.ArgumentCaptor;
+import org.mockito.stubbing.Answer;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -626,6 +636,70 @@ public class SecurityAdvisoryServiceTest {
 
         when(networkNode.getConfirmedConnections()).thenReturn(Set.of(peerOfEarlierVersion, peer));
         assertEquals(2, removeWhatTheWindowLists(SecurityAdvisoryType.TRADE));
+    }
+
+    // With the P2P data of the node and of a peer instead of mocks
+    @Test
+    void onlyTheLastOfSeveralPublicationsWithTheSameKeyStaysInTheNetwork() throws Exception {
+        P2PDataStorage peerStorage = createStorage(mock(Broadcaster.class));
+        Broadcaster broadcaster = mock(Broadcaster.class);
+        Answer<Void> sendToPeer = invocation -> {
+            BroadcastMessage message = invocation.getArgument(0);
+            if (message instanceof AddDataMessage add) {
+                assertTrue(peerStorage.addProtectedStorageEntry(add.getProtectedStorageEntry(), null, null));
+            } else {
+                assertTrue(peerStorage.remove(((RemoveDataMessage) message).getProtectedStorageEntry(), null));
+            }
+            return null;
+        };
+        doAnswer(sendToPeer).when(broadcaster).broadcast(any(), any());
+        doAnswer(sendToPeer).when(broadcaster).broadcast(any(), any(), any());
+        P2PDataStorage storage = createStorage(broadcaster);
+        when(p2PService.getDataMap()).thenReturn(storage.getMap());
+        when(p2PService.addProtectedStorageEntry(any())).thenAnswer(invocation -> {
+            ProtectedStorageEntry entry = storage.getProtectedStorageEntry(invocation.getArgument(0), MY_KEY_PAIR);
+            boolean added = storage.addProtectedStorageEntry(entry, null, null);
+            getNetworkListener().onAdded(List.of(entry));
+            return added;
+        });
+        when(p2PService.removeData(any())).thenAnswer(invocation ->
+                storage.remove(storage.getProtectedStorageEntry(invocation.getArgument(0), MY_KEY_PAIR), null));
+        start();
+
+        List<SignedSecurityAdvisory> published = LongStream.rangeClosed(NOW - 2, NOW)
+                .mapToObj(date -> signedSecurityAdvisory(TRADE_SECURITY_ADVISORY, date))
+                .toList();
+        List<Integer> numRemoved = published.stream()
+                .map(signedSecurityAdvisory -> securityAdvisoryService.publish(signedSecurityAdvisory,
+                        securityAdvisoryService.getSecurityAdvisoryId(SecurityAdvisoryType.TRADE)))
+                .toList();
+
+        assertEquals(List.of(0, 1, 1), numRemoved);
+        // Another signature of the same security advisory would contain another time
+        SecurityAdvisoryPayload last = myPayload(published.get(2));
+        for (P2PDataStorage each : List.of(storage, peerStorage)) {
+            assertEquals(List.of(last), each.getMap().values().stream()
+                    .map(ProtectedStorageEntry::getProtectedStoragePayload)
+                    .toList());
+        }
+        // So the window has nothing to offer
+        assertEquals(List.of(), securityAdvisoryService.getMyOlderSecurityAdvisories(SecurityAdvisoryType.TRADE));
+
+        // The older one of another key stays, and the window offers it
+        assertEquals(0, securityAdvisoryService.publish(
+                signedSecurityAdvisory(TRADE_SECURITY_ADVISORY, NOW + 1, otherSignerKey(SecurityAdvisoryType.TRADE)),
+                securityAdvisoryService.getSecurityAdvisoryId(SecurityAdvisoryType.TRADE)));
+        assertEquals(1, securityAdvisoryService.getMyOlderSecurityAdvisories(SecurityAdvisoryType.TRADE).size());
+        assertEquals(1, removeWhatTheWindowLists(SecurityAdvisoryType.TRADE));
+        assertEquals(1, storage.getMap().size());
+        assertEquals(1, peerStorage.getMap().size());
+    }
+
+    private static P2PDataStorage createStorage(Broadcaster broadcaster) {
+        return new P2PDataStorage(mock(NetworkNode.class), broadcaster, mock(AppendOnlyDataStoreService.class),
+                mock(ProtectedDataStoreService.class), mock(ResourceDataStoreService.class), mock(PersistenceManager.class),
+                mock(RemovedPayloadsService.class), Clock.fixed(Instant.ofEpochMilli(NOW), ZoneOffset.UTC), 1000,
+                P2PDataStorage.getDefaultMaxSize());
     }
 
     // The list above the button is what the signer agrees to
