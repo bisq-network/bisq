@@ -101,6 +101,14 @@ which entries of the security advisories their node follows.
     also withdraw their answers. The arrival choice then decides about every entry of the current
     security advisories as if it had just arrived. Node bans which the config file contained at the start can
     stay longer, see rule 9 of [security-advisory-effects.md](security-advisory-effects.md).
+
+    Settings/General also opens a window with the active security advisories, the newest one first.
+    These are the held ones of which at least one field is set, also a stop below a version which the
+    node has reached. The window says that such a stop does not affect this version. It shows what
+    each one recommends, whether the node follows its entries or waits for an answer, its date and
+    the key which has signed it. It names no traders or accounts (rule 14). If there is none, the
+    window says so. It also says if the node has not yet applied the data which other nodes send at
+    the start.
 17. A node without the desktop application logs the entries which wait for an answer, those of a
     trade security advisory only as their number per kind. With them it logs which trades they pause and which
     stops go on by rule 4. It also logs the entries with an automatic answer and this answer. Its
@@ -181,6 +189,8 @@ which entries of the security advisories their node follows.
 - Rule 14: details about the traders and the reasons for their bans would publish data about other
   users. The user decides about the kind of violation, not about a person.
 - Rule 16: a user can answer by mistake, or learn later that a security advisory was signed with a stolen key.
+- Rule 16, active security advisories: after an answer no window shows the security advisory again, so
+  the user could not check what their node follows and why.
 - Rule 17, the ID: a newer security advisory can arrive between the request of the operator and the answer, or
   another client can withdraw the answers, so that more entries of the same security advisory wait.
   The operator must not answer entries which they have not seen. The date of a security advisory is not enough,

@@ -322,6 +322,11 @@ public class SecurityAdvisoryDecisionService implements SecurityAdvisoryPolicy {
     // What applies
     ///////////////////////////////////////////////////////////////////////////////////////////
 
+    // An automatic rejection does not end a stop which the user has accepted for another version
+    public boolean isApplied(SecurityAdvisoryEntry entry) {
+        return getAnswerOfUser(entry).orElseGet(() -> isOtherVersionAccepted(entry) || getAnswer(entry).orElse(false));
+    }
+
     @Override
     public List<String> getAppliedValues(SecurityAdvisoryEntry.Kind kind) {
         return getEntries(kind.getType()).stream()
@@ -347,11 +352,6 @@ public class SecurityAdvisoryDecisionService implements SecurityAdvisoryPolicy {
     ///////////////////////////////////////////////////////////////////////////////////////////
     // Private
     ///////////////////////////////////////////////////////////////////////////////////////////
-
-    // An automatic rejection does not end a stop which the user has accepted for another version
-    private boolean isApplied(SecurityAdvisoryEntry entry) {
-        return getAnswerOfUser(entry).orElseGet(() -> isOtherVersionAccepted(entry) || getAnswer(entry).orElse(false));
-    }
 
     private List<PendingSecurityAdvisory> getSecurityAdvisories(Function<SecurityAdvisoryType, List<SecurityAdvisoryEntry>> entriesOfType) {
         return Arrays.stream(SecurityAdvisoryType.values())

@@ -21,6 +21,7 @@ import bisq.desktop.Navigation;
 import bisq.desktop.common.view.CachingViewLoader;
 import bisq.desktop.main.MainView;
 import bisq.desktop.main.market.MarketView;
+import bisq.desktop.main.securityadvisory.ActiveSecurityAdvisoriesWindow;
 import bisq.desktop.main.securityadvisory.SecurityAdvisoryPresentation;
 import bisq.desktop.main.settings.SettingsView;
 import bisq.desktop.main.settings.about.AboutView;
@@ -42,6 +43,7 @@ import bisq.core.locale.Res;
 import bisq.core.offer.OfferFilterService;
 import bisq.core.payment.TradeLimits;
 import bisq.core.provider.fee.FeeService;
+import bisq.core.user.DontShowAgainLookup;
 import bisq.core.user.AutoConfirmSettings;
 import bisq.core.user.BlockChainExplorer;
 import bisq.core.user.Preferences;
@@ -61,6 +63,7 @@ import javafx.stage.Stage;
 import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
+import javafx.scene.control.Button;
 import javafx.scene.control.ListView;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Separator;
@@ -106,7 +109,9 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
@@ -170,6 +175,32 @@ class PreferencesViewTest {
         }
         assertEquals(leftGridPane.getWidth(), rightGridPane.getWidth(), 1.0,
                 "Balanced two-column settings tabs should split width evenly");
+    }
+
+    @Test
+    void theButtonOpensTheActiveSecurityAdvisories() throws Exception {
+        Assumptions.assumeTrue(isFxToolkitAvailable(), "JavaFX toolkit is not available");
+        runOnFxThread(() -> {
+            ActiveSecurityAdvisoriesWindow window = mock(ActiveSecurityAdvisoriesWindow.class);
+            PreferencesViewModel model = mock(PreferencesViewModel.class, RETURNS_DEEP_STUBS);
+            PreferencesView view = new PreferencesView(model, mockPreferences(), mock(SecurityAdvisoryPresentation.class), () -> window);
+            loadFxml(PreferencesView.class, "PreferencesView.fxml", view);
+            Button button = view.getRoot().lookupAll(".button").stream()
+                    .map(Button.class::cast)
+                    .filter(each -> Res.get("setting.preferences.activeNotices").equalsIgnoreCase(each.getText()))
+                    .findFirst()
+                    .orElseThrow();
+
+            try (var ignored = mockStatic(DontShowAgainLookup.class)) {
+                view.activate();
+            }
+            button.fire();
+            verify(window).show();
+
+            view.deactivate();
+            button.fire();
+            verify(window).show();
+        });
     }
 
     @Test
@@ -543,8 +574,9 @@ class PreferencesViewTest {
         Preferences preferences = mockPreferences();
         PreferencesViewModel model = mock(PreferencesViewModel.class);
         SecurityAdvisoryPresentation securityAdvisoryPresentation = mock(SecurityAdvisoryPresentation.class);
+        ActiveSecurityAdvisoriesWindow activeSecurityAdvisoriesWindow = mock(ActiveSecurityAdvisoriesWindow.class);
         if (skipInitialize) {
-            return new PreferencesView(model, preferences, securityAdvisoryPresentation) {
+            return new PreferencesView(model, preferences, securityAdvisoryPresentation, () -> activeSecurityAdvisoriesWindow) {
                 @Override
                 protected void prepareInitialize() {
                 }
@@ -554,7 +586,7 @@ class PreferencesViewTest {
                 }
             };
         }
-        return new PreferencesView(model, preferences, securityAdvisoryPresentation) {
+        return new PreferencesView(model, preferences, securityAdvisoryPresentation, () -> activeSecurityAdvisoriesWindow) {
             @Override
             protected void activate() {
             }

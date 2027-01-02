@@ -21,6 +21,7 @@ import bisq.desktop.common.view.ActivatableViewAndModel;
 import bisq.desktop.common.view.FxmlView;
 import bisq.desktop.components.InputTextField;
 import bisq.desktop.components.TitledGroupBg;
+import bisq.desktop.main.securityadvisory.ActiveSecurityAdvisoriesWindow;
 import bisq.desktop.main.securityadvisory.SecurityAdvisoryPresentation;
 import bisq.desktop.main.overlays.popups.Popup;
 import bisq.desktop.util.GUIUtil;
@@ -40,6 +41,7 @@ import bisq.common.app.DevEnv;
 import bisq.common.util.Utilities;
 
 import javax.inject.Inject;
+import javax.inject.Provider;
 
 import org.apache.commons.lang3.StringUtils;
 
@@ -75,6 +77,7 @@ import static bisq.desktop.util.FormBuilder.addTitledGroupBg;
 public class PreferencesView extends ActivatableViewAndModel<GridPane, PreferencesViewModel> {
     private final Preferences preferences;
     private final SecurityAdvisoryPresentation securityAdvisoryPresentation;
+    private final Provider<ActiveSecurityAdvisoriesWindow> activeSecurityAdvisoriesWindow;
     private final boolean displayStandbyModeFeature;
 
     @FXML
@@ -83,7 +86,7 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
     private ComboBox<String> userLanguageComboBox;
     private ComboBox<Country> userCountryComboBox;
     private ToggleButton useDarkMode, useAnimations, avoidStandbyMode, notifyOnPreReleaseToggle;
-    private Button resetDontShowAgainButton, securityAdvisoriesButton;
+    private Button resetDontShowAgainButton, securityAdvisoriesButton, activeSecurityAdvisoriesButton;
     private InputTextField clearDataAfterDaysInputTextField, ignoreTradersListInputTextField;
 
     private ObservableList<String> languageCodes;
@@ -95,10 +98,12 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
     @Inject
     public PreferencesView(PreferencesViewModel model,
                            Preferences preferences,
-                           SecurityAdvisoryPresentation securityAdvisoryPresentation) {
+                           SecurityAdvisoryPresentation securityAdvisoryPresentation,
+                           Provider<ActiveSecurityAdvisoriesWindow> activeSecurityAdvisoriesWindow) {
         super(model);
         this.preferences = preferences;
         this.securityAdvisoryPresentation = securityAdvisoryPresentation;
+        this.activeSecurityAdvisoriesWindow = activeSecurityAdvisoriesWindow;
         this.displayStandbyModeFeature = Utilities.isLinux() || Utilities.isOSX() || Utilities.isWindows();
     }
 
@@ -215,6 +220,7 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
         ignoreTradersListInputTextField.textProperty().addListener(ignoreTradersListListener);
 
         securityAdvisoriesButton.setOnAction(e -> securityAdvisoryPresentation.showAllChoices());
+        activeSecurityAdvisoriesButton.setOnAction(e -> activeSecurityAdvisoriesWindow.get().show());
     }
 
     @Override
@@ -231,6 +237,7 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
         clearDataAfterDaysInputTextField.textProperty().removeListener(clearDataAfterDaysListener);
         ignoreTradersListInputTextField.textProperty().removeListener(ignoreTradersListListener);
         securityAdvisoriesButton.setOnAction(null);
+        activeSecurityAdvisoriesButton.setOnAction(null);
     }
 
     private void initializeLanguageAndAppearance() {
@@ -285,7 +292,7 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
     }
 
     private void initializePrivacyAndSafety() {
-        TitledGroupBg titledGroupBg = addTitledGroupBg(rightGridPane, rightGridRow, 3,
+        TitledGroupBg titledGroupBg = addTitledGroupBg(rightGridPane, rightGridRow, 4,
                 Res.get("setting.preferences.group.privacyAndSafety"));
         GridPane.setColumnSpan(titledGroupBg, 1);
 
@@ -321,5 +328,11 @@ public class PreferencesView extends ActivatableViewAndModel<GridPane, Preferenc
         securityAdvisoriesButton.getStyleClass().add("compact-button");
         securityAdvisoriesButton.setMaxWidth(Double.MAX_VALUE);
         GridPane.setHgrow(securityAdvisoriesButton, Priority.ALWAYS);
+
+        activeSecurityAdvisoriesButton = addButton(rightGridPane, ++rightGridRow,
+                Res.get("setting.preferences.activeNotices"));
+        activeSecurityAdvisoriesButton.getStyleClass().add("compact-button");
+        activeSecurityAdvisoriesButton.setMaxWidth(Double.MAX_VALUE);
+        GridPane.setHgrow(activeSecurityAdvisoriesButton, Priority.ALWAYS);
     }
 }

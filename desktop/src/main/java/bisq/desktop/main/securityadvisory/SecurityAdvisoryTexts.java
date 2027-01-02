@@ -25,11 +25,14 @@ import bisq.core.securityadvisory.SecurityAdvisoryService;
 import bisq.core.securityadvisory.SecurityAdvisorySigner;
 import bisq.core.securityadvisory.SecurityAdvisoryType;
 import bisq.core.securityadvisory.PendingSecurityAdvisory;
+import bisq.core.securityadvisory.SecurityAdvisoryContent;
+import bisq.core.securityadvisory.SecurityAdvisoryDecisionService;
 import bisq.core.offer.TradeKind;
 
 import java.util.Date;
 import java.util.EnumMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -78,6 +81,48 @@ class SecurityAdvisoryTexts {
         return Optional.of(Res.get(automaticAnswer == null ? "notice.node.restart" : "notice.node.restartAccepted"));
     }
 
+    /**
+     * @return what the security advisory recommends, also if this version does not need it
+     */
+    static String getFields(SecurityAdvisoryContent content) {
+        Map<SecurityAdvisoryEntry.Kind, List<String>> fields = SecurityAdvisoryFields.toFields(content);
+        return Res.get("notice." + content.getType().name().toLowerCase(Locale.ROOT)) + "\n" +
+                SecurityAdvisoryFields.getKinds(content.getType()).stream()
+                        .filter(kind -> !fields.get(kind).isEmpty())
+                        // The signer can have repeated a value, which still is one entry
+                        .map(kind -> "- " + getField(kind, fields.get(kind).stream().distinct().toList(), content))
+                        .collect(Collectors.joining("\n"));
+    }
+
+    private static String getField(SecurityAdvisoryEntry.Kind kind, List<String> values, SecurityAdvisoryContent content) {
+        return switch (kind.getType()) {
+            case SOFTWARE -> {
+                SecurityAdvisoryEntry entry = new SecurityAdvisoryEntry(kind, values.get(0));
+                yield content.getEntries().contains(entry) ?
+                        getStop(entry, false, true) :
+                        Res.get("notice.active.versionReached." + kind.name(), entry.value());
+            }
+            // No details, so that the window does not expose the traders
+            case TRADE -> Res.get("notice.active." + kind.name(), values.size());
+            case NODE -> getNumberOfNodes(kind, values);
+        };
+    }
+
+    /**
+     * @return whether the node follows the entries, empty if there are none which concern it
+     */
+    static Optional<String> getDecision(List<SecurityAdvisoryEntry> entries, SecurityAdvisoryDecisionService securityAdvisoryDecisionService) {
+        if (entries.isEmpty()) {
+            return Optional.empty();
+        }
+        if (entries.stream().anyMatch(entry -> securityAdvisoryDecisionService.getAnswer(entry).isEmpty())) {
+            return Optional.of(Res.get("notice.active.pending"));
+        }
+        long numApplied = entries.stream().filter(securityAdvisoryDecisionService::isApplied).count();
+        return Optional.of(Res.get(numApplied == entries.size() ? "notice.active.applied" :
+                numApplied == 0 ? "notice.active.declined" : "notice.active.partlyApplied"));
+    }
+
     private static String getStop(SecurityAdvisoryEntry entry, boolean goesOn, boolean isInformation) {
         String stop = Res.get("notice.software." + entry.kind().name(), entry.value());
         if (!goesOn) {
@@ -112,7 +157,11 @@ class SecurityAdvisoryTexts {
     }
 
     static String getSigned(PendingSecurityAdvisory securityAdvisory) {
-        return getSigned("notice.signedWithPgpKey", securityAdvisory.date(), securityAdvisory.signer());
+        return getSigned(securityAdvisory.date(), securityAdvisory.signer());
+    }
+
+    static String getSigned(long date, SecurityAdvisorySigner signer) {
+        return getSigned("notice.signedWithPgpKey", date, signer);
     }
 
     /**

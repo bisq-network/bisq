@@ -151,11 +151,16 @@ abstract class ScrollingWindow<T extends Overlay<T>> extends Overlay<T> {
     }
 
     protected Label addLabel() {
-        Label label = new Label();
-        label.setWrapText(true);
-        label.setMinHeight(Region.USE_PREF_SIZE);
+        Label label = createLabel("");
         label.managedProperty().bind(label.textProperty().isNotEmpty());
         content.getChildren().add(label);
+        return label;
+    }
+
+    protected static Label createLabel(String text) {
+        Label label = new Label(text);
+        label.setWrapText(true);
+        label.setMinHeight(Region.USE_PREF_SIZE);
         return label;
     }
 }

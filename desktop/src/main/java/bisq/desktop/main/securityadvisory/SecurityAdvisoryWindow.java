@@ -28,6 +28,7 @@ import bisq.core.offer.TradeKind;
 
 import javafx.scene.control.TextArea;
 import javafx.scene.control.ToggleGroup;
+import javafx.scene.layout.Region;
 
 import java.util.List;
 import java.util.Set;
@@ -103,12 +104,16 @@ class SecurityAdvisoryWindow extends QuestionWindow {
     }
 
     private void addAddresses() {
-        String addresses = SecurityAdvisoryTexts.getAddresses(securityAdvisory.entries());
+        addParagraph(createAddresses(securityAdvisory.entries()));
+    }
+
+    static Region createAddresses(List<SecurityAdvisoryEntry> nodes) {
+        String addresses = SecurityAdvisoryTexts.getAddresses(nodes);
         TextArea textArea = new BisqTextArea();
         textArea.setEditable(false);
         textArea.setText(addresses);
         textArea.setPrefRowCount((int) Math.min(addresses.lines().count(), MAX_VISIBLE_LINES));
-        addParagraph(FormBuilder.getTopLabelWithVBox(Res.get("notice.node.addresses"), textArea).second);
+        return FormBuilder.getTopLabelWithVBox(Res.get("notice.node.addresses"), textArea).second;
     }
 
     // As every text of the window, so that a window which gets less height than it needs does not cut the line with the

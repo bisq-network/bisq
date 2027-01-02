@@ -44,6 +44,8 @@ import bisq.common.proto.network.NetworkEnvelope;
 import java.security.KeyPair;
 import java.security.PublicKey;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
@@ -78,9 +80,12 @@ public class P2PServiceTest {
         p2PService.onNoSeedNodeAvailable();
         assertTrue(p2PService.isBootstrapped());
         assertFalse(p2PService.isInitialDataReceived());
+        List<Boolean> changes = new ArrayList<>();
+        p2PService.initialDataReceivedProperty().addListener((observable, oldValue, newValue) -> changes.add(newValue));
 
         p2PService.onDataReceived();
         assertTrue(p2PService.isInitialDataReceived());
+        assertEquals(List.of(true), changes);
     }
 
     @Test

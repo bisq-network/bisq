@@ -19,13 +19,16 @@ package bisq.desktop.main.securityadvisory;
 
 import bisq.desktop.util.DisplayUtils;
 
+import bisq.core.filter.PaymentAccountFilter;
 import bisq.core.locale.Res;
+import bisq.core.securityadvisory.NodeSecurityAdvisory;
 import bisq.core.securityadvisory.SecurityAdvisoryEntry;
 import bisq.core.securityadvisory.SecurityAdvisoryService;
 import bisq.core.securityadvisory.SecurityAdvisorySigner;
 import bisq.core.securityadvisory.SecurityAdvisorySigners;
 import bisq.core.securityadvisory.SecurityAdvisoryType;
 import bisq.core.securityadvisory.PendingSecurityAdvisory;
+import bisq.core.securityadvisory.TradeSecurityAdvisory;
 import bisq.core.offer.TradeKind;
 
 import bisq.common.config.Config;
@@ -236,6 +239,20 @@ class SecurityAdvisoryTextsTest {
         assertEquals(Res.get("noticeSigner.published") + " " + removedOlder, SecurityAdvisoryTexts.getPublished(false, 2));
         assertEquals(Res.get("noticeSigner.remove.published"), SecurityAdvisoryTexts.getPublished(true, 0));
         assertEquals(Res.get("noticeSigner.remove.published") + " " + removedOlder, SecurityAdvisoryTexts.getPublished(true, 2));
+    }
+
+    // Nodes accept a security advisory which names a value twice, and take it for one entry
+    @Test
+    void countsARepeatedValueOnce() {
+        PaymentAccountFilter account = new PaymentAccountFilter("SEPA", "getIban", "ab".repeat(32));
+        assertEquals(Res.get("notice.trade") +
+                        "\n- " + Res.get("notice.active.TRADER", 1) +
+                        "\n- " + Res.get("notice.active.PAYMENT_ACCOUNT", 1),
+                SecurityAdvisoryTexts.getFields(new TradeSecurityAdvisory(
+                        List.of("trader.onion:9999", "trader.onion:9999"), List.of(account, account))));
+        assertEquals(Res.get("notice.node") + "\n- " + Res.get("notice.node.MEDIATOR", 2),
+                SecurityAdvisoryTexts.getFields(new NodeSecurityAdvisory(
+                        List.of("a.onion:9999", "b.onion:9999", "a.onion:9999"), List.of(), List.of(), List.of(), List.of())));
     }
 
     private static PendingSecurityAdvisory signedWith(SecurityAdvisorySigner signer) {
