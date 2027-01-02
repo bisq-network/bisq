@@ -21,12 +21,14 @@ import bisq.core.btc.setup.WalletsSetup;
 import bisq.core.btc.wallet.BtcWalletService;
 import bisq.core.btc.wallet.TradeWalletService;
 import bisq.core.dao.DaoFacade;
+import bisq.core.filter.FilterPolicyService;
 import bisq.core.offer.OpenOfferManager;
 import bisq.core.provider.price.PriceFeedService;
 import bisq.core.support.SupportType;
 import bisq.core.support.dispute.Dispute;
 import bisq.core.support.dispute.DisputeManager;
 import bisq.core.support.dispute.DisputeResult;
+import bisq.core.support.dispute.HeldAgentMessageService;
 import bisq.core.support.dispute.messages.DisputeResultMessage;
 import bisq.core.support.messages.ChatMessage;
 import bisq.core.support.messages.SupportMessage;
@@ -80,9 +82,12 @@ public final class ArbitrationManager extends DisputeManager<ArbitrationDisputeL
                               KeyRing keyRing,
                               ArbitrationDisputeListService arbitrationDisputeListService,
                               Config config,
-                              PriceFeedService priceFeedService) {
+                              PriceFeedService priceFeedService,
+                              FilterPolicyService filterPolicyService,
+                              HeldAgentMessageService heldAgentMessageService) {
         super(p2PService, tradeWalletService, walletService, walletsSetup, tradeManager, closedTradableManager, failedTradesManager,
-                openOfferManager, daoFacade, keyRing, arbitrationDisputeListService, config, priceFeedService);
+                openOfferManager, daoFacade, keyRing, arbitrationDisputeListService, config, priceFeedService,
+                filterPolicyService, heldAgentMessageService);
     }
 
 
@@ -107,6 +112,19 @@ public final class ArbitrationManager extends DisputeManager<ArbitrationDisputeL
     protected PubKeyRing getExpectedAgentPubKeyRing(Trade trade) {
         // TODO: Delete with ArbitrationManager; legacy arbitration no longer authenticates inbound agent messages.
         return null;
+    }
+
+    @Nullable
+    @Override
+    protected NodeAddress getAgentNodeAddress(Trade trade) {
+        // TODO: Delete with ArbitrationManager; no message of a legacy arbitrator is processed.
+        return null;
+    }
+
+    @Override
+    protected boolean isAgentBanned(@Nullable NodeAddress agentNodeAddress) {
+        // TODO: Delete with ArbitrationManager; no message of a legacy arbitrator is processed.
+        return false;
     }
 
     @Override

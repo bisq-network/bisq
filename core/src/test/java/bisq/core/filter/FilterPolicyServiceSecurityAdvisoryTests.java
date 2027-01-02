@@ -99,6 +99,13 @@ public class FilterPolicyServiceSecurityAdvisoryTests {
 
         assertEquals(List.of("mediator1.onion:9999", "mediator2.onion:9999"), policy.getBannedMediators());
         assertEquals(List.of("agent.onion:9999"), policy.getBannedRefundAgents());
+        assertTrue(policy.isMediatorBanned(new NodeAddress("mediator1.onion:9999")));
+        assertTrue(policy.isMediatorBanned(new NodeAddress("mediator2.onion:9999")));
+        assertFalse(policy.isMediatorBanned(new NodeAddress("agent.onion:9999")));
+        assertTrue(policy.isRefundAgentBanned(new NodeAddress("agent.onion:9999")));
+        assertFalse(policy.isRefundAgentBanned(new NodeAddress("mediator2.onion:9999")));
+        assertFalse(policy.isMediatorBanned(null));
+        assertFalse(policy.isRefundAgentBanned(null));
     }
 
     @Test

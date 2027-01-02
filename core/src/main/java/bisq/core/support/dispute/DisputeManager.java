@@ -22,6 +22,7 @@ import bisq.core.btc.wallet.BtcWalletService;
 import bisq.core.btc.wallet.Restrictions;
 import bisq.core.btc.wallet.TradeWalletService;
 import bisq.core.dao.DaoFacade;
+import bisq.core.filter.FilterPolicyService;
 import bisq.core.locale.CurrencyUtil;
 import bisq.core.locale.Res;
 import bisq.core.monetary.Altcoin;
@@ -36,6 +37,7 @@ import bisq.core.support.dispute.messages.DisputeResultMessage;
 import bisq.core.support.dispute.messages.OpenNewDisputeMessage;
 import bisq.core.support.dispute.messages.PeerOpenedDisputeMessage;
 import bisq.core.support.messages.ChatMessage;
+import bisq.core.support.messages.SupportMessage;
 import bisq.core.trade.ClosedTradableManager;
 import bisq.core.trade.TradeManager;
 import bisq.core.trade.bisq_v1.FailedTradesManager;
@@ -43,6 +45,7 @@ import bisq.core.trade.model.bisq_v1.Contract;
 import bisq.core.trade.model.bisq_v1.Trade;
 
 import bisq.network.p2p.BootstrapListener;
+import bisq.network.p2p.DecryptedMessageWithPubKey;
 import bisq.network.p2p.NodeAddress;
 import bisq.network.p2p.P2PService;
 import bisq.network.p2p.SendMailboxMessageListener;
@@ -101,6 +104,8 @@ public abstract class DisputeManager<T extends DisputeList<Dispute>> extends Sup
     protected final DisputeListService<T> disputeListService;
     private final Config config;
     private final PriceFeedService priceFeedService;
+    protected final FilterPolicyService filterPolicyService;
+    private final HeldAgentMessageService heldAgentMessageService;
     protected final DaoFacade daoFacade;
     protected String pendingOutgoingMessage;
 
@@ -111,6 +116,9 @@ public abstract class DisputeManager<T extends DisputeList<Dispute>> extends Sup
     // not addressed to us. The UI tells the trader.
     @Getter
     private final ObservableList<String> tradeIdsOfRefusedPeerDisputes = FXCollections.observableArrayList();
+    // The trades for which a message of a suspended agent waits
+    @Getter
+    private final ObservableList<String> tradeIdsOfHeldMessages = FXCollections.observableArrayList();
     @Getter
     private final KeyPair signatureKeyPair;
 
@@ -132,7 +140,9 @@ public abstract class DisputeManager<T extends DisputeList<Dispute>> extends Sup
                           KeyRing keyRing,
                           DisputeListService<T> disputeListService,
                           Config config,
-                          PriceFeedService priceFeedService) {
+                          PriceFeedService priceFeedService,
+                          FilterPolicyService filterPolicyService,
+                          HeldAgentMessageService heldAgentMessageService) {
         super(p2PService, walletsSetup);
 
         this.tradeWalletService = tradeWalletService;
@@ -147,6 +157,8 @@ public abstract class DisputeManager<T extends DisputeList<Dispute>> extends Sup
         this.disputeListService = disputeListService;
         this.config = config;
         this.priceFeedService = priceFeedService;
+        this.filterPolicyService = filterPolicyService;
+        this.heldAgentMessageService = heldAgentMessageService;
         clearPendingMessage();
     }
 
@@ -226,6 +238,11 @@ public abstract class DisputeManager<T extends DisputeList<Dispute>> extends Sup
     @Nullable
     protected abstract PubKeyRing getExpectedAgentPubKeyRing(Trade trade);
 
+    @Nullable
+    protected abstract NodeAddress getAgentNodeAddress(Trade trade);
+
+    protected abstract boolean isAgentBanned(@Nullable NodeAddress agentNodeAddress);
+
     protected abstract Trade.DisputeState getDisputeStateStartedByPeer();
 
     /**
@@ -296,6 +313,8 @@ public abstract class DisputeManager<T extends DisputeList<Dispute>> extends Sup
                 tryApplyMessages();
             }
         });
+
+        filterPolicyService.addListener(this::tryApplyMessages);
 
         tryApplyMessages();
         cleanupDisputes();
@@ -738,6 +757,68 @@ public abstract class DisputeManager<T extends DisputeList<Dispute>> extends Sup
                 findDispute(tradeId, pubKeyRing.hashCode()).isEmpty() &&
                 !tradeIdsOfRefusedPeerDisputes.contains(tradeId)) {
             tradeIdsOfRefusedPeerDisputes.add(tradeId);
+        }
+    }
+
+
+    ///////////////////////////////////////////////////////////////////////////////////////////
+    // Suspended dispute agent, see docs/specifications/dispute/suspended-dispute-agents.md
+    ///////////////////////////////////////////////////////////////////////////////////////////
+
+    /**
+     * @return whether the agent of the trade is banned, so that the node of the trader does not deal with them
+     */
+    public boolean isAgentSuspended(Trade trade) {
+        return !pubKeyRing.equals(getExpectedAgentPubKeyRing(trade)) && isAgentBanned(getAgentNodeAddress(trade));
+    }
+
+    @Override
+    protected boolean holdMessage(DecryptedMessageWithPubKey message) {
+        // Only the trade tells who its agent is. A message of anybody else is left to the checks of its handler.
+        boolean isOfSuspendedAgent = findTrade(HeldAgentMessageService.toSupportMessage(message).getTradeId())
+                .filter(this::isAgentSuspended)
+                .map(this::getExpectedAgentPubKeyRing)
+                .filter(agent -> agent.getSignaturePubKey().equals(message.getSignaturePubKey()))
+                .isPresent();
+        if (isOfSuspendedAgent) {
+            SupportMessage supportMessage = HeldAgentMessageService.toSupportMessage(message);
+            log.warn("The {} of a suspended dispute agent waits. tradeId={}, uid={}",
+                    supportMessage.getClass().getSimpleName(), supportMessage.getTradeId(), supportMessage.getUid());
+            heldAgentMessageService.add(message);
+            addTradeIdOfHeldMessage(supportMessage.getTradeId());
+        }
+        return isOfSuspendedAgent;
+    }
+
+    @Override
+    protected void applyHeldMessages() {
+        for (DecryptedMessageWithPubKey message : heldAgentMessageService.getMessages(getSupportType())) {
+            SupportMessage supportMessage = HeldAgentMessageService.toSupportMessage(message);
+            Optional<Trade> trade = findTrade(supportMessage.getTradeId());
+            if (trade.filter(this::isAgentSuspended).isPresent()) {
+                addTradeIdOfHeldMessage(supportMessage.getTradeId());
+                continue;
+            }
+
+            heldAgentMessageService.remove(message);
+            tradeIdsOfHeldMessages.remove(supportMessage.getTradeId());
+            // The traders have completed the trade meanwhile. Opening the dispute now would move it back to the open trades.
+            if (supportMessage instanceof PeerOpenedDisputeMessage && trade.filter(Trade::isPayoutPublished).isPresent()) {
+                log.info("We drop a dispute which waited, as the trade is completed. tradeId={}",
+                        supportMessage.getTradeId());
+                continue;
+            }
+            try {
+                onSupportMessage(supportMessage, message.getSignaturePubKey());
+            } catch (RuntimeException e) {
+                log.warn("Failed to apply {}", supportMessage.getClass().getSimpleName(), e);
+            }
+        }
+    }
+
+    private void addTradeIdOfHeldMessage(String tradeId) {
+        if (!tradeIdsOfHeldMessages.contains(tradeId)) {
+            tradeIdsOfHeldMessages.add(tradeId);
         }
     }
 

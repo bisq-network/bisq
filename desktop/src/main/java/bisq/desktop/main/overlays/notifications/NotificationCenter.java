@@ -60,6 +60,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -164,6 +165,8 @@ public class NotificationCenter {
         observeRefusedPeerDisputes(mediationManager.getTradeIdsOfRefusedPeerDisputes(),
                 Res.get("shared.mediationCase"));
         observeRefusedPeerDisputes(refundManager.getTradeIdsOfRefusedPeerDisputes(), Res.get("shared.dispute"));
+        observeHeldMessages(mediationManager.getTradeIdsOfHeldMessages());
+        observeHeldMessages(refundManager.getTradeIdsOfHeldMessages());
     }
 
     private void subscribeToTrade(Trade trade) {
@@ -454,7 +457,34 @@ public class NotificationCenter {
     // The agent might not see the refusal, so only the trader can act.
     private void observeRefusedPeerDisputes(ObservableList<String> tradeIds, String caseName) {
         observeTradeIds(tradeIds,
-                tradeId -> showTradeNotification(tradeId, Res.get("notification.trade.peerDisputeRefused", caseName)));
+                tradeId -> showTradeNotification(tradeId,
+                        Res.get("notification.trade.peerDisputeRefused", caseName),
+                        Notification::new));
+    }
+
+    // Only as long as the message waits, as the notification can be queued or open when the ban of the agent ends
+    private void observeHeldMessages(ObservableList<String> tradeIds) {
+        Map<String, DismissibleNotification> notificationsByTradeId = new HashMap<>();
+        observeTradeIds(tradeIds,
+                tradeId -> showTradeNotification(tradeId,
+                        Res.get("notification.trade.agentMessageHeld"),
+                        () -> {
+                            DismissibleNotification notification = new DismissibleNotification(
+                                    () -> tradeIds.contains(tradeId),
+                                    finished -> notificationsByTradeId.remove(tradeId, finished));
+                            notificationsByTradeId.put(tradeId, notification);
+                            return notification;
+                        }));
+        tradeIds.addListener((ListChangeListener<String>) change -> {
+            while (change.next()) {
+                change.getRemoved().forEach(tradeId -> {
+                    DismissibleNotification notification = notificationsByTradeId.remove(tradeId);
+                    if (notification != null) {
+                        notification.discard();
+                    }
+                });
+            }
+        });
     }
 
     private static void observeTradeIds(ObservableList<String> tradeIds, Consumer<String> handler) {
@@ -468,9 +498,9 @@ public class NotificationCenter {
         });
     }
 
-    private void showTradeNotification(String tradeId, String message) {
+    private void showTradeNotification(String tradeId, String message, Supplier<Notification> notificationSupplier) {
         tradeManager.getTradeById(tradeId).ifPresent(trade -> {
-            Notification notification = new Notification().tradeHeadLine(trade.getShortId())
+            Notification notification = notificationSupplier.get().tradeHeadLine(trade.getShortId())
                     .message(message);
             if (navigation.getCurrentPath() != null && !navigation.getCurrentPath().contains(PendingTradesView.class)) {
                 notification.actionButtonTextWithGoTo("navigation.portfolio.pending")

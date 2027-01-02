@@ -43,7 +43,9 @@ are accepted is defined in [security-advisory-decisions.md](security-advisory-de
 4. An accepted trader or payment account of a trade security advisory is banned from trading, as the traders
    and payment accounts of the network filter are. A ban of any source matches no account which has
    no value in the field of the ban. For trades which are running, see rule 7.
-5. An accepted mediator or refund agent of a node security advisory is not selected for new trades. If the maker
+5. An accepted mediator or refund agent of a node security advisory is not selected for new trades. For open
+   trades with this agent, see
+   [`../dispute/suspended-dispute-agents.md`](../dispute/suspended-dispute-agents.md). If the maker
    of an offer has selected it, the taker starts no trade, see rule 6 of "Offer and wallet" of
    [`../offer/take-offer-preconditions.md`](../offer/take-offer-preconditions.md). An accepted seed
    node or Bitcoin node is avoided among the default nodes of the release from the next start,

@@ -24,6 +24,7 @@ import bisq.core.btc.wallet.TradeWalletService;
 import bisq.core.btc.wallet.utils.DepositTransactionUtils;
 import bisq.core.dao.DaoFacade;
 import bisq.core.dao.burningman.DelayedPayoutTxReceiverService;
+import bisq.core.filter.FilterPolicyService;
 import bisq.core.offer.OpenOfferManager;
 import bisq.core.offer.bisq_v1.OfferPayload;
 import bisq.core.payment.payload.PaymentMethod;
@@ -33,6 +34,7 @@ import bisq.core.provider.price.PriceFeedService;
 import bisq.core.support.SupportType;
 import bisq.core.support.dispute.Dispute;
 import bisq.core.support.dispute.DisputeValidation;
+import bisq.core.support.dispute.HeldAgentMessageService;
 import bisq.core.trade.ClosedTradableManager;
 import bisq.core.trade.TradeManager;
 import bisq.core.trade.bisq_v1.FailedTradesManager;
@@ -981,7 +983,9 @@ class RefundManagerTest {
                 mock(Config.class),
                 mock(PriceFeedService.class),
                 mempoolService,
-                mock(RefundPayoutReceiptService.class));
+                mock(RefundPayoutReceiptService.class),
+                mock(FilterPolicyService.class),
+                mock(HeldAgentMessageService.class));
     }
 
     @SuppressWarnings("unchecked")

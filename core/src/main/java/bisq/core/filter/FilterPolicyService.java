@@ -188,11 +188,19 @@ public class FilterPolicyService {
                 securityAdvisoryPolicy.getAppliedValues(SecurityAdvisoryEntry.Kind.MEDIATOR));
     }
 
+    public boolean isMediatorBanned(@Nullable NodeAddress nodeAddress) {
+        return nodeAddress != null && getBannedMediators().contains(nodeAddress.getFullAddress());
+    }
+
     public List<String> getBannedRefundAgents() {
         Filter filter = filterManager.getFilter();
         return merge(denyList.getBannedRefundAgents(),
                 filter != null ? filter.getRefundAgents() : List.of(),
                 securityAdvisoryPolicy.getAppliedValues(SecurityAdvisoryEntry.Kind.REFUND_AGENT));
+    }
+
+    public boolean isRefundAgentBanned(@Nullable NodeAddress nodeAddress) {
+        return nodeAddress != null && getBannedRefundAgents().contains(nodeAddress.getFullAddress());
     }
 
     @SafeVarargs

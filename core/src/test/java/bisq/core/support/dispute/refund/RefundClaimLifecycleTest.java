@@ -22,6 +22,7 @@ import bisq.core.btc.wallet.BtcWalletService;
 import bisq.core.btc.wallet.TradeWalletService;
 import bisq.core.dao.DaoFacade;
 import bisq.core.dao.burningman.DelayedPayoutTxReceiverService;
+import bisq.core.filter.FilterPolicyService;
 import bisq.core.locale.Res;
 import bisq.core.offer.OpenOfferManager;
 import bisq.core.provider.mempool.MempoolService;
@@ -29,6 +30,7 @@ import bisq.core.provider.price.PriceFeedService;
 import bisq.core.support.SupportType;
 import bisq.core.support.dispute.Dispute;
 import bisq.core.support.dispute.DisputeResult;
+import bisq.core.support.dispute.HeldAgentMessageService;
 import bisq.core.support.dispute.messages.OpenNewDisputeMessage;
 import bisq.core.support.messages.ChatMessage;
 import bisq.core.trade.ClosedTradableManager;
@@ -136,7 +138,9 @@ class RefundClaimLifecycleTest {
                 mock(WalletsSetup.class), mock(TradeManager.class), mock(ClosedTradableManager.class),
                 mock(FailedTradesManager.class), mock(OpenOfferManager.class), mock(DaoFacade.class),
                 mock(DelayedPayoutTxReceiverService.class), keyRing, disputes, mock(Config.class),
-                mock(PriceFeedService.class), mock(MempoolService.class), mock(RefundPayoutReceiptService.class));
+                mock(PriceFeedService.class), mock(MempoolService.class), mock(RefundPayoutReceiptService.class),
+                mock(FilterPolicyService.class),
+                mock(HeldAgentMessageService.class));
     }
 
     @AfterEach
