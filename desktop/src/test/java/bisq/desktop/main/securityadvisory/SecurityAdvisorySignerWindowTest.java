@@ -18,6 +18,7 @@
 
 package bisq.desktop.main.securityadvisory;
 
+import bisq.desktop.components.InputTextField;
 import bisq.desktop.util.DisplayUtils;
 import bisq.desktop.util.Layout;
 
@@ -44,15 +45,21 @@ import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextArea;
+import javafx.scene.control.TextInputControl;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.Pane;
 import javafx.scene.layout.StackPane;
 
 import javafx.geometry.Insets;
+
+import javafx.beans.property.DoubleProperty;
+import javafx.beans.property.ReadOnlyDoubleProperty;
+import javafx.beans.property.SimpleDoubleProperty;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -61,6 +68,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Stream;
 
 import org.junit.jupiter.api.BeforeAll;
@@ -75,10 +83,13 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 class SecurityAdvisorySignerWindowTest {
@@ -121,6 +132,93 @@ class SecurityAdvisorySignerWindowTest {
             assertEquals(1040, window.getRootContainer().getMaxHeight());
             // Also in a main window which is smaller than its minimum, as its title bar takes a part of the height
             assertEquals(560, SecurityAdvisorySignerWindow.getMaxHeight(590));
+        });
+    }
+
+    @Test
+    void followsItsInputsAndTheMainWindowOnlyUntilItIsClosed() throws Exception {
+        onFxThread(() -> {
+            StackPane mainWindow = new StackPane();
+            new Scene(mainWindow);
+            DoubleProperty mainWindowHeight = new SimpleDoubleProperty(1100);
+            AtomicInteger numResizes = new AtomicInteger();
+            SecurityAdvisoryService service = createService();
+            Cookie cookie = new Cookie();
+            SecurityAdvisorySigners signers = new SecurityAdvisorySigners(new Config());
+            SecurityAdvisorySignerWindow window = new SecurityAdvisorySignerWindow(service, signers, createUser(cookie), false) {
+                {
+                    owner = mainWindow;
+                }
+
+                @Override
+                public void display() {
+                }
+
+                @Override
+                ReadOnlyDoubleProperty getMainWindowHeight() {
+                    return mainWindowHeight;
+                }
+
+                @Override
+                void requestResize() {
+                    numResizes.incrementAndGet();
+                }
+            };
+            window.show();
+            Publisher publisher = new Publisher(window, List.of(), List.of());
+            GridPane grid = (GridPane) ((ScrollPane) window.getRootContainer()).getContent();
+            List<SecurityAdvisorySigner> softwareSigners = signers.getSigners(SecurityAdvisoryType.SOFTWARE);
+            TextInputControl field = publisher.fieldInput();
+            CheckBox checkBox = publisher.checkBox();
+            String invalidSignature = Res.get("noticeSigner.pgp.invalid");
+
+            mainWindowHeight.set(900);
+            assertEquals(840, window.getRootContainer().getMaxHeight());
+            assertEquals(1, numResizes.get());
+            grid.resize(1000, 500);
+            assertEquals(2, numResizes.get());
+            publisher.signerInput().getSelectionModel().select(1);
+            assertEquals(softwareSigners.get(1).getId(), cookie.get(CookieKey.SECURITY_ADVISORY_SIGNER_KEY));
+            clearInvocations(service);
+            field.setText("1.10.15");
+            verify(service).newSecurityAdvisory(any());
+            checkBox.setSelected(!checkBox.isSelected());
+            verify(service, times(2)).newSecurityAdvisory(any());
+            publisher.signatureInput().setText("signature");
+            assertTrue(publisher.findLabel(invalidSignature).isPresent());
+
+            window.cleanup();
+            clearInvocations(service);
+
+            mainWindowHeight.set(700);
+            assertEquals(840, window.getRootContainer().getMaxHeight());
+            grid.resize(1000, 600);
+            assertEquals(2, numResizes.get());
+            publisher.signerInput().getSelectionModel().select(0);
+            assertEquals(softwareSigners.get(1).getId(), cookie.get(CookieKey.SECURITY_ADVISORY_SIGNER_KEY));
+            publisher.signatureInput().setText("");
+            assertTrue(publisher.findLabel(invalidSignature).isPresent());
+            field.setText("1.10.16");
+            checkBox.setSelected(!checkBox.isSelected());
+            publisher.select(SecurityAdvisoryType.TRADE);
+            verifyNoInteractions(service);
+        });
+    }
+
+    @Test
+    void ignoresTheFieldsOfATypeWhichIsNoLongerSelected() throws Exception {
+        onFxThread(() -> {
+            SecurityAdvisoryService service = createService();
+            Publisher publisher = showPublisher(service, new SecurityAdvisorySigners(new Config()));
+            TextInputControl field = publisher.fieldInput();
+            CheckBox checkBox = publisher.checkBox();
+            publisher.select(SecurityAdvisoryType.TRADE);
+            clearInvocations(service);
+
+            field.setText("1.10.15");
+            checkBox.setSelected(!checkBox.isSelected());
+
+            verifyNoInteractions(service);
         });
     }
 
@@ -510,6 +608,22 @@ class SecurityAdvisorySignerWindowTest {
                     .filter(ComboBox.class::isInstance)
                     .map(node -> (ComboBox<SecurityAdvisorySigner>) node)
                     .reduce((first, second) -> second)
+                    .orElseThrow();
+        }
+
+        TextInputControl fieldInput() {
+            return descendants()
+                    .filter(InputTextField.class::isInstance)
+                    .map(TextInputControl.class::cast)
+                    .findFirst()
+                    .orElseThrow();
+        }
+
+        CheckBox checkBox() {
+            return descendants()
+                    .filter(CheckBox.class::isInstance)
+                    .map(CheckBox.class::cast)
+                    .findFirst()
                     .orElseThrow();
         }
 

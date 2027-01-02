@@ -69,7 +69,6 @@ import javafx.geometry.HPos;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 
-import javafx.beans.binding.Bindings;
 import javafx.beans.property.ReadOnlyDoubleProperty;
 import javafx.beans.property.ReadOnlyObjectProperty;
 import javafx.beans.value.ChangeListener;
@@ -81,6 +80,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
+
+import javax.annotation.Nullable;
 
 /**
  * Here a signer creates a security advisory, signs it and publishes it. The security advisory replaces the current security advisory of its type, see
@@ -104,8 +105,19 @@ public class SecurityAdvisorySignerWindow extends Overlay<SecurityAdvisorySigner
     private List<SecurityAdvisoryService.OlderSecurityAdvisory> olderSecurityAdvisories = List.of();
     private SecurityAdvisoryDraft draft;
     private ComboBox<SecurityAdvisorySigner> signerComboBox;
+    // Null without a main window
+    @Nullable
+    private ReadOnlyDoubleProperty mainWindowHeight;
+    private final ChangeListener<Number> mainWindowHeightListener =
+            (observable, oldValue, newValue) -> onMainWindowHeightChanged(newValue.doubleValue());
+    private final ChangeListener<Number> contentHeightListener =
+            (observable, oldValue, newValue) -> requestResize();
+    private final ChangeListener<SecurityAdvisoryType> typeListener =
+            (observable, oldValue, newValue) -> showCurrentSecurityAdvisory(newValue);
+    private final ChangeListener<Object> fieldListener = (observable, oldValue, newValue) -> update();
     private final ChangeListener<SecurityAdvisorySigner> signerListener =
             (observable, oldValue, newValue) -> onSignerSelected(newValue);
+    private final ChangeListener<String> pgpSignatureListener = (observable, oldValue, newValue) -> updateSigning();
     private Region signerBox, pgpBox;
     private TextFieldWithCopyIcon pgpCommandTextField;
     private TextArea pgpSignatureTextArea;
@@ -136,7 +148,7 @@ public class SecurityAdvisorySignerWindow extends Overlay<SecurityAdvisorySigner
         scrollPane = new BisqScrollPane();
         scrollPane.setContent(gridPane);
         scrollPane.setFitToWidth(true);
-        bindMaxHeight();
+        addHeightListeners();
         scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
 
         addHeadLine();
@@ -152,23 +164,39 @@ public class SecurityAdvisorySignerWindow extends Overlay<SecurityAdvisorySigner
 
     // The window gets as high as its content, up to the height of the main window. The content changes with the type and
     // with what the signer enters.
-    private void bindMaxHeight() {
+    private void addHeightListeners() {
+        mainWindowHeight = getMainWindowHeight();
+        if (mainWindowHeight == null) {
+            scrollPane.setMaxHeight(getMaxHeight(0));
+        } else {
+            scrollPane.setMaxHeight(getMaxHeight(mainWindowHeight.get()));
+            mainWindowHeight.addListener(mainWindowHeightListener);
+        }
+        gridPane.heightProperty().addListener(contentHeightListener);
+    }
+
+    @VisibleForTesting
+    @Nullable
+    ReadOnlyDoubleProperty getMainWindowHeight() {
         if (owner == null) {
             owner = MainView.getRootContainer();
         }
-        if (owner == null || owner.getScene() == null) {
-            scrollPane.setMaxHeight(getMaxHeight(0));
-        } else {
-            ReadOnlyDoubleProperty mainWindowHeight = owner.getScene().heightProperty();
-            scrollPane.maxHeightProperty().bind(Bindings.createDoubleBinding(() -> getMaxHeight(mainWindowHeight.get()), mainWindowHeight));
-        }
-        scrollPane.maxHeightProperty().addListener((observable, oldValue, newValue) -> UserThread.execute(this::resize));
-        gridPane.heightProperty().addListener((observable, oldValue, newValue) -> UserThread.execute(this::resize));
+        return owner == null || owner.getScene() == null ? null : owner.getScene().heightProperty();
+    }
+
+    private void onMainWindowHeightChanged(double height) {
+        scrollPane.setMaxHeight(getMaxHeight(height));
+        requestResize();
     }
 
     @VisibleForTesting
     static double getMaxHeight(double mainWindowHeight) {
         return Math.max(mainWindowHeight, Layout.MIN_WINDOW_HEIGHT) - 3 * Layout.PADDING_WINDOW;
+    }
+
+    @VisibleForTesting
+    void requestResize() {
+        UserThread.execute(this::resize);
     }
 
     private void resize() {
@@ -178,6 +206,25 @@ public class SecurityAdvisorySignerWindow extends Overlay<SecurityAdvisorySigner
             stage.sizeToScene();
             layout();
         }
+    }
+
+    @Override
+    protected void cleanup() {
+        super.cleanup();
+
+        if (mainWindowHeight != null) {
+            mainWindowHeight.removeListener(mainWindowHeightListener);
+        }
+        gridPane.heightProperty().removeListener(contentHeightListener);
+        typeComboBox.getSelectionModel().selectedItemProperty().removeListener(typeListener);
+        signerComboBox.getSelectionModel().selectedItemProperty().removeListener(signerListener);
+        pgpSignatureTextArea.textProperty().removeListener(pgpSignatureListener);
+        removeFieldListeners();
+    }
+
+    private void removeFieldListeners() {
+        textInputByKind.values().forEach(input -> input.textProperty().removeListener(fieldListener));
+        checkBoxByKind.values().forEach(checkBox -> checkBox.selectedProperty().removeListener(fieldListener));
     }
 
     @Override
@@ -226,8 +273,7 @@ public class SecurityAdvisorySignerWindow extends Overlay<SecurityAdvisorySigner
         VBox.setMargin(hBox, new Insets(10, 0, 0, 0));
         content.getChildren().add(hBox);
 
-        typeComboBox.getSelectionModel().selectedItemProperty()
-                .addListener((observable, oldValue, newValue) -> showCurrentSecurityAdvisory(newValue));
+        typeComboBox.getSelectionModel().selectedItemProperty().addListener(typeListener);
         typeComboBox.getSelectionModel().select(0);
     }
 
@@ -243,7 +289,7 @@ public class SecurityAdvisorySignerWindow extends Overlay<SecurityAdvisorySigner
         pgpCommandTextField = new TextFieldWithCopyIcon();
         pgpSignatureTextArea = new BisqTextArea();
         pgpSignatureTextArea.setPrefHeight(80);
-        pgpSignatureTextArea.textProperty().addListener((observable, oldValue, newValue) -> updateSigning());
+        pgpSignatureTextArea.textProperty().addListener(pgpSignatureListener);
         pgpBox = new VBox(10,
                 FormBuilder.getTopLabelWithVBox(Res.get("noticeSigner.pgp.command"), pgpCommandTextField).second,
                 FormBuilder.getTopLabelWithVBox(Res.get("noticeSigner.pgp.signature"), pgpSignatureTextArea).second);
@@ -283,6 +329,7 @@ public class SecurityAdvisorySignerWindow extends Overlay<SecurityAdvisorySigner
     // The new security advisory replaces the current one, so it starts with its entries
     private void showCurrentSecurityAdvisory(SecurityAdvisoryType type) {
         draft = new SecurityAdvisoryDraft(securityAdvisoryService, type);
+        removeFieldListeners();
         textInputByKind.clear();
         checkBoxByKind.clear();
         Map<SecurityAdvisoryEntry.Kind, List<String>> fields = SecurityAdvisoryFields.toFields(draft.getCurrentContent());
@@ -372,7 +419,7 @@ public class SecurityAdvisorySignerWindow extends Overlay<SecurityAdvisorySigner
         if (SecurityAdvisoryFields.isFlag(kind)) {
             CheckBox checkBox = new AutoTooltipCheckBox(title);
             checkBox.setSelected(!values.isEmpty());
-            checkBox.selectedProperty().addListener((observable, oldValue, newValue) -> update());
+            checkBox.selectedProperty().addListener(fieldListener);
             checkBoxByKind.put(kind, checkBox);
             return checkBox;
         }
@@ -393,7 +440,7 @@ public class SecurityAdvisorySignerWindow extends Overlay<SecurityAdvisorySigner
             region = FormBuilder.getTopLabelWithVBox(title, textArea).second;
         }
         input.setText(String.join("\n", values));
-        input.textProperty().addListener((observable, oldValue, newValue) -> update());
+        input.textProperty().addListener(fieldListener);
         textInputByKind.put(kind, input);
         return region;
     }
