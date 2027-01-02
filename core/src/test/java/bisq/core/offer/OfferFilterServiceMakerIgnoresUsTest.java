@@ -171,7 +171,7 @@ public class OfferFilterServiceMakerIgnoresUsTest {
             case IS_PAYMENT_METHOD_BANNED -> when(filterPolicyService.isPaymentMethodBanned(any())).thenReturn(true);
             case IS_NODE_ADDRESS_BANNED -> when(filterPolicyService.isNodeAddressBanned(any())).thenReturn(true);
             case NEW_TRADES_PAUSED -> when(filterPolicyService.isNewTradePaused(any())).thenReturn(true);
-            default -> when(filterPolicyService.requireUpdateToNewVersionForTrading()).thenReturn(true);
+            default -> when(filterPolicyService.isTradingDisabled()).thenReturn(true);
         }
 
         assertEquals(reason, service.canTakeOffer(offerOfMaker, false));

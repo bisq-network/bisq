@@ -348,7 +348,7 @@ public class TradeUtil {
                                             Offer offer,
                                             ResultHandler complete,
                                             ErrorMessageHandler failed) {
-        if (filterPolicyService.requireUpdateToNewVersionForTrading()) {
+        if (filterPolicyService.isTradingDisabled()) {
             failed.handleErrorMessage("Your version of Bisq is not compatible for trading anymore. " +
                     "Please update to the latest Bisq version at https://bisq.network/downloads.");
         } else if (filterPolicyService.isNewTradePaused(TradeKind.of(offer))) {

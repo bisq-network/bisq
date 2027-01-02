@@ -161,7 +161,7 @@ public class FilterPolicyService {
                 securityAdvisoryPolicy.isApplied(SecurityAdvisoryEntry.Kind.DAO_BELOW_VERSION);
     }
 
-    public boolean requireUpdateToNewVersionForTrading() {
+    public boolean isTradingDisabled() {
         return filterManager.requireUpdateToNewVersionForTrading() ||
                 securityAdvisoryPolicy.isApplied(SecurityAdvisoryEntry.Kind.TRADE_BELOW_VERSION);
     }

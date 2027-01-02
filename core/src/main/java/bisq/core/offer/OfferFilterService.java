@@ -191,7 +191,7 @@ public class OfferFilterService {
         if (OfferRestrictions.hasExcessiveSecurityDeposit(offer)) {
             return Result.HAS_EXCESSIVE_SECURITY_DEPOSIT;
         }
-        if (requireUpdateToNewVersion()) {
+        if (filterPolicyService.isTradingDisabled()) {
             return Result.REQUIRE_UPDATE_TO_NEW_VERSION;
         }
         if (filterPolicyService.isNewTradePaused(TradeKind.of(offer))) {
@@ -303,10 +303,6 @@ public class OfferFilterService {
 
     public boolean isBsqSwapDisabled(Offer offer) {
         return offer.isBsqSwapOffer() && filterPolicyService.isBsqSwapDisabled();
-    }
-
-    public boolean requireUpdateToNewVersion() {
-        return filterPolicyService.requireUpdateToNewVersionForTrading();
     }
 
     // This call is a bit expensive so we cache results

@@ -57,7 +57,7 @@ public class OfferFilterServiceSecurityDepositTest {
             }
         };
         // The check which follows the deposits in canTakeOffer. Its result shows that the deposits passed.
-        when(filterPolicyService.requireUpdateToNewVersionForTrading()).thenReturn(true);
+        when(filterPolicyService.isTradingDisabled()).thenReturn(true);
     }
 
     @Test

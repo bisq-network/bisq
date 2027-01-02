@@ -44,7 +44,7 @@ public enum TradeHold {
         if (isBanned(trade, filterPolicyService)) {
             return Optional.of(BANNED);
         }
-        if (filterPolicyService.requireUpdateToNewVersionForTrading()) {
+        if (filterPolicyService.isTradingDisabled()) {
             return Optional.of(UPDATE_REQUIRED);
         }
         if (filterPolicyService.isNewTradePaused(TradeKind.of(checkNotNull(trade.getOffer())))) {
@@ -64,7 +64,7 @@ public enum TradeHold {
         if (isPeerOrOfferBanned(trade, filterPolicyService)) {
             return Optional.of(BANNED);
         }
-        return filterPolicyService.requireUpdateToNewVersionForTrading() ?
+        return filterPolicyService.isTradingDisabled() ?
                 Optional.of(UPDATE_REQUIRED) :
                 Optional.empty();
     }

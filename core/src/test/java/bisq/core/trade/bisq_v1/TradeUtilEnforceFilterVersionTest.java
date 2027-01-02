@@ -39,7 +39,7 @@ public class TradeUtilEnforceFilterVersionTest {
 
     @Test
     void aNewTradeFailsWhileAnUpdateIsRequired() {
-        when(filterPolicyService.requireUpdateToNewVersionForTrading()).thenReturn(true);
+        when(filterPolicyService.isTradingDisabled()).thenReturn(true);
         AtomicBoolean completed = new AtomicBoolean();
         List<String> errors = new ArrayList<>();
 

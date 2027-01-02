@@ -104,11 +104,11 @@ public class FilterPolicyServiceTests {
         FilterManager filterManager = mock(FilterManager.class);
         FilterPolicyService filterPolicyService = new FilterPolicyService(DenyList.empty(), filterManager);
 
-        assertFalse(filterPolicyService.requireUpdateToNewVersionForTrading());
+        assertFalse(filterPolicyService.isTradingDisabled());
 
         when(filterManager.requireUpdateToNewVersionForTrading()).thenReturn(true);
 
-        assertTrue(filterPolicyService.requireUpdateToNewVersionForTrading());
+        assertTrue(filterPolicyService.isTradingDisabled());
     }
 
     @Test

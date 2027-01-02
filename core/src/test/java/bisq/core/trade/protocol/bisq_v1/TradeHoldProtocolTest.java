@@ -239,11 +239,11 @@ class TradeHoldProtocolTest {
     void theErrorFollowsTheReasonOfTheHold() {
         createProtocol(Role.SELLER_AS_MAKER, Trade.State.TAKER_PUBLISHED_TAKER_FEE_TX);
         when(trade.isHoldError()).thenReturn(true);
-        when(filterPolicyService.requireUpdateToNewVersionForTrading()).thenReturn(true);
+        when(filterPolicyService.isTradingDisabled()).thenReturn(true);
         protocol.onPolicyChanged();
         verify(trade).setHoldError(Res.get("trade.hold.UPDATE_REQUIRED"));
 
-        when(filterPolicyService.requireUpdateToNewVersionForTrading()).thenReturn(false);
+        when(filterPolicyService.isTradingDisabled()).thenReturn(false);
         protocol.onPolicyChanged();
         verify(trade).setHoldError(null);
 
@@ -624,7 +624,7 @@ class TradeHoldProtocolTest {
     @Test
     void aRequiredUpdateHoldsTheMediatedPayout() {
         createProtocol(Role.SELLER_AS_MAKER, Trade.State.DEPOSIT_CONFIRMED_IN_BLOCK_CHAIN);
-        when(filterPolicyService.requireUpdateToNewVersionForTrading()).thenReturn(true);
+        when(filterPolicyService.isTradingDisabled()).thenReturn(true);
 
         acceptMediationResult();
 
@@ -780,7 +780,7 @@ class TradeHoldProtocolTest {
         createProtocol(role, role.isBuyer() ?
                 Trade.State.DEPOSIT_CONFIRMED_IN_BLOCK_CHAIN :
                 Trade.State.SELLER_RECEIVED_FIAT_PAYMENT_INITIATED_MSG);
-        when(filterPolicyService.requireUpdateToNewVersionForTrading()).thenReturn(true);
+        when(filterPolicyService.isTradingDisabled()).thenReturn(true);
 
         if (role.isBuyer()) {
             onPaymentStarted();

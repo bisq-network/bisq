@@ -42,7 +42,7 @@ public class OfferBookServiceTest {
         p2PService = mock(P2PService.class);
         PriceFeedService priceFeedService = mock(PriceFeedService.class);
         filterPolicyService = mock(FilterPolicyService.class);
-        when(filterPolicyService.requireUpdateToNewVersionForTrading()).thenReturn(false);
+        when(filterPolicyService.isTradingDisabled()).thenReturn(false);
         service = new OfferBookService(p2PService,
                 priceFeedService,
                 filterPolicyService,
@@ -134,7 +134,7 @@ public class OfferBookServiceTest {
     @Test
     public void testAddOfferAndRefreshTTLAreRefusedWhileAnUpdateIsRequired() {
         Res.setup();
-        when(filterPolicyService.requireUpdateToNewVersionForTrading()).thenReturn(true);
+        when(filterPolicyService.isTradingDisabled()).thenReturn(true);
         AtomicReference<String> addError = new AtomicReference<>();
         AtomicReference<String> refreshError = new AtomicReference<>();
 

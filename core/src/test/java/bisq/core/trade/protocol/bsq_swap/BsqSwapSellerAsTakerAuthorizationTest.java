@@ -126,7 +126,7 @@ class BsqSwapSellerAsTakerAuthorizationTest {
         switch (stop) {
             case SECURITY_ADVISORY_WAITS -> when(filterPolicyService.isNewTradePaused(TradeKind.BSQ_SWAP)).thenReturn(true);
             case SWAPS_STOPPED -> when(filterPolicyService.isBsqSwapDisabled()).thenReturn(true);
-            case UPDATE_REQUIRED -> when(filterPolicyService.requireUpdateToNewVersionForTrading()).thenReturn(true);
+            case UPDATE_REQUIRED -> when(filterPolicyService.isTradingDisabled()).thenReturn(true);
             case MAKER_BANNED -> when(filterPolicyService.isNodeAddressBanned(BUYER)).thenReturn(true);
         }
 

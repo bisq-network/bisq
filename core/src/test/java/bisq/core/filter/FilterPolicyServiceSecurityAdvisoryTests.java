@@ -104,7 +104,7 @@ public class FilterPolicyServiceSecurityAdvisoryTests {
     @Test
     void acceptedStopsOfASoftwareSecurityAdvisoryStop() {
         FilterPolicyService policy = new FilterPolicyService(DenyList.empty(), filterManager, securityAdvisoryPolicy);
-        assertFalse(policy.requireUpdateToNewVersionForTrading());
+        assertFalse(policy.isTradingDisabled());
         assertFalse(policy.isDaoDisabled());
         assertFalse(policy.isBsqSwapDisabled());
         assertFalse(policy.isApiDisabled());
@@ -116,7 +116,7 @@ public class FilterPolicyServiceSecurityAdvisoryTests {
         securityAdvisoryPolicy.apply(SecurityAdvisoryEntry.Kind.AUTO_CONF, "");
         securityAdvisoryPolicy.apply(SecurityAdvisoryEntry.Kind.DAO_BELOW_VERSION, "99.0.0");
 
-        assertTrue(policy.requireUpdateToNewVersionForTrading());
+        assertTrue(policy.isTradingDisabled());
         assertTrue(policy.isDaoDisabled());
         assertTrue(policy.isBsqSwapDisabled());
         assertTrue(policy.isApiDisabled());

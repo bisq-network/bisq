@@ -71,9 +71,9 @@ class TradeHoldPeriodTest {
         assertTrue(trade.recordHold(1000));
         assertFalse(trade.recordHold(1500));
 
-        when(filterPolicyService.requireUpdateToNewVersionForTrading()).thenReturn(true);
+        when(filterPolicyService.isTradingDisabled()).thenReturn(true);
         assertTrue(trade.recordHold(2000));
-        when(filterPolicyService.requireUpdateToNewVersionForTrading()).thenReturn(false);
+        when(filterPolicyService.isTradingDisabled()).thenReturn(false);
         when(filterPolicyService.isNewTradePaused(any())).thenReturn(false);
         // The clock was set back
         assertTrue(trade.recordHold(1800));

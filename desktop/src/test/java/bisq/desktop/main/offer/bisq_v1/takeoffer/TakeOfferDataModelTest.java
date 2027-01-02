@@ -140,7 +140,7 @@ class TakeOfferDataModelTest {
             case "offerbook.warning.traderBanned" ->
                     when(filterPolicyService.isNodeAddressBanned(offer.getMakerNodeAddress())).thenReturn(true);
             case "offerbook.warning.requireUpdateToNewVersion" ->
-                    when(filterPolicyService.requireUpdateToNewVersionForTrading()).thenReturn(true);
+                    when(filterPolicyService.isTradingDisabled()).thenReturn(true);
             case "offerbook.warning.newTradesPaused" ->
                     when(filterPolicyService.isNewTradePaused(any())).thenReturn(true);
             default -> when(tradeManager.wasOfferAlreadyUsedInTrade(offer.getId())).thenReturn(true);

@@ -684,7 +684,7 @@ public class OpenOfferManagerTest {
         Offer offer = make(btcUsdOffer);
         AtomicReference<String> errorMessage = new AtomicReference<>();
 
-        when(filterPolicyService.requireUpdateToNewVersionForTrading()).thenReturn(true);
+        when(filterPolicyService.isTradingDisabled()).thenReturn(true);
         manager.placeOffer(offer, 0.15, true, false, 0, transaction -> fail("offer was placed"), errorMessage::set);
 
         String mandatoryUpdate = Res.get("popup.warning.mandatoryUpdate.trading");
@@ -692,7 +692,7 @@ public class OpenOfferManagerTest {
         assertEquals(mandatoryUpdate, offer.getErrorMessage());
         verifyNoInteractions(createOfferService);
 
-        when(filterPolicyService.requireUpdateToNewVersionForTrading()).thenReturn(false);
+        when(filterPolicyService.isTradingDisabled()).thenReturn(false);
         manager.placeOffer(offer, 0.15, true, false, 0, transaction -> { }, errorMessage::set);
 
         verify(createOfferService).getReservedFundsForOffer(any(), any(), anyDouble(), anyDouble());
@@ -716,7 +716,7 @@ public class OpenOfferManagerTest {
         assertEquals(Optional.of(Res.get("popup.warning.newTradesPaused")), manager.getNewTradeStopReason(TradeKind.BSQ_SWAP));
         assertEquals(Optional.of(Res.get("popup.warning.newTradesPaused")), manager.getNewTradeStopReason(TradeKind.OTHER));
 
-        when(filterPolicyService.requireUpdateToNewVersionForTrading()).thenReturn(true);
+        when(filterPolicyService.isTradingDisabled()).thenReturn(true);
         assertEquals(Optional.of(Res.get("popup.warning.mandatoryUpdate.trading")),
                 manager.getNewTradeStopReason(TradeKind.OTHER));
     }
@@ -742,7 +742,7 @@ public class OpenOfferManagerTest {
         assertEquals(AvailabilityResult.AVAILABLE,
                 manager.checkAvailabilityForAvailableOpenOffer(openOffer, request, peer).availabilityResult);
 
-        when(filterPolicyService.requireUpdateToNewVersionForTrading()).thenReturn(true);
+        when(filterPolicyService.isTradingDisabled()).thenReturn(true);
 
         assertEquals(AvailabilityResult.NEW_TRADES_STOPPED,
                 manager.checkAvailabilityForAvailableOpenOffer(openOffer, request, peer).availabilityResult);
@@ -754,7 +754,7 @@ public class OpenOfferManagerTest {
         OpenOfferManager manager = newManagerForPublishing(offerBookService);
         OpenOffer openOffer = new OpenOffer(make(btcUsdOffer));
         manager.getObservableList().add(openOffer);
-        when(filterPolicyService.requireUpdateToNewVersionForTrading()).thenReturn(true);
+        when(filterPolicyService.isTradingDisabled()).thenReturn(true);
 
         manager.maybeRepublishOffer(openOffer);
 
@@ -770,12 +770,12 @@ public class OpenOfferManagerTest {
         manager.getObservableList().add(new OpenOffer(make(btcUsdOffer)));
 
         manager.onPolicyChanged();
-        when(filterPolicyService.requireUpdateToNewVersionForTrading()).thenReturn(true);
+        when(filterPolicyService.isTradingDisabled()).thenReturn(true);
         manager.onPolicyChanged();
         verify(offerBookService, never()).addOffer(any(Offer.class), any(ResultHandler.class),
                 any(ErrorMessageHandler.class));
 
-        when(filterPolicyService.requireUpdateToNewVersionForTrading()).thenReturn(false);
+        when(filterPolicyService.isTradingDisabled()).thenReturn(false);
         manager.onPolicyChanged();
         verify(offerBookService).addOffer(any(Offer.class), any(ResultHandler.class), any(ErrorMessageHandler.class));
 
@@ -1356,10 +1356,10 @@ public class OpenOfferManagerTest {
         OpenOfferManager manager = newManagerForPublishing(offerBookService);
         OpenOffer openOffer = new OpenOffer(make(btcUsdOffer));
         manager.getObservableList().add(openOffer);
-        when(filterPolicyService.requireUpdateToNewVersionForTrading()).thenReturn(true);
+        when(filterPolicyService.isTradingDisabled()).thenReturn(true);
         manager.onPolicyChanged();
 
-        when(filterPolicyService.requireUpdateToNewVersionForTrading()).thenReturn(false);
+        when(filterPolicyService.isTradingDisabled()).thenReturn(false);
         verifyIsRefreshedAfter(manager::onPolicyChanged, offerBookService, openOffer);
     }
 
@@ -1374,9 +1374,9 @@ public class OpenOfferManagerTest {
         OpenOfferManager manager = newManagerForPublishing(offerBookService);
         OpenOffer openOffer = new OpenOffer(make(btcUsdOffer));
         manager.getObservableList().add(openOffer);
-        when(filterPolicyService.requireUpdateToNewVersionForTrading()).thenReturn(true);
+        when(filterPolicyService.isTradingDisabled()).thenReturn(true);
         manager.onPolicyChanged();
-        when(filterPolicyService.requireUpdateToNewVersionForTrading()).thenReturn(false);
+        when(filterPolicyService.isTradingDisabled()).thenReturn(false);
         ManualTimer.clear();
         UserThread.setTimerClass(ManualTimer.class);
         try {
