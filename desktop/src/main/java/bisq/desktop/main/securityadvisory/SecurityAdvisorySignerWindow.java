@@ -20,12 +20,9 @@ package bisq.desktop.main.securityadvisory;
 
 import bisq.desktop.components.AutoTooltipButton;
 import bisq.desktop.components.AutoTooltipCheckBox;
-import bisq.desktop.components.BisqScrollPane;
 import bisq.desktop.components.BisqTextArea;
 import bisq.desktop.components.InputTextField;
 import bisq.desktop.components.TextFieldWithCopyIcon;
-import bisq.desktop.main.MainView;
-import bisq.desktop.main.overlays.Overlay;
 import bisq.desktop.main.overlays.popups.Popup;
 import bisq.desktop.util.FormBuilder;
 import bisq.desktop.util.Layout;
@@ -41,7 +38,6 @@ import bisq.core.securityadvisory.SignedSecurityAdvisory;
 import bisq.core.user.CookieKey;
 import bisq.core.user.User;
 
-import bisq.common.UserThread;
 import bisq.common.config.Config;
 import bisq.common.util.Tuple3;
 
@@ -51,25 +47,19 @@ import javax.inject.Named;
 
 import com.google.common.annotations.VisibleForTesting;
 
-import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.ComboBox;
 import javafx.scene.control.Label;
-import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextArea;
 import javafx.scene.control.TextInputControl;
-import javafx.scene.input.KeyCode;
-import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
-import javafx.geometry.HPos;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 
-import javafx.beans.property.ReadOnlyDoubleProperty;
 import javafx.beans.property.ReadOnlyObjectProperty;
 import javafx.beans.value.ChangeListener;
 
@@ -81,23 +71,19 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.function.Function;
 
-import javax.annotation.Nullable;
-
 /**
  * Here a signer creates a security advisory, signs it and publishes it. The security advisory replaces the current security advisory of its type, see
  * docs/specifications/application/security-advisories.md.
  */
-public class SecurityAdvisorySignerWindow extends Overlay<SecurityAdvisorySignerWindow> {
+public class SecurityAdvisorySignerWindow extends ScrollingWindow<SecurityAdvisorySignerWindow> {
     private final SecurityAdvisoryService securityAdvisoryService;
     private final SecurityAdvisorySigners securityAdvisorySigners;
     private final User user;
     private final boolean useDevPrivilegeKeys;
 
-    private final VBox content = new VBox(10);
     private final VBox fieldBox = new VBox(10);
     private final Map<SecurityAdvisoryEntry.Kind, TextInputControl> textInputByKind = new EnumMap<>(SecurityAdvisoryEntry.Kind.class);
     private final Map<SecurityAdvisoryEntry.Kind, CheckBox> checkBoxByKind = new EnumMap<>(SecurityAdvisoryEntry.Kind.class);
-    private ScrollPane scrollPane;
     private ComboBox<SecurityAdvisoryType> typeComboBox;
     private Label currentSecurityAdvisoryLabel, ownershipLabel, olderSecurityAdvisoriesLabel, formatLabel, checkLabel;
     private Button removeButton, removeOlderButton;
@@ -108,13 +94,6 @@ public class SecurityAdvisorySignerWindow extends Overlay<SecurityAdvisorySigner
     private List<SecurityAdvisoryService.OlderSecurityAdvisory> olderSecurityAdvisories = List.of();
     private SecurityAdvisoryDraft draft;
     private ComboBox<SecurityAdvisorySigner> signerComboBox;
-    // Null without a main window
-    @Nullable
-    private ReadOnlyDoubleProperty mainWindowHeight;
-    private final ChangeListener<Number> mainWindowHeightListener =
-            (observable, oldValue, newValue) -> onMainWindowHeightChanged(newValue.doubleValue());
-    private final ChangeListener<Number> contentHeightListener =
-            (observable, oldValue, newValue) -> requestResize();
     private final ChangeListener<SecurityAdvisoryType> typeListener =
             (observable, oldValue, newValue) -> showCurrentSecurityAdvisory(newValue);
     private final ChangeListener<Object> fieldListener = (observable, oldValue, newValue) -> update();
@@ -143,82 +122,13 @@ public class SecurityAdvisorySignerWindow extends Overlay<SecurityAdvisorySigner
     public void show() {
         width = 1000;
         headLine = Res.get("noticeSigner.headline");
-        createGridPane();
-        gridPane.setPadding(new Insets(32, 64, 32, 64));
-        gridPane.getColumnConstraints().remove(1);
-        gridPane.getColumnConstraints().get(0).setHalignment(HPos.LEFT);
-
-        scrollPane = new BisqScrollPane();
-        scrollPane.setContent(gridPane);
-        scrollPane.setFitToWidth(true);
-        addHeightListeners();
-        scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
-
-        addHeadLine();
-        addContent();
-        applyStyles();
-        display();
-    }
-
-    @Override
-    protected Region getRootContainer() {
-        return scrollPane;
-    }
-
-    // The window gets as high as its content, up to the height of the main window. The content changes with the type and
-    // with what the signer enters.
-    private void addHeightListeners() {
-        mainWindowHeight = getMainWindowHeight();
-        if (mainWindowHeight == null) {
-            scrollPane.setMaxHeight(getMaxHeight(0));
-        } else {
-            scrollPane.setMaxHeight(getMaxHeight(mainWindowHeight.get()));
-            mainWindowHeight.addListener(mainWindowHeightListener);
-        }
-        gridPane.heightProperty().addListener(contentHeightListener);
-    }
-
-    @VisibleForTesting
-    @Nullable
-    ReadOnlyDoubleProperty getMainWindowHeight() {
-        if (owner == null) {
-            owner = MainView.getRootContainer();
-        }
-        return owner == null || owner.getScene() == null ? null : owner.getScene().heightProperty();
-    }
-
-    private void onMainWindowHeightChanged(double height) {
-        scrollPane.setMaxHeight(getMaxHeight(height));
-        requestResize();
-    }
-
-    @VisibleForTesting
-    static double getMaxHeight(double mainWindowHeight) {
-        return Math.max(mainWindowHeight, Layout.MIN_WINDOW_HEIGHT) - 3 * Layout.PADDING_WINDOW;
-    }
-
-    @VisibleForTesting
-    void requestResize() {
-        UserThread.execute(this::resize);
-    }
-
-    private void resize() {
-        if (stage != null && stage.isShowing()) {
-            // The scroll pane itself would not consider that the texts wrap
-            scrollPane.setPrefHeight(gridPane.prefHeight(width));
-            stage.sizeToScene();
-            layout();
-        }
+        super.show();
     }
 
     @Override
     protected void cleanup() {
         super.cleanup();
 
-        if (mainWindowHeight != null) {
-            mainWindowHeight.removeListener(mainWindowHeightListener);
-        }
-        gridPane.heightProperty().removeListener(contentHeightListener);
         typeComboBox.getSelectionModel().selectedItemProperty().removeListener(typeListener);
         signerComboBox.getSelectionModel().selectedItemProperty().removeListener(signerListener);
         pgpSignatureTextArea.textProperty().removeListener(pgpSignatureListener);
@@ -230,25 +140,13 @@ public class SecurityAdvisorySignerWindow extends Overlay<SecurityAdvisorySigner
         checkBoxByKind.values().forEach(checkBox -> checkBox.selectedProperty().removeListener(fieldListener));
     }
 
-    @Override
-    protected void setupKeyHandler(Scene scene) {
-        scene.setOnKeyPressed(event -> {
-            if (event.getCode() == KeyCode.ESCAPE) {
-                event.consume();
-                doClose();
-            }
-        });
-    }
-
 
     ///////////////////////////////////////////////////////////////////////////////////////////
     // Content
     ///////////////////////////////////////////////////////////////////////////////////////////
 
-    private void addContent() {
-        GridPane.setRowIndex(content, ++rowIndex);
-        gridPane.getChildren().add(content);
-
+    @Override
+    protected void addContent() {
         addLabel().setText(Res.get("noticeSigner.info"));
 
         Tuple3<VBox, Label, ComboBox<SecurityAdvisoryType>> typeTuple =
@@ -322,15 +220,6 @@ public class SecurityAdvisorySignerWindow extends Overlay<SecurityAdvisorySigner
                 return null;
             }
         };
-    }
-
-    private Label addLabel() {
-        Label label = new Label();
-        label.setWrapText(true);
-        label.setMinHeight(Region.USE_PREF_SIZE);
-        label.managedProperty().bind(label.textProperty().isNotEmpty());
-        content.getChildren().add(label);
-        return label;
     }
 
     // The new security advisory replaces the current one, so it starts with its entries
