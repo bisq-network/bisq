@@ -328,6 +328,8 @@ versions can no longer trade.
 
 Mediator and refund-agent filters are applied by their dispute-agent services before managers refresh their observable maps. On each refresh, managers rebuild the user's accepted dispute-agent lists from the filtered maps. This keeps offer payload creation and later trade validation from using agents that were removed only by policy and not by P2P storage removal.
 
+A banned agent is also suspended for the open trades which name it, see [suspended-dispute-agents.md](specifications/dispute/suspended-dispute-agents.md). Ban an agent only if it must not be trusted anymore, not if it retires. An agent on the deny-list is suspended from the start of the release on, and its users have no answer which they could withdraw.
+
 Arbitrator filters are legacy. The `Filter.arbitrators` protobuf field is deprecated so old protobuf payloads can still be deserialized, but runtime policy ignores those values and new `Filter` serialization does not emit them.
 
 Bisq v1 offer placement validates dispute-agent availability before funding or publishing the offer:
