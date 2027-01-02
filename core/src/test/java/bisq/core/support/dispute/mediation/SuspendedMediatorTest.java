@@ -77,6 +77,7 @@ import java.time.Clock;
 
 import java.io.File;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
@@ -320,6 +321,38 @@ class SuspendedMediatorTest {
         assertTrue(disputes.getDisputeList().getList().isEmpty());
         assertTrue(heldMessages.getMessages(SupportType.MEDIATION).isEmpty());
         verify(trade, never()).setDisputeState(any());
+    }
+
+    // A handler which ran would have stored the dispute
+    @Test
+    void noDisputeIsOpenedWithABannedMediator() {
+        setBanned(true);
+        List<String> errors = new ArrayList<>();
+
+        manager.sendOpenNewDisputeMessage(disputeOfPeer(), false, () -> {
+        }, (errorMessage, throwable) -> errors.add(errorMessage));
+
+        assertEquals(List.of(Res.get("support.agentSuspended")), errors);
+        assertTrue(disputes.getDisputeList().getList().isEmpty());
+        verify(mailboxMessageService, never()).sendEncryptedMailboxMessage(any(), any(), any(), any());
+    }
+
+    @Test
+    void noChatMessageIsSentToABannedMediator() {
+        disputes.getDisputeList().add(disputeOfPeer());
+        setBanned(true);
+
+        ChatMessage message = chatMessage("chat");
+        manager.sendChatMessage(message);
+
+        verify(mailboxMessageService, never()).sendEncryptedMailboxMessage(any(), any(), any(), any());
+        assertEquals(Optional.of(Res.get("support.agentSuspended")), manager.findReasonNotToSend(TRADE_ID));
+
+        setBanned(false);
+        manager.sendChatMessage(message);
+
+        verify(mailboxMessageService).sendEncryptedMailboxMessage(any(), any(), any(), any());
+        assertEquals(Optional.empty(), manager.findReasonNotToSend(TRADE_ID));
     }
 
     @Test

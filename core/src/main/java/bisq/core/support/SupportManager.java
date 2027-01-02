@@ -328,6 +328,13 @@ public abstract class SupportManager {
     }
 
     /**
+     * @return why the user cannot write to the other party of the trade, or empty if they can
+     */
+    public Optional<String> findReasonNotToSend(String tradeId) {
+        return Optional.empty();
+    }
+
+    /**
      * @return whether the message waits, in which case the implementation has stored it
      */
     protected boolean holdMessage(DecryptedMessageWithPubKey message) {

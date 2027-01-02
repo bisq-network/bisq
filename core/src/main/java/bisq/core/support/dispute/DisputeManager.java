@@ -822,6 +822,24 @@ public abstract class DisputeManager<T extends DisputeList<Dispute>> extends Sup
         }
     }
 
+    @Override
+    public Optional<String> findReasonNotToSend(String tradeId) {
+        return findTrade(tradeId)
+                .filter(this::isAgentSuspended)
+                .map(trade -> Res.get("support.agentSuspended"));
+    }
+
+    @Override
+    public ChatMessage sendChatMessage(ChatMessage message) {
+        Optional<String> reasonNotToSend = findReasonNotToSend(message.getTradeId());
+        if (reasonNotToSend.isPresent()) {
+            log.warn("We do not send a chat message to a suspended dispute agent. tradeId={}", message.getTradeId());
+            UserThread.runAfter(() -> message.setSendMessageError(reasonNotToSend.get()), 1);
+            return message;
+        }
+        return super.sendChatMessage(message);
+    }
+
 
     ///////////////////////////////////////////////////////////////////////////////////////////
     // Send message
@@ -835,6 +853,13 @@ public abstract class DisputeManager<T extends DisputeList<Dispute>> extends Sup
         T disputeList = getDisputeList();
         if (disputeList == null) {
             log.warn("disputes is null");
+            return;
+        }
+
+        Optional<String> reasonNotToSend = findReasonNotToSend(dispute.getTradeId());
+        if (reasonNotToSend.isPresent()) {
+            log.warn("We do not open a dispute with a suspended dispute agent. tradeId={}", dispute.getTradeId());
+            faultHandler.handleFault(reasonNotToSend.get(), new IllegalStateException("The dispute agent is suspended"));
             return;
         }
 
