@@ -120,13 +120,15 @@ list.
     only as the hash of its data. The signer chooses one of the keys for the type. The window
     selects the key which the signer has chosen last, if the list for the type contains it. It shows
     the command which signs the security advisory with that key, and the signer enters the resulting
-    signature. The window names the key which has created the signature, and it publishes the
-    security advisory only if the list for the type contains that key and if the signature is for
-    exactly this security advisory. It never asks for a private key.
+    signature. The window says whether the chosen key has signed the current security advisory. It
+    names the key which has created the signature, and it publishes the security advisory only if the
+    list for the type contains that key and if the signature is for exactly this security advisory.
+    It never asks for a private key.
 
     The signing window fits within the minimum desktop window. It gets as high as its form needs, up
-    to the height of the main window, and scrolls only for longer forms. It names a key by its whole fingerprint in groups of four characters. Where a sentence names the
-    key which has signed, the fingerprint has a line of its own. Each copy button copies the
+    to the height of the main window, and scrolls only for longer forms. It names a key by its whole
+    fingerprint in groups of four characters. Where a sentence names the key which has signed, the
+    fingerprint has a line of its own. Each copy button copies the
     fingerprint of the key beside it without the spaces. The signing command uses the fingerprint
     of the selected key, even when a different key signed the current security advisory. If a
     publication removes older security advisories (rule 11), the window says for how many the node
@@ -169,6 +171,15 @@ list.
     data and sends the removal once to the peers which know security advisories. It does not learn
     whether a peer has received it. The removal of rule 11 works the same way. A security advisory
     which was published with another data directory can be removed only with that one.
+19. If the chosen key has signed the current security advisory and that one has a field set, the window
+    offers to remove it, whichever node has published it. This includes a stop below a version which
+    the node of the signer has reached, as it still concerns other nodes. The signer then does not edit the entries:
+    the window hides them, shows which entries end, and lets the signer sign and publish a security
+    advisory of the type without entries. Rules 11 to 16 apply to it. Until it is published, the
+    signer can go back to the entries as they were. The window also goes back if the current
+    security advisory is no longer one which it offers to remove. If the current security advisory
+    has no entries, the window says that none of the type applies, and when the last one was
+    removed.
 
 ## Signed format
 
@@ -312,6 +323,12 @@ most 10,000 bytes.
   whole removal if the list has changed. An accepted removal can still leave entries, and the
   window then says so. A node forgets an entry which it removes, so it could not repeat a removal
   which has reached no peer.
+- Rule 19: to remove the entry from the P2P network would withdraw nothing (rule 8), and a node which
+  is offline at that time would never learn about it. The signature shows that a signer wants to end
+  the security advisory, and the security advisory without entries stays in the P2P network for the
+  nodes which start later. Bisq does not know which private keys a signer has, so the chosen key
+  decides whether the current security advisory is theirs. Another signer can still publish a
+  security advisory without the entries (rule 15).
 - Signed format, bytes: the security advisory travels as its bytes, so that an earlier version can
   store and relay a security advisory of a later schema version unchanged. The key of the entry in
   the P2P network covers these bytes, so a copy with other bytes is another entry and cannot take

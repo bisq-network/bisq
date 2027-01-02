@@ -639,6 +639,23 @@ public class SecurityAdvisoryServiceTest {
     }
 
     // With the P2P data of the node and of a peer instead of mocks
+    // So the signers withdraw a security advisory. The older one is valid for the rest of its 180 days, and any node can
+    // publish it again.
+    @Test
+    void aSecurityAdvisoryWithoutEntriesEndsTheHeldOneForGood() {
+        SignedSecurityAdvisory withEntries = signedSecurityAdvisory(TRADE_SECURITY_ADVISORY, NOW - 1);
+        SignedSecurityAdvisory withoutEntries = signedSecurityAdvisory(new TradeSecurityAdvisory(List.of(), List.of()), NOW);
+        start();
+        receive(withEntries);
+        assertFalse(securityAdvisoryService.getSecurityAdvisory(SecurityAdvisoryType.TRADE).orElseThrow().getContent().getEntries().isEmpty());
+
+        receive(withoutEntries);
+        receive(withEntries);
+
+        assertEquals(List.of(), securityAdvisoryService.getSecurityAdvisory(SecurityAdvisoryType.TRADE).orElseThrow().getContent().getEntries());
+        assertEquals(List.of(withoutEntries), getSecurityAdvisoryStore().getSignedSecurityAdvisories());
+    }
+
     @Test
     void onlyTheLastOfSeveralPublicationsWithTheSameKeyStaysInTheNetwork() throws Exception {
         P2PDataStorage peerStorage = createStorage(mock(Broadcaster.class));

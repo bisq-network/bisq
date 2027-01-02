@@ -229,12 +229,13 @@ class SecurityAdvisoryTextsTest {
 
     @Test
     void saysHowManyOlderSecurityAdvisoriesThePublicationHasRemoved() {
-        assertEquals(Res.get("noticeSigner.published"), SecurityAdvisoryTexts.getPublished(0));
-
-        String published = SecurityAdvisoryTexts.getPublished(2);
-        assertEquals(Res.get("noticeSigner.published") + " " + Res.get("noticeSigner.published.removedOlder", 2), published);
+        String removedOlder = Res.get("noticeSigner.published.removedOlder", 2);
         // The text names the number
-        assertNotEquals(published, SecurityAdvisoryTexts.getPublished(3));
+        assertNotEquals(removedOlder, Res.get("noticeSigner.published.removedOlder", 3));
+        assertEquals(Res.get("noticeSigner.published"), SecurityAdvisoryTexts.getPublished(false, 0));
+        assertEquals(Res.get("noticeSigner.published") + " " + removedOlder, SecurityAdvisoryTexts.getPublished(false, 2));
+        assertEquals(Res.get("noticeSigner.remove.published"), SecurityAdvisoryTexts.getPublished(true, 0));
+        assertEquals(Res.get("noticeSigner.remove.published") + " " + removedOlder, SecurityAdvisoryTexts.getPublished(true, 2));
     }
 
     private static PendingSecurityAdvisory signedWith(SecurityAdvisorySigner signer) {

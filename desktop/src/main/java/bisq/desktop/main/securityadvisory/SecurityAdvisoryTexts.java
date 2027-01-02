@@ -124,6 +124,14 @@ class SecurityAdvisoryTexts {
     }
 
     /**
+     * @param date   when the security advisory without entries was issued which has withdrawn the one before
+     * @param signer the key which has signed it
+     */
+    static String getRemoved(long date, SecurityAdvisorySigner signer) {
+        return getSigned("noticeSigner.current.removed", date, signer);
+    }
+
+    /**
      * @param signer the key which has made the signature that the signer has entered
      */
     static String getValidSignature(SecurityAdvisorySigner signer) {
@@ -170,12 +178,14 @@ class SecurityAdvisoryTexts {
     }
 
     /**
-     * @param numRemoved for how many older security advisories of this node the publication has sent a removal
+     * @param isWithdrawal whether the published security advisory has no entries and withdraws the one before
+     * @param numRemoved   for how many older security advisories of this node the publication has sent a removal
      */
-    static String getPublished(int numRemoved) {
+    static String getPublished(boolean isWithdrawal, int numRemoved) {
+        String published = Res.get(isWithdrawal ? "noticeSigner.remove.published" : "noticeSigner.published");
         return numRemoved == 0 ?
-                Res.get("noticeSigner.published") :
-                Res.get("noticeSigner.published") + " " + Res.get("noticeSigner.published.removedOlder", numRemoved);
+                published :
+                published + " " + Res.get("noticeSigner.published.removedOlder", numRemoved);
     }
 
     private static Map<SecurityAdvisoryEntry.Kind, List<String>> groupByKind(List<SecurityAdvisoryEntry> entries) {

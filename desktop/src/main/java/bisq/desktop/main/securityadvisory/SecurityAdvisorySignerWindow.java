@@ -99,8 +99,11 @@ public class SecurityAdvisorySignerWindow extends Overlay<SecurityAdvisorySigner
     private final Map<SecurityAdvisoryEntry.Kind, CheckBox> checkBoxByKind = new EnumMap<>(SecurityAdvisoryEntry.Kind.class);
     private ScrollPane scrollPane;
     private ComboBox<SecurityAdvisoryType> typeComboBox;
-    private Label currentSecurityAdvisoryLabel, olderSecurityAdvisoriesLabel, formatLabel, checkLabel;
-    private Button removeOlderButton;
+    private Label currentSecurityAdvisoryLabel, ownershipLabel, olderSecurityAdvisoriesLabel, formatLabel, checkLabel;
+    private Button removeButton, removeOlderButton;
+    // The signer withdraws the current security advisory with a new one without entries. What they have entered stays in
+    // the hidden fields.
+    private boolean isRemoving;
     // What the window shows of the chosen type, so that the signer removes exactly the ones which they have seen
     private List<SecurityAdvisoryService.OlderSecurityAdvisory> olderSecurityAdvisories = List.of();
     private SecurityAdvisoryDraft draft;
@@ -255,6 +258,10 @@ public class SecurityAdvisorySignerWindow extends Overlay<SecurityAdvisorySigner
         typeComboBox.getItems().setAll(SecurityAdvisoryType.values());
         typeComboBox.setConverter(toStringConverter(SecurityAdvisoryTexts::getHeadline));
         currentSecurityAdvisoryLabel = addLabel();
+        ownershipLabel = addLabel();
+        removeButton = new AutoTooltipButton();
+        removeButton.setOnAction(event -> setRemoving(!isRemoving));
+        content.getChildren().add(removeButton);
         olderSecurityAdvisoriesLabel = addLabel();
         removeOlderButton = new AutoTooltipButton(Res.get("noticeSigner.older.remove"));
         removeOlderButton.setOnAction(event -> removeOlderSecurityAdvisories());
@@ -264,7 +271,7 @@ public class SecurityAdvisorySignerWindow extends Overlay<SecurityAdvisorySigner
         checkLabel = addLabel();
         addSigning();
 
-        publishButton = new AutoTooltipButton(Res.get("noticeSigner.publish"));
+        publishButton = new AutoTooltipButton();
         publishButton.getStyleClass().add("action-button");
         publishButton.setOnAction(event -> signAndPublish());
         closeButton = new AutoTooltipButton(Res.get("shared.close"));
@@ -336,12 +343,28 @@ public class SecurityAdvisorySignerWindow extends Overlay<SecurityAdvisorySigner
         fieldBox.getChildren().setAll(SecurityAdvisoryFields.getKinds(type).stream()
                 .map(kind -> createInput(kind, fields.getOrDefault(kind, List.of())))
                 .toList());
-        formatLabel.setText(Res.get("noticeSigner.format." + type.name()));
-        describeExistingSecurityAdvisories();
-        update();
-
+        isRemoving = false;
         showSigners(securityAdvisorySigners.getSigners(type));
-        updateSigning();
+        describeExistingSecurityAdvisories();
+        showForm();
+        update();
+    }
+
+    private void setRemoving(boolean isRemoving) {
+        this.isRemoving = isRemoving;
+        showForm();
+        update();
+    }
+
+    private void showForm() {
+        setShown(fieldBox, !isRemoving);
+        formatLabel.setText(Res.get(isRemoving ? "noticeSigner.remove.info" : "noticeSigner.format." + getType().name()));
+        removeButton.setText(Res.get(isRemoving ? "noticeSigner.remove.cancel" : "noticeSigner.remove"));
+        publishButton.setText(getPublishText());
+    }
+
+    private String getPublishText() {
+        return Res.get(isRemoving ? "noticeSigner.remove.publish" : "noticeSigner.publish");
     }
 
     // Only a choice of the signer is stored, and not the one which the window makes for a type without the stored key
@@ -365,20 +388,51 @@ public class SecurityAdvisorySignerWindow extends Overlay<SecurityAdvisorySigner
             user.getCookie().put(CookieKey.SECURITY_ADVISORY_SIGNER_KEY, signer.getId());
             user.requestPersistence();
         }
-        updateSigning();
+        describeOwnership();
+        update();
     }
 
     // The current one of the type, and the older ones of this node which its P2P data still contain
     private void describeExistingSecurityAdvisories() {
         securityAdvisoryService.getSecurityAdvisory(getType()).ifPresentOrElse(current -> {
             SecurityAdvisorySigner signer = securityAdvisoryService.getSigner(getType()).orElseThrow();
-            currentSecurityAdvisoryLabel.setText(SecurityAdvisoryTexts.getCurrent(current.getDate(), signer));
+            currentSecurityAdvisoryLabel.setText(hasFields(current) ?
+                    SecurityAdvisoryTexts.getCurrent(current.getDate(), signer) :
+                    SecurityAdvisoryTexts.getRemoved(current.getDate(), signer));
             FingerprintCopy.attach(currentSecurityAdvisoryLabel, signer);
         }, () -> {
             currentSecurityAdvisoryLabel.setText(Res.get("noticeSigner.current.none"));
             FingerprintCopy.attach(currentSecurityAdvisoryLabel, null);
         });
+        describeOwnership();
         describeOlderSecurityAdvisories();
+    }
+
+    // Bisq does not know which of the keys the signer has, so the selected one counts
+    private void describeOwnership() {
+        Optional<Boolean> isMine = securityAdvisoryService.getSecurityAdvisory(getType())
+                .filter(SecurityAdvisorySignerWindow::hasFields)
+                .flatMap(current -> securityAdvisoryService.getSigner(getType()))
+                .map(this::isSelected);
+        ownershipLabel.setText(isMine
+                .map(mine -> Res.get(mine ? "noticeSigner.current.mine" : "noticeSigner.current.notMine"))
+                .orElse(""));
+        boolean canRemove = isMine.orElse(false);
+        setShown(removeButton, canRemove);
+        if (isRemoving && !canRemove) {
+            isRemoving = false;
+            showForm();
+        }
+    }
+
+    // One without fields only withdraws the one before
+    private static boolean hasFields(SecurityAdvisory securityAdvisory) {
+        return SecurityAdvisoryFields.hasFields(securityAdvisory.getContent());
+    }
+
+    private boolean isSelected(SecurityAdvisorySigner signer) {
+        SecurityAdvisorySigner selectedSigner = signerComboBox.getSelectionModel().getSelectedItem();
+        return selectedSigner != null && selectedSigner.getId().equals(signer.getId());
     }
 
     private void describeOlderSecurityAdvisories() {
@@ -491,8 +545,8 @@ public class SecurityAdvisorySignerWindow extends Overlay<SecurityAdvisorySigner
             return;
         }
         draft.getWarning().ifPresentOrElse(warning -> new Popup()
-                        .warning(warning + "\n\n" + Res.get("noticeSigner.publishAnyway"))
-                        .actionButtonText(Res.get("noticeSigner.publish"))
+                        .warning(warning + "\n\n" + Res.get(isRemoving ? "noticeSigner.remove.anyway" : "noticeSigner.publishAnyway"))
+                        .actionButtonText(getPublishText())
                         .onAction(() -> publish(signedSecurityAdvisory.get()))
                         .closeButtonText(Res.get("shared.cancel"))
                         .onClose(this::blurAgain)
@@ -515,7 +569,7 @@ public class SecurityAdvisorySignerWindow extends Overlay<SecurityAdvisorySigner
         try {
             int numRemoved = draft.publish(signedSecurityAdvisory);
             hide();
-            confirm(SecurityAdvisoryTexts.getPublished(numRemoved));
+            confirm(SecurityAdvisoryTexts.getPublished(isRemoving, numRemoved));
         } catch (IllegalArgumentException e) {
             // The typed entries stay, so the changes show what the new security advisory removes from one which has arrived
             describeExistingSecurityAdvisories();
@@ -539,6 +593,9 @@ public class SecurityAdvisorySignerWindow extends Overlay<SecurityAdvisorySigner
     }
 
     private Map<SecurityAdvisoryEntry.Kind, List<String>> getFields() {
+        if (isRemoving) {
+            return Map.of();
+        }
         Map<SecurityAdvisoryEntry.Kind, List<String>> fields = new EnumMap<>(SecurityAdvisoryEntry.Kind.class);
         textInputByKind.forEach((kind, input) -> fields.put(kind, SecurityAdvisoryFields.toValues(kind, input.getText())));
         checkBoxByKind.forEach((kind, checkBox) -> fields.put(kind, checkBox.isSelected() ? List.of("") : List.of()));

@@ -115,6 +115,12 @@ final class SecurityAdvisoryFields {
         return fields;
     }
 
+    // Also true if the fields do not concern this node, such as a stop below a version which it has reached. Such a
+    // security advisory has no entries here, but it still applies to other nodes.
+    static boolean hasFields(SecurityAdvisoryContent content) {
+        return toFields(content).values().stream().anyMatch(values -> !values.isEmpty());
+    }
+
     /**
      * @throws IllegalArgumentException if a payment account is not written as payment method ID|method name|value
      */

@@ -24,6 +24,7 @@ import bisq.desktop.util.Layout;
 
 import bisq.core.locale.Res;
 import bisq.core.securityadvisory.SecurityAdvisory;
+import bisq.core.securityadvisory.SecurityAdvisoryContent;
 import bisq.core.securityadvisory.SecurityAdvisoryEntry;
 import bisq.core.securityadvisory.SecurityAdvisoryService;
 import bisq.core.securityadvisory.SecurityAdvisorySigner;
@@ -80,6 +81,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeFalse;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.atLeastOnce;
@@ -462,6 +464,139 @@ class SecurityAdvisorySignerWindowTest {
     }
 
     @Test
+    void saysWhetherTheSelectedKeyHasSignedTheCurrentSecurityAdvisory() throws Exception {
+        onFxThread(() -> {
+            SecurityAdvisorySigners signers = new SecurityAdvisorySigners(new Config());
+            List<SecurityAdvisorySigner> softwareSigners = signers.getSigners(SecurityAdvisoryType.SOFTWARE);
+            SecurityAdvisoryService service = createService();
+            setCurrent(service, SecurityAdvisoryType.SOFTWARE, new SoftwareSecurityAdvisory("1.10.15", "", false, false, false, false),
+                    softwareSigners.get(1));
+            Publisher publisher = showPublisher(service, signers);
+            String mine = Res.get("noticeSigner.current.mine");
+            String notMine = Res.get("noticeSigner.current.notMine");
+
+            assertTrue(publisher.findLabel(notMine).isPresent());
+            publisher.signerInput().getSelectionModel().select(1);
+            assertTrue(publisher.findLabel(mine).isPresent());
+            assertTrue(publisher.findLabel(notMine).isEmpty());
+            publisher.select(SecurityAdvisoryType.TRADE);
+            assertTrue(publisher.findLabel(mine).isEmpty());
+            assertTrue(publisher.findLabel(notMine).isEmpty());
+            // The key which was selected last
+            publisher.select(SecurityAdvisoryType.SOFTWARE);
+            assertTrue(publisher.findLabel(mine).isPresent());
+        });
+    }
+
+    @Test
+    void removesTheCurrentSecurityAdvisoryOfTheSelectedKeyWithOneWithoutEntries() throws Exception {
+        onFxThread(() -> {
+            try (var signing = mockStatic(SecurityAdvisorySigners.class, CALLS_REAL_METHODS)) {
+                SecurityAdvisorySigner signer = new SecurityAdvisorySigners(new Config()).getSigners(SecurityAdvisoryType.SOFTWARE).get(0);
+                SecurityAdvisorySigners signers = mock(SecurityAdvisorySigners.class);
+                when(signers.getSigners(any())).thenReturn(List.of(signer));
+                when(signers.findSigner(any())).thenReturn(Optional.of(signer));
+                SecurityAdvisoryService service = createService();
+                setCurrent(service, SecurityAdvisoryType.SOFTWARE, new SoftwareSecurityAdvisory("1.10.15", "", false, false, false, false), signer);
+                when(service.hasInitialData()).thenReturn(true);
+                SoftwareSecurityAdvisory withoutEntries = new SoftwareSecurityAdvisory("", "", false, false, false, false);
+                SignedSecurityAdvisory signed = mock(SignedSecurityAdvisory.class);
+                signing.when(() -> SecurityAdvisorySigners.withPgpSignature(argThat(securityAdvisory -> securityAdvisory != null &&
+                        securityAdvisory.getContent().equals(withoutEntries)), eq("signature"))).thenReturn(signed);
+                when(service.publish(signed, Optional.of(CURRENT_ID))).thenReturn(1);
+                Publisher publisher = showPublisher(service, signers);
+                TextInputControl field = publisher.fieldInput();
+                field.setText("1.10.16");
+
+                publisher.button(Res.get("noticeSigner.remove")).fire();
+                assertFalse(field.getParent().isVisible());
+                assertTrue(publisher.findLabel(Res.get("noticeSigner.remove.info")).isPresent());
+                assertTrue(publisher.findLabel(Res.get("noticeSigner.changes.removed")).isPresent());
+
+                // What the signer has entered comes back
+                publisher.button(Res.get("noticeSigner.remove.cancel")).fire();
+                assertTrue(field.getParent().isVisible());
+                assertEquals("1.10.16", field.getText());
+                assertTrue(publisher.findLabel(Res.get("noticeSigner.changes.added")).isPresent());
+
+                publisher.button(Res.get("noticeSigner.remove")).fire();
+                publisher.signatureInput().setText("signature");
+                publisher.button(Res.get("noticeSigner.remove.publish")).fire();
+
+                verify(service).publish(signed, Optional.of(CURRENT_ID));
+                assertEquals(List.of(SecurityAdvisoryTexts.getPublished(true, 1)), publisher.confirmations());
+            }
+        });
+    }
+
+    // It still stops the nodes of earlier versions
+    @Test
+    void offersToRemoveAStopBelowAVersionWhichTheNodeOfTheSignerHasReached() throws Exception {
+        onFxThread(() -> {
+            SecurityAdvisorySigners signers = new SecurityAdvisorySigners(new Config());
+            SecurityAdvisoryService service = createService();
+            SoftwareSecurityAdvisory content = new SoftwareSecurityAdvisory("1.10.0", "", false, false, false, false);
+            assertEquals(List.of(), content.getEntries());
+            setCurrent(service, SecurityAdvisoryType.SOFTWARE, content, signers.getSigners(SecurityAdvisoryType.SOFTWARE).get(0));
+
+            Publisher publisher = showPublisher(service, signers);
+
+            assertTrue(publisher.button(Res.get("noticeSigner.remove")).isVisible());
+            assertTrue(publisher.findLabel(Res.get("noticeSigner.current.mine")).isPresent());
+            assertTrue(publisher.findLabel(Res.get("noticeSigner.current", DisplayUtils.formatDateTime(new Date(7)))).isPresent());
+
+            publisher.button(Res.get("noticeSigner.remove")).fire();
+            assertTrue(publisher.findLabel(Res.get("noticeSigner.changes.removed")).orElseThrow().getText().contains("1.10.0"));
+        });
+    }
+
+    @Test
+    void offersToRemoveOnlyACurrentSecurityAdvisoryWithEntriesOfTheSelectedKey() throws Exception {
+        onFxThread(() -> {
+            SecurityAdvisorySigners signers = new SecurityAdvisorySigners(new Config());
+            List<SecurityAdvisorySigner> softwareSigners = signers.getSigners(SecurityAdvisoryType.SOFTWARE);
+            SecurityAdvisoryService service = createService();
+            setCurrent(service, SecurityAdvisoryType.SOFTWARE, new SoftwareSecurityAdvisory("1.10.15", "", false, false, false, false),
+                    softwareSigners.get(0));
+            setCurrent(service, SecurityAdvisoryType.TRADE, new TradeSecurityAdvisory(List.of(), List.of()), softwareSigners.get(0));
+            Publisher publisher = showPublisher(service, signers);
+            Button removeButton = publisher.button(Res.get("noticeSigner.remove"));
+            Button publishButton = publisher.button(Res.get("noticeSigner.publish"));
+
+            assertTrue(removeButton.isVisible());
+            removeButton.fire();
+            assertEquals(Res.get("noticeSigner.remove.publish"), publishButton.getText());
+            // Another key than the one which has signed it
+            publisher.signerInput().getSelectionModel().select(1);
+            assertFalse(removeButton.isVisible());
+            assertEquals(Res.get("noticeSigner.publish"), publishButton.getText());
+            assertTrue(publisher.fieldInput().getParent().isVisible());
+            assertTrue(publisher.findLabel(Res.get("noticeSigner.changes.none")).isPresent());
+
+            publisher.signerInput().getSelectionModel().select(0);
+            assertTrue(removeButton.isVisible());
+            removeButton.fire();
+            publisher.select(SecurityAdvisoryType.NODE);
+            assertFalse(removeButton.isVisible());
+            assertEquals(Res.get("noticeSigner.publish"), publishButton.getText());
+
+            publisher.select(SecurityAdvisoryType.TRADE);
+            assertFalse(removeButton.isVisible());
+            assertTrue(publisher.findLabel(Res.get("noticeSigner.current.mine")).isEmpty());
+            assertTrue(publisher.findLabel(Res.get("noticeSigner.current.removed",
+                    DisplayUtils.formatDateTime(new Date(7)))).isPresent());
+
+            // The choice to remove counts only for the type for which the signer has made it
+            publisher.select(SecurityAdvisoryType.SOFTWARE);
+            removeButton.fire();
+            setCurrent(service, SecurityAdvisoryType.TRADE, new TradeSecurityAdvisory(List.of("trader.onion:9999"), List.of()), softwareSigners.get(0));
+            publisher.select(SecurityAdvisoryType.TRADE);
+            assertTrue(removeButton.isVisible());
+            assertEquals(Res.get("noticeSigner.publish"), publishButton.getText());
+        });
+    }
+
+    @Test
     void selectsTheKeyWhichTheSignerHasChosenLast() throws Exception {
         onFxThread(() -> {
             SecurityAdvisorySigners realSigners = new SecurityAdvisorySigners(new Config());
@@ -523,7 +658,7 @@ class SecurityAdvisorySignerWindowTest {
                 publisher.button(Res.get("noticeSigner.publish")).fire();
 
                 verify(service).publish(signedSecurityAdvisory, Optional.of("id"));
-                assertEquals(List.of(SecurityAdvisoryTexts.getPublished(2)), publisher.confirmations());
+                assertEquals(List.of(SecurityAdvisoryTexts.getPublished(false, 2)), publisher.confirmations());
                 assertEquals(List.of(), publisher.warnings());
             }
         });
@@ -674,6 +809,15 @@ class SecurityAdvisorySignerWindowTest {
         SecurityAdvisoryService service = mock(SecurityAdvisoryService.class);
         when(service.newSecurityAdvisory(any())).thenAnswer(invocation -> new SecurityAdvisory("BTC_REGTEST", 1, invocation.getArgument(0)));
         return service;
+    }
+
+    private static void setCurrent(SecurityAdvisoryService service,
+                                   SecurityAdvisoryType type,
+                                   SecurityAdvisoryContent content,
+                                   SecurityAdvisorySigner signer) {
+        when(service.getSecurityAdvisory(type)).thenReturn(Optional.of(new SecurityAdvisory("BTC_REGTEST", 7, content)));
+        when(service.getSecurityAdvisoryId(type)).thenReturn(Optional.of(CURRENT_ID));
+        when(service.getSigner(type)).thenReturn(Optional.of(signer));
     }
 
     private static SecurityAdvisorySignerWindow createPublisher() {
