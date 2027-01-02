@@ -18,6 +18,7 @@ continues. What stops new trades is defined in
      [`../application/security-advisory-effects.md`](../application/security-advisory-effects.md),
    - the network filter or an accepted software security advisory requires a newer version for trading than the
      one of the node, until the update,
+   - an accepted software security advisory stops trading on all versions, until this stop ends,
    - an entry of a security advisory waits for an answer and pauses the trades of its kind, see rule 18 of
      [`../application/security-advisory-decisions.md`](../application/security-advisory-decisions.md).
 2. A hold can begin at any step of the trade. A trade whose payout is published is not on hold.
@@ -63,7 +64,7 @@ continues. What stops new trades is defined in
    other trader can still publish it.
 6. A dispute goes on during a hold: opening it, rejecting the result of a mediation, and the
    arbitration. The mediated payout waits if a ban of the peer, its payment account or the offer
-   concerns the trade, or if a newer version is required:
+   concerns the trade, if a newer version is required, or if trading is stopped on all versions:
    - The user cannot accept the result, and gets the reason. The node neither signs the payout nor
      stores the acceptance. The user can accept the result once the hold has ended.
    - If both traders have accepted the result before, the node does not publish the payout while the
@@ -119,8 +120,8 @@ continues. What stops new trades is defined in
 
 ## Reasons
 
-- Rule 1, required update: the problem of the version can be in a step which a running trade still
-  takes, and the payout cannot be undone.
+- Rule 1, required update and stop on all versions: the problem can be in a step which a running
+  trade still takes, and the payout cannot be undone.
 - Rule 1, bans: a banned trader must not complete a trade because the ban arrived after the deposit.
   A ban which ends, for example because the user withdraws the answer to a security advisory, must not leave a
   failed trade behind.

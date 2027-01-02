@@ -64,15 +64,16 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
  */
 public class SecurityAdvisoryEncodingTest {
     private static final long DATE = 1_800_000_000_000L;
-    private static final SoftwareSecurityAdvisory SOFTWARE = new SoftwareSecurityAdvisory("1.10.14", "1.10.13", true, true, true, true);
+    private static final SoftwareSecurityAdvisory SOFTWARE = new SoftwareSecurityAdvisory("1.10.14", "1.10.13", true, true, true, true, false);
+    private static final SoftwareSecurityAdvisory SOFTWARE_WITH_TRADING = new SoftwareSecurityAdvisory("1.10.14", "1.10.13", true, true, true, true, true);
     private static final TradeSecurityAdvisory TRADE = new TradeSecurityAdvisory(List.of("a.onion:9999", "b.onion:9999"),
             List.of(accountFilter("DE1"), accountFilter("DE2")));
     private static final NodeSecurityAdvisory NODE = nodes(List.of(List.of("m1.onion:9999", "m2.onion:9999"),
             List.of("r.onion:9999"), List.of("s.onion:8000"), List.of("b.onion:8333"), List.of("pricenode")));
-    private static final SoftwareSecurityAdvisory EMPTY_SOFTWARE = new SoftwareSecurityAdvisory("", "", false, false, false, false);
+    private static final SoftwareSecurityAdvisory EMPTY_SOFTWARE = new SoftwareSecurityAdvisory("", "", false, false, false, false, false);
     private static final TradeSecurityAdvisory EMPTY_TRADE = new TradeSecurityAdvisory(List.of(), List.of());
     private static final NodeSecurityAdvisory EMPTY_NODE = nodes(List.of(List.of(), List.of(), List.of(), List.of(), List.of()));
-    private static final List<SecurityAdvisoryContent> CONTENTS = List.of(SOFTWARE, TRADE, NODE,
+    private static final List<SecurityAdvisoryContent> CONTENTS = List.of(SOFTWARE, SOFTWARE_WITH_TRADING, TRADE, NODE,
             EMPTY_SOFTWARE, EMPTY_TRADE, EMPTY_NODE,
             // Empty entries are written as well
             new TradeSecurityAdvisory(List.of(""), List.of(new PaymentAccountFilter("", "", ""))));
@@ -106,6 +107,7 @@ public class SecurityAdvisoryEncodingTest {
     @Test
     void schemaVersionOneEncodesTheVectors() {
         assertEquals(vector("notice-v1-software.txt"), hex(new SecurityAdvisory("BTC_MAINNET", DATE, SOFTWARE)));
+        assertEquals(vector("notice-v1-software-trading.txt"), hex(new SecurityAdvisory("BTC_MAINNET", DATE, SOFTWARE_WITH_TRADING)));
         assertEquals(vector("notice-v1-trade.txt"), hex(new SecurityAdvisory("BTC_MAINNET", DATE, TRADE)));
         assertEquals(vector("notice-v1-node.txt"), hex(new SecurityAdvisory("BTC_MAINNET", DATE, NODE)));
         assertEquals(vector("notice-v1-empty-node.txt"), hex(new SecurityAdvisory("BTC_MAINNET", DATE, EMPTY_NODE)));
@@ -120,7 +122,7 @@ public class SecurityAdvisoryEncodingTest {
         assertSame(NodeSecurityAdvisory.SCHEMA_V1, SecurityAdvisory.SCHEMA_V1.getFields().get(5).getSchema());
 
         assertEquals(List.of("1 STRING OMIT_EMPTY", "2 STRING OMIT_EMPTY", "3 BOOL OMIT_DEFAULT",
-                        "4 BOOL OMIT_DEFAULT", "5 BOOL OMIT_DEFAULT", "6 BOOL OMIT_DEFAULT"),
+                        "4 BOOL OMIT_DEFAULT", "5 BOOL OMIT_DEFAULT", "6 BOOL OMIT_DEFAULT", "7 BOOL OMIT_DEFAULT"),
                 describe(SoftwareSecurityAdvisory.SCHEMA_V1));
         assertEquals(List.of("1 REPEATED_STRING LIST_ORDER", "2 REPEATED_COMPOSE LIST_ORDER"),
                 describe(TradeSecurityAdvisory.SCHEMA_V1));
@@ -187,7 +189,7 @@ public class SecurityAdvisoryEncodingTest {
     // Protobuf omits a value which is the default
     @Test
     void refusesADefaultValueWhichIsWritten() throws Exception {
-        SecurityAdvisory securityAdvisory = new SecurityAdvisory("BTC_MAINNET", DATE, new SoftwareSecurityAdvisory("1.10.14", "", true, false, false, false));
+        SecurityAdvisory securityAdvisory = new SecurityAdvisory("BTC_MAINNET", DATE, new SoftwareSecurityAdvisory("1.10.14", "", true, false, false, false, false));
         SignedSecurityAdvisory signedSecurityAdvisory = sign(securityAdvisory, signerKey(SecurityAdvisoryType.SOFTWARE));
         byte[] network = lengthDelimited(2, "BTC_MAINNET".getBytes(StandardCharsets.UTF_8));
         byte[] start = concat(new byte[]{0x08, 0x01}, network, new byte[]{0x18}, varint(DATE));
@@ -301,14 +303,15 @@ public class SecurityAdvisoryEncodingTest {
     ///////////////////////////////////////////////////////////////////////////////////////////
 
     private static List<SoftwareSecurityAdvisory> changedSoftware() {
-        return List.of(new SoftwareSecurityAdvisory("1.10.15", "1.10.13", true, true, true, true),
-                new SoftwareSecurityAdvisory("", "1.10.13", true, true, true, true),
-                new SoftwareSecurityAdvisory("1.10.14", "1.10.12", true, true, true, true),
-                new SoftwareSecurityAdvisory("1.10.13", "1.10.14", true, true, true, true),
-                new SoftwareSecurityAdvisory("1.10.14", "1.10.13", false, true, true, true),
-                new SoftwareSecurityAdvisory("1.10.14", "1.10.13", true, false, true, true),
-                new SoftwareSecurityAdvisory("1.10.14", "1.10.13", true, true, false, true),
-                new SoftwareSecurityAdvisory("1.10.14", "1.10.13", true, true, true, false));
+        return List.of(SOFTWARE_WITH_TRADING,
+                new SoftwareSecurityAdvisory("1.10.15", "1.10.13", true, true, true, true, false),
+                new SoftwareSecurityAdvisory("", "1.10.13", true, true, true, true, false),
+                new SoftwareSecurityAdvisory("1.10.14", "1.10.12", true, true, true, true, false),
+                new SoftwareSecurityAdvisory("1.10.13", "1.10.14", true, true, true, true, false),
+                new SoftwareSecurityAdvisory("1.10.14", "1.10.13", false, true, true, true, false),
+                new SoftwareSecurityAdvisory("1.10.14", "1.10.13", true, false, true, true, false),
+                new SoftwareSecurityAdvisory("1.10.14", "1.10.13", true, true, false, true, false),
+                new SoftwareSecurityAdvisory("1.10.14", "1.10.13", true, true, true, false, false));
     }
 
     private static List<TradeSecurityAdvisory> changedTrade() {

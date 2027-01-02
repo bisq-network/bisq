@@ -127,6 +127,23 @@ public class FilterPolicyServiceSecurityAdvisoryTests {
         assertTrue(policy.isDaoDisabled());
     }
 
+    // Both stop the same, but an update ends only the one below a version
+    @Test
+    void tradingStopsBelowAVersionOrOnAllVersions() {
+        FilterPolicyService policy = new FilterPolicyService(DenyList.empty(), filterManager, securityAdvisoryPolicy);
+        assertFalse(policy.isTradingDisabledOnAllVersions());
+
+        securityAdvisoryPolicy.apply(SecurityAdvisoryEntry.Kind.TRADE_BELOW_VERSION, "99.0.0");
+        assertTrue(policy.isTradingDisabled());
+        assertFalse(policy.isTradingDisabledOnAllVersions());
+
+        securityAdvisoryPolicy.appliedValues.clear();
+        securityAdvisoryPolicy.apply(SecurityAdvisoryEntry.Kind.TRADING, "");
+        assertTrue(policy.isTradingDisabled());
+        assertTrue(policy.isTradingDisabledOnAllVersions());
+        assertFalse(policy.isDaoDisabled());
+    }
+
     @Test
     void passesOnThePause() {
         FilterPolicyService policy = new FilterPolicyService(DenyList.empty(), filterManager, securityAdvisoryPolicy);

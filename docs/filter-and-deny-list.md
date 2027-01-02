@@ -203,6 +203,11 @@ own list of keys in `SecurityAdvisorySigners`, and one signature of one of them 
 * A version of Bisq which does not list the key of the current security advisory refuses it and follows the newest one of
   a key which it lists. The window says so if another key has signed one of the listed older security advisories. Remove
   such a security advisory only when no version which needs it is in use.
+* To stop trading in an emergency, select "Stop trading on all versions" in a software security advisory. Do not enter a
+  version which does not exist: the application would ask its users for an update which they cannot make. When the release
+  which solves the problem is available, publish a software security advisory which requires its version for trading and no
+  longer contains the stop on all versions. Versions up to 1.10.13 do not know security advisories. They follow only the
+  network filter, which can stop trading only with a required version.
 * A security advisory replaces the current security advisory of its type entirely. The window starts with the entries of the current
   security advisory and shows what the new one adds and removes. An entry which is left out no longer applies. Publish after
   Bisq has finished its start and has received the data of the network: before that the window starts from the

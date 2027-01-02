@@ -83,6 +83,20 @@ class TradeHoldPeriodTest {
                 new TradeHoldPeriod(TradeHold.UPDATE_REQUIRED.name(), 2000, 2000)), trade.getHoldPeriods());
     }
 
+    // The update ends the hold only once the stop on all versions has ended
+    @Test
+    void recordsAStopOnAllVersionsBeforeARequiredUpdate() {
+        when(filterPolicyService.isTradingDisabled()).thenReturn(true);
+        trade.recordHold(1000);
+        when(filterPolicyService.isTradingDisabledOnAllVersions()).thenReturn(true);
+        trade.recordHold(2000);
+        when(filterPolicyService.isTradingDisabledOnAllVersions()).thenReturn(false);
+        trade.recordHold(3000);
+
+        assertEquals(List.of(TradeHold.UPDATE_REQUIRED.name(), TradeHold.TRADING_STOPPED.name(), TradeHold.UPDATE_REQUIRED.name()),
+                trade.getHoldPeriods().stream().map(TradeHoldPeriod::reason).toList());
+    }
+
     @Test
     void thePayoutEndsTheRecord() {
         when(filterPolicyService.isNewTradePaused(any())).thenReturn(true);

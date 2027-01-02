@@ -1185,7 +1185,7 @@ public class SecurityAdvisoryServiceTest {
     }
 
     private static SoftwareSecurityAdvisory software(String disableTradeBelowVersion) {
-        return new SoftwareSecurityAdvisory(disableTradeBelowVersion, "", false, false, false, false);
+        return new SoftwareSecurityAdvisory(disableTradeBelowVersion, "", false, false, false, false, false);
     }
 
     private SecurityAdvisoryService createService(SecurityAdvisorySigners signers) {

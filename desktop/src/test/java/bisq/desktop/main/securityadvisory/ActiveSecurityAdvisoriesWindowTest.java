@@ -98,7 +98,7 @@ class ActiveSecurityAdvisoriesWindowTest {
     @Test
     void saysIfThereIsNoActiveSecurityAdvisory() throws Exception {
         // The withdrawals of earlier ones
-        hold(1, new SoftwareSecurityAdvisory("", "", false, false, false, false));
+        hold(1, new SoftwareSecurityAdvisory("", "", false, false, false, false, false));
         hold(2, new TradeSecurityAdvisory(List.of(), List.of()));
         hold(3, new NodeSecurityAdvisory(List.of(), List.of(), List.of(), List.of(), List.of()));
         onFxThread(() -> assertEquals(List.of(Res.get("notice.active.none")), getTexts(show())));
@@ -126,7 +126,7 @@ class ActiveSecurityAdvisoriesWindowTest {
 
     @Test
     void showsEachSecurityAdvisoryWithItsFieldsTheDecisionAndTheSignerNewestFirst() throws Exception {
-        hold(1, new SoftwareSecurityAdvisory("", "", true, false, false, false));
+        hold(1, new SoftwareSecurityAdvisory("", "", true, false, false, false, false));
         hold(3, new NodeSecurityAdvisory(List.of("mediator.onion:9999"), List.of(), List.of(), List.of(), List.of()));
         hold(2, new TradeSecurityAdvisory(List.of("trader.onion:9999"), List.of()));
         onFxThread(() -> {
@@ -159,7 +159,7 @@ class ActiveSecurityAdvisoriesWindowTest {
     // The user has nothing to decide about it
     @Test
     void showsAStopWhichDoesNotConcernThisVersion() throws Exception {
-        hold(1, new SoftwareSecurityAdvisory("1.10.0", "1.10.1", false, false, false, false));
+        hold(1, new SoftwareSecurityAdvisory("1.10.0", "1.10.1", false, false, false, false, false));
         onFxThread(() -> assertEquals(List.of(Res.get("notice.headline.SOFTWARE"),
                         Res.get("notice.software") +
                                 "\n- " + Res.get("notice.active.versionReached.TRADE_BELOW_VERSION", "1.10.0") +
@@ -192,7 +192,7 @@ class ActiveSecurityAdvisoriesWindowTest {
             ArgumentCaptor<Runnable> listener = ArgumentCaptor.forClass(Runnable.class);
             verify(decisionService).addListener(listener.capture());
 
-            hold(1, new SoftwareSecurityAdvisory("", "", true, false, false, false));
+            hold(1, new SoftwareSecurityAdvisory("", "", true, false, false, false, false));
             listener.getValue().run();
             assertTrue(getTexts(window).contains(Res.get("notice.headline.SOFTWARE")));
             assertFalse(getTexts(window).contains(Res.get("notice.active.none")));

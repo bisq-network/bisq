@@ -20,7 +20,7 @@ list.
 
    | Type | Content |
    | --- | --- |
-   | Software | The version below which trading stops, the version below which the DAO stops, and whether the DAO, BSQ swaps, the API and the auto-confirmation of XMR trades stop |
+   | Software | The version below which trading stops, the version below which the DAO stops, and whether trading, the DAO, BSQ swaps, the API and the auto-confirmation of XMR trades stop on all versions |
    | Trade | Traders, by the address of their node, and payment accounts, by the hash of their data, which are banned from trading |
    | Node | Mediators, refund agents, seed nodes, Bitcoin nodes and price relay nodes to avoid |
 
@@ -221,6 +221,9 @@ most 10,000 bytes.
   contains only what a user can judge and what protects them. Values which both traders need to be
   the same, such as fees and fee receivers, come from the DAO or from the release. Without text of
   the signers, a security advisory cannot carry instructions which a user cannot check.
+- Rule 1, trading on all versions: in an emergency there is no version yet which solves the problem.
+  Without this stop the signers would have to require a version which does not exist, and the
+  application would ask its users for an update which they cannot make.
 - Rule 3: a node which missed a security advisory while it was offline still gets every entry from
   the newest one.
 - Rules 4 and 6: the powers of the network filter were in one key. With separate lists, other people

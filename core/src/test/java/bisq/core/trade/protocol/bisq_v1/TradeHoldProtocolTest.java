@@ -632,6 +632,18 @@ class TradeHoldProtocolTest {
         assertEquals(List.of(Res.get("trade.hold.UPDATE_REQUIRED"), Res.get("trade.hold.UPDATE_REQUIRED")), errors);
     }
 
+    @Test
+    void aStopOnAllVersionsHoldsTheMediatedPayout() {
+        createProtocol(Role.SELLER_AS_MAKER, Trade.State.DEPOSIT_CONFIRMED_IN_BLOCK_CHAIN);
+        when(filterPolicyService.isTradingDisabled()).thenReturn(true);
+        when(filterPolicyService.isTradingDisabledOnAllVersions()).thenReturn(true);
+
+        acceptMediationResult();
+
+        assertEquals(List.of(), executedTasks);
+        assertEquals(List.of(Res.get("trade.hold.TRADING_STOPPED"), Res.get("trade.hold.TRADING_STOPPED")), errors);
+    }
+
     // Nothing is left to hold
     @Test
     void aPublishedPayoutEndsTheHoldOfTheMediatedPayout() {
@@ -777,6 +789,17 @@ class TradeHoldProtocolTest {
     @ParameterizedTest
     @EnumSource(Role.class)
     void aRequiredUpdateHoldsEachTrade(Role role) {
+        holdsEachTrade(role, "trade.hold.UPDATE_REQUIRED");
+    }
+
+    @ParameterizedTest
+    @EnumSource(Role.class)
+    void aStopOnAllVersionsHoldsEachTrade(Role role) {
+        when(filterPolicyService.isTradingDisabledOnAllVersions()).thenReturn(true);
+        holdsEachTrade(role, "trade.hold.TRADING_STOPPED");
+    }
+
+    private void holdsEachTrade(Role role, String reasonKey) {
         createProtocol(role, role.isBuyer() ?
                 Trade.State.DEPOSIT_CONFIRMED_IN_BLOCK_CHAIN :
                 Trade.State.SELLER_RECEIVED_FIAT_PAYMENT_INITIATED_MSG);
@@ -789,7 +812,7 @@ class TradeHoldProtocolTest {
         }
 
         assertEquals(List.of(), executedTasks);
-        String reason = Res.get("trade.hold.UPDATE_REQUIRED");
+        String reason = Res.get(reasonKey);
         assertEquals(List.of(role.isBuyer() ? reason + " " + Res.get("trade.hold.doNotPay") : reason), errors);
         when(offer.getCurrencyCode()).thenReturn("XMR");
         assertTrue(trade.getHold().isPresent());

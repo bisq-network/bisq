@@ -125,6 +125,7 @@ class TakeOfferDataModelTest {
             "offerbook.warning.bannedPaymentMethod",
             "offerbook.warning.offerBanned",
             "offerbook.warning.traderBanned",
+            "popup.warning.tradingStopped",
             "offerbook.warning.requireUpdateToNewVersion",
             "offerbook.warning.newTradesPaused",
             "offerbook.warning.offerWasAlreadyUsedInTrade"
@@ -139,6 +140,10 @@ class TakeOfferDataModelTest {
                     when(filterPolicyService.isOfferIdBanned(offer.getId())).thenReturn(true);
             case "offerbook.warning.traderBanned" ->
                     when(filterPolicyService.isNodeAddressBanned(offer.getMakerNodeAddress())).thenReturn(true);
+            case "popup.warning.tradingStopped" -> {
+                when(filterPolicyService.isTradingDisabled()).thenReturn(true);
+                when(filterPolicyService.isTradingDisabledOnAllVersions()).thenReturn(true);
+            }
             case "offerbook.warning.requireUpdateToNewVersion" ->
                     when(filterPolicyService.isTradingDisabled()).thenReturn(true);
             case "offerbook.warning.newTradesPaused" ->

@@ -231,8 +231,20 @@ public class SecurityAdvisoryTest {
         return new TradeSecurityAdvisory(List.of(), Collections.nCopies(count, accountFilter("DE1")));
     }
 
+    // The problem can concern every version which there is, so the version of the node does not matter
+    @Test
+    void aStopOfTradingWithoutAVersionConcernsEveryNode() {
+        SecurityAdvisoryEntry trading = new SecurityAdvisoryEntry(SecurityAdvisoryEntry.Kind.TRADING, "");
+
+        assertEquals(List.of(trading), new SoftwareSecurityAdvisory("", "", false, false, false, false, true).getEntries());
+        // The signers can require the version which solves it at the same time
+        assertEquals(List.of(trading, new SecurityAdvisoryEntry(SecurityAdvisoryEntry.Kind.TRADE_BELOW_VERSION, "99.0.0")),
+                new SoftwareSecurityAdvisory("99.0.0", "", false, false, false, false, true).getEntries());
+        assertEquals(List.of(trading), new SoftwareSecurityAdvisory("0.0.1", "", false, false, false, false, true).getEntries());
+    }
+
     private static SoftwareSecurityAdvisory software(String disableTradeBelowVersion, String disableDaoBelowVersion) {
-        return new SoftwareSecurityAdvisory(disableTradeBelowVersion, disableDaoBelowVersion, false, false, false, false);
+        return new SoftwareSecurityAdvisory(disableTradeBelowVersion, disableDaoBelowVersion, false, false, false, false, false);
     }
 
     private static NodeSecurityAdvisory nodes(List<String> seedNodes, List<String> priceRelayNodes) {

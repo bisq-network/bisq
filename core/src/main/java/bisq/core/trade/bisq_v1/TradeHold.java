@@ -34,6 +34,7 @@ import static com.google.common.base.Preconditions.checkNotNull;
  */
 public enum TradeHold {
     BANNED,
+    TRADING_STOPPED,
     UPDATE_REQUIRED,
     SECURITY_ADVISORY_WAITS;
 
@@ -45,7 +46,7 @@ public enum TradeHold {
             return Optional.of(BANNED);
         }
         if (filterPolicyService.isTradingDisabled()) {
-            return Optional.of(UPDATE_REQUIRED);
+            return Optional.of(getReasonOfStop(filterPolicyService));
         }
         if (filterPolicyService.isNewTradePaused(TradeKind.of(checkNotNull(trade.getOffer())))) {
             return Optional.of(SECURITY_ADVISORY_WAITS);
@@ -65,8 +66,12 @@ public enum TradeHold {
             return Optional.of(BANNED);
         }
         return filterPolicyService.isTradingDisabled() ?
-                Optional.of(UPDATE_REQUIRED) :
+                Optional.of(getReasonOfStop(filterPolicyService)) :
                 Optional.empty();
+    }
+
+    private static TradeHold getReasonOfStop(FilterPolicyService filterPolicyService) {
+        return filterPolicyService.isTradingDisabledOnAllVersions() ? TRADING_STOPPED : UPDATE_REQUIRED;
     }
 
     private static boolean isBanned(Trade trade, FilterPolicyService filterPolicyService) {

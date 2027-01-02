@@ -149,6 +149,10 @@ public class OfferBookService {
     }
 
     public void addOffer(Offer offer, ResultHandler resultHandler, ErrorMessageHandler errorMessageHandler) {
+        if (filterPolicyService.isTradingDisabledOnAllVersions()) {
+            errorMessageHandler.handleErrorMessage(Res.get("popup.warning.tradingStopped"));
+            return;
+        }
         if (filterPolicyService.isTradingDisabled()) {
             errorMessageHandler.handleErrorMessage(Res.get("popup.warning.mandatoryUpdate.trading"));
             return;
@@ -189,6 +193,10 @@ public class OfferBookService {
     public void refreshTTL(OfferPayloadBase offerPayloadBase,
                            ResultHandler resultHandler,
                            ErrorMessageHandler errorMessageHandler) {
+        if (filterPolicyService.isTradingDisabledOnAllVersions()) {
+            errorMessageHandler.handleErrorMessage(Res.get("popup.warning.tradingStopped"));
+            return;
+        }
         if (filterPolicyService.isTradingDisabled()) {
             errorMessageHandler.handleErrorMessage(Res.get("popup.warning.mandatoryUpdate.trading"));
             return;

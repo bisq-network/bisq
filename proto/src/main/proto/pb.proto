@@ -837,6 +837,7 @@ message SoftwareSecurityAdvisory {
     bool disable_bsq_swap = 4;
     bool disable_api = 5;
     bool disable_auto_conf = 6;
+    bool disable_trading = 7;
 }
 
 message TradeSecurityAdvisory {

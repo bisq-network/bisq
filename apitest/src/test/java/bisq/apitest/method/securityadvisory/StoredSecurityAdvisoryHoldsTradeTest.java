@@ -89,7 +89,7 @@ public class StoredSecurityAdvisoryHoldsTradeTest extends SecurityAdvisoryScenar
     // Writes a store with the security advisory of SecurityAdvisorySignersTest, which the developer key has signed for regtest, into the
     // volume of the stopped node. A stored security advisory applies whatever its age, so the fixed date of the security advisory is fine.
     private static void storeSoftwareSecurityAdvisory() throws IOException {
-        SecurityAdvisory securityAdvisory = new SecurityAdvisory("BTC_REGTEST", 1, new SoftwareSecurityAdvisory("99.0.0", "", true, false, true, false));
+        SecurityAdvisory securityAdvisory = new SecurityAdvisory("BTC_REGTEST", 1, new SoftwareSecurityAdvisory("99.0.0", "", true, false, true, false, false));
         SecurityAdvisoryStore store = new SecurityAdvisoryStore();
         try (InputStream input = StoredSecurityAdvisoryHoldsTradeTest.class
                 .getResourceAsStream("/notices/software-notice-signature.asc")) {

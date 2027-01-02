@@ -264,7 +264,7 @@ class SecurityAdvisorySignerWindowTest {
             when(signers.findSigner(any())).thenReturn(Optional.of(signerOfSignature));
             SecurityAdvisoryService service = createService();
             SecurityAdvisory current = new SecurityAdvisory("BTC_REGTEST", 7,
-                    new SoftwareSecurityAdvisory("", "", false, true, false, false));
+                    new SoftwareSecurityAdvisory("", "", false, true, false, false, false));
             when(service.getSecurityAdvisory(SecurityAdvisoryType.SOFTWARE)).thenReturn(Optional.of(current));
             when(service.getSigner(SecurityAdvisoryType.SOFTWARE)).thenReturn(Optional.of(signerOfCurrent));
 
@@ -474,7 +474,7 @@ class SecurityAdvisorySignerWindowTest {
             SecurityAdvisorySigners signers = new SecurityAdvisorySigners(new Config());
             List<SecurityAdvisorySigner> softwareSigners = signers.getSigners(SecurityAdvisoryType.SOFTWARE);
             SecurityAdvisoryService service = createService();
-            setCurrent(service, SecurityAdvisoryType.SOFTWARE, new SoftwareSecurityAdvisory("1.10.15", "", false, false, false, false),
+            setCurrent(service, SecurityAdvisoryType.SOFTWARE, new SoftwareSecurityAdvisory("1.10.15", "", false, false, false, false, false),
                     softwareSigners.get(1));
             Publisher publisher = showPublisher(service, signers);
             String mine = Res.get("noticeSigner.current.mine");
@@ -502,9 +502,9 @@ class SecurityAdvisorySignerWindowTest {
                 when(signers.getSigners(any())).thenReturn(List.of(signer));
                 when(signers.findSigner(any())).thenReturn(Optional.of(signer));
                 SecurityAdvisoryService service = createService();
-                setCurrent(service, SecurityAdvisoryType.SOFTWARE, new SoftwareSecurityAdvisory("1.10.15", "", false, false, false, false), signer);
+                setCurrent(service, SecurityAdvisoryType.SOFTWARE, new SoftwareSecurityAdvisory("1.10.15", "", false, false, false, false, false), signer);
                 when(service.hasInitialData()).thenReturn(true);
-                SoftwareSecurityAdvisory withoutEntries = new SoftwareSecurityAdvisory("", "", false, false, false, false);
+                SoftwareSecurityAdvisory withoutEntries = new SoftwareSecurityAdvisory("", "", false, false, false, false, false);
                 SignedSecurityAdvisory signed = mock(SignedSecurityAdvisory.class);
                 signing.when(() -> SecurityAdvisorySigners.withPgpSignature(argThat(securityAdvisory -> securityAdvisory != null &&
                         securityAdvisory.getContent().equals(withoutEntries)), eq("signature"))).thenReturn(signed);
@@ -540,7 +540,7 @@ class SecurityAdvisorySignerWindowTest {
         onFxThread(() -> {
             SecurityAdvisorySigners signers = new SecurityAdvisorySigners(new Config());
             SecurityAdvisoryService service = createService();
-            SoftwareSecurityAdvisory content = new SoftwareSecurityAdvisory("1.10.0", "", false, false, false, false);
+            SoftwareSecurityAdvisory content = new SoftwareSecurityAdvisory("1.10.0", "", false, false, false, false, false);
             assertEquals(List.of(), content.getEntries());
             setCurrent(service, SecurityAdvisoryType.SOFTWARE, content, signers.getSigners(SecurityAdvisoryType.SOFTWARE).get(0));
 
@@ -561,7 +561,7 @@ class SecurityAdvisorySignerWindowTest {
             SecurityAdvisorySigners signers = new SecurityAdvisorySigners(new Config());
             List<SecurityAdvisorySigner> softwareSigners = signers.getSigners(SecurityAdvisoryType.SOFTWARE);
             SecurityAdvisoryService service = createService();
-            setCurrent(service, SecurityAdvisoryType.SOFTWARE, new SoftwareSecurityAdvisory("1.10.15", "", false, false, false, false),
+            setCurrent(service, SecurityAdvisoryType.SOFTWARE, new SoftwareSecurityAdvisory("1.10.15", "", false, false, false, false, false),
                     softwareSigners.get(0));
             setCurrent(service, SecurityAdvisoryType.TRADE, new TradeSecurityAdvisory(List.of(), List.of()), softwareSigners.get(0));
             Publisher publisher = showPublisher(service, signers);
@@ -647,7 +647,7 @@ class SecurityAdvisorySignerWindowTest {
             SecurityAdvisoryService service = createService();
             // Without a current security advisory, and before the data of the start, the window asks to confirm
             SecurityAdvisory current = new SecurityAdvisory("BTC_REGTEST", 1,
-                    new SoftwareSecurityAdvisory("", "", false, true, false, false));
+                    new SoftwareSecurityAdvisory("", "", false, true, false, false, false));
             when(service.getSecurityAdvisory(SecurityAdvisoryType.SOFTWARE)).thenReturn(Optional.of(current));
             when(service.getSecurityAdvisoryId(SecurityAdvisoryType.SOFTWARE)).thenReturn(Optional.of("id"));
             when(service.getSigner(SecurityAdvisoryType.SOFTWARE)).thenReturn(Optional.of(signer));

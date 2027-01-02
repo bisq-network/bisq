@@ -54,7 +54,8 @@ class SecurityAdvisoryFieldsTest {
     @Test
     void theFieldsGiveBackTheContentOfEachType() {
         List<SecurityAdvisoryContent> contents = List.of(
-                new SoftwareSecurityAdvisory("1.10.13", "1.10.12", true, false, true, false),
+                new SoftwareSecurityAdvisory("1.10.13", "1.10.12", true, false, true, false, false),
+                new SoftwareSecurityAdvisory("", "", false, false, false, false, true),
                 new TradeSecurityAdvisory(List.of("trader.onion:9999"),
                         List.of(new PaymentAccountFilter("SEPA", "getIban", IBAN_HASH))),
                 new NodeSecurityAdvisory(List.of("mediator.onion:9999"),
@@ -181,8 +182,8 @@ class SecurityAdvisoryFieldsTest {
 
     @Test
     void namesTheAddedAndTheRemovedEntries() {
-        SecurityAdvisoryContent current = new SoftwareSecurityAdvisory("1.10.12", "", true, true, false, false);
-        SecurityAdvisoryContent next = new SoftwareSecurityAdvisory("1.10.13", "", true, false, false, true);
+        SecurityAdvisoryContent current = new SoftwareSecurityAdvisory("1.10.12", "", true, true, false, false, false);
+        SecurityAdvisoryContent next = new SoftwareSecurityAdvisory("1.10.13", "", true, false, false, true, false);
 
         SecurityAdvisoryFields.Changes changes = SecurityAdvisoryFields.getChanges(current, next);
 

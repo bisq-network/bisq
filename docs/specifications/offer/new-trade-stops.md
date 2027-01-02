@@ -9,7 +9,8 @@ which trades continue.
 
 1. A node stops new trades while:
    - the network filter or an accepted software security advisory requires a newer version for trading than its
-     own, see [`../application/security-advisory-effects.md`](../application/security-advisory-effects.md), or
+     own, see [`../application/security-advisory-effects.md`](../application/security-advisory-effects.md),
+   - an accepted software security advisory stops trading on all versions, or
    - entries of a security advisory wait for an answer. Then it stops only the trades which these entries
      pause, for example only BSQ swaps, see rule 18 of
      [`../application/security-advisory-decisions.md`](../application/security-advisory-decisions.md).

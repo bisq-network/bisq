@@ -719,6 +719,12 @@ public class OpenOfferManagerTest {
         when(filterPolicyService.isTradingDisabled()).thenReturn(true);
         assertEquals(Optional.of(Res.get("popup.warning.mandatoryUpdate.trading")),
                 manager.getNewTradeStopReason(TradeKind.OTHER));
+
+        // No update ends this stop, so it is the reason also if a newer version is required as well
+        when(filterPolicyService.isTradingDisabledOnAllVersions()).thenReturn(true);
+        for (TradeKind tradeKind : TradeKind.values()) {
+            assertEquals(Optional.of(Res.get("popup.warning.tradingStopped")), manager.getNewTradeStopReason(tradeKind));
+        }
     }
 
     // The first step of the trade would fail, so the taker gets an answer at once

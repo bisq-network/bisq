@@ -51,6 +51,19 @@ public class TradeUtilEnforceFilterVersionTest {
     }
 
     @Test
+    void aNewTradeFailsWhileTradingIsStoppedOnAllVersions() {
+        when(filterPolicyService.isTradingDisabled()).thenReturn(true);
+        when(filterPolicyService.isTradingDisabledOnAllVersions()).thenReturn(true);
+        AtomicBoolean completed = new AtomicBoolean();
+        List<String> errors = new ArrayList<>();
+
+        TradeUtil.enforceFilterVersion(filterPolicyService, offer, () -> completed.set(true), errors::add);
+
+        assertFalse(completed.get());
+        assertEquals(List.of("Trading is currently stopped on all versions of Bisq, following a Security Advisory."), errors);
+    }
+
+    @Test
     void aNewTradeFailsWhileNewTradesArePaused() {
         when(offer.getCurrencyCode()).thenReturn("XMR");
         when(filterPolicyService.isNewTradePaused(TradeKind.XMR)).thenReturn(true);

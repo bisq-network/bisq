@@ -131,7 +131,7 @@ which entries of the security advisories their node follows.
 
     | Entry | Paused trades |
     | --- | --- |
-    | Trading below a version, trader, payment account, API, DAO, DAO below a version, mediator, refund agent | all |
+    | Trading on all versions, trading below a version, trader, payment account, API, DAO, DAO below a version, mediator, refund agent | all |
     | BSQ swaps | BSQ swaps |
     | Auto-confirmation | trades with XMR, for the buyer and the seller, while XMR auto-confirmation is enabled in Settings/Trading |
     | Seed node, Bitcoin node, price relay node | none |

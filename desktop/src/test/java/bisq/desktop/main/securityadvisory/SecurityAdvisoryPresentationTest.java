@@ -286,9 +286,9 @@ class SecurityAdvisoryPresentationTest {
         try {
             for (ArrivalChoice choice : List.of(ArrivalChoice.ACCEPT, ArrivalChoice.REJECT)) {
                 SecurityAdvisory firstSecurityAdvisory = new SecurityAdvisory(Config.baseCurrencyNetwork().name(), now - 2,
-                        new SoftwareSecurityAdvisory("", "", false, true, false, false));
+                        new SoftwareSecurityAdvisory("", "", false, true, false, false, false));
                 SecurityAdvisory secondSecurityAdvisory = new SecurityAdvisory(Config.baseCurrencyNetwork().name(), now - 1,
-                        new SoftwareSecurityAdvisory("", "", false, true, false, false));
+                        new SoftwareSecurityAdvisory("", "", false, true, false, false, false));
                 SignedSecurityAdvisory firstSigned = SignedSecurityAdvisory.fromProto(protobuf.SignedSecurityAdvisory.newBuilder()
                         .setSecurityAdvisoryBytes(ByteString.copyFrom(firstSecurityAdvisory.encodeCanonical()))
                         .setSignature(ByteString.copyFrom(new byte[]{1}))

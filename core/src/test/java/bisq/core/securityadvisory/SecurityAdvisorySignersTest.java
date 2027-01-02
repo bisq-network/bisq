@@ -209,7 +209,7 @@ public class SecurityAdvisorySignersTest {
     void aPgpKeySignsTheTextOfTheSecurityAdvisory() {
         SecurityAdvisorySigners signers = new SecurityAdvisorySigners(SecurityAdvisorySigners.getSignersByType(BaseCurrencyNetwork.BTC_REGTEST,
                 true));
-        SecurityAdvisory securityAdvisory = new SecurityAdvisory("BTC_REGTEST", 1, new SoftwareSecurityAdvisory("99.0.0", "", true, false, true, false));
+        SecurityAdvisory securityAdvisory = new SecurityAdvisory("BTC_REGTEST", 1, new SoftwareSecurityAdvisory("99.0.0", "", true, false, true, false, false));
         SecurityAdvisory otherSecurityAdvisory = new SecurityAdvisory("BTC_REGTEST", 2, securityAdvisory.getContent());
         String signature = readString("software-notice-signature.asc");
 

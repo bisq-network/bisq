@@ -162,8 +162,14 @@ public class FilterPolicyService {
     }
 
     public boolean isTradingDisabled() {
-        return filterManager.requireUpdateToNewVersionForTrading() ||
+        return isTradingDisabledOnAllVersions() ||
+                filterManager.requireUpdateToNewVersionForTrading() ||
                 securityAdvisoryPolicy.isApplied(SecurityAdvisoryEntry.Kind.TRADE_BELOW_VERSION);
+    }
+
+    // An update does not help then, so the node must not ask for one
+    public boolean isTradingDisabledOnAllVersions() {
+        return securityAdvisoryPolicy.isApplied(SecurityAdvisoryEntry.Kind.TRADING);
     }
 
     // While a security advisory which concerns the trade waits for an answer

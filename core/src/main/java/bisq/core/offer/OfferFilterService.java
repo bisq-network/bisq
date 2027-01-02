@@ -101,6 +101,7 @@ public class OfferFilterService {
         IS_CURRENCY_BANNED,
         IS_PAYMENT_METHOD_BANNED,
         IS_NODE_ADDRESS_BANNED,
+        IS_TRADING_STOPPED,
         REQUIRE_UPDATE_TO_NEW_VERSION,
         NEW_TRADES_PAUSED,
         IS_INSUFFICIENT_COUNTERPARTY_TRADE_LIMIT,
@@ -190,6 +191,9 @@ public class OfferFilterService {
         }
         if (OfferRestrictions.hasExcessiveSecurityDeposit(offer)) {
             return Result.HAS_EXCESSIVE_SECURITY_DEPOSIT;
+        }
+        if (filterPolicyService.isTradingDisabledOnAllVersions()) {
+            return Result.IS_TRADING_STOPPED;
         }
         if (filterPolicyService.isTradingDisabled()) {
             return Result.REQUIRE_UPDATE_TO_NEW_VERSION;

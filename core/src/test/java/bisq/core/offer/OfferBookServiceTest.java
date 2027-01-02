@@ -149,6 +149,26 @@ public class OfferBookServiceTest {
         verify(p2PService, never()).refreshTTL(any());
     }
 
+    // No update ends this stop, so the reason does not ask for one
+    @Test
+    public void testAddOfferAndRefreshTTLAreRefusedWhileTradingIsStoppedOnAllVersions() {
+        Res.setup();
+        when(filterPolicyService.isTradingDisabled()).thenReturn(true);
+        when(filterPolicyService.isTradingDisabledOnAllVersions()).thenReturn(true);
+        AtomicReference<String> addError = new AtomicReference<>();
+        AtomicReference<String> refreshError = new AtomicReference<>();
+
+        service.addOffer(make(btcUsdOffer), () -> fail("offer was added"), addError::set);
+        service.refreshTTL(make(btcUsdOffer).getOfferPayloadBase(), () -> fail("offer was refreshed"),
+                refreshError::set);
+
+        assertEquals(Res.get("popup.warning.tradingStopped"), addError.get());
+        assertEquals(Res.get("popup.warning.tradingStopped"), refreshError.get());
+        assertTrue(service.isPublicationStopped(make(btcUsdOffer)));
+        verify(p2PService, never()).addProtectedStorageEntry(any());
+        verify(p2PService, never()).refreshTTL(any());
+    }
+
     // Like a required update, a pause lets the own offers expire
     @Test
     public void testAddOfferAndRefreshTTLAreRefusedWhileNewTradesArePaused() {

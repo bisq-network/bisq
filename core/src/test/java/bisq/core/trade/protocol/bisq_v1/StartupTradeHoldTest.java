@@ -291,7 +291,7 @@ class StartupTradeHoldTest {
     }
 
     private static SoftwareSecurityAdvisory stopBelow(String version) {
-        return new SoftwareSecurityAdvisory(version, "", false, false, false, false);
+        return new SoftwareSecurityAdvisory(version, "", false, false, false, false, false);
     }
 
     private static ProtectedStorageEntry toEntry(SoftwareSecurityAdvisory content) {

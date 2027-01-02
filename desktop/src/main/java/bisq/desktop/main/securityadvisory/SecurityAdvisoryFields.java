@@ -67,7 +67,7 @@ final class SecurityAdvisoryFields {
 
     static boolean isFlag(SecurityAdvisoryEntry.Kind kind) {
         return switch (kind) {
-            case DAO, BSQ_SWAP, API, AUTO_CONF -> true;
+            case TRADING, DAO, BSQ_SWAP, API, AUTO_CONF -> true;
             default -> false;
         };
     }
@@ -90,6 +90,7 @@ final class SecurityAdvisoryFields {
         Map<SecurityAdvisoryEntry.Kind, List<String>> fields = new EnumMap<>(SecurityAdvisoryEntry.Kind.class);
         switch (content) {
             case SoftwareSecurityAdvisory securityAdvisory -> {
+                fields.put(SecurityAdvisoryEntry.Kind.TRADING, toValues(securityAdvisory.disableTrading()));
                 fields.put(SecurityAdvisoryEntry.Kind.TRADE_BELOW_VERSION, toValues(securityAdvisory.disableTradeBelowVersion()));
                 fields.put(SecurityAdvisoryEntry.Kind.DAO_BELOW_VERSION, toValues(securityAdvisory.disableDaoBelowVersion()));
                 fields.put(SecurityAdvisoryEntry.Kind.DAO, toValues(securityAdvisory.disableDao()));
@@ -132,7 +133,8 @@ final class SecurityAdvisoryFields {
                     !values.apply(SecurityAdvisoryEntry.Kind.DAO).isEmpty(),
                     !values.apply(SecurityAdvisoryEntry.Kind.BSQ_SWAP).isEmpty(),
                     !values.apply(SecurityAdvisoryEntry.Kind.API).isEmpty(),
-                    !values.apply(SecurityAdvisoryEntry.Kind.AUTO_CONF).isEmpty());
+                    !values.apply(SecurityAdvisoryEntry.Kind.AUTO_CONF).isEmpty(),
+                    !values.apply(SecurityAdvisoryEntry.Kind.TRADING).isEmpty());
             case TRADE -> new TradeSecurityAdvisory(values.apply(SecurityAdvisoryEntry.Kind.TRADER),
                     toPaymentAccounts(values.apply(SecurityAdvisoryEntry.Kind.PAYMENT_ACCOUNT)));
             case NODE -> new NodeSecurityAdvisory(values.apply(SecurityAdvisoryEntry.Kind.MEDIATOR),

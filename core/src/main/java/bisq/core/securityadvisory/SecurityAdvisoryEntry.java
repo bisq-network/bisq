@@ -36,6 +36,7 @@ public record SecurityAdvisoryEntry(Kind kind, String value) {
      * none, see docs/specifications/application/security-advisory-decisions.md.
      */
     public enum Kind {
+        TRADING(SecurityAdvisoryType.SOFTWARE),
         TRADE_BELOW_VERSION(SecurityAdvisoryType.SOFTWARE),
         DAO_BELOW_VERSION(SecurityAdvisoryType.SOFTWARE),
         DAO(SecurityAdvisoryType.SOFTWARE),
