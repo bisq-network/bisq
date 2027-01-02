@@ -1260,7 +1260,10 @@ public abstract class DisputeManager<T extends DisputeList<Dispute>> extends Sup
     }
 
     public Optional<Trade> findTrade(Dispute dispute) {
-        String tradeId = dispute.getTradeId();
+        return findTrade(dispute.getTradeId());
+    }
+
+    private Optional<Trade> findTrade(String tradeId) {
         return tradeManager.getTradeById(tradeId)
                 .or(() -> closedTradableManager.getClosedTrades().stream()
                         .filter(e -> e.getId().equals(tradeId))

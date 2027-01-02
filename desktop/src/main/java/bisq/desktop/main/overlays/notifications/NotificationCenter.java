@@ -97,7 +97,7 @@ public class NotificationCenter {
     private final Map<String, Subscription> tradePhaseSubscriptionsMap = new HashMap<>();
     private final Map<String, Subscription> sellerAccountScreenedSubscriptionsMap = new HashMap<>();
     private final Map<String, Subscription> errorMessageSubscriptionsMap = new HashMap<>();
-    private final Map<String, PaymentNotification> paymentNotificationsByTradeId = new HashMap<>();
+    private final Map<String, DismissibleNotification> paymentNotificationsByTradeId = new HashMap<>();
     // The trades for which a hold has suppressed or dismissed the request to pay
     private final Set<String> tradeIdsWithHeldPaymentRequest = new HashSet<>();
     @Nullable
@@ -258,7 +258,7 @@ public class NotificationCenter {
                     if (paymentNotificationsByTradeId.containsKey(trade.getId())) {
                         return;
                     }
-                    PaymentNotification paymentNotification = new PaymentNotification(
+                    DismissibleNotification paymentNotification = new DismissibleNotification(
                             () -> trade.isPaymentDue() && tradeManager.getObservableList().contains(trade),
                             finished -> {
                                 if (paymentNotificationsByTradeId.get(trade.getId()) == finished) {
@@ -313,19 +313,19 @@ public class NotificationCenter {
     }
 
     private void dismissPaymentNotification(String tradeId) {
-        PaymentNotification notification = paymentNotificationsByTradeId.remove(tradeId);
+        DismissibleNotification notification = paymentNotificationsByTradeId.remove(tradeId);
         if (notification != null) {
             notification.discard();
         }
     }
 
     @VisibleForTesting
-    static class PaymentNotification extends Notification {
+    static class DismissibleNotification extends Notification {
         private final BooleanSupplier canDisplay;
-        private final Consumer<PaymentNotification> onFinished;
+        private final Consumer<DismissibleNotification> onFinished;
         private boolean isDiscarded;
 
-        PaymentNotification(BooleanSupplier canDisplay, Consumer<PaymentNotification> onFinished) {
+        DismissibleNotification(BooleanSupplier canDisplay, Consumer<DismissibleNotification> onFinished) {
             this.canDisplay = canDisplay;
             this.onFinished = onFinished;
         }
@@ -453,20 +453,25 @@ public class NotificationCenter {
     // Our node refused a case that the peer opened, as it was not addressed to us, and we have no case for the trade.
     // The agent might not see the refusal, so only the trader can act.
     private void observeRefusedPeerDisputes(ObservableList<String> tradeIds, String caseName) {
-        tradeIds.forEach(tradeId -> onPeerDisputeRefused(tradeId, caseName));
+        observeTradeIds(tradeIds,
+                tradeId -> showTradeNotification(tradeId, Res.get("notification.trade.peerDisputeRefused", caseName)));
+    }
+
+    private static void observeTradeIds(ObservableList<String> tradeIds, Consumer<String> handler) {
+        tradeIds.forEach(handler);
         tradeIds.addListener((ListChangeListener<String>) change -> {
             while (change.next()) {
                 if (change.wasAdded()) {
-                    change.getAddedSubList().forEach(tradeId -> onPeerDisputeRefused(tradeId, caseName));
+                    change.getAddedSubList().forEach(handler);
                 }
             }
         });
     }
 
-    private void onPeerDisputeRefused(String tradeId, String caseName) {
+    private void showTradeNotification(String tradeId, String message) {
         tradeManager.getTradeById(tradeId).ifPresent(trade -> {
             Notification notification = new Notification().tradeHeadLine(trade.getShortId())
-                    .message(Res.get("notification.trade.peerDisputeRefused", caseName));
+                    .message(message);
             if (navigation.getCurrentPath() != null && !navigation.getCurrentPath().contains(PendingTradesView.class)) {
                 notification.actionButtonTextWithGoTo("navigation.portfolio.pending")
                         .onAction(() -> {
