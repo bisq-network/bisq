@@ -45,6 +45,7 @@ public class TradeStepInfo {
         SHOW_GET_HELP_BUTTON,
         IN_MEDIATION_SELF_REQUESTED,
         IN_MEDIATION_PEER_REQUESTED,
+        MEDIATOR_SUSPENDED,
         MEDIATION_RESULT,
         MEDIATION_RESULT_SELF_ACCEPTED,
         MEDIATION_RESULT_PEER_ACCEPTED,
@@ -138,6 +139,15 @@ public class TradeStepInfo {
                 button.setId("open-dispute-button");
                 button.getStyleClass().remove("action-button");
                 button.setDisable(true);
+                break;
+            case MEDIATOR_SUSPENDED:
+                // The mediation cannot go on, so the button leads to the arbitration
+                titledGroupBg.setText(Res.get("portfolio.pending.mediationRequested"));
+                label.updateContent(Res.get("portfolio.pending.mediatorSuspended"));
+                button.setText(Res.get("portfolio.pending.openSupport").toUpperCase());
+                button.setId("open-dispute-button");
+                button.getStyleClass().remove("action-button");
+                button.setDisable(false);
                 break;
             case MEDIATION_RESULT:
                 // green button

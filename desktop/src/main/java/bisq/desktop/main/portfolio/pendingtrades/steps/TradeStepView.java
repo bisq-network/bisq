@@ -97,7 +97,8 @@ public abstract class TradeStepView extends AnchorPane {
     protected final Preferences preferences;
     protected final GridPane gridPane;
 
-    private Subscription tradePeriodStateSubscription, disputeStateSubscription, mediationResultStateSubscription;
+    private Subscription tradePeriodStateSubscription, disputeStateSubscription, mediationResultStateSubscription,
+            tradePhaseSubscription;
     protected int gridRow = 0;
     private TextField timeLeftTextField;
     private ProgressBar timeLeftProgressBar;
@@ -108,7 +109,8 @@ public abstract class TradeStepView extends AnchorPane {
     private final ChangeListener<String> errorMessageListener;
     protected Label infoLabel;
     private final Label holdLabel;
-    private final Runnable policyListener = this::updateHold;
+    private final Label suspendedAgentLabel;
+    private final Runnable policyListener = this::onPolicyChanged;
     private Popup acceptMediationResultPopup;
     private BootstrapListener bootstrapListener;
     private TradeSubView.ChatCallback chatCallback;
@@ -157,7 +159,10 @@ public abstract class TradeStepView extends AnchorPane {
         holdLabel.setWrapText(true);
         holdLabel.getStyleClass().add("error-text");
         VBox.setVgrow(gridPane, Priority.ALWAYS);
-        scrollPane.setContent(new VBox(10, holdLabel, gridPane));
+        suspendedAgentLabel = new AutoTooltipLabel();
+        suspendedAgentLabel.setWrapText(true);
+        suspendedAgentLabel.getStyleClass().add("error-text");
+        scrollPane.setContent(new VBox(10, holdLabel, suspendedAgentLabel, gridPane));
 
         AnchorPane.setLeftAnchor(this, 0d);
         AnchorPane.setRightAnchor(this, 0d);
@@ -235,7 +240,9 @@ public abstract class TradeStepView extends AnchorPane {
         model.clockWatcher.addListener(clockListener);
 
         model.dataModel.filterPolicyService.addListener(policyListener);
-        updateHold();
+        onPolicyChanged();
+        // The seller stays at the same step when they publish the payout
+        tradePhaseSubscription = EasyBind.subscribe(trade.statePhaseProperty(), phase -> updateSuspendedAgent());
 
         if (infoLabel != null) {
             infoLabel.setText(getInfoText());
@@ -309,6 +316,9 @@ public abstract class TradeStepView extends AnchorPane {
         if (tradePeriodStateSubscription != null)
             tradePeriodStateSubscription.unsubscribe();
 
+        if (tradePhaseSubscription != null)
+            tradePhaseSubscription.unsubscribe();
+
         model.dataModel.filterPolicyService.removeListener(policyListener);
 
         if (clockListener != null)
@@ -334,6 +344,42 @@ public abstract class TradeStepView extends AnchorPane {
     protected void addContent() {
         addTradeInfoBlock();
         addInfoBlock();
+    }
+
+    @VisibleForTesting
+    void onPolicyChanged() {
+        updateHold();
+        updateSuspendedAgent();
+        Trade.DisputeState disputeState = trade.getDisputeState();
+        if (disputeState == Trade.DisputeState.MEDIATION_REQUESTED ||
+                disputeState == Trade.DisputeState.MEDIATION_STARTED_BY_PEER) {
+            updateMediationState(disputeState);
+        }
+    }
+
+    private void updateSuspendedAgent() {
+        showSuspendedAgent(model.dataModel.findSuspendedAgentInfo(trade).orElse(""));
+    }
+
+    @VisibleForTesting
+    void showSuspendedAgent(String text) {
+        suspendedAgentLabel.setText(text);
+        suspendedAgentLabel.setVisible(!text.isEmpty());
+        suspendedAgentLabel.setManaged(!text.isEmpty());
+    }
+
+    private void updateMediationState(Trade.DisputeState disputeState) {
+        if (tradeStepInfo == null || model.dataModel.mediationManager.findOwnDispute(trade.getId()).isEmpty()) {
+            return;
+        }
+        if (model.dataModel.mediationManager.isAgentSuspended(trade)) {
+            tradeStepInfo.setOnAction(e -> model.dataModel.onOpenDispute());
+            tradeStepInfo.setState(TradeStepInfo.State.MEDIATOR_SUSPENDED);
+        } else {
+            tradeStepInfo.setState(disputeState == Trade.DisputeState.MEDIATION_REQUESTED ?
+                    TradeStepInfo.State.IN_MEDIATION_SELF_REQUESTED :
+                    TradeStepInfo.State.IN_MEDIATION_PEER_REQUESTED);
+        }
     }
 
     protected void updateHold() {
@@ -496,11 +542,7 @@ public abstract class TradeStepView extends AnchorPane {
                 }
                 applyOnDisputeOpened();
 
-                ownDispute = model.dataModel.mediationManager.findOwnDispute(trade.getId());
-                ownDispute.ifPresent(dispute -> {
-                    if (tradeStepInfo != null)
-                        tradeStepInfo.setState(TradeStepInfo.State.IN_MEDIATION_SELF_REQUESTED);
-                });
+                updateMediationState(disputeState);
                 break;
             case MEDIATION_STARTED_BY_PEER:
                 if (tradeStepInfo != null) {
@@ -508,12 +550,7 @@ public abstract class TradeStepView extends AnchorPane {
                 }
                 applyOnDisputeOpened();
 
-                ownDispute = model.dataModel.mediationManager.findOwnDispute(trade.getId());
-                ownDispute.ifPresent(dispute -> {
-                    if (tradeStepInfo != null) {
-                        tradeStepInfo.setState(TradeStepInfo.State.IN_MEDIATION_PEER_REQUESTED);
-                    }
-                });
+                updateMediationState(disputeState);
                 break;
             case MEDIATION_CLOSED:
                 if (tradeStepInfo != null) {

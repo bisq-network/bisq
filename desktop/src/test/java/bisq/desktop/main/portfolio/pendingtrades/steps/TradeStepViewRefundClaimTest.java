@@ -21,12 +21,23 @@ import bisq.desktop.main.portfolio.pendingtrades.PendingTradesDataModel;
 import bisq.desktop.main.portfolio.pendingtrades.PendingTradesViewModel;
 import bisq.desktop.main.portfolio.pendingtrades.TradeStepInfo;
 
+import bisq.core.filter.FilterPolicyService;
 import bisq.core.locale.Res;
 import bisq.core.support.dispute.Dispute;
+import bisq.core.support.dispute.mediation.MediationManager;
 import bisq.core.support.dispute.refund.RefundManager;
+import bisq.core.trade.TradeManager;
 import bisq.core.trade.bisq_v1.TradeHold;
 import bisq.core.trade.model.bisq_v1.Trade;
 
+import bisq.network.p2p.P2PService;
+
+import bisq.common.ClockWatcher;
+
+import javafx.beans.property.ObjectProperty;
+import javafx.beans.property.SimpleBooleanProperty;
+import javafx.beans.property.SimpleObjectProperty;
+import javafx.beans.property.StringProperty;
 import javafx.event.ActionEvent;
 import javafx.event.EventHandler;
 
@@ -42,10 +53,14 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.MockedStatic;
 
 import java.lang.reflect.Field;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doNothing;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -100,9 +115,77 @@ class TradeStepViewRefundClaimTest {
         verify(fixture.view).showHold("");
     }
 
+    // The disabled button of a running mediation would leave the trader without a way to the arbitration
+    @ParameterizedTest
+    @EnumSource(value = Trade.DisputeState.class, names = {"MEDIATION_REQUESTED", "MEDIATION_STARTED_BY_PEER"})
+    void aMediationWithABannedMediatorLeadsToTheArbitrationUntilTheBanEnds(Trade.DisputeState state) throws Exception {
+        Fixture fixture = new Fixture(state);
+        MediationManager mediationManager = mock(MediationManager.class);
+        when(mediationManager.findOwnDispute("trade-id")).thenReturn(Optional.of(mock(Dispute.class)));
+        setField(fixture.dataModel, "mediationManager", mediationManager);
+        doNothing().when(fixture.view).showHold(anyString());
+        doNothing().when(fixture.view).showSuspendedAgent(anyString());
+        when(fixture.trade.getHold()).thenReturn(Optional.empty());
+
+        when(mediationManager.isAgentSuspended(fixture.trade)).thenReturn(true);
+        when(fixture.dataModel.findSuspendedAgentInfo(fixture.trade)).thenReturn(Optional.of("suspended"));
+        fixture.view.onPolicyChanged();
+
+        verify(fixture.view).showSuspendedAgent("suspended");
+        verify(fixture.info).setState(TradeStepInfo.State.MEDIATOR_SUSPENDED);
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<EventHandler<ActionEvent>> action = ArgumentCaptor.forClass(EventHandler.class);
+        verify(fixture.info).setOnAction(action.capture());
+        action.getValue().handle(new ActionEvent());
+        verify(fixture.dataModel).onOpenDispute();
+
+        when(mediationManager.isAgentSuspended(fixture.trade)).thenReturn(false);
+        when(fixture.dataModel.findSuspendedAgentInfo(fixture.trade)).thenReturn(Optional.empty());
+        fixture.view.onPolicyChanged();
+
+        verify(fixture.view).showSuspendedAgent("");
+        verify(fixture.info).setState(state == Trade.DisputeState.MEDIATION_REQUESTED ?
+                TradeStepInfo.State.IN_MEDIATION_SELF_REQUESTED :
+                TradeStepInfo.State.IN_MEDIATION_PEER_REQUESTED);
+    }
+
+    // The seller stays at the step in which they have published the payout
+    @Test
+    void theNoteAboutABannedAgentEndsWithThePayout() throws Exception {
+        Fixture fixture = new Fixture(Trade.DisputeState.NO_DISPUTE);
+        ObjectProperty<Trade.Phase> phase = new SimpleObjectProperty<>(Trade.Phase.FIAT_SENT);
+        when(fixture.trade.statePhaseProperty()).thenReturn(phase);
+        when(fixture.trade.errorMessageProperty()).thenReturn(mock(StringProperty.class));
+        when(fixture.trade.tradePeriodStateProperty()).thenReturn(new SimpleObjectProperty<>());
+        when(fixture.trade.getHold()).thenReturn(Optional.empty());
+        TradeManager tradeManager = mock(TradeManager.class);
+        when(tradeManager.getPersistedTradesInitialized()).thenReturn(new SimpleBooleanProperty());
+        setField(fixture.dataModel, "tradeManager", tradeManager);
+        setField(fixture.dataModel, "filterPolicyService", mock(FilterPolicyService.class));
+        setField(fixture.model, "p2PService", mock(P2PService.class));
+        setField(fixture.model, "clockWatcher", mock(ClockWatcher.class));
+        doNothing().when(fixture.view).showHold(anyString());
+        List<String> notes = new ArrayList<>();
+        doAnswer(invocation -> notes.add(invocation.getArgument(0))).when(fixture.view).showSuspendedAgent(anyString());
+        when(fixture.dataModel.findSuspendedAgentInfo(fixture.trade)).thenReturn(Optional.of("suspended"));
+
+        fixture.view.activate();
+        assertEquals("suspended", notes.getLast());
+
+        when(fixture.dataModel.findSuspendedAgentInfo(fixture.trade)).thenReturn(Optional.empty());
+        phase.set(Trade.Phase.PAYOUT_PUBLISHED);
+        assertEquals("", notes.getLast());
+
+        fixture.view.deactivate();
+        int numNotes = notes.size();
+        phase.set(Trade.Phase.WITHDRAWN);
+        assertEquals(numNotes, notes.size());
+    }
+
     private static class Fixture {
         final Trade trade = mock(Trade.class);
         final PendingTradesDataModel dataModel = mock(PendingTradesDataModel.class);
+        final PendingTradesViewModel model = mock(PendingTradesViewModel.class);
         final TradeStepInfo info = mock(TradeStepInfo.class);
         final TradeStepView view = mock(TradeStepView.class, CALLS_REAL_METHODS);
         final TradeStepInfo.State expectedState;
@@ -113,7 +196,6 @@ class TradeStepViewRefundClaimTest {
             RefundManager manager = mock(RefundManager.class);
             when(manager.findOwnDispute("trade-id")).thenReturn(Optional.of(mock(Dispute.class)));
             setField(dataModel, "refundManager", manager);
-            PendingTradesViewModel model = mock(PendingTradesViewModel.class);
             setField(model, "dataModel", dataModel);
             setField(view, "model", model);
             setField(view, "trade", trade);
