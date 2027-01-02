@@ -22,6 +22,13 @@ import bisq.desktop.main.overlays.popups.Popup;
 import bisq.core.locale.GlobalSettings;
 import bisq.core.locale.Res;
 
+import bisq.common.util.Utilities;
+
+import javafx.application.Platform;
+
+import javafx.scene.Parent;
+import javafx.scene.Scene;
+
 import java.text.MessageFormat;
 
 import java.lang.reflect.Field;
@@ -30,6 +37,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -43,6 +52,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 public class OverlayTest {
     // The error of a trade for account data which the trade peer revealed with a link tag as payment method ID
@@ -80,6 +90,31 @@ public class OverlayTest {
     @Test
     public void typeUnsafeCreation() {
         assertThrows(RuntimeException.class, B::new);
+    }
+
+    @Test
+    void headlineHasADistanceToTheMessage() throws Exception {
+        assumeFalse(Utilities.isLinux() && System.getenv("DISPLAY") == null, "JavaFX needs a display server");
+        FutureTask<Double> distance = new FutureTask<>(() -> {
+            Popup popup = new Popup().headLine("Headline").message("Message");
+            popup.createGridPane();
+            popup.addHeadLine();
+            popup.addMessage();
+            new Scene(popup.gridPane);
+            popup.gridPane.applyCss();
+            popup.gridPane.layout();
+
+            Parent headline = popup.headLineLabel.getParent();
+            return popup.messageLabel.getBoundsInParent().getMinY() - headline.getBoundsInParent().getMaxY();
+        });
+        try {
+            Platform.startup(distance);
+        } catch (IllegalStateException alreadyStarted) {
+            Platform.runLater(distance);
+        }
+
+        // The gap of the rows and the margin of the message are 8 pixels
+        assertEquals(8 + Overlay.HEADLINE_BOTTOM_MARGIN, distance.get(10, TimeUnit.SECONDS), 1);
     }
 
     @Test

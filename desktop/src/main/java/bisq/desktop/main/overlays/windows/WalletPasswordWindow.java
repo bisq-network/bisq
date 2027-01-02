@@ -277,7 +277,7 @@ public class WalletPasswordWindow extends Overlay<WalletPasswordWindow> {
         headLine2Label.setMouseTransparent(true);
         GridPane.setHalignment(headLine2Label, HPos.LEFT);
         GridPane.setRowIndex(headLine2Label, ++rowIndex);
-        GridPane.setMargin(headLine2Label, new Insets(30, 0, 0, 0));
+        GridPane.setMargin(headLine2Label, new Insets(30, 0, HEADLINE_BOTTOM_MARGIN, 0));
         gridPane.getChildren().add(headLine2Label);
 
         seedWordsTextArea = addTextArea(gridPane, ++rowIndex, Res.get("seed.enterSeedWords"), 5);
@@ -288,7 +288,7 @@ public class WalletPasswordWindow extends Overlay<WalletPasswordWindow> {
         datePicker = labelDatePickerTuple2.second;
         restoreButton = addPrimaryActionButton(gridPane, ++rowIndex, Res.get("seed.restore"), 0);
         restoreButton.setDefaultButton(true);
-        stage.setHeight(570);
+        stage.setHeight(590);
 
 
         // wallet creation date is not encrypted
