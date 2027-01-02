@@ -207,7 +207,8 @@ own list of keys in `SecurityAdvisorySigners`, and one signature of one of them 
   version which does not exist: the application would ask its users for an update which they cannot make. When the release
   which solves the problem is available, publish a software security advisory which requires its version for trading and no
   longer contains the stop on all versions. Bisq asks the users about it, and for those who have accepted the stop it goes
-  on until they answer or update. Versions up to 1.10.13 do not know security advisories. They follow only the
+  on until they answer or update. Do not set both at the same time: Bisq would tell its users that the update to the
+  required version resumes trading, while the stop on all versions goes on. Versions up to 1.10.13 do not know security advisories. They follow only the
   network filter, which can stop trading only with a required version.
 * A security advisory replaces the current security advisory of its type entirely. The window starts with the entries of the current
   security advisory and shows what the new one adds and removes. An entry which is left out no longer applies. Publish after
