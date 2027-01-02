@@ -218,12 +218,12 @@ public class SecurityAdvisoryDecisionService implements SecurityAdvisoryPolicy {
     }
 
     /**
-     * @return those of the entries which wait for an answer while their stop goes on, as the user has accepted it for
-     * another version
+     * @return those of the entries which wait for an answer while their stop goes on, as the user has accepted it from
+     * an earlier security advisory
      */
     public List<SecurityAdvisoryEntry> getStopsWhichGoOn(Collection<SecurityAdvisoryEntry> entries) {
         return entries.stream()
-                .filter(entry -> getAnswerOfUser(entry).isEmpty() && isOtherVersionAccepted(entry))
+                .filter(entry -> getAnswerOfUser(entry).isEmpty() && isEarlierStopAccepted(entry))
                 .toList();
     }
 
@@ -322,9 +322,9 @@ public class SecurityAdvisoryDecisionService implements SecurityAdvisoryPolicy {
     // What applies
     ///////////////////////////////////////////////////////////////////////////////////////////
 
-    // An automatic rejection does not end a stop which the user has accepted for another version
+    // An automatic rejection does not end a stop which the user has accepted from an earlier security advisory
     public boolean isApplied(SecurityAdvisoryEntry entry) {
-        return getAnswerOfUser(entry).orElseGet(() -> isOtherVersionAccepted(entry) || getAnswer(entry).orElse(false));
+        return getAnswerOfUser(entry).orElseGet(() -> isEarlierStopAccepted(entry) || getAnswer(entry).orElse(false));
     }
 
     @Override
@@ -406,18 +406,25 @@ public class SecurityAdvisoryDecisionService implements SecurityAdvisoryPolicy {
         }
     }
 
-    // The user has agreed to stop until they have updated to a version. When the signers change that version, the
-    // node asks about the new one, and the stop must not end while this question waits. The answer ends it.
-    private boolean isOtherVersionAccepted(SecurityAdvisoryEntry pendingEntry) {
+    // The user has agreed to stop a feature until they have updated to a version, or on all versions. When the signers
+    // change the version or change from one to the other, the node asks about the new stop, and the accepted one must
+    // not end while this question waits. The answer ends it. While the security advisory still contains the accepted
+    // stop, that one applies by its own answer.
+    private boolean isEarlierStopAccepted(SecurityAdvisoryEntry pendingEntry) {
         // The offer book asks for every ban and offer, so a ban must not search all answers
-        return pendingEntry.isStopBelowVersion() &&
-                choices.getAnswerByEntry().entrySet().stream()
-                        .anyMatch(answer -> isHeldOver(answer, List.of(pendingEntry)));
+        if (!pendingEntry.isStopWhichCanChange()) {
+            return false;
+        }
+        Set<String> currentKeys = getEntries(pendingEntry.getType()).stream()
+                .map(SecurityAdvisoryEntry::getKey)
+                .collect(Collectors.toSet());
+        return choices.getAnswerByEntry().entrySet().stream()
+                .anyMatch(answer -> !currentKeys.contains(answer.getKey()) && isHeldOver(answer, List.of(pendingEntry)));
     }
 
     private static boolean isHeldOver(Map.Entry<String, Boolean> answer, List<SecurityAdvisoryEntry> pendingEntries) {
         return answer.getValue() &&
-                pendingEntries.stream().anyMatch(entry -> entry.isStopBelowVersionOf(answer.getKey()));
+                pendingEntries.stream().anyMatch(entry -> entry.isStopOfSameFeature(answer.getKey()));
     }
 
     // A node without a user interface has no other way to tell it. Like the user interface, it names no traders or
@@ -458,7 +465,7 @@ public class SecurityAdvisoryDecisionService implements SecurityAdvisoryPolicy {
 
     private String describeStopsWhichGoOn(PendingSecurityAdvisory securityAdvisory, String until) {
         List<SecurityAdvisoryEntry> stopsWhichGoOn = getStopsWhichGoOn(securityAdvisory.entries());
-        return stopsWhichGoOn.isEmpty() ? "" : " Restrictions accepted for another version remain in effect" +
+        return stopsWhichGoOn.isEmpty() ? "" : " Restrictions accepted from an earlier advisory remain in effect" +
                 until + ": " + stopsWhichGoOn + ".";
     }
 

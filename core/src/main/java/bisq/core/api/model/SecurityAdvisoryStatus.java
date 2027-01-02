@@ -30,7 +30,7 @@ import java.util.Set;
  * The security advisories which wait for an answer, the newest one first, and the choices made in advance, for a node without a user interface.
  *
  * @param stopsWhichGoOn those of the waiting entries whose stop stays in force until the answer, as it was accepted
- *                       for another version
+ *                       from an earlier security advisory
  */
 public record SecurityAdvisoryStatus(List<PendingSecurityAdvisory> pendingSecurityAdvisories,
                            List<SecurityAdvisoryEntry> stopsWhichGoOn,

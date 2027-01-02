@@ -48,8 +48,8 @@ class SecurityAdvisoryTexts {
     }
 
     /**
-     * @param stopsWhichGoOn those of the entries whose stop stays in force, as the user has accepted it for another
-     *                       version
+     * @param stopsWhichGoOn those of the entries whose stop stays in force, as the user has accepted it from an
+     *                       earlier security advisory
      * @param isInformation  whether the choice of the user has answered the entries, so that there is no question
      */
     static String getDescription(SecurityAdvisoryType type, List<SecurityAdvisoryEntry> entries, List<SecurityAdvisoryEntry> stopsWhichGoOn,

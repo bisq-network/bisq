@@ -20,18 +20,19 @@ which entries of the security advisories their node follows.
 2. The user accepts or rejects each entry once. A newer security advisory which contains an answered entry again
    does not ask about it again, unless rule 4 or 16 has ended the answer.
 3. An answer counts only for an entry which the user has seen and which a current security advisory still
-   contains. The accepted stop below a version of rule 4 is the one exception.
+   contains. The accepted stop which goes on by rule 4 is the one exception.
 4. When a newer security advisory no longer contains an entry, the node drops the answer about it. If a later
    security advisory contains the entry again, the node asks again. A node which has not received the security advisory
    without the entry keeps its answer. The node also drops the rejection of a stop without a
    version, such as the one of BSQ swaps, when a newer software security advisory arrives, and asks again if
    that security advisory contains the stop. The desktop application also informs again about an automatic
    answer to it. An accepted stop goes on.
-   - When a newer software security advisory names another version for a stop below a version, the node asks
-     about the new entry. If the user has accepted the stop with the earlier version, and the node
-     is still below that version, the stop goes on until the user has answered. The answer about the
-     new version then replaces the earlier one. A stop which the user has rejected does not apply
-     meanwhile.
+   - Trading and the DAO can each be stopped below a version or on all versions. When a newer
+     software security advisory names another version for such a stop, or changes it from one to the
+     other, the node asks about the new entry. If the user has accepted the earlier stop, and the
+     node has not reached its version, the stop goes on until the user has answered. The answer
+     about the new stop then replaces the earlier one. A stop which the user has rejected does not
+     apply meanwhile.
 5. Only accepted entries apply, by an answer of the user or by the arrival choice of rule 6. An
    entry which is rejected or not answered yet does not apply, except for the stop which goes on by
    rule 4.
@@ -153,9 +154,10 @@ which entries of the security advisories their node follows.
   which the user was asked. An accepted stop goes on, as the protection must not end while a question
   waits.
 - Rule 4, versions: the signers change the version of a stop when the release with the correction
-  gets another number or a later release is needed. The user has agreed to stop until they have
-  updated, so the stop must not end because the question about the new version waits. The new
-  version is still a new entry: the window names it, and the user may reject the longer stop.
+  gets another number or a later release is needed. They change a stop on all versions to one below a
+  version when that release is available. The user has agreed to stop, so the stop must not end
+  because the question about the new one waits. The new stop is still a new entry: the window names
+  it, and the user may reject it.
 - Rule 6: a user who is away cannot answer, while their node answers take requests on its own. A
   security advisory tells everyone that there is a risk. The user decides in advance whether their node pauses
   until they are back or follows or ignores the security advisory. The default lets no decision be made without

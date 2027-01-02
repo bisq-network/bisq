@@ -855,9 +855,9 @@ message PendingSecurityAdvisory {
 }
 
 message PendingSecurityAdvisoryEntry {
-    string kind = 1;                            // For example TRADE_BELOW_VERSION, DAO, TRADER or SEED_NODE.
+    string kind = 1;                            // For example TRADING, TRADE_BELOW_VERSION, DAO, TRADER or SEED_NODE.
     string value = 2;                           // A version or a node address. Empty for traders, accounts and stops on all versions.
-    // The stop was accepted for another version and stays in force until the answer. A rejection ends it.
+    // The stop was accepted from an earlier security advisory and stays in force until the answer. A rejection ends it.
     bool stop_goes_on = 3;
 }
 

@@ -60,6 +60,8 @@ import org.mockito.ArgumentCaptor;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import static bisq.core.securityadvisory.SecurityAdvisoryFixtures.NODE_SECURITY_ADVISORY;
 import static bisq.core.securityadvisory.SecurityAdvisoryFixtures.accountFilter;
@@ -614,6 +616,87 @@ public class SecurityAdvisoryDecisionServiceTest {
         assertFalse(decisionService.isApplied(DAO_STOP));
     }
 
+    // In an emergency the signers stop a feature on all versions, and below the version with the correction once it is
+    // available. Another problem can need the change back.
+    @ParameterizedTest
+    @EnumSource(names = {"TRADING", "DAO"})
+    void anAcceptedStopGoesOnWhileItsChangeFromOrToAllVersionsWaits(SecurityAdvisoryEntry.Kind stopOnAllVersions) {
+        boolean isTrading = stopOnAllVersions == SecurityAdvisoryEntry.Kind.TRADING;
+        SecurityAdvisoryEntry.Kind stopBelowVersion = isTrading ? TRADE_STOP : DAO_STOP;
+        SecurityAdvisoryContent onAllVersions = new SoftwareSecurityAdvisory("", "", !isTrading, false, false, false, isTrading);
+        SecurityAdvisoryContent belowVersion = new SoftwareSecurityAdvisory(isTrading ? "99.0.0" : "", isTrading ? "" : "99.0.0",
+                false, false, false, false, false);
+
+        receive(onAllVersions);
+        decisionService.answer(onAllVersions.getEntries(), true);
+        receive(belowVersion);
+        assertEquals(belowVersion.getEntries(), decisionService.getPendingEntries(SecurityAdvisoryType.SOFTWARE));
+        assertEquals(belowVersion.getEntries(), decisionService.getStopsWhichGoOn(belowVersion.getEntries()));
+        assertTrue(decisionService.isApplied(stopBelowVersion));
+        assertFalse(decisionService.isApplied(stopOnAllVersions));
+        // As after a restart
+        decisionService.onAllServicesInitialized();
+        assertTrue(decisionService.isApplied(stopBelowVersion));
+
+        decisionService.answer(belowVersion.getEntries(), true);
+        receive(onAllVersions);
+        assertEquals(onAllVersions.getEntries(), decisionService.getPendingEntries(SecurityAdvisoryType.SOFTWARE));
+        assertEquals(onAllVersions.getEntries(), decisionService.getStopsWhichGoOn(onAllVersions.getEntries()));
+        assertTrue(decisionService.isApplied(stopOnAllVersions));
+
+        // The answer about the new stop ends the accepted one
+        decisionService.answer(onAllVersions.getEntries(), false);
+        assertFalse(decisionService.isApplied(stopOnAllVersions));
+        assertEquals(Map.of(onAllVersions.getEntries().get(0).getKey(), false),
+                securityAdvisoryService.getChoices().getAnswerByEntry());
+    }
+
+    // The accepted stop applies by its own answer, and a rejection of the other one would not lift it
+    @Test
+    void aStopWhichTheSecurityAdvisoryStillContainsIsNotHeldOver() {
+        SecurityAdvisoryEntry onAllVersions = new SecurityAdvisoryEntry(SecurityAdvisoryEntry.Kind.TRADING, "");
+        SecurityAdvisoryEntry belowVersion = new SecurityAdvisoryEntry(TRADE_STOP, "99.0.0");
+        receive(new SoftwareSecurityAdvisory("99.0.0", "", false, false, false, false, false));
+        decisionService.answer(List.of(belowVersion), true);
+
+        receive(new SoftwareSecurityAdvisory("99.0.0", "", false, false, false, false, true));
+        assertEquals(List.of(), decisionService.getStopsWhichGoOn(List.of(onAllVersions)));
+        assertFalse(decisionService.isApplied(SecurityAdvisoryEntry.Kind.TRADING));
+        assertTrue(decisionService.isApplied(TRADE_STOP));
+
+        decisionService.answer(List.of(onAllVersions), false);
+        assertTrue(decisionService.isApplied(TRADE_STOP));
+    }
+
+    // The update to the version with the correction ends the stop, without another question
+    @Test
+    void theStopOnAllVersionsEndsOnTheVersionWhichTheSignersRequireNext() {
+        receive(new SoftwareSecurityAdvisory("", "", false, false, false, false, true));
+        decisionService.answer(decisionService.getPendingEntries(SecurityAdvisoryType.SOFTWARE), true);
+        assertTrue(decisionService.isApplied(SecurityAdvisoryEntry.Kind.TRADING));
+
+        // This node has the version already
+        receive(new SoftwareSecurityAdvisory("0.0.1", "", false, false, false, false, false));
+
+        assertFalse(decisionService.isApplied(SecurityAdvisoryEntry.Kind.TRADING));
+        assertFalse(decisionService.isApplied(TRADE_STOP));
+        assertFalse(decisionService.hasAnswers());
+        assertEquals(Set.of(), decisionService.getPausedTrades());
+    }
+
+    // Trading and the DAO are two features
+    @Test
+    void anAcceptedStopOfAnotherFeatureDoesNotGoOn() {
+        receive(new SoftwareSecurityAdvisory("", "", false, true, false, false, true));
+        decisionService.answer(decisionService.getPendingEntries(SecurityAdvisoryType.SOFTWARE), true);
+
+        receive(new SoftwareSecurityAdvisory("", "99.0.0", false, false, true, false, false));
+
+        assertFalse(decisionService.isApplied(DAO_STOP));
+        assertFalse(decisionService.isApplied(SecurityAdvisoryEntry.Kind.API));
+        assertFalse(decisionService.hasAnswers());
+    }
+
     // The window and the log tell the user that such a stop stays in force until the answer
     @Test
     void namesTheStopsWhichGoOnWhileTheirNewVersionWaits() {
@@ -913,8 +996,8 @@ public class SecurityAdvisoryDecisionServiceTest {
                 () -> receive(stopsBelow("99.0.1")));
 
         assertEquals(1, messages.size(), messages.toString());
-        assertTrue(messages.get(0).endsWith("Trading is paused until you respond. Restrictions accepted for another " +
-                "version remain in effect until you respond: [SecurityAdvisoryEntry[kind=TRADE_BELOW_VERSION, value=99.0.1]]."),
+        assertTrue(messages.get(0).endsWith("Trading is paused until you respond. Restrictions accepted from an earlier " +
+                "advisory remain in effect until you respond: [SecurityAdvisoryEntry[kind=TRADE_BELOW_VERSION, value=99.0.1]]."),
                 messages.get(0));
     }
 
